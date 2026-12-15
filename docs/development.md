@@ -519,7 +519,7 @@ default:
 | Using the default data folder (`~/.local/share/pace-remote`) | `--data-dir` (and `--fleet-dir`) name one, or the default folder holds a file named `stand-in`: it is a stand-in machine's, whose home was pointed there on purpose |
 | `pace share now` listening on the tailnet address, `pace join` waiting there, an offer of the root key there | `--listen` names an address |
 | `pace share now` or `pace doctor bench` sharing the desktop the shell is on | `--display` names an X display, or `--backend wayland` asks for the Wayland session |
-| `pace share on` and `off` | Never: a service belongs to the real session |
+| `pace share on` and `off` | `PACE_TEST_SERVICE` names a test service, `pace-host-test` and more (`pace-host-test-moved`): a launch agent, systemd user unit or scheduled task of that name, apart from the real one, which `pace share on`, `off`, `pace share`, `pace doctor` and the app's start then use. Give it `--data-dir`, `--fleet-dir` and the host's own `--display`, `--listen` and `--no-audio` after `--`: the service manager's environment holds no guard. A system service or the Windows service is never touched under it |
 | `pace ssh --setup` changing `~/.ssh/config` | `--ssh-config FILE` or `--print`; or the home is a stand-in machine's |
 | `pace`, the app and the host keeping `~/.ssh/config` (and on Windows `~/.gitconfig`) in step with the roster | The home is a stand-in machine's; with `--data-dir` they never touch it |
 | `pace launcher add` and `remove` (the app's Add to Launcher) changing your own launcher | The home is a stand-in machine's |

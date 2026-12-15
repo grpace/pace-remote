@@ -143,7 +143,14 @@ for a development computer only.
 **Share This Computer**, or `pace share on`, installs a launch agent
 (`~/Library/LaunchAgents/pace-host.plist`), with no administrator rights.
 launchd starts it at login and again if it exits, and `pace share off`
-removes it. Kept shells are held by a process of their own, so they survive
+removes it. The launch agent names the copy of `pace-host` that turned it
+on. Open Pace Remote from somewhere else (dragged to Applications after
+first opening it from the disk image, moved, or replaced by another copy)
+and it moves the launch agent to itself, with the options it had, and
+restarts it; `pace share` does the same. It leaves it alone from the disk
+image and from the hidden copy macOS runs a downloaded app from until it is
+moved, and a build from source leaves an installed copy's agent where it
+is. `pace doctor` names an agent that starts another copy. Kept shells are held by a process of their own, so they survive
 the host restarting, and end when you log out or restart the Mac.
 
 ## The System Service

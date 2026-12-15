@@ -317,6 +317,10 @@ task named `pace-host`. It starts at your sign-in, in your session, and a
 small supervisor restarts the host if it stops. Nothing is shared before
 that sign-in, and the lock screen and UAC prompts show as a still picture
 that takes no input. Its log is `%LOCALAPPDATA%\pace-remote\host\host.log`.
+The task names the copy of `pace-host.exe` that turned it on: opening Pace
+Remote from another copy (installed after a portable one, or moved) moves
+the task to that copy, with the options it had. The service runs from its
+own copy in Program Files, which installing it again refreshes.
 
 Kept shells outlive the host in both modes: a process of their own holds
 them, reachable only by your account, until you sign out or restart.

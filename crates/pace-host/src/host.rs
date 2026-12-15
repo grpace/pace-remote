@@ -475,7 +475,8 @@ pub fn main() -> anyhow::Result<()> {
             command,
             crate::service::ServiceCommand::Install { .. }
                 | crate::service::ServiceCommand::Uninstall { .. }
-        ) {
+        ) && !crate::service::test_service()
+        {
             pace_network::standin::named(
                 "install or remove a service in your own session",
                 "Start a stand-in host by hand instead: `pace share now --display … --listen …`.",

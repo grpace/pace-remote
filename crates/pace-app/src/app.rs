@@ -565,6 +565,9 @@ impl App {
         };
         app.show_tray();
         crate::tray::answer_again(&app.env, &app_dir);
+        // A service left starting another copy of Pace Remote moves to
+        // this one.
+        app.rt.spawn(ops::follow_service(app.env.clone()));
         // An AppImage that was moved since it was added to the launcher,
         // or since sharing was turned on: say so at once, where it is
         // put right.

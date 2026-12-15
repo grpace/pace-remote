@@ -22,7 +22,10 @@ use windows::Win32::{
     },
 };
 
-pub const TASK: &str = "pace-host";
+/// The task's name: `pace-host`, or a test service's name.
+fn task() -> String {
+    super::name()
+}
 
 pub type Display = ();
 
@@ -71,7 +74,7 @@ fn account() -> anyhow::Result<String> {
     })
 }
 
-pub fn install(exe: &Path, args: &[String], data_dir: &Path) -> anyhow::Result<()> {
+pub fn install(exe: &Path, args: &[String], data_dir: &Path, say: bool) -> anyhow::Result<()> {
     if winservice::installed() {
         bail!(
             "Pace Remote is installed as a service on this computer, which does everything \
@@ -87,7 +90,7 @@ pub fn install(exe: &Path, args: &[String], data_dir: &Path) -> anyhow::Result<(
     }
     let account = account()?;
     let arguments = args.iter().map(|a| quote(a)).collect::<Vec<_>>().join(" ");
-    let task = format!(
+    let definition = format!(
         r#"<?xml version="1.0" encoding="UTF-16"?>
 <Task version="1.2" xmlns="http://schemas.microsoft.com/windows/2004/02/mit/task">
   <RegistrationInfo>
@@ -163,21 +166,27 @@ pub fn install(exe: &Path, args: &[String], data_dir: &Path) -> anyhow::Result<(
     std::fs::create_dir_all(data_dir)?;
     let file = data_dir.join("service-task.xml");
     let mut bytes = vec![0xFF, 0xFE];
-    bytes.extend(task.encode_utf16().flat_map(u16::to_le_bytes));
+    bytes.extend(definition.encode_utf16().flat_map(u16::to_le_bytes));
     std::fs::write(&file, bytes).with_context(|| format!("can't write {}", file.display()))?;
     stop(data_dir);
     let created = schtasks(&[
         "/create",
         "/tn",
-        TASK,
+        &task(),
         "/xml",
         &file.to_string_lossy(),
         "/f",
     ]);
     let _ = std::fs::remove_file(&file);
     created?;
-    schtasks(&["/run", "/tn", TASK])?;
-    println!("Installed the scheduled task \"{TASK}\" and started it.");
+    schtasks(&["/run", "/tn", &task()])?;
+    if !say {
+        return Ok(());
+    }
+    println!(
+        "Installed the scheduled task \"{}\" and started it.",
+        task()
+    );
     println!("It starts when {account} signs in, in their session, and restarts if it stops.");
     println!(
         "This is the lesser of two modes: nothing is shared before {account} signs in, and \
@@ -192,7 +201,7 @@ pub fn install(exe: &Path, args: &[String], data_dir: &Path) -> anyhow::Result<(
 
 /// Ends the task and the processes it started.
 fn stop(data_dir: &Path) {
-    let _ = schtasks(&["/end", "/tn", TASK]);
+    let _ = schtasks(&["/end", "/tn", &task()]);
     if let Some(state) = read_state(data_dir) {
         for pid in [Some(state.supervisor_pid), state.host_pid]
             .into_iter()
@@ -213,9 +222,9 @@ pub fn uninstall(data_dir: &Path) -> anyhow::Result<()> {
 
 pub fn uninstall_task(data_dir: &Path) -> anyhow::Result<()> {
     stop(data_dir);
-    schtasks(&["/delete", "/tn", TASK, "/f"])?;
+    schtasks(&["/delete", "/tn", &task(), "/f"])?;
     let _ = std::fs::remove_file(super::state_path(data_dir));
-    println!("Stopped and removed the scheduled task \"{TASK}\".");
+    println!("Stopped and removed the scheduled task \"{}\".", task());
     Ok(())
 }
 
@@ -238,7 +247,7 @@ pub fn remove_holder_tasks() {
 
 /// Whether the sign-in task (the lesser mode) is installed.
 pub fn installed_task() -> bool {
-    schtasks(&["/query", "/tn", TASK]).is_ok()
+    schtasks(&["/query", "/tn", &task()]).is_ok()
 }
 
 /// Whether the host starts by itself, as the service or the task.
@@ -255,23 +264,105 @@ pub fn restart(data_dir: &Path) -> anyhow::Result<bool> {
         return Ok(false);
     }
     stop(data_dir);
-    schtasks(&["/run", "/tn", TASK])?;
+    schtasks(&["/run", "/tn", &task()])?;
     Ok(true)
 }
 
 /// The program the sign-in task runs, when there is such a task.
 pub fn task_program() -> Option<PathBuf> {
-    let xml = schtasks(&["/query", "/tn", TASK, "/xml"]).ok()?;
+    let xml = schtasks(&["/query", "/tn", &task(), "/xml"]).ok()?;
     let start = xml.find("<Command>")? + "<Command>".len();
     let end = start + xml[start..].find("</Command>")?;
-    Some(PathBuf::from(
-        xml[start..end]
-            .replace("&amp;", "&")
-            .replace("&apos;", "'")
-            .replace("&quot;", "\"")
-            .replace("&lt;", "<")
-            .replace("&gt;", ">"),
-    ))
+    Some(PathBuf::from(unxml(&xml[start..end])))
+}
+
+/// Every word of the sign-in task's command, the program first. `None`
+/// beside the Windows service, which runs from its own copy in Program
+/// Files.
+pub fn installed_words() -> Option<Vec<String>> {
+    if winservice::installed() {
+        return None;
+    }
+    let xml = schtasks(&["/query", "/tn", &task(), "/xml"]).ok()?;
+    let program = task_program()?;
+    let arguments = xml
+        .find("<Arguments>")
+        .and_then(|start| {
+            let start = start + "<Arguments>".len();
+            let end = start + xml[start..].find("</Arguments>")?;
+            Some(unxml(&xml[start..end]))
+        })
+        .unwrap_or_default();
+    let mut words = vec![program.to_string_lossy().into_owned()];
+    words.extend(split(&arguments));
+    Some(words)
+}
+
+fn unxml(text: &str) -> String {
+    text.replace("&apos;", "'")
+        .replace("&quot;", "\"")
+        .replace("&lt;", "<")
+        .replace("&gt;", ">")
+        .replace("&amp;", "&")
+}
+
+/// The words of a command line as Windows splits one
+/// (`CommandLineToArgvW`), which [`quote`] writes.
+fn split(line: &str) -> Vec<String> {
+    let mut words = vec![];
+    let mut word = String::new();
+    let mut in_word = false;
+    let mut quoted = false;
+    let mut slashes = 0usize;
+    for c in line.chars() {
+        match c {
+            '\\' => {
+                slashes += 1;
+                in_word = true;
+                continue;
+            }
+            '"' => {
+                word.push_str(&"\\".repeat(slashes / 2));
+                if slashes % 2 == 1 {
+                    word.push('"');
+                } else {
+                    quoted = !quoted;
+                }
+                slashes = 0;
+                in_word = true;
+                continue;
+            }
+            _ => {}
+        }
+        word.push_str(&"\\".repeat(slashes));
+        slashes = 0;
+        if (c == ' ' || c == '\t') && !quoted {
+            if in_word {
+                words.push(std::mem::take(&mut word));
+                in_word = false;
+            }
+        } else {
+            word.push(c);
+            in_word = true;
+        }
+    }
+    word.push_str(&"\\".repeat(slashes));
+    if in_word {
+        words.push(word);
+    }
+    words
+}
+
+/// Writes one line to the service's log.
+pub fn note(data_dir: &Path, line: &str) {
+    use std::io::Write;
+    if let Ok(mut log) = std::fs::OpenOptions::new()
+        .create(true)
+        .append(true)
+        .open(log_path(data_dir))
+    {
+        let _ = writeln!(log, "{line}");
+    }
 }
 
 pub fn alive(pid: u32) -> bool {

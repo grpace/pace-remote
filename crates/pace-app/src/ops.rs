@@ -548,6 +548,39 @@ pub async fn leave_fleet(env: Env) {
     env.send(Event::Done(Action::LeaveFleet, result));
 }
 
+/// Points a service that shares this computer from another copy of Pace
+/// Remote (one since moved, replaced or deleted, or opened from
+/// elsewhere) at this copy, with the options it had (`pace-host service
+/// follow`). Run once as the app starts. The host decides when to leave
+/// it, and logs what it did.
+pub async fn follow_service(env: Env) {
+    // (A stand-in machine has no service, unless a test one is named:
+    // pace-host says.)
+    #[cfg(unix)]
+    if env.paths.system_service().is_some() {
+        return;
+    }
+    let output = command("pace-host")
+        .args(env.paths.program_args(&env.paths.host_key))
+        .args(["service", "follow"])
+        .stdin(Stdio::null())
+        .output()
+        .await;
+    match output {
+        Ok(out) if out.status.success() => {
+            let said = String::from_utf8_lossy(&out.stdout);
+            if !said.trim().is_empty() {
+                tracing::info!("{}", said.trim());
+            }
+        }
+        Ok(out) => tracing::warn!(
+            "couldn't point the service at this copy: {}",
+            last_line(&String::from_utf8_lossy(&out.stderr))
+        ),
+        Err(e) => tracing::warn!("couldn't run pace-host to check the service: {e}"),
+    }
+}
+
 pub async fn doctor(env: Env) {
     let result = async {
         let output = command("pace-host")

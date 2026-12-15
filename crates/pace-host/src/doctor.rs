@@ -531,7 +531,9 @@ fn updates(data_dir: &Path) -> Check {
 
 fn service(data_dir: &Path) -> Check {
     #[cfg(unix)]
-    if let Some(status) = crate::system::install::status() {
+    if !crate::service::test_service()
+        && let Some(status) = crate::system::install::status()
+    {
         let purpose = "Starting Pace Remote by itself and keeping it running";
         return Check {
             name: "Service",
@@ -589,7 +591,11 @@ fn service(data_dir: &Path) -> Check {
         detail.push_str(". ");
         detail.push_str(note.trim_end_matches('.'));
     }
+    // A service that starts another copy: the app moves it to the copy
+    // it is opened from, unless this one can't stay where it is.
+    let other = crate::service::other_copy();
     let fix = match (health.installed, health.running) {
+        _ if other.is_some() => Some(follow_fix()),
         (false, _) => Some("To start Pace Remote by itself: pace share on".to_owned()),
         (true, true) => None,
         (true, false) => Some(format!(
@@ -601,9 +607,22 @@ fn service(data_dir: &Path) -> Check {
     Check {
         name: "Service",
         purpose: "Starting Pace Remote by itself and keeping it running",
-        ok: health.installed && health.running,
+        ok: health.installed && health.running && other.is_none(),
         required: false,
         detail,
         fix,
+    }
+}
+
+/// How a service that starts another copy is pointed at this one.
+fn follow_fix() -> String {
+    if cfg!(target_os = "macos") {
+        "Open Pace Remote from the Applications folder (drag it there from the disk image \
+         first): it moves the service to itself. Or run `pace share on` with the copy you keep."
+            .to_owned()
+    } else {
+        "Open Pace Remote from the copy you keep: it moves the service to itself. Or run \
+         `pace share on` with that copy."
+            .to_owned()
     }
 }

@@ -177,7 +177,11 @@ studio is an example computer, laptop an example device.
   system's administrator prompt (**Manual Command** when none opens).
   **System Health** shows only what needs fixing, with **Copy for AI**
   beside it while something does. A running host reads its
-  settings every 2 s ([host/settings]).
+  settings every 2 s ([host/settings]). A service that starts another copy
+  of Pace Remote (the app opened from the disk image first, then from
+  Applications; an AppImage moved; a copy replaced) is moved to the copy
+  the app opens from, with its options, as the app starts and on `pace
+  share` ([service.rs]); `pace doctor` names one it can't move.
 - **Fails:** "Couldn't turn on sharing" with "Administrator approval was
   canceled." or the program's words. On Wayland a viewer is told the
   computer "is waiting for its owner to allow screen sharing".
@@ -1266,6 +1270,7 @@ conditions it ran under.
 [host/network]: ../crates/pace-host/src/host/network.rs
 [host/serve]: ../crates/pace-host/src/host/serve.rs
 [host/settings]: ../crates/pace-host/src/settings.rs
+[service.rs]: ../crates/pace-host/src/service.rs
 [keeping_up.rs]: ../crates/pace-client/src/keeping_up.rs
 [kit.rs]: ../crates/pace-client/src/kit.rs
 [last_seen.rs]: ../crates/pace-client/src/last_seen.rs

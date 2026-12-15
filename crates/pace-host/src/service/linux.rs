@@ -5,7 +5,10 @@ use std::{
     process::Command,
 };
 
-pub const UNIT: &str = "pace-host.service";
+/// The unit's name: `pace-host.service`, or a test service's.
+fn unit() -> String {
+    format!("{}.service", super::name())
+}
 
 /// The desktop session the host is given: `DISPLAY` and `XAUTHORITY`
 /// (an X session, or XWayland on a Wayland one), and `WAYLAND_DISPLAY`
@@ -34,7 +37,7 @@ fn unit_path() -> anyhow::Result<PathBuf> {
     Ok(dirs::config_dir()
         .context("can't find the user's configuration directory")?
         .join("systemd/user")
-        .join(UNIT))
+        .join(unit()))
 }
 
 fn systemctl(args: &[&str]) -> anyhow::Result<String> {
@@ -64,7 +67,7 @@ pub fn quote(word: &str) -> String {
     )
 }
 
-pub fn install(exe: &Path, args: &[String], _data_dir: &Path) -> anyhow::Result<()> {
+pub fn install(exe: &Path, args: &[String], _data_dir: &Path, say: bool) -> anyhow::Result<()> {
     let mut command = quote(&exe.to_string_lossy());
     for arg in args {
         command.push(' ');
@@ -102,7 +105,7 @@ pub fn install(exe: &Path, args: &[String], _data_dir: &Path) -> anyhow::Result<
             )
         }
     };
-    let unit = format!(
+    let text = format!(
         "[Unit]\n\
          Description=Pace Remote host: shares this computer's screen with your devices\n\
          # Keep restarting however often it fails.\n\
@@ -125,11 +128,14 @@ pub fn install(exe: &Path, args: &[String], _data_dir: &Path) -> anyhow::Result<
     let path = unit_path()?;
     std::fs::create_dir_all(path.parent().expect("the unit path has a parent"))
         .with_context(|| format!("can't create {}", path.display()))?;
-    std::fs::write(&path, unit).with_context(|| format!("can't write {}", path.display()))?;
+    std::fs::write(&path, text).with_context(|| format!("can't write {}", path.display()))?;
     systemctl(&["daemon-reload"])?;
-    systemctl(&["enable", UNIT])?;
+    systemctl(&["enable", &unit()])?;
     // Restart, so a reinstall with new options takes effect.
-    systemctl(&["restart", UNIT])?;
+    systemctl(&["restart", &unit()])?;
+    if !say {
+        return Ok(());
+    }
     println!("Installed {} and started it.", path.display());
     println!("It starts whenever you sign in, and restarts if it stops.");
     if !lingering() {
@@ -141,14 +147,14 @@ pub fn install(exe: &Path, args: &[String], _data_dir: &Path) -> anyhow::Result<
             user()
         );
     }
-    println!("Logs: journalctl --user -u {UNIT}");
+    println!("Logs: journalctl --user -u {}", unit());
     println!("Check on it: pace share");
     Ok(())
 }
 
 pub fn uninstall(_data_dir: &Path) -> anyhow::Result<()> {
     // A desktop made for the host to share goes with it.
-    if crate::headless::remove() {
+    if !super::test_service() && crate::headless::remove() {
         println!("Stopped the headless desktop and removed it.");
     }
     let path = unit_path()?;
@@ -157,7 +163,7 @@ pub fn uninstall(_data_dir: &Path) -> anyhow::Result<()> {
         return Ok(());
     }
     // Stopping fails harmlessly when it is not running.
-    let _ = systemctl(&["disable", "--now", UNIT]);
+    let _ = systemctl(&["disable", "--now", &unit()]);
     std::fs::remove_file(&path).with_context(|| format!("can't remove {}", path.display()))?;
     // A service manager that cannot be reached (nobody signed in) has
     // nothing to read again.
@@ -230,19 +236,43 @@ pub fn tidy() {
 }
 
 /// The AppImage the installed service starts, when it starts one.
-fn unit_appimage() -> Option<PathBuf> {
+/// Every word of the installed service's command, the program first.
+pub fn installed_words() -> Option<Vec<String>> {
     let unit = std::fs::read_to_string(unit_path().ok()?).ok()?;
-    let file = unit
-        .lines()
-        .find_map(|l| l.strip_prefix("ConditionPathExists="))?;
-    Some(PathBuf::from(file.replace("%%", "%")))
+    let line = unit.lines().find_map(|l| l.strip_prefix("ExecStart="))?;
+    Some(unquote(line))
 }
+
+/// The words of a command line [`quote`] wrote.
+pub fn unquote(line: &str) -> Vec<String> {
+    let mut words = vec![];
+    let mut chars = line.chars();
+    while let Some(c) = chars.next() {
+        if c != '"' {
+            continue;
+        }
+        let mut word = String::new();
+        while let Some(c) = chars.next() {
+            match c {
+                '\\' => word.extend(chars.next()),
+                '"' => break,
+                c => word.push(c),
+            }
+        }
+        words.push(word.replace("%%", "%").replace("$$", "$"));
+    }
+    words
+}
+
+/// The journal is the service's log, where its own lines already say
+/// what happened.
+pub fn note(_data_dir: &Path, _line: &str) {}
 
 pub fn restart(_data_dir: &Path) -> anyhow::Result<bool> {
     if !installed() {
         return Ok(false);
     }
-    systemctl(&["restart", UNIT])?;
+    systemctl(&["restart", &unit()])?;
     Ok(true)
 }
 
@@ -258,7 +288,7 @@ pub fn health(_data_dir: &Path) -> Health {
     let installed = installed();
     let show = systemctl(&[
         "show",
-        UNIT,
+        &unit(),
         "--property=ActiveState,SubState,NRestarts,ExecMainStatus",
     ])
     .unwrap_or_default();
@@ -279,22 +309,6 @@ pub fn health(_data_dir: &Path) -> Health {
             prop("ExecMainStatus")
         ));
     }
-    if let Some(file) = unit_appimage() {
-        if !file.exists() {
-            notes.push(format!(
-                "The service starts the AppImage {}, which isn't there anymore: it was moved \
-                 or deleted, so nothing starts. Run `pace share on` from the file where it \
-                 is now (or turn sharing off and on in the app opened from it), or `pace \
-                 share off` to remove the service.",
-                file.display()
-            ));
-        } else if pace_update::appimage::running().is_some_and(|app| app.file != file) {
-            notes.push(format!(
-                "The service starts another copy of Pace Remote than this one: {}",
-                file.display()
-            ));
-        }
-    }
     if crate::headless::installed() {
         notes
             .push("Shares a headless desktop (`pace share headless --off` removes it).".to_owned());
@@ -310,7 +324,16 @@ pub fn health(_data_dir: &Path) -> Health {
         });
     }
     let journal = Command::new("journalctl")
-        .args(["--user", "-u", UNIT, "-n", "300", "-o", "cat", "--no-pager"])
+        .args([
+            "--user",
+            "-u",
+            &unit(),
+            "-n",
+            "300",
+            "-o",
+            "cat",
+            "--no-pager",
+        ])
         .output()
         .map(|o| String::from_utf8_lossy(&o.stdout).into_owned())
         .unwrap_or_default();
@@ -318,7 +341,7 @@ pub fn health(_data_dir: &Path) -> Health {
         installed,
         running,
         notes,
-        logs: format!("journalctl --user -u {UNIT}"),
+        logs: format!("journalctl --user -u {}", unit()),
         last_error: last_problem(journal.lines()),
     }
 }

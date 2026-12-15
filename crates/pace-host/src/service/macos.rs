@@ -10,7 +10,10 @@ use std::{
     process::Command,
 };
 
-pub const LABEL: &str = "pace-host";
+/// The launch agent's label: `pace-host`, or a test service's name.
+fn label() -> String {
+    super::name()
+}
 
 pub type Display = ();
 
@@ -30,7 +33,7 @@ fn plist_path() -> anyhow::Result<PathBuf> {
     Ok(dirs::home_dir()
         .context("can't find the home folder")?
         .join("Library/LaunchAgents")
-        .join(format!("{LABEL}.plist")))
+        .join(format!("{}.plist", label())))
 }
 
 /// The user's GUI session, which launch agents are loaded into.
@@ -62,7 +65,7 @@ fn xml(text: &str) -> String {
         .replace('>', "&gt;")
 }
 
-pub fn install(exe: &Path, args: &[String], data_dir: &Path) -> anyhow::Result<()> {
+pub fn install(exe: &Path, args: &[String], data_dir: &Path, say: bool) -> anyhow::Result<()> {
     // The launch agent names this program by its path. From the disk
     // image, or from the hidden read-only copy macOS runs a downloaded
     // app from until it is moved, that path is gone by the next login.
@@ -88,7 +91,7 @@ pub fn install(exe: &Path, args: &[String], data_dir: &Path) -> anyhow::Result<(
 <plist version="1.0">
 <dict>
 <key>Label</key>
-<string>{LABEL}</string>
+<string>{label}</string>
 <key>ProgramArguments</key>
 <array>
 {arguments}    </array>
@@ -108,15 +111,19 @@ pub fn install(exe: &Path, args: &[String], data_dir: &Path) -> anyhow::Result<(
 </plist>
 "#,
         log = xml(&log.to_string_lossy()),
+        label = xml(&label()),
     );
     let path = plist_path()?;
     std::fs::create_dir_all(path.parent().expect("the plist path has a parent"))
         .with_context(|| format!("can't create {}", path.display()))?;
     // Unload an earlier copy first, so a reinstall with new options
     // takes effect.
-    let _ = launchctl(&["bootout", &format!("{}/{LABEL}", domain())]);
+    let _ = launchctl(&["bootout", &format!("{}/{}", domain(), label())]);
     std::fs::write(&path, plist).with_context(|| format!("can't write {}", path.display()))?;
     launchctl(&["bootstrap", &domain(), &path.to_string_lossy()])?;
+    if !say {
+        return Ok(());
+    }
     println!("Installed {} and started it.", path.display());
     println!("It starts whenever you log in, and restarts if it stops.");
     println!(
@@ -133,6 +140,36 @@ pub fn installed() -> bool {
     plist_path().is_ok_and(|p| p.exists())
 }
 
+/// Every word of the installed launch agent's command, the program
+/// first.
+pub fn installed_words() -> Option<Vec<String>> {
+    let path = plist_path().ok()?;
+    if !path.exists() {
+        return None;
+    }
+    let out = Command::new("plutil")
+        .args(["-extract", "ProgramArguments", "json", "-o", "-"])
+        .arg(&path)
+        .output()
+        .ok()?;
+    if !out.status.success() {
+        return None;
+    }
+    serde_json::from_slice(&out.stdout).ok()
+}
+
+/// Writes one line to the service's log, which launchd keeps for it.
+pub fn note(data_dir: &Path, line: &str) {
+    use std::io::Write;
+    if let Ok(mut log) = std::fs::OpenOptions::new()
+        .create(true)
+        .append(true)
+        .open(log_path(data_dir))
+    {
+        let _ = writeln!(log, "{line}");
+    }
+}
+
 pub fn restart(_data_dir: &Path) -> anyhow::Result<bool> {
     // As root, the system service: its daemon and helpers.
     // SAFETY: geteuid has no arguments and cannot fail.
@@ -145,7 +182,7 @@ pub fn restart(_data_dir: &Path) -> anyhow::Result<bool> {
     if !installed() {
         return Ok(false);
     }
-    launchctl(&["kickstart", "-k", &format!("{}/{LABEL}", domain())])?;
+    launchctl(&["kickstart", "-k", &format!("{}/{}", domain(), label())])?;
     Ok(true)
 }
 
@@ -156,7 +193,7 @@ pub fn alive(pid: u32) -> bool {
 
 pub fn uninstall(_data_dir: &Path) -> anyhow::Result<()> {
     let path = plist_path()?;
-    let loaded = launchctl(&["bootout", &format!("{}/{LABEL}", domain())]).is_ok();
+    let loaded = launchctl(&["bootout", &format!("{}/{}", domain(), label())]).is_ok();
     let existed = path.exists();
     if existed {
         std::fs::remove_file(&path).with_context(|| format!("can't remove {}", path.display()))?;
@@ -171,7 +208,7 @@ pub fn uninstall(_data_dir: &Path) -> anyhow::Result<()> {
 
 pub fn health(data_dir: &Path) -> Health {
     let installed = plist_path().is_ok_and(|p| p.exists());
-    let print = launchctl(&["print", &format!("{}/{LABEL}", domain())]).unwrap_or_default();
+    let print = launchctl(&["print", &format!("{}/{}", domain(), label())]).unwrap_or_default();
     let field = |name: &str| {
         print.lines().find_map(|l| {
             l.trim()

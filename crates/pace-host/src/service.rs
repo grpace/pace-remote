@@ -141,8 +141,15 @@ pub enum ServiceCommand {
         audit: bool,
     },
     /// Say whether the service is installed and running, where its logs
-    /// are, and its last error.
+    /// are, and its last error. A service that starts another copy of
+    /// Pace Remote is pointed at this one first (see `follow`).
     Status,
+    /// What the app runs when it starts: a service that starts another
+    /// copy of Pace Remote (moved, replaced, or opened from somewhere
+    /// else before) is installed again from this one, with the options
+    /// it had.
+    #[command(hide = true)]
+    Follow,
     /// The supervisor the service starts: runs `pace-host run` with these
     /// options and restarts it when it exits.
     #[command(hide = true)]
@@ -231,9 +238,10 @@ pub fn command(
             keep_shells: false,
             ..
         }
-    ) && let Ok(runtime) = tokio::runtime::Builder::new_current_thread()
-        .enable_all()
-        .build()
+    ) && !test_service()
+        && let Ok(runtime) = tokio::runtime::Builder::new_current_thread()
+            .enable_all()
+            .build()
     {
         if let Some(dir) = fleet_dir_arg {
             runtime.block_on(pace_ssh::retire_shell_holder(dir, REMOVED));
@@ -251,7 +259,7 @@ pub fn command(
             task: false,
             owner,
             run_args,
-        } if crate::windows::desktop::is_elevated() => {
+        } if crate::windows::desktop::is_elevated() && !test_service() => {
             // The sign-in task gives way to the service.
             if platform::installed_task() {
                 platform::uninstall_task(data_dir)?;
@@ -301,7 +309,9 @@ pub fn command(
         ServiceCommand::TakeBack { audit: false } => crate::system::install::take_back(),
         ServiceCommand::Install { run_args, .. } => {
             #[cfg(unix)]
-            if let Some(marker) = crate::system::installed() {
+            if !test_service()
+                && let Some(marker) = crate::system::installed()
+            {
                 anyhow::bail!(
                     "this computer shares through a system service (installed for {}), which \
                      already starts with the computer. To go back to a host that starts when you \
@@ -329,18 +339,19 @@ pub fn command(
                 args.push("--".to_owned());
                 args.extend(run_args);
             }
-            platform::install(&exe.program, &args, data_dir)
+            platform::install(&exe.program, &args, data_dir, true)
         }
         #[cfg(windows)]
         ServiceCommand::Uninstall { delete_data, .. } => {
             // Also with the service gone but its folder still here: an
             // uninstall that stopped before moving the data back (a link
             // in the way) is finished by running it again.
-            if crate::windows::winservice::installed()
-                || !matches!(
-                    pace_network::machine::folder(),
-                    pace_network::machine::Folder::Absent
-                )
+            if !test_service()
+                && (crate::windows::winservice::installed()
+                    || !matches!(
+                        pace_network::machine::folder(),
+                        pace_network::machine::Folder::Absent
+                    ))
             {
                 crate::windows::winservice::uninstall(delete_data)?;
                 if platform::installed_task() {
@@ -352,7 +363,8 @@ pub fn command(
         }
         #[cfg(unix)]
         ServiceCommand::Uninstall { delete_data, .. }
-            if crate::system::my_uid() == 0 || crate::system::installed().is_some() =>
+            if !test_service()
+                && (crate::system::my_uid() == 0 || crate::system::installed().is_some()) =>
         {
             crate::system::install::uninstall(delete_data)
         }
@@ -371,10 +383,21 @@ pub fn command(
                 }
                 return Ok(());
             }
+            match follow(data_dir) {
+                Ok(Some(moved)) => println!("{moved}\n"),
+                Ok(None) => {}
+                Err(e) => eprintln!("{e:#}\n"),
+            }
             let health = health(data_dir);
             print_health(&health, data_dir);
             if health.installed && !health.running {
                 std::process::exit(1);
+            }
+            Ok(())
+        }
+        ServiceCommand::Follow => {
+            if let Some(moved) = follow(data_dir)? {
+                println!("{moved}");
             }
             Ok(())
         }
@@ -629,6 +652,8 @@ fn wait(child: &mut Child, display_changed: impl Fn() -> bool) -> Ended {
 mod linux;
 #[cfg(target_os = "linux")]
 use linux as platform;
+#[cfg(target_os = "linux")]
+pub use linux::{quote, unquote};
 
 #[cfg(windows)]
 mod windows;
@@ -710,7 +735,7 @@ pub fn service_log(data_dir: &Path) -> PathBuf {
 
 /// The service's health for `doctor`.
 pub fn health(data_dir: &Path) -> Health {
-    if pace_network::standin::only() {
+    if off_limits() {
         return Health {
             installed: false,
             running: false,
@@ -723,7 +748,29 @@ pub fn health(data_dir: &Path) -> Health {
             last_error: None,
         };
     }
-    platform::health(data_dir)
+    let mut health = platform::health(data_dir);
+    if let Some(other) = other_copy() {
+        health.notes.insert(0, other.said());
+    }
+    health
+}
+
+impl OtherCopy {
+    /// What `pace share` and `pace doctor` say of it.
+    pub fn said(&self) -> String {
+        if self.exists {
+            format!(
+                "It starts another copy of Pace Remote than this one: {}",
+                self.file.display()
+            )
+        } else {
+            format!(
+                "It starts a copy of Pace Remote that isn't there anymore: {} (moved or \
+                 deleted)",
+                self.file.display()
+            )
+        }
+    }
 }
 
 /// Whether `pid` is a live pace-host process, not another program that
@@ -750,7 +797,7 @@ pub fn host_alive(pid: u32) -> bool {
 /// Restarts the service, so it runs the programs installed now. `false`
 /// when the host is not installed as a service.
 pub fn restart(data_dir: &Path) -> anyhow::Result<bool> {
-    if pace_network::standin::only() {
+    if off_limits() {
         return Ok(false);
     }
     platform::restart(data_dir)
@@ -780,7 +827,203 @@ pub fn task_copy_elsewhere(dir: &Path) -> Option<PathBuf> {
 
 /// Whether the host is installed as a service.
 pub fn installed() -> bool {
-    !pace_network::standin::only() && platform::installed()
+    !off_limits() && platform::installed()
+}
+
+/// The variable that names a test service under the guard for real data.
+const TEST_SERVICE: &str = "PACE_TEST_SERVICE";
+
+/// A test service's name: under the guard for real data
+/// (`PACE_STANDIN_ONLY`), `PACE_TEST_SERVICE` names a service apart from
+/// the real one (a launch agent's label, a systemd user unit's name, a
+/// scheduled task's), which `pace share on`, `off`, `pace share` and the
+/// app's start then use (docs/development.md, "The Guard for Real
+/// Data").
+fn test_name() -> Option<String> {
+    if !pace_network::standin::only() {
+        return None;
+    }
+    std::env::var(TEST_SERVICE).ok().filter(|name| {
+        name != "pace-host"
+            && name.starts_with("pace-host-test")
+            && name.chars().all(|c| c.is_ascii_alphanumeric() || c == '-')
+    })
+}
+
+/// Whether a test service is named ([`test_name`]).
+pub fn test_service() -> bool {
+    test_name().is_some()
+}
+
+/// The service's name: `pace-host`, or a test service's.
+fn name() -> String {
+    test_name().unwrap_or_else(|| "pace-host".to_owned())
+}
+
+/// Whether the service is not this program's to look at: on a stand-in
+/// machine, unless a test service is named.
+fn off_limits() -> bool {
+    pace_network::standin::only() && test_name().is_none()
+}
+
+/// The installed service starts another copy of Pace Remote than this
+/// one: a copy that was moved, replaced, or opened from somewhere else
+/// when sharing was turned on (the disk image, a build folder, another
+/// AppImage).
+#[derive(Debug, Clone)]
+pub struct OtherCopy {
+    /// The file it starts: the program, or the AppImage.
+    pub file: PathBuf,
+    /// Whether that file is still there.
+    pub exists: bool,
+    /// Its options after the copy's own words: the folders, `service
+    /// run`, and what goes to the host.
+    rest: Vec<String>,
+}
+
+/// The copy the service the person installed starts, when it is not
+/// this one. `None` when no such service is installed, on a stand-in
+/// machine, and beside a system service or the Windows service, which
+/// run from a copy of their own in a fixed place
+/// (`/usr/bin`, the system's Pace Remote folder, Program Files) that
+/// installing them again refreshes.
+pub fn other_copy() -> Option<OtherCopy> {
+    if off_limits() {
+        return None;
+    }
+    #[cfg(unix)]
+    if !test_service() && crate::system::installed().is_some() {
+        return None;
+    }
+    let words = platform::installed_words()?;
+    let here = program().ok()?;
+    // What the copy's own words are: everything before the first of
+    // the options `install` adds after them.
+    let split = words
+        .iter()
+        .position(|w| matches!(w.as_str(), "--data-dir" | "--fleet-dir" | "service"))?;
+    let (own, rest) = words.split_at(split);
+    let file = copy_file(own)?;
+    let same = here
+        .words()
+        .iter()
+        .map(|w| w.to_string_lossy())
+        .eq(own.iter().map(|w| std::borrow::Cow::Borrowed(w.as_str())))
+        || match (file.canonicalize(), here.file.canonicalize()) {
+            (Ok(theirs), Ok(ours)) => theirs == ours,
+            _ => file == here.file,
+        };
+    (!same).then(|| OtherCopy {
+        exists: file.exists(),
+        file,
+        rest: rest.to_vec(),
+    })
+}
+
+/// The file a copy's words start: the program, or the AppImage an
+/// `/usr/bin/env VARIABLE=1 FILE NAME` command names.
+fn copy_file(own: &[String]) -> Option<PathBuf> {
+    let first = own.first()?;
+    if Path::new(first).file_name().is_some_and(|n| n == "env") {
+        return own[1..]
+            .iter()
+            .find(|w| !w.contains('='))
+            .map(PathBuf::from);
+    }
+    Some(PathBuf::from(first))
+}
+
+/// Why this copy can't be what a service starts, when it can't: the
+/// path it runs from is gone after this run.
+fn passing(file: &Path) -> Option<&'static str> {
+    let place = file.to_string_lossy();
+    if cfg!(target_os = "macos") && place.starts_with("/Volumes/") {
+        return Some("it runs from its disk image");
+    }
+    if place.contains("/AppTranslocation/") {
+        return Some("macOS runs it from a hidden copy until it is moved to Applications");
+    }
+    None
+}
+
+/// Whether `file` is a build from source, in a cargo `target` folder.
+fn from_source(file: &Path) -> bool {
+    let parts: Vec<_> = file.components().map(|c| c.as_os_str()).collect();
+    parts.iter().any(|p| *p == "target") && parts.iter().any(|p| *p == "release" || *p == "debug")
+}
+
+/// Points a service that starts another copy of Pace Remote at this one:
+/// installs it again from this copy, with the options it had, and starts
+/// it. What the app does when it opens, and `pace share`. Says what it
+/// did, or nothing when there was nothing to do.
+///
+/// It leaves the service alone when this copy can't stay where it is (the
+/// disk image, macOS's hidden copy of a downloaded app), and when this
+/// copy is a build from source and the one the service starts is still
+/// there: someone trying a build doesn't take the computer's sharing
+/// with it. `pace doctor` names a service left that way.
+pub fn follow(data_dir: &Path) -> anyhow::Result<Option<String>> {
+    let Some(other) = other_copy() else {
+        return Ok(None);
+    };
+    let here = program()?;
+    if let Some(why) = passing(&here.file) {
+        tracing::info!(
+            "the service starts {}, and this copy can't take it over: {why}",
+            other.file.display()
+        );
+        return Ok(None);
+    }
+    if other.exists && from_source(&here.file) && !from_source(&other.file) {
+        tracing::info!(
+            "the service starts {}; this build from source leaves it there",
+            other.file.display()
+        );
+        return Ok(None);
+    }
+    let mut args: Vec<String> = here
+        .args
+        .iter()
+        .map(|a| a.to_string_lossy().into_owned())
+        .collect();
+    args.extend(other.rest.iter().cloned());
+    // Its own data folder, where its log goes.
+    let own_dir = other
+        .rest
+        .iter()
+        .position(|w| w == "--data-dir")
+        .and_then(|i| other.rest.get(i + 1))
+        .map(PathBuf::from);
+    platform::install(
+        &here.program,
+        &args,
+        own_dir.as_deref().unwrap_or(data_dir),
+        false,
+    )
+    .with_context(|| {
+        format!(
+            "the service starts another copy of Pace Remote ({}), and couldn't be moved to              this one",
+            other.file.display()
+        )
+    })?;
+    #[cfg(target_os = "linux")]
+    if !test_service() {
+        crate::headless::follow(&here);
+    }
+    let said = format!(
+        "The service that shares this computer started {} ({}). It starts this copy now, {}, \
+         with the same options, and was restarted.",
+        other.file.display(),
+        if other.exists {
+            "another copy of Pace Remote"
+        } else {
+            "which isn't there anymore"
+        },
+        here.file.display()
+    );
+    tracing::info!("{said}");
+    platform::note(own_dir.as_deref().unwrap_or(data_dir), &said);
+    Ok(Some(said))
 }
 
 /// The programs a system service runs from: its own copy, which only an

@@ -240,8 +240,10 @@ app's wgpu tabs (AMD and Intel GPUs not run yet): to test it, open a computer
 whose screen is larger than the window, and compare a picture of small text
 with one from `pace open <name> --scaler linear`. The log says `a picture
 shown at another size is drawn with the sharp scaler (direct3d11)`, or why
-not. The app's tabs draw such a picture through the same filter with wgpu
-(`PACE_SCALER=linear` turns it off).
+not. The app's tabs draw such a picture through the same filter with wgpu, from
+its YUV planes, D3D11VA's packed 4:4:4 included (`PACE_SCALER=linear` turns
+the filter off); that drawing is linted for Windows and ran on Linux through
+Vulkan, not yet on Windows.
 
 ## The Service
 

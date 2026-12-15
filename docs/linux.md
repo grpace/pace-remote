@@ -661,7 +661,10 @@ picture at another size"), on the GPU, whichever way it is drawn:
   RGB, and the scaler draws that over the window (`shim/scale_gl.c`,
   `shaders/scale.frag`).
 - **The app's tabs** (egui's OpenGL): a paint callback draws the picture
-  through the same GLSL, with the tab's rounded corners.
+  from its YUV planes through the same GLSL, with the tab's rounded
+  corners; one to one, it reads each pixel as it is. OpenGL older than 3.1
+  gets each picture converted to RGBA on the processor instead
+  (`screen/picture.rs`).
 
 Where the window is drawn in software (Mesa's llvmpipe, as on a virtual
 machine with no GPU; the viewer's log says `drawn in software`) the filter

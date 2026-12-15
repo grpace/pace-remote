@@ -86,6 +86,12 @@ within a round.
 
 **Where it loses.**
 
+- **A screen in the app's tab** against the same screen in the viewer's
+  window: 11.6 against 8.9 ms on a still desktop and 16.1 against 11.9
+  on full-screen motion, with 19 to 31% of a core against 5 to 8%. Each
+  picture is read back from the GPU and drawn with the rest of the app's
+  window ([The App's Tabs](#the-apps-tabs)); it was 52 and 56 ms before
+  the app's window stopped waiting for the refresh.
 - **The viewer's CPU.** 7 to 13% of a core against Moonlight's 4 to 5%
   across the clean and lossy rows, and 10.2% against 4.4% on full-screen
   motion. The largest part left is the window's present, inside the GPU
@@ -554,6 +560,82 @@ for a keyframe whenever its decoder had no room for a quarter second, the
 host took the decoder's slowness for the network's, and the picture
 stayed seconds behind; after, it asks for none, and the host sends what
 the decoder shows.
+
+## The App's Tabs
+
+<a id="the-apps-tabs"></a>A computer opened from the desktop app's Fleet
+page shows in a tab of the app's window; Pop Out and `pace open` show it
+in the viewer's window of its own. Both on one machine: the stand-in
+studio host (NVENC HEVC 4:2:0, 1920x1080 at 60 frames a second) and the
+app or `pace open studio` as laptop, on a GPU-backed display (a rootful
+Xwayland on a private headless KWin, RTX 3070), each picture shown one to
+one. `pace-beacon` draws the time on the host's screen 240 times a second
+and `pace-scope` reads it off the client's display, so the delay is from
+the host's screen changing to the picture being in the client's X server,
+read before KWin composites it. Three rounds of 15 s, the builds and the
+viewer in turn; the median of the runs' medians, with their range; client
+CPU in % of one core.
+
+| Content | Client | Screen to display, p50 | p95 | Pictures a second seen | Client CPU | Load |
+|---|---|---|---|---|---|---|
+| Still desktop, the beacon changing | The viewer's window | 8.9 (8.7 to 9.1) | 11.9 | 60 | 5.4% (4.0 to 6.7) | 3.7 to 6.7 |
+| | A tab, before | 51.6 (49.1 to 54.8) | 57.2 | 58 to 60 | 31% (24 to 41) | 4.4 to 7.7 |
+| | A tab, its swap no longer waiting for the refresh | 13.3 (12.3 to 14.9) | 18.6 | 60 | 28% (27 to 47) | 4.1 to 6.5 |
+| | A tab now | 11.6 (11.5 to 15.0) | 15.4 | 60 | 19% (18 to 37) | 3.8 to 5.2 |
+| Full-screen 60 fps motion | The viewer's window | 11.9 (11.4 to 14.9) | 18.6 | 58 to 60 | 7.5% (7.1 to 8.1) | 11.3 to 22.7 |
+| | A tab, before | 55.9 (54.4 to 57.2) | 62.8 | 52 to 56 | 40% (34 to 40) | 8.7 to 19.4 |
+| | A tab, its swap no longer waiting for the refresh | 18.8 (17.6 to 18.8) | 29.0 | 59 to 60 | 40% (37 to 42) | 14.4 to 18.6 |
+| | A tab now | 16.1 (16.1 to 17.7) | 27.3 | 60 | 31% (26 to 31) | 14.0 to 17.6 |
+
+What changed, and what each part was worth:
+
+- **The window's swap waited for the display's refresh** (eframe's
+  default). Under KWin that held each picture about 38 ms after the app
+  had drawn it, three refreshes; it was most of the difference from the
+  viewer, whose window never waited. The app's window now shows a
+  picture as soon as it is drawn and draws as soon as one arrives, and
+  everything else it draws (animations, the pointer over its controls)
+  waits until a refresh interval has passed since its last drawing
+  ([architecture](architecture.md#screens-inside-the-app)).
+- **Each picture was made RGBA on the processor** (3.6 to 4.9 ms a 1080p
+  picture under these loads) and uploaded whole, 8 MB a 1080p picture.
+  Now its planes are copied as the decoder left them (0.3 to 1.2 ms) and
+  uploaded as they are (3 MB at 4:2:0, about 0.9 ms of the window's
+  thread), and a shader makes them RGB as the window is drawn.
+- **A tab nobody sees** copied nothing before and now reads nothing back
+  either: with studio's tab behind server's, studio's pictures stayed on
+  the GPU (0.0 ms read back, against 2.1 to 2.3 ms), and the app used 3%
+  of a core against 6% (one run each, a still desktop).
+- **The same drawing through wgpu**, which the app uses on Windows and
+  the Mac, ran here on Vulkan in a build made for it: 11.8 and 11.2 ms
+  against 11.8 and 12.2 through OpenGL, in turn (load 9 to 14).
+- **On Wayland** eframe holds each drawing until the compositor's frame
+  callback. With the app as a Wayland window of the same private KWin,
+  a picture was presented 23 to 24 ms after capture, where the viewer's
+  window presents in 5.3 ms; a new picture is now drawn at once there,
+  and it takes 8 to 10 ms (the programs' own times, one run each: the
+  scope reads only an X display).
+
+**Where a tab still loses** to the viewer's window: 2.7 ms at the median
+on the still desktop and 4.2 on motion, and 13 to 23 points of a core.
+Each picture from a hardware decoder is read back into system memory
+(2.0 to 2.9 ms a 1080p picture, most of it waiting on the GPU), copied and
+uploaded again, where the viewer draws the decoder's own surface; and egui
+lays out and draws the whole window for each picture, about 1.5 ms of the
+2.4 ms the window's thread spends on one. Pop Out is the way to the
+viewer's numbers; the [backlog](backlog.md#tabs-on-the-gpu) has drawing
+the decoder's surface in a tab.
+
+**The delay a tab says** (its Session Bar, Statistics and Copy for AI)
+was taken when the picture was handed to egui, before it was drawn and
+shown: in two runs it said 9.5 and 16.6 ms where the scope read 45.0 and
+52.2. It is now taken once the window has presented the picture, as the
+viewer's is: 8.6 and 9 to 11 ms where the scope read 11.2 and 12.6, about
+3 ms under it, as the viewer's 5.6 ms is under the scope's 9.3 (the wait
+between the beacon drawing and the host capturing, and the X server's
+copy, which no time taken inside the programs sees). The Statistics menu
+now shows the delay the bar shows instead of a median over a longer
+window.
 
 ## A wlroots Desktop
 

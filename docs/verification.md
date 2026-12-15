@@ -302,6 +302,11 @@ into an issue, whatever it says.
   frames while hidden. A switch between two of its monitors of one size
   still opens a new duplication and encoder (`retarget` is X11's only),
   as before.
+- A screen in the app's tab drawn through wgpu on Direct3D 12: its planes
+  and `picture.wgsl`, D3D11VA's packed 4:4:4, the present that does not
+  wait for the refresh and the pacing of other drawings, and its delay
+  against the viewer's window. Linted, and the same code ran on Linux
+  through Vulkan.
 
 - The app on a real PC: the tray menu, When Closing the Window, the UAC
   prompt behind Keep Sharing at the Sign-In and Lock Screen, Admin Unlock,
@@ -704,6 +709,12 @@ release page. What it has not run:
 <a id="linux-host"></a>AMD and Intel graphics have a section of their own,
 [below](#amd-and-intel-graphics-on-linux).
 
+- The app's tabs on a real desktop: their delay against the viewer's
+  window on a monitor, under KDE and GNOME on X11 and on Wayland (measured
+  only on a rootful Xwayland, and on Wayland by the programs' own times
+  in a headless KWin), and tearing on an X11 desktop with no compositor,
+  which `PACE_VSYNC=1` stops.
+
 - A real Sway or Hyprland desktop: `wlr-screencopy` read at the stream's
   pace from a 144 Hz monitor (asked a little later after each picture),
   the host's processor beside the build before, and a change of format
@@ -1052,6 +1063,11 @@ owner's session, the iOS simulator and the Android emulator.
   ended panel in the emulator.
 
 ### The Mac, as Its Owner
+
+- **A screen in the app's tab drawn through wgpu on Metal:** its planes
+  made RGB by `picture.wgsl`, the present that does not wait for the
+  refresh, and drawings without a new picture held to one a refresh.
+  Linted on the Mac; the same code ran on Linux through Vulkan.
 
 - **The look:** full screen by the green button under the notch; motion
   at 120 Hz and with Reduce Motion; the title bar in full screen; the

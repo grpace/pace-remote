@@ -97,11 +97,18 @@ Most noticeable first. Each names the platforms it is for.
   about 20 ms a frame on the CPU, which caps the frame rate. The Linux
   system service already draws every monitor on the GPU
   ([performance](performance.md#the-system-services-console-on-the-gpu)).
-- <a id="tabs-on-the-gpu"></a>**Tabs drawn on the GPU** (the desktop app on
-  Linux, Windows and macOS). A screen in a tab is converted to RGBA on the
-  processor (3 to 4 ms a 1080p frame) after its picture is read back from
-  the GPU. Upload the planes and convert in a shader, then draw the
-  decoder's own surface, as the viewer's window does.
+- <a id="tabs-on-the-gpu"></a>**Tabs that draw the decoder's own surface**
+  (the desktop app on Linux, Windows and macOS). A tab uploads each
+  picture's planes and a shader makes them RGB, but a hardware decoder's
+  picture is read back into system memory first (2.0 to 2.9 ms a 1080p
+  picture), copied and uploaded again, which leaves a tab 3 to 4 ms and
+  13 to 23 points of a core behind the viewer's window
+  ([performance](performance.md#the-apps-tabs)). Drawing the surface in
+  egui's renderer takes sharing it across APIs: Vulkan Video's into OpenGL
+  (`GL_EXT_memory_object_fd` and a semaphore), D3D11VA's into wgpu's
+  Direct3D 12 (a shared handle), VideoToolbox's IOSurface into wgpu's
+  Metal. Short of that, the frame thread could write the planes straight
+  into a mapped upload buffer, which saves one copy.
 - **A Mac app that draws itself every 8 ms while a game controller is
   connected** (macOS) and a screen has the controllers: SDL hears of
   controllers there through the main thread's run loop, where Linux and

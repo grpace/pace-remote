@@ -56,6 +56,42 @@ impl Screen {
         Id::unique(("screen", self.id))
     }
 
+    /// The picture as egui's own texture, converted to RGBA here: where
+    /// the GPU can't take its planes (`picture::failed`).
+    fn rgba_texture(
+        &mut self,
+        ctx: &egui::Context,
+        planes: &super::picture::Planes,
+        filter: super::picture::Filter,
+    ) -> egui::TextureId {
+        let options = if filter == super::picture::Filter::Exact {
+            TextureOptions::NEAREST
+        } else {
+            TextureOptions::LINEAR
+        };
+        match &mut self.texture {
+            Some((texture, serial)) if *serial == planes.serial => texture.id(),
+            held => {
+                let mut image = ColorImage::filled(planes.size, Color32::BLACK);
+                planes.to_rgba(image.as_raw_mut());
+                match held {
+                    Some((texture, serial)) => {
+                        texture.set(image, options);
+                        *serial = planes.serial;
+                        texture.id()
+                    }
+                    None => {
+                        let texture =
+                            ctx.load_texture(format!("screen-{}", self.id), image, options);
+                        let id = texture.id();
+                        *held = Some((texture, planes.serial));
+                        id
+                    }
+                }
+            }
+        }
+    }
+
     /// Whether a picture came while none was wanted: the session is live
     /// even though nothing was drawn of it.
     pub(super) fn saw_unseen(&mut self) -> bool {
@@ -81,6 +117,7 @@ impl Screen {
         // the window only while it is. If any were skipped, a whole one
         // now, since on a still screen the next is a long time coming.
         self.frames.wanted.store(true, Ordering::Relaxed);
+        self.control.keep_on_gpu.store(false, Ordering::Relaxed);
         if self.saw_unseen() | std::mem::take(&mut self.skipped) {
             self.control.want_keyframe();
         }
@@ -173,18 +210,17 @@ impl Screen {
         let first = theme::animate(
             &ctx,
             Id::unique(("first-picture", self.id)),
-            self.texture.is_some(),
+            self.planes.is_some(),
             theme::Motion::Enter,
         );
-        let zoom = (self.texture.is_some() && self.full != [0, 0]).then(|| {
+        let zoom = (self.planes.is_some() && self.full != [0, 0]).then(|| {
             self.filled = self.fills(area, ppp);
-            let (view, exact) = place(self.full, area, ppp, self.filled);
+            let (view, _) = place(self.full, area, ppp, self.filled);
             // Zoomed in, the picture is drawn larger and the part that
             // shows is `view`: input goes through the same rectangle.
-            (view, exact, self.zoomed(view))
+            (view, self.zoomed(view))
         });
-        if let (Some(texture), Some((view, exact, rect))) = (self.texture.as_ref(), zoom) {
-            self.exact = exact && rect == view;
+        if let (Some(planes), Some((view, rect))) = (self.planes.clone(), zoom) {
             let tint = if self.live() {
                 Color32::WHITE
             } else {
@@ -193,26 +229,25 @@ impl Screen {
             .gamma_multiply(first);
             let clip = ui.clip_rect();
             ui.set_clip_rect(view.intersect(clip));
-            // At another size than the stream's, through the sharp scaler.
-            let sharp = super::sharp::wanted(self.picture, rect, ppp)
-                && super::sharp::paint(
-                    ui.painter(),
-                    ppp,
-                    super::sharp::Picture {
-                        texture: texture.id(),
-                        size: self.picture,
-                        rect,
-                        corners: rounded,
-                        tint,
-                        id: self.id,
-                    },
-                );
-            if !sharp {
+            // One to one, or through the sharp scaler at another size.
+            let filter = super::picture::Filter::of(self.picture, rect, ppp);
+            let drawn = super::picture::paint(
+                ui.painter(),
+                ppp,
+                &self.gpu,
+                super::picture::Draw {
+                    planes: planes.clone(),
+                    rect,
+                    corners: rounded,
+                    tint,
+                    filter,
+                },
+            );
+            if !drawn {
+                let texture = self.rgba_texture(&ctx, &planes, filter);
                 ui.painter().add(
-                    egui::epaint::RectShape::filled(rect, rounded, tint).with_texture(
-                        texture.id(),
-                        Rect::from_min_max(pos2(0.0, 0.0), pos2(1.0, 1.0)),
-                    ),
+                    egui::epaint::RectShape::filled(rect, rounded, tint)
+                        .with_texture(texture, Rect::from_min_max(pos2(0.0, 0.0), pos2(1.0, 1.0))),
                 );
             }
             // A file dragged over the window: where it goes if dropped.
@@ -1362,7 +1397,13 @@ impl Screen {
             facts.push(("Path", stats.path_label.clone(), false));
         }
         facts.extend([
-            ("Delay", ms(stats.latency_p50_ms), true),
+            // The delay the bar says, from the same frames.
+            (
+                "Delay",
+                self.meter()
+                    .map_or_else(|| ms(stats.delay_ms), |(_, d)| ms(d.as_secs_f64() * 1000.0)),
+                true,
+            ),
             ("Round Trip", ms(stats.rtt_ms), true),
             (
                 "Frame Rate",

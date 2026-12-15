@@ -83,6 +83,13 @@ void main() {\n\
 /// (`at`), or, `modern`, GLSL 1.40 and ES 3.00 (core profiles), whose
 /// vertex shader makes a strip over the viewport from `gl_VertexID` alone.
 pub fn glsl(es: bool, modern: bool, main: &str) -> (String, String) {
+    glsl_with(es, modern, "", main)
+}
+
+/// [`glsl`], with `head` put before the scaler: where a caller defines
+/// `PICTURE_AT(x, y)`, the color of a stream pixel, when its picture is
+/// not one RGB texture (the app's tabs draw YUV planes).
+pub fn glsl_with(es: bool, modern: bool, head: &str, main: &str) -> (String, String) {
     let version = match (es, modern) {
         (false, false) => "#version 110\n",
         (true, false) => "#version 100\n",
@@ -110,6 +117,6 @@ pub fn glsl(es: bool, modern: bool, main: &str) -> (String, String) {
     };
     (
         format!("{version}{vertex}"),
-        format!("{version}{precision}{out}{GLSL_FRAGMENT}{main}"),
+        format!("{version}{precision}{out}{head}{GLSL_FRAGMENT}{main}"),
     )
 }

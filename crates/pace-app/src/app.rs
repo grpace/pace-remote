@@ -484,9 +484,9 @@ impl App {
                 .parent()
                 .unwrap_or(std::path::Path::new(".")),
         );
-        // The sharp scaler's way to the pictures' textures (wgpu only).
+        // The screens' way to the GPU for their pictures (wgpu only).
         #[cfg(not(target_os = "linux"))]
-        crate::screen::install_sharp(cc);
+        crate::screen::install_picture(cc);
         theme::install_fonts(&cc.egui_ctx);
         cc.egui_ctx.add_plugin(crate::corners::Continuous);
         let rt = tokio::runtime::Builder::new_multi_thread()
@@ -1108,6 +1108,8 @@ impl eframe::App for App {
 
     fn ui(&mut self, ui: &mut Ui, _frame: &mut eframe::Frame) {
         let ctx = ui.ctx().clone();
+        // What closed screens left on the GPU.
+        crate::screen::sweep_pictures(&ctx);
         // A person coming back to the window looks at the cards: they are
         // checked at once, not at the next of the every-ten-seconds probes,
         // so one says Open on laptop the moment it matters.

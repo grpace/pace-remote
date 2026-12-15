@@ -11546,7 +11546,7 @@ limitations under the License.
 Used by:
 
 - [vte 0.15.0](https://github.com/alacritty/vte)
-- [ab_glyph 0.2.32](https://github.com/alexheretic/ab-glyph)
+- [ab_glyph 0.2.33](https://github.com/alexheretic/ab-glyph)
 - [ab_glyph_rasterizer 0.1.10](https://github.com/alexheretic/ab-glyph)
 - [accesskit 0.25.2](https://github.com/AccessKit/accesskit)
 - [accesskit_atspi_common 0.21.1](https://github.com/AccessKit/accesskit)
@@ -11610,7 +11610,7 @@ Used by:
 - [objc2-quartz-core 0.3.2](https://github.com/madsmtm/objc2)
 - [objc2-ui-kit 0.3.2](https://github.com/madsmtm/objc2)
 - [objc2-uniform-type-identifiers 0.3.2](https://github.com/madsmtm/objc2)
-- [owned_ttf_parser 0.25.1](https://github.com/alexheretic/owned-ttf-parser)
+- [owned_ttf_parser 0.25.3](https://github.com/alexheretic/owned-ttf-parser)
 - [pageant 0.2.5](https://github.com/warp-tech/russh)
 - [pastey 0.2.3](https://github.com/as1100k/pastey)
 - [pin-project-lite 0.2.19](https://github.com/taiki-e/pin-project-lite)

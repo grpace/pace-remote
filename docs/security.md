@@ -1342,7 +1342,7 @@ SHA-256.
   holds no secret it does not use: the tool that signs the nightly manifest is built in a job that
   builds no third-party C library, and the signing keys reach only the steps that sign, in GitHub
   environments of their own.
-- **The package channels** (apt and dnf today; the AUR and Homebrew are planned) carry a stable release only after its
+- **The package channels** (apt, dnf and Homebrew today; the AUR is planned) carry a stable release only after its
   `stable.json` verifies with the stable key, and only the files it names, with the same SHA-256.
   The dnf repository's metadata is signed and checked (`repo_gpgcheck`).
 - **Each machine updates itself.** No device can tell another to update.

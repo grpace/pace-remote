@@ -43,8 +43,16 @@ against Linux computers over a tailnet.
 
 ![The disk image in Finder: the Pace Remote app beside a link to Applications](images/macos/disk-image.png)
 
-It needs nothing from Homebrew. A Homebrew cask (`brew install
-grpace/tap/pace-remote`) is planned. To build the disk image yourself, run
+It needs nothing from Homebrew, and Homebrew can install it too (Apple
+silicon), kept current by each stable release. Homebrew asks you to trust a
+tap that isn't its own first:
+
+```sh
+brew tap grpace/tap && brew trust grpace/tap
+brew install --cask pace-remote
+```
+
+To build the disk image yourself, run
 `scripts/package.sh macos` on a Mac (`--arch x86_64` for Intel;
 [packaging](../packaging/README.md)).
 

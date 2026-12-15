@@ -23,7 +23,7 @@ pace update --auto off                     # the default: only when asked
 - **stable:** tagged releases, signed with a key that never leaves the
   maintainer's machine. Its `stable.json` also names
   each `.deb` and `.rpm`, under its own file name, so that the apt and dnf
-  repositories (and the planned AUR package and Homebrew cask) can check
+  repositories, the Homebrew cask (and the planned AUR package) can check
   every file they carry against it: they feed nothing the signed manifest
   does not name (packaging/README.md,
   "Release Channels").

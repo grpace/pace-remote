@@ -17,8 +17,8 @@ name: channels
 #                          passphrase (gpg --armor --export-secret-keys KEYID)
 #   AUR_SSH_KEY            the private SSH key of the AUR account that owns
 #                          pace-remote-bin
-#   HOMEBREW_TAP_TOKEN     a fine-grained token that can push to
-#                          grpace/homebrew-tap (contents: read and write)
+#   HOMEBREW_TAP_DEPLOY_KEY the private half of a deploy key with write
+#                          access to grpace/homebrew-tap alone
 #
 # Nothing is fed until the release's stable.json, signed offline with the
 # stable key, verifies with the keys built into the programs (pace-release
@@ -78,7 +78,7 @@ jobs:
           fi
           echo "tag=$TAG" >> "$GITHUB_OUTPUT"
           echo "version=${TAG#v}" >> "$GITHUB_OUTPUT"
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       # The release's manifest, checked against the keys built into the
       # programs: a stable one verifies only with the stable key.
       - name: Verify stable.json
@@ -94,7 +94,7 @@ jobs:
           python3 -c 'import json, sys; m = json.load(open(sys.argv[1])); sys.exit(m["channel"] != "stable" or m["version"] != sys.argv[2])' \
             verified/manifest.json "$VERSION" \
             || { echo "::error::stable.json is not a stable manifest for $VERSION"; exit 1; }
-      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: verified-manifest
           path: verified/manifest.json
@@ -124,9 +124,9 @@ jobs:
       - if: steps.key.outputs.have == 'true'
         run: dnf install -y --setopt=install_weak_deps=False git gh tar gzip python3 dpkg createrepo_c rpm-sign gnupg2
       - if: steps.key.outputs.have == 'true'
-        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - if: steps.key.outputs.have == 'true'
-        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: verified-manifest
           path: ${{ runner.temp }}/verified
@@ -150,7 +150,7 @@ jobs:
             --out site --key "$key" --url "https://${owner,,}.github.io/$name"
           rm -rf "$GNUPGHOME"
       - if: steps.key.outputs.have == 'true'
-        uses: actions/upload-pages-artifact@56afc609e74202658d3ffba0e8f6dda462b719fa # v3.0.1
+        uses: actions/upload-pages-artifact@fc324d3547104276b827a68afc52ff2a11cc49c9 # v5.0.0
         with:
           path: site
 
@@ -159,6 +159,7 @@ jobs:
     if: needs.linux-repository.outputs.built == 'true'
     runs-on: ubuntu-latest
     permissions:
+      actions: read
       pages: write
       id-token: write
     environment:
@@ -166,7 +167,7 @@ jobs:
       url: ${{ steps.deploy.outputs.page_url }}
     steps:
       - id: deploy
-        uses: actions/deploy-pages@d6db90164ac5ed86f2b6aed7e0febac5b3c0c03e # v4.0.5
+        uses: actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346 # v5.0.1
 
   aur:
     needs: plan
@@ -186,9 +187,9 @@ jobs:
             echo "have=true" >> "$GITHUB_OUTPUT"
           fi
       - if: steps.key.outputs.have == 'true'
-        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - if: steps.key.outputs.have == 'true'
-        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: verified-manifest
           path: ${{ runner.temp }}/verified
@@ -228,22 +229,22 @@ jobs:
     runs-on: ubuntu-latest
     environment: channels-homebrew
     env:
-      HOMEBREW_TAP_TOKEN: ${{ secrets.HOMEBREW_TAP_TOKEN }}
+      HOMEBREW_TAP_DEPLOY_KEY: ${{ secrets.HOMEBREW_TAP_DEPLOY_KEY }}
       TAG: ${{ needs.plan.outputs.tag }}
       VERSION: ${{ needs.plan.outputs.version }}
     steps:
       - id: key
         run: |
-          if [ -z "$HOMEBREW_TAP_TOKEN" ]; then
-            echo "::notice::HOMEBREW_TAP_TOKEN is not set: the cask in grpace/homebrew-tap was not updated"
+          if [ -z "$HOMEBREW_TAP_DEPLOY_KEY" ]; then
+            echo "::notice::HOMEBREW_TAP_DEPLOY_KEY is not set: the cask in grpace/homebrew-tap was not updated"
             echo "have=false" >> "$GITHUB_OUTPUT"
           else
             echo "have=true" >> "$GITHUB_OUTPUT"
           fi
       - if: steps.key.outputs.have == 'true'
-        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - if: steps.key.outputs.have == 'true'
-        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: verified-manifest
           path: ${{ runner.temp }}/verified
@@ -258,7 +259,14 @@ jobs:
       - if: steps.key.outputs.have == 'true'
         name: Bump and push the cask
         run: |
-          git clone "https://x-access-token:${HOMEBREW_TAP_TOKEN}@github.com/grpace/homebrew-tap.git" "$RUNNER_TEMP/tap"
+          # A deploy key that can write to grpace/homebrew-tap alone, and
+          # GitHub's host key as api.github.com/meta publishes it.
+          mkdir -p ~/.ssh && chmod 700 ~/.ssh
+          printf '%s\n' "$HOMEBREW_TAP_DEPLOY_KEY" > ~/.ssh/tap
+          chmod 600 ~/.ssh/tap
+          echo "github.com ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIOMqqnkVzrm0SdG6UOoqKLsabgH5C9okWi0dh2l9GKJl" > ~/.ssh/known_hosts
+          export GIT_SSH_COMMAND="ssh -i ~/.ssh/tap -o IdentitiesOnly=yes -o StrictHostKeyChecking=yes"
+          git clone git@github.com:grpace/homebrew-tap.git "$RUNNER_TEMP/tap"
           packaging/channels/homebrew.sh "$VERSION" "$RUNNER_TEMP/pace-remote-$VERSION-macos-arm64.dmg" "$RUNNER_TEMP/tap"
           cd "$RUNNER_TEMP/tap"
           git add Casks/pace-remote.rb

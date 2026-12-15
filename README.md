@@ -44,7 +44,7 @@ One file for each device, from the
 | Debian 13, Ubuntu 26.04 | `.deb` (amd64, arm64), or the [apt repository](docs/linux.md#install) |
 | Any other Linux | AppImage (x86_64, aarch64) |
 | Windows 11 | Installer ([not signed yet](docs/windows.md#install)) |
-| macOS 13 and later | Disk image, signed and notarized by Apple. Apple silicon; an Intel build is on the release page too, not yet run on Intel hardware |
+| macOS 13 and later | Disk image, signed and notarized by Apple, or [Homebrew](docs/macos.md#install). Apple silicon; an Intel build is on the release page too, not yet run on Intel hardware |
 | iPhone, iPad | [Public beta on TestFlight](https://testflight.apple.com/join/tZ6TfWzc); the full App Store release is coming soon |
 | Android 8.0 and later | APK, signed with the project's key; Google Play is coming soon |
 

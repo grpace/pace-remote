@@ -439,6 +439,9 @@ jobs:
           java-version: "21"
       - if: steps.key.outputs.have == 'true'
         uses: android-actions/setup-android@9fc6c4e9069bf8d3d10b2204b1fb8f6ef7065407 # v3.2.2
+        # Its default list asks for "tools", which the SDK no longer has.
+        with:
+          packages: platform-tools
       - if: steps.key.outputs.have == 'true'
         run: sdkmanager "ndk;27.2.12479018" "platforms;android-37.0" "build-tools;36.0.0"
       # The Tailscale built into the app (tailnet.aar, through gomobile).

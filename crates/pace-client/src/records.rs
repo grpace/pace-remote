@@ -755,7 +755,7 @@ pub struct SessionStats {
 /// panel over the place of its picture (`Session::no_picture`).
 #[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
 pub struct NoPicturePanel {
-    /// "No Picture From studio", "Can't Decode the Picture From studio".
+    /// "No picture from studio", "Can't decode the picture from studio".
     pub title: String,
     /// What the computer said, or how long nothing has come, and what to do.
     pub body: String,

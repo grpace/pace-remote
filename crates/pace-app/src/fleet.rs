@@ -1438,10 +1438,15 @@ impl App {
         }
     }
 
-    /// Opens `member`'s screen in a window of its own (`pace-viewer`), in
-    /// full screen when `full`: Pop Out. The session it had in a tab has
-    /// been closed by then.
-    pub fn open_window(&mut self, member: &Member, take_over: bool, full: bool) {
+    /// Opens `member`'s screen in a window of its own (`pace-viewer`), with
+    /// what its tab had on (`carried`): Pop Out. The session it had in a
+    /// tab has been closed by then.
+    pub fn open_window_carrying(
+        &mut self,
+        member: &Member,
+        take_over: bool,
+        carried: Option<ops::Carried>,
+    ) {
         let Some(address) = member.address.clone() else {
             return;
         };
@@ -1487,9 +1492,9 @@ impl App {
             take_over,
             id,
             address,
-            clipboard: self.settings.share_clipboard,
+            clipboard: carried.map_or(self.settings.share_clipboard, |c| c.clipboard),
             codec: self.settings.video_codec,
-            fullscreen: full,
+            carried: carried.unwrap_or_default(),
             at: self.window_middle,
             stop,
             focus,
@@ -1573,7 +1578,10 @@ impl App {
                     error,
                 } => self.set_address_dialog(ui, member, address, error),
                 Dialog::LeaveFleet => self.leave_fleet_dialog(ui),
-                Dialog::ConfirmHide => self.confirm_hide_dialog(ui),
+                Dialog::ConfirmClose { quit } => {
+                    let quit = *quit;
+                    self.confirm_close_dialog(ui, quit)
+                }
                 Dialog::RenameShell { tab, name } => self.rename_shell_dialog(ui, *tab, name),
                 Dialog::QuickLook { tab, path, texture } => {
                     self.quick_look_dialog(ui, *tab, path, texture)
@@ -2677,39 +2685,53 @@ impl App {
         true
     }
 
-    fn confirm_hide_dialog(&mut self, ui: &mut Ui) -> bool {
-        let tabs = self.work.tabs.len();
-        let transfers = self.work.transfers.running();
-        widgets::dialog_title(ui, "Hide to Tray?");
-        let detail = match (tabs, transfers) {
-            (t, f) if t > 0 && f > 0 => format!(
-                "You have {t} open {} and {f} active file {}. Hiding to the tray on Wayland \
-                 closes this window and disconnects them.",
-                if t == 1 { "session" } else { "sessions" },
-                if f == 1 { "transfer" } else { "transfers" },
-            ),
-            (t, _) if t > 0 => format!(
-                "You have {t} open {}. Hiding to the tray on Wayland closes this window and \
-                 disconnects {}.",
-                if t == 1 { "session" } else { "sessions" },
-                if t == 1 { "it" } else { "them" },
-            ),
-            (_, f) => format!(
-                "You have {f} active file {}. Hiding to the tray on Wayland closes this window \
-                 and stops {}.",
-                if f == 1 { "transfer" } else { "transfers" },
-                if f == 1 { "it" } else { "them" },
-            ),
+    /// Before closing the window ends what is open: Quit Pace Remote?, or
+    /// Hide Pace Remote? where it goes to the tray. Keep Open is the
+    /// default, so Enter or a slip keeps everything.
+    fn confirm_close_dialog(&mut self, ui: &mut Ui, quit: bool) -> bool {
+        let (computers, transfers) = self.closing_ends(quit);
+        widgets::dialog_title(
+            ui,
+            if quit {
+                "Quit Pace Remote?"
+            } else {
+                "Hide Pace Remote?"
+            },
+        );
+        // "studio", "studio and server", "studio, server and den".
+        let names = match computers.split_last() {
+            Some((last, [])) => last.clone(),
+            Some((last, rest)) => format!("{} and {last}", rest.join(", ")),
+            None => String::new(),
+        };
+        let stops = match transfers {
+            0 => String::new(),
+            1 => "1 file transfer".to_owned(),
+            n => format!("{n} file transfers"),
+        };
+        let detail = match (computers.is_empty(), stops.is_empty()) {
+            (false, true) => format!("This disconnects {names}."),
+            (false, false) => format!("This disconnects {names} and stops {stops}."),
+            (true, _) => format!("This stops {stops}."),
         };
         widgets::sentence(ui, detail);
         let mut keep = true;
         widgets::dialog_buttons_in_order(ui, |ui| {
-            if Button::secondary("Keep Open").show(ui).clicked() {
+            let stay = Button::secondary("Keep Open").show(ui);
+            if ui.memory(|m| m.focused().is_none()) {
+                stay.request_focus();
+            }
+            if stay.clicked() {
                 keep = false;
             }
-            if Button::danger("Hide and Disconnect").show(ui).clicked() {
+            let go = if quit { "Quit" } else { "Hide and Disconnect" };
+            if Button::danger(go).show(ui).clicked() {
                 let ctx = ui.ctx().clone();
-                self.hide(&ctx);
+                if quit {
+                    self.quit();
+                } else {
+                    self.hide(&ctx);
+                }
                 keep = false;
             }
         });

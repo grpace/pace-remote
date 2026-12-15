@@ -64,8 +64,12 @@ picture; one that needs you carries the button that answers it.
 
 Closing the window follows **When Closing the Window** (default: keeps the
 app running in the tray, or the menu bar on a Mac, genuinely hiding the
-Wayland toplevel on Linux instead of minimizing it, and asking first on
-Wayland if live sessions or file transfers are open). The window leaves the
+Wayland toplevel on Linux instead of minimizing it). With computers open in
+tabs it asks first, **Keep Open** being the default: "Hide Pace Remote? This
+disconnects studio and server.", or "Quit Pace Remote?" where closing quits.
+Hiding ends the screens' sessions on every system, since nobody sees them,
+and keeps terminals and file transfers going except on Wayland, where the
+window itself closes; quitting ends them all, and says so. The window leaves the
 taskbar with it, and on a Mac the app leaves the Dock too, so nothing looks
 open that isn't; the menu bar item stays. Opening Pace Remote again (from
 the Finder, Launchpad or Spotlight on a Mac, the Start menu or launcher
@@ -115,9 +119,11 @@ screen you last clicked, which the grid outlines. Copy on one computer,
 click another, and paste there.
 
 **Pop Out** moves a screen to a window of its own, on the monitor the app
-is on. A window of its own draws straight from the GPU where it can, while a
-tab copies each picture through memory, so pop out for a game or the lowest
-delay. **Back to Pace Remote** in its **More** menu returns it to a tab.
+is on, with what its tab had on: muted or not, the clipboard choice, Capture
+Keys, a second screen. A window of its own draws straight from the GPU where
+it can, while a tab copies each picture through memory, so pop out for a
+game or the lowest delay. **Back to Pace Remote** in its **More** menu
+returns it to a tab.
 
 **Full Screen** gives the computer's screen the whole display, as if you
 were sitting at it. It is one press from a screen's bar in a tab, the tab's
@@ -126,8 +132,10 @@ green button and a desktop's own full-screen key or window menu do the same.
 
 - **Every key goes to the computer,** Alt+Tab and the Super (Windows) keys
   included. Ctrl+Alt+Shift+F leaves, and resting the pointer on the top
-  edge brings the Session Bar down (under the menu bar on a Mac). Full
-  screen started from a tab goes back to that tab when it ends.
+  edge brings the Session Bar down (under the menu bar on a Mac). From a
+  tab, the app's own window goes full screen with the sidebar and the tabs
+  away, the same session going on, and leaving brings the tab back as it
+  was.
 - **Nothing but the picture.** The pointer hides when it rests, and only the
   first time on a device does a quiet notice say how to leave. Where the
   picture's shape is not the display's, the bars around it are the near-black
@@ -159,9 +167,17 @@ that needs the Accessibility permission for Cmd+Tab. **Lock the Mouse**, in
 the tab's **More** menu or Ctrl+Alt+Shift+R, keeps the pointer in the picture
 and sends how far the mouse moves, for games and 3D programs.
 
+**Fit to Window** and **Actual Size**, in the Session Bar's **More** menu,
+decide how a computer's screen smaller than the space shows: as large as the
+space allows, or one of its pixels on one of this screen's, sharpest, with a
+border. Each is remembered for the computer, in the app and a window of its
+own alike. Until you choose, full screen and a window of its own fill, and
+a tab fills when the picture would grow by half or so (1.4 times).
+
 **Picture**, in the same menu on the desktop and on the Session Bar on a
 phone or tablet, is remembered for each computer, a window of its own included,
-and takes effect at once:
+and takes effect at once. Each preset says under its name what it gives and
+gives up:
 
 | Preset | Frame rate | Ceiling | On a slow link |
 |---|---|---|---|
@@ -218,7 +234,10 @@ Tailscale without a local daemon API), `Direct`, or `Loopback`—codec,
 bitrate, and delay, with [Copy for
 AI](troubleshooting.md#asking-for-help) at their foot, and Here Now with Disconnect Others) and Disconnect. While
 it is closed, a small handle at the top middle of the picture shows where it
-is; click it to bring the bar down. Invite a Guest… in a
+is; click it to bring the bar down. Ctrl+Alt+Shift+M opens it from the
+keyboard, its first button taking the keys (Tab walks them, Escape gives them
+back to the picture). Each tile of Show All Side by Side has a bar of its own.
+Invite a Guest… in a
 window of its own opens Invite a Guest in the app's window. With the mouse locked, the
 computer's own pointer is drawn in the picture, for a game's menu that shows
 none of its own.
@@ -370,7 +389,7 @@ studio --my-size`.
 used as a second screen, only ever shows that screen. Turning the device
 on its side turns the screen with it, and its windows stay. If the screen
 cannot be made, or made again (when the device turns, or after the
-computer sleeps), the device shows **No Picture From studio** with the
+computer sleeps), the device shows **No picture from studio** with the
 computer's reason and **Try Again**, never one of the computer's own
 monitors, and its taps and keys reach nothing until the screen is back.
 Blanked monitors stay blank meanwhile.

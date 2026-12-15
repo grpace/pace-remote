@@ -5,6 +5,10 @@
 
 use super::*;
 
+/// What dims a frozen picture under a banner: black at about half, as the
+/// app's tab draws its picture at a gray of 110.
+const FROZEN_SHADE: [u8; 4] = [0, 0, 0, 145];
+
 /// What a pass draws over the picture, and when it next needs drawing for
 /// what moves there.
 pub(super) struct Look {
@@ -340,6 +344,22 @@ impl View<'_> {
             dy: 0.0,
         };
         let rise = painter.px(motion::rise());
+        // Under a banner the last picture stays, dimmed as the app's tab
+        // dims it: it is not what the computer shows now.
+        if banner_shown > 0.0 {
+            let at = pass.placement;
+            painter.with(banner_shown, 0.0, |p| {
+                p.fill(
+                    crate::overlay::Rect {
+                        x: at.x,
+                        y: at.y,
+                        w: at.w,
+                        h: at.h,
+                    },
+                    FROZEN_SHADE,
+                )
+            });
+        }
         // Floating things travel their last 4 points the way they
         // open: the bar and the banner down from the top edge, the
         // panel and a notice up into place.
@@ -362,6 +382,10 @@ impl View<'_> {
                         .iter()
                         .map(|b| (b.label.as_str(), crate::session_bar::PanelAct::of(b.act)))
                         .collect();
+                    // Busy while a Reconnect Now runs.
+                    let attempting = self
+                        .quiet_retry
+                        .is_some_and(|at| at.elapsed() < Duration::from_secs(10));
                     painter.with(banner_shown, from_top(banner_shown), |p| {
                         self.banner.draw(
                             p,
@@ -370,8 +394,8 @@ impl View<'_> {
                             &quiet.title,
                             &quiet.body,
                             &offers,
-                            false,
-                            "",
+                            attempting,
+                            &quiet.attempting,
                         )
                     });
                     self.last_banner = Some((quiet.title.clone(), quiet.body.clone()));
@@ -613,6 +637,7 @@ impl View<'_> {
                         .touchscreen
                         .present()
                         .then(|| (self.touchscreen.trackpad(), self.touchscreen.pad_shown())),
+                    filled: self.filled,
                 },
             );
             (painter.alpha, painter.dy) = (1.0, 0.0);

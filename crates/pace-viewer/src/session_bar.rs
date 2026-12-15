@@ -68,6 +68,9 @@ pub struct MenuShape {
     pub picture: Option<pace_client::PicturePreset>,
     /// The Picture row is open, its presets under it.
     pub picture_open: bool,
+    /// Whether the picture is drawn larger than its pixels to fill the
+    /// window: Fit to Window checked, else Actual Size.
+    pub filled: bool,
     /// On a touchscreen: Trackpad and Touch Controller, and Edit Layout
     /// while the controller shows.
     pub touch: Option<(bool, bool)>,
@@ -108,8 +111,17 @@ pub fn menu_actions(shape: &MenuShape) -> Vec<Action> {
             );
         }
     }
+    // Fit to Window or Actual Size, remembered for the computer.
+    rows.extend([
+        Action::Size(pace_client::monitors::PictureSize::Fit),
+        Action::Size(pace_client::monitors::PictureSize::Actual),
+    ]);
     rows
 }
+
+/// The More menu's least width while the presets show, in points: their
+/// descriptions read in two or three lines.
+const MENU_HINT_WIDTH: f32 = 320.0;
 
 /// A menu row's corner: inside the menu's, 4 in.
 const MENU_ROW_CORNER: f32 = brand::radius::concentric(brand::radius::CARD, brand::space::S1);
@@ -780,6 +792,7 @@ fn menu(
         mic: state.microphone.is_some(),
         picture: state.picture,
         picture_open: extras.picture_open && state.picture.is_some(),
+        filled: state.filled,
         touch: state.touch,
     };
     let mut rows: Vec<Row> = Vec::with_capacity(16);
@@ -873,6 +886,10 @@ fn menu(
                 let on = shape.picture == Some(preset);
                 (on.then_some(Icon::Check), preset.name().into(), &[], on)
             }
+            Action::Size(size) => {
+                let on = (size == pace_client::monitors::PictureSize::Fit) == shape.filled;
+                (on.then_some(Icon::Check), size.label().into(), &[], on)
+            }
             _ => continue,
         };
         rows.push(row);
@@ -885,6 +902,7 @@ fn menu(
         .position(|a| *a == Action::RelativeMouse)
         .unwrap_or(rows.len());
     let picture_at = actions.iter().position(|a| *a == Action::PictureMenu);
+    let size_at = actions.iter().position(|a| matches!(a, Action::Size(_)));
     extras.shape = shape;
     extras.menu_rows.clear();
     // Here Now, under the rows: who else has this computer open.
@@ -915,6 +933,37 @@ fn menu(
                 .fold(0.0, f32::max),
         )
         .max(px(brand::size::SIDEBAR) - pad * 2.0);
+    // The presets say what each gives and gives up, under its name,
+    // before one is chosen: wide enough for that to read in a few lines.
+    let presets_open = actions.iter().any(|a| matches!(a, Action::Preset(_)));
+    let inner = if presets_open {
+        inner.max(px(MENU_HINT_WIDTH))
+    } else {
+        inner
+    };
+    let hint_w = inner - side - gap * 3.0;
+    let small = p.line_of(kit::SMALL);
+    let hints: Vec<Vec<String>> = actions
+        .iter()
+        .map(|a| match a {
+            Action::Preset(i) => p.wrap(
+                pace_client::PicturePreset::ALL[*i as usize].says(),
+                kit::SMALL,
+                hint_w,
+            ),
+            _ => Vec::new(),
+        })
+        .collect();
+    let heights: Vec<f32> = hints
+        .iter()
+        .map(|h| {
+            if h.is_empty() {
+                row
+            } else {
+                row + small * h.len() as f32 + px(brand::space::S1)
+            }
+        })
+        .collect();
     let w = inner + pad * 2.0;
     // Its left edge on the button's, unless that would put it past the
     // window's right edge: then it keeps 8 from that edge.
@@ -922,8 +971,9 @@ fn menu(
         x: x.min(output.0 - px(brand::space::S2) - w).max(0.0),
         y: top,
         w,
-        h: row * rows.len() as f32
-            + divider * (1 + usize::from(picture_at.is_some())) as f32
+        h: heights.iter().sum::<f32>()
+            + divider
+                * (1 + usize::from(picture_at.is_some()) + usize::from(size_at.is_some())) as f32
             + here_h
             + pad * 2.0,
     };
@@ -932,7 +982,7 @@ fn menu(
     let mut y = r.y + pad;
     for (i, (icon, label, keys, chosen)) in rows.iter().enumerate() {
         let chosen = *chosen;
-        if i == checkable || Some(i) == picture_at {
+        if i == checkable || Some(i) == picture_at || Some(i) == size_at {
             y += px(brand::space::S1);
             p.fill(
                 Rect {
@@ -949,9 +999,9 @@ fn menu(
             x: r.x + pad,
             y,
             w: r.w - pad * 2.0,
-            h: row,
+            h: heights[i],
         };
-        y += row;
+        y += heights[i];
         extras.menu_rows.push(rr);
         if extras.menu_hover == Some(i) || (keyboard && extras.menu_focus == i) {
             p.round_rect(rr, px(MENU_ROW_CORNER), color::HOVER);
@@ -986,6 +1036,11 @@ fn menu(
         if !keys.is_empty() {
             let kw = p.keys_width(keys);
             p.keys(keys, rr.x + rr.w - gap - kw, cy, false);
+        }
+        let mut hy = rr.y + row - px(brand::space::S1);
+        for line in &hints[i] {
+            p.say(line, kit::SMALL, x + side + gap, hy, color::MUTED);
+            hy += small;
         }
     }
     // Here Now: the other devices that have this computer open, as the
@@ -1344,6 +1399,24 @@ fn monitor_menu(
                 // What Pace Remote made, not a monitor the computer has.
                 p.dashed(t, px(1.0).max(1.0), px(4.0), border);
             }
+            // Its number, as its row names it ("Monitor 2"), where it fits.
+            if !tile.label.is_empty() {
+                let (lw, lh) = (p.width_of(&tile.label, kit::LABEL), p.line_of(kit::LABEL));
+                if lw < t.w && lh < t.h {
+                    let ink = if tile.chosen {
+                        color::ACCENT_TEXT
+                    } else {
+                        color::MUTED
+                    };
+                    p.say(
+                        &tile.label,
+                        kit::LABEL,
+                        (t.x + (t.w - lw) / 2.0).round(),
+                        (t.y + (t.h - lh) / 2.0).round(),
+                        ink,
+                    );
+                }
+            }
             if tile.monitor.is_some() {
                 extras.monitor_tiles.push(t);
             }
@@ -1441,6 +1514,25 @@ fn monitor_menu(
             side / 2.0,
             color::BORDER_STRONG,
         );
+        // A hairline where rows are cut off, above or below, so a line cut
+        // in half reads as more to scroll to, not as the menu's end.
+        let line = |p: &mut Painter, y: f32| {
+            p.fill(
+                Rect {
+                    x: r.x + pad,
+                    y,
+                    w: r.w - pad * 2.0,
+                    h: px(1.0).max(1.0),
+                },
+                color::BORDER,
+            )
+        };
+        if extras.monitor_scroll > 0.0 {
+            line(p, seen_top);
+        }
+        if extras.monitor_scroll < extras.monitor_most {
+            line(p, seen_bottom - px(1.0).max(1.0));
+        }
     }
 }
 

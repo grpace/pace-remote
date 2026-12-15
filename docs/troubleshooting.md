@@ -67,7 +67,7 @@ advice.
 | `the computer's screen went away` | The user logged out or the display manager restarted. Connect again once someone is signed in |
 | `nobody is signed in to a desktop on this computer` | The host runs as a service and nobody is signed in. Sign in, or use **Keep Sharing at the Sign-In and Lock Screen** |
 | `the computer stopped sharing its screen: …` | Capture or the encoder failed. Connect again, and if it repeats, run `pace doctor` there |
-| **No Picture From desk** | The connection works and no picture comes. The message names the stage. Run `pace doctor` there; on a Mac, check Screen Recording. If it is the encoder, change the screen's resolution or turn sharing off and on |
+| **No picture from desk** | The connection works and no picture comes. The message names the stage. Run `pace doctor` there; on a Mac, check Screen Recording. If it is the encoder, change the screen's resolution or turn sharing off and on |
 
 ## Messages on the Computer
 

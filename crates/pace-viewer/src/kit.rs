@@ -433,6 +433,12 @@ impl Painter<'_> {
         width
     }
 
+    /// `text` in lines no wider than `max` output pixels, in `style`.
+    pub fn wrap(&self, text: &str, style: Style, max: f32) -> Vec<String> {
+        self.font
+            .wrap_in(style.face, text, self.px(style.size), max)
+    }
+
     pub fn width_of(&self, text: &str, style: Style) -> f32 {
         self.font.width_in(style.face, text, self.px(style.size))
     }

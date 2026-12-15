@@ -292,6 +292,10 @@ pub(super) struct Pointer {
 /// How long the pointer rests on the top edge before the bar opens, so
 /// passing over it on the way to the title bar does not open it.
 pub(super) const HOT_EDGE_DWELL: Duration = Duration::from_millis(300);
+/// How near a window's top the pointer opens the bar, in window units,
+/// when it is not full screen: the title bar above takes a pointer that
+/// overshoots, so the very last row is too thin a target.
+pub(super) const WINDOW_TOP_EDGE: f32 = 6.0;
 /// How near the window's top a finger opens the bar, in window units: a
 /// finger cannot rest on the very last row of pixels as a pointer can.
 pub(super) const TOUCH_TOP_EDGE: f32 = 12.0;

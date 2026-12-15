@@ -184,10 +184,13 @@ pub struct ConnectArgs {
     /// middle. By default the display under the pointer.
     #[arg(long, value_parser = parse_point, allow_hyphen_values = true, hide = true)]
     pub at: Option<(i32, i32)>,
-    /// The app's Full Screen, from a tab: leaving full screen goes back
-    /// to that tab.
+    /// Start with the sound muted, as the app's tab had it (Pop Out).
     #[arg(long, hide = true)]
-    pub from_tab: bool,
+    pub muted: bool,
+    /// Start with every key going to the computer, Capture Keys on, as
+    /// the app's tab had it (Pop Out).
+    #[arg(long, hide = true)]
+    pub capture_keys: bool,
     /// The viewer's data directory, for what its window remembers on this
     /// device (that the full screen hint was said). Set before connecting.
     #[arg(skip)]
@@ -820,6 +823,10 @@ fn connect(
     #[cfg(target_os = "linux")]
     display_lost::watch(&session, &handoff.control);
     audio.attach(&session);
+    // Muted in the app's tab it came from (Pop Out): muted here too.
+    if args.muted {
+        audio.set_muted(true);
+    }
     // A guest shares nothing with the computer.
     session.set_clipboard_shared(!args.no_clipboard && args.guest.is_none());
     session.set_controller_listener(Some(bridge));

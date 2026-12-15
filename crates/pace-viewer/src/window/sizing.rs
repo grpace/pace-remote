@@ -16,10 +16,26 @@ impl View<'_> {
             self.redraw = true;
         }
         let (win_w, win_h) = self.canvas.window().size();
-        let placement = Placement::fit(
-            (self.video_size.0 as f32, self.video_size.1 as f32),
-            (out_w as f32, out_h as f32),
-        );
+        // Fit to Window or Actual Size, as chosen for this computer, once
+        // it answered with its key.
+        if !self.size_read && matches!(self.link, Link::Up) && self.pictured {
+            self.size_read = true;
+            self.size_choice = self.session.picture_size();
+        }
+        // A window of its own is the picture's: it fills it, unless Actual
+        // Size was chosen (`monitors::fills`), and then the picture is as
+        // large as the screen it stands for.
+        let full = self.window_for;
+        self.filled =
+            pace_client::monitors::fills(self.size_choice, [full.0, full.1], [out_w, out_h], true);
+        let placement = if self.filled {
+            Placement::fit(
+                (self.video_size.0 as f32, self.video_size.1 as f32),
+                (out_w as f32, out_h as f32),
+            )
+        } else {
+            Placement::actual((full.0 as f32, full.1 as f32), (out_w as f32, out_h as f32))
+        };
         // Mouse positions arrive in window coordinates, which differ from
         // output pixels on high-density displays.
         let density = (
@@ -114,9 +130,10 @@ impl View<'_> {
         }
         // The host's screen changed size. A plain window follows it, so
         // one stream pixel still lands on one screen pixel. A window
-        // that is maximized, full screen or sized with `--window` keeps
-        // its size and scales the picture into it, as does every window
-        // while the picture is made smaller for the network.
+        // that is maximized, full screen, sized with `--window` or
+        // resized by the person keeps its size and scales the picture
+        // into it, as does every window while the picture is made smaller
+        // for the network.
         // A picture the host sends smaller than its screen on purpose (a
         // preset that favors motion) stands for that screen: the window
         // keeps that size and draws it scaled up.
@@ -131,6 +148,7 @@ impl View<'_> {
         if follow
             && !self.fullscreen
             && self.args.window.is_none()
+            && !self.sized_by_person
             && !self.canvas.window().is_maximized()
         {
             let density = self.canvas.window().pixel_density();
@@ -143,6 +161,7 @@ impl View<'_> {
                 size.1
             );
             let _ = self.canvas.window_mut().set_size(w.max(1), h.max(1));
+            self.asked_size = Some((w.max(1), h.max(1)));
             // A picture that grew (another of the host's monitors,
             // larger) keeps the window on its screen.
             if let Ok(bounds) = self

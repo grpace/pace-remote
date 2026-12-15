@@ -1322,9 +1322,13 @@ class SessionModel(
         session?.tryAgain()
     }
 
+    /**
+     * Reconnect Now, on the Reconnecting banner or the Waiting one: the core
+     * tries at once, or lets go of a connection nothing arrives on.
+     */
     fun reconnectNow() {
         (phase as? Phase.Reconnecting)?.let { phase = it.copy(next = System.currentTimeMillis()) }
-        session?.resume()
+        session?.reconnectNow()
     }
 
     /**

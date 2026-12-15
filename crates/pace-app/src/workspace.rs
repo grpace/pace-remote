@@ -312,6 +312,12 @@ pub struct Workspace {
     worn: Option<(u64, u64, u32)>,
     /// The screen that had the controllers at the last look.
     pub pads_on: Option<u64>,
+    /// Full Screen: the screen tab (its id) the app's window shows alone,
+    /// full screen, with the sidebar and the strip away; and whether the
+    /// window was seen full screen since, so a system's own way out of it
+    /// (a key of its own, a Mac's green button) is followed.
+    pub full: Option<u64>,
+    pub full_seen: bool,
 }
 
 /// The terminal's widget id: the one that holds the keyboard.
@@ -458,7 +464,8 @@ impl Workspace {
     /// Whether the grid is what shows: Side by Side was chosen, two
     /// screens or more are open, and one of them is the tab chosen.
     fn grid_shown(&self) -> bool {
-        self.layout == Layout::Grid
+        self.full.is_none()
+            && self.layout == Layout::Grid
             && self.screens().count() >= 2
             && self
                 .tabs
@@ -899,20 +906,96 @@ impl App {
     }
 
     /// Moves a screen to a window of its own: its tab closes, and the
-    /// viewer opens the computer again there.
+    /// viewer opens the computer again there, with what the tab had on
+    /// (sound, the clipboard, Capture Keys, a second screen). With `full`,
+    /// Full Screen instead: the app's own window, the same session.
     pub fn pop_out(&mut self, index: usize, full: bool) {
-        let Some(name) = self
-            .work
-            .tabs
-            .get(index)
-            .and_then(|t| t.screen())
-            .map(|s| s.member.clone())
-        else {
+        if full {
+            return self.toggle_full_screen(index);
+        }
+        let Some((name, carried)) = self.work.tabs.get(index).and_then(|t| t.screen()).map(|s| {
+            (
+                s.member.clone(),
+                crate::ops::Carried {
+                    muted: s.is_muted(),
+                    capture: s.capture,
+                    second_screen: s.second_screen,
+                    clipboard: s.shares,
+                },
+            )
+        }) else {
             return;
         };
+        self.leave_full_screen();
         self.close_tab(index, false);
         if let Some(member) = self.member(&name) {
-            self.open_window(&member, false, full);
+            self.open_window_carrying(&member, false, Some(carried));
+        }
+    }
+
+    /// Full Screen from a screen's tab, or back: the app's window goes
+    /// full screen with that screen alone in it, the sidebar and the strip
+    /// away, and its session goes on untouched (no new connection, no
+    /// other window). Leaving comes back to the tab as it was.
+    pub fn toggle_full_screen(&mut self, index: usize) {
+        if self.work.full.is_some() {
+            return self.leave_full_screen();
+        }
+        let Some(tab) = self.work.tabs.get_mut(index) else {
+            return;
+        };
+        let id = tab.id;
+        let Some(screen) = tab.screen_mut() else {
+            return;
+        };
+        screen.set_full_screen(true);
+        self.work.full = Some(id);
+        self.work.full_seen = false;
+        self.work.show(index);
+        self.env
+            .ctx
+            .send_viewport_cmd(egui::ViewportCommand::Fullscreen(true));
+    }
+
+    /// Leaves Full Screen, if the window is in it for a screen.
+    pub fn leave_full_screen(&mut self) {
+        let Some(id) = self.work.full.take() else {
+            return;
+        };
+        if let Some(screen) = self
+            .work
+            .tabs
+            .iter_mut()
+            .find(|t| t.id == id)
+            .and_then(|t| t.screen_mut())
+        {
+            screen.set_full_screen(false);
+        }
+        self.work.focus_next = self.work.open;
+        self.env
+            .ctx
+            .send_viewport_cmd(egui::ViewportCommand::Fullscreen(false));
+    }
+
+    /// Full Screen ends with what it shows: its tab closed or put behind
+    /// another tab or a page, or the system's own way out taken.
+    pub fn follow_full_screen(&mut self, ctx: &egui::Context) {
+        let Some(id) = self.work.full else {
+            return;
+        };
+        let in_front = self.work.open
+            && self
+                .work
+                .tabs
+                .get(self.work.selected)
+                .is_some_and(|t| t.id == id);
+        let window = ctx.input(|i| i.viewport().fullscreen);
+        if window == Some(true) {
+            self.work.full_seen = true;
+        }
+        let left_by_system = self.work.full_seen && window == Some(false);
+        if !in_front || left_by_system {
+            self.leave_full_screen();
         }
     }
 
@@ -976,11 +1059,26 @@ impl App {
             .then(|| self.work.tabs.get(self.work.selected).map(|t| t.id))
             .flatten()
             .filter(|_| focused && self.work.open);
+        // The screen in front of a window that shows is heard, with the
+        // keyboard or not; one behind another tab or a page, or in a
+        // window hidden or minimized, is not.
+        let shown = ctx.input(|i| i.viewport().minimized != Some(true));
+        let heard = self
+            .work
+            .tabs
+            .get(self.work.selected)
+            .map(|t| t.id)
+            .filter(|_| self.work.open && shown && !self.hidden);
         let mut rumbles = Vec::new();
         for tab in &mut self.work.tabs {
             let id = tab.id;
             if let Body::Screen(screen) = &mut tab.body {
-                let said = screen.poll(ctx, &mut self.clipboard, keyboard == Some(id));
+                let said = screen.poll(
+                    ctx,
+                    &mut self.clipboard,
+                    keyboard == Some(id),
+                    heard == Some(id),
+                );
                 if keyboard == Some(id) {
                     rumbles.extend(said);
                 }
@@ -1074,6 +1172,7 @@ impl App {
             Chord::Capture => screen.toggle_capture(),
             Chord::LockMouse => screen.toggle_mouse_lock(),
             Chord::CtrlAltDel => screen.ctrl_alt_del(),
+            Chord::Bar => screen.toggle_bar_keys(),
             _ => {}
         }
     }

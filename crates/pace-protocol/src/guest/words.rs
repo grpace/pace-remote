@@ -288,7 +288,7 @@ pub fn no_picture(host: &str, said: Option<&NoPicture>, seconds: u64) -> Said {
              open it again. If the screen stays black, {host}'s log may say why."
         ),
     };
-    Said::new(format!("No Picture From {host}"), detail)
+    Said::new(format!("No picture from {host}"), detail)
 }
 
 /// A controller the host takes none of, with its reason.

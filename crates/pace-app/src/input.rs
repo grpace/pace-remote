@@ -167,6 +167,8 @@ pub enum Chord {
     Layout,
     /// Open the Command Palette.
     Palette,
+    /// Open the Session Bar, its buttons taking the keyboard.
+    Bar,
 }
 
 /// The pointer the window wears over a picture.
@@ -1017,6 +1019,7 @@ fn chord(code: KeyCode, mods: winit::keyboard::ModifiersState) -> Option<Chord> 
         (true, KeyCode::KeyB) => Chord::PopOut,
         (true, KeyCode::KeyA) => Chord::Layout,
         (true, KeyCode::KeyK) => Chord::Palette,
+        (true, KeyCode::KeyM) => Chord::Bar,
         (true, KeyCode::PageUp) => Chord::PreviousTab,
         (true, KeyCode::PageDown) => Chord::NextTab,
         (false, KeyCode::End) => Chord::CtrlAltDel,

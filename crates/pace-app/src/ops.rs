@@ -1584,6 +1584,17 @@ pub fn open_terminal(env: &Env, member: &str, port: u16) -> Result<String, Probl
     Ok(format!("A terminal on {member} is opening."))
 }
 
+/// What a screen's tab had on that its own window keeps (Pop Out): its
+/// sound muted, the clipboard shared or not, Capture Keys, and whether it
+/// is a second screen of the computer.
+#[derive(Debug, Clone, Copy, Default)]
+pub struct Carried {
+    pub muted: bool,
+    pub capture: bool,
+    pub second_screen: bool,
+    pub clipboard: bool,
+}
+
 /// What to pass the viewer.
 #[derive(Debug, Clone)]
 pub struct Open {
@@ -1599,9 +1610,8 @@ pub struct Open {
     pub clipboard: bool,
     /// The video codec the person asked for.
     pub codec: pace_viewer::decode::CodecWanted,
-    /// Open it in full screen, from a tab: leaving full screen brings it
-    /// back to a tab.
-    pub fullscreen: bool,
+    /// What its tab had on, for Pop Out.
+    pub carried: Carried,
     /// A point on the monitor to open on: the app window's middle.
     pub at: Option<(i32, i32)>,
     /// Disconnect: ends the viewer this app started.
@@ -1711,8 +1721,9 @@ pub async fn open(env: Env, open: Open) {
             .args(open.take_over.then_some("--disconnect-others"))
             .args((!open.clipboard).then_some("--no-clipboard"))
             .args(["--codec", open.codec.arg()])
-            .args(open.fullscreen.then_some("--fullscreen"))
-            .args(open.fullscreen.then_some("--from-tab"))
+            .args(open.carried.second_screen.then_some("--second-screen"))
+            .args(open.carried.muted.then_some("--muted"))
+            .args(open.carried.capture.then_some("--capture-keys"))
             .args(open.at.map(|(x, y)| format!("--at={x},{y}")))
             .env("NO_COLOR", "1")
             // Focus asks through this pipe: one line, `focus`.

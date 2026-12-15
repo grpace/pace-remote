@@ -80,6 +80,22 @@ struct Placement {
 }
 
 impl Placement {
+    /// Actual Size: a picture that stands for `full` pixels, one of those
+    /// on one output pixel and centered where it fits, else as large as
+    /// fits.
+    fn actual(full: (f32, f32), output: (f32, f32)) -> Self {
+        if full.0 <= output.0 && full.1 <= output.1 {
+            let (w, h) = (full.0.round(), full.1.round());
+            return Self {
+                x: ((output.0 - w) / 2.0).floor(),
+                y: ((output.1 - h) / 2.0).floor(),
+                w,
+                h,
+            };
+        }
+        Self::fit(full, output)
+    }
+
     fn fit(video: (f32, f32), output: (f32, f32)) -> Self {
         // The limiting side fills the output exactly; only the other one is
         // computed, so rounding never leaves a sliver along a full edge.
@@ -394,7 +410,8 @@ impl Shell {
     /// it, on the display it was opened on.
     /// `stands`: the size the picture stands for, the host's screen when
     /// it is sent smaller (`pace_client::monitors::stands_for`).
-    fn show(&mut self, args: &ConnectArgs, info: &StreamInfo, stands: (u32, u32)) {
+    /// Returns the size it asked for, in window units.
+    fn show(&mut self, args: &ConnectArgs, info: &StreamInfo, stands: (u32, u32)) -> (u32, u32) {
         let usable = self.usable.unwrap_or((info.width, info.height));
         let bounds = self.bounds;
         let window = self.canvas.window_mut();
@@ -419,18 +436,20 @@ impl Shell {
                     sdl3::video::WindowPos::Centered,
                 ),
             };
+            (w.max(1), h.max(1))
         };
         let density = window.pixel_density();
-        place(window, density);
+        let mut asked = place(window, density);
         window.show();
         // Some systems say a window's density only once it is shown: if it
         // is not what the size was picked for, the size was in the wrong
         // unit.
         let shown = window.pixel_density();
         if args.window.is_none() && (shown - density).abs() > 0.01 {
-            place(window, shown);
+            asked = place(window, shown);
         }
         to_front(window);
+        asked
     }
 }
 
@@ -627,6 +646,18 @@ struct View<'a> {
     touch_sized: (u32, u32, f32),
     fullscreen: bool,
     keyboard_grab: bool,
+    /// Fit to Window or Actual Size, as chosen for this computer (`None`:
+    /// the window is filled), read once it answered; and whether the
+    /// picture was last drawn larger than its pixels to fill the window.
+    /// The window's size as this window last asked for it, and whether the
+    /// person gave it another since: then it keeps theirs.
+    asked_size: Option<(u32, u32)>,
+    /// Reconnect Now was pressed on the Waiting banner, at this time.
+    quiet_retry: Option<Instant>,
+    sized_by_person: bool,
+    size_choice: Option<pace_client::monitors::PictureSize>,
+    size_read: bool,
+    filled: bool,
     relative: bool,
     /// Relative motion not yet sent: the wire carries whole pixels.
     motion_rest: (f32, f32),

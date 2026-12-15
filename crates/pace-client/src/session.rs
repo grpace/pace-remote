@@ -1066,7 +1066,7 @@ impl Session {
         let meter = self.meter.locked();
         if let Some(why) = meter.undecodable.as_ref().and_then(Undecodable::said) {
             return Some(NoPicturePanel {
-                title: format!("Can't Decode the Picture From {host}"),
+                title: format!("Can't decode the picture from {host}"),
                 body: cannot_decode_words(&host, why),
                 try_again: false,
                 for_ai: copy(Trouble::CannotDecode),
@@ -1084,7 +1084,7 @@ impl Session {
                     for_ai: String::new(),
                 },
                 false => NoPicturePanel {
-                    title: format!("No Picture From {host}"),
+                    title: format!("No picture from {host}"),
                     body: monitors::withheld_words(&why),
                     try_again: true,
                     for_ai: copy(Trouble::MissingScreen),
@@ -1097,7 +1097,7 @@ impl Session {
             meter.stream_since.filter(|_| !meter.shown),
         );
         (!body.is_empty()).then(|| NoPicturePanel {
-            title: format!("No Picture From {host}"),
+            title: format!("No picture from {host}"),
             body,
             try_again: false,
             for_ai: copy(match s.no_picture.locked().as_ref().map(|n| n.stage) {
@@ -1336,6 +1336,19 @@ impl Session {
         let _ = self.wake.send(());
     }
 
+    /// Reconnect Now, on a banner: a session reconnecting tries at once
+    /// (`resume`); one that has heard nothing for a while
+    /// (`quiet_banner`) lets go of the connection nothing arrives on and
+    /// connects again at once, instead of waiting for it to time out. A
+    /// computer that restarted is back in a moment; one that is gone
+    /// shows Reconnecting.
+    pub fn reconnect_now(&self) {
+        if crate::ended::quiet(crate::reconnecting::silent_for(&self.shared)) {
+            self.shared.redial.notify_waiters();
+        }
+        self.resume();
+    }
+
     /// The reconnecting banner's Wake: wakes the computer, saying so on
     /// the banner, and tries again once it answers. Does nothing while
     /// the session isn't reconnecting.
@@ -1458,6 +1471,23 @@ impl Session {
 /// What the desktop app and viewer ask, in Rust: no phone app calls these,
 /// so they are not part of the bindings.
 impl Session {
+    /// Fit to Window or Actual Size, as chosen for this computer; `None`
+    /// before one was, or before the computer answered
+    /// (`monitors::fills` decides then).
+    pub fn picture_size(&self) -> Option<crate::monitors::PictureSize> {
+        let state = self.shared.monitors.locked();
+        let (screens, host) = state.screens.as_ref()?;
+        screens.get(*host).size
+    }
+
+    /// Chooses Fit to Window or Actual Size for this computer: remembered
+    /// for it, for the app and the viewer alike.
+    pub fn set_picture_size(&self, size: crate::monitors::PictureSize) {
+        if let Some((screens, host)) = &self.shared.monitors.locked().screens {
+            screens.change(*host, |asked| asked.size = Some(size));
+        }
+    }
+
     /// An agent's session: the part of the picture the agent looks at now
     /// (`Control::Looking`), as `[x0, y0, x1, y1]` fractions of it; `None`
     /// for the whole picture. Dropped while the connection is down: the

@@ -169,8 +169,9 @@ From a terminal:
 $ pace open desk
 ```
 
-**Pop Out** moves a screen to a window of its own, or to full screen,
-where every key goes to the computer. Three shortcuts are worth knowing:
+**Pop Out** moves a screen to a window of its own, and **Full Screen** gives
+it the whole display, every key going to the computer. Three shortcuts are
+worth knowing:
 
 | Shortcut | What it does |
 |---|---|

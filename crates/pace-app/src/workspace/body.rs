@@ -58,8 +58,13 @@ impl App {
             Kind::Files => p.background,
             _ => p.sunken,
         };
-        ui.painter()
-            .rect_filled(rect, titlebar::BODY_CORNER, ground);
+        // In Full Screen it reaches the screen's corners.
+        let corner = if self.work.full.is_some() {
+            egui::CornerRadius::ZERO
+        } else {
+            titlebar::BODY_CORNER
+        };
+        ui.painter().rect_filled(rect, corner, ground);
         if kind == Kind::Shell {
             ui.painter().rect_stroke(
                 rect,
@@ -139,7 +144,8 @@ impl App {
         let gap = space::S2;
         // Tiles, and a screen alone, keep 8 from the edges, as a page's
         // content does; in Full Screen the picture is all there is.
-        let full = ctx.input(|i| i.viewport().fullscreen.unwrap_or(false));
+        let full =
+            self.work.full.is_some() || ctx.input(|i| i.viewport().fullscreen.unwrap_or(false));
         let inner = if grid || !full {
             rect.shrink(space::S2)
         } else {
@@ -205,20 +211,22 @@ impl App {
                 if let Some(act) = screen.caption(ui, label, on_tile) {
                     acts.push((index, act));
                 }
-            } else {
-                let (act, bar) = screen.hover_bar(ui, area);
-                if let Some(act) = act {
-                    acts.push((index, act));
-                }
-                target.over.extend(bar.map(|r| {
-                    [
-                        r.left() * ppp,
-                        r.top() * ppp,
-                        r.width() * ppp,
-                        r.height() * ppp,
-                    ]
-                }));
             }
+            // Each tile has its Session Bar, as a screen alone does: its
+            // monitors, sound, Statistics and More without leaving the
+            // grid.
+            let (act, bar) = screen.hover_bar(ui, area);
+            if let Some(act) = act {
+                acts.push((index, act));
+            }
+            target.over.extend(bar.map(|r| {
+                [
+                    r.left() * ppp,
+                    r.top() * ppp,
+                    r.width() * ppp,
+                    r.height() * ppp,
+                ]
+            }));
             // The one with the keyboard, outlined among the others.
             if grid && active {
                 ui.painter().rect_stroke(
@@ -299,10 +307,11 @@ impl App {
                         ppp,
                     }),
                 });
-                // The touch controller's edit bar is the app's, and so is
-                // a notice over the picture.
-                let own = screen.pad_bar().into_iter().chain(screen.notice_rect());
-                target.over.extend(own.map(|r| {
+                // The touch controller's edit bar is the app's, and so are
+                // a notice over the picture, the bar's handle and the
+                // picture state's chip: a click there never reaches the
+                // computer.
+                target.over.extend(screen.own_rects().map(|r| {
                     [
                         r.left() * ppp,
                         r.top() * ppp,
@@ -312,7 +321,15 @@ impl App {
                 }));
             }
             let has_keyboard = ctx.memory(|m| m.has_focus(screen.widget()));
-            if active && has_keyboard && window_focused && !busy && !menu_open {
+            // Not while it first connects: the keys are the app's then,
+            // Escape its Cancel.
+            if active
+                && has_keyboard
+                && window_focused
+                && !busy
+                && !menu_open
+                && !screen.connecting()
+            {
                 target.keys = Some(input::Keys {
                     id: tab_id,
                     session,

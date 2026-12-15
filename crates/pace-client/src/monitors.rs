@@ -172,6 +172,57 @@ pub struct Asked {
     /// (`fit_offer`): it is offered once for each computer.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub fit_offered: bool,
+    /// Fit to Window or Actual Size, chosen in the Session Bar's More
+    /// menu; unchosen, `fills` decides from the sizes.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub size: Option<PictureSize>,
+}
+
+/// How a desktop draws a picture smaller than the space it has: a choice
+/// for each computer, in the Session Bar's More menu.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum PictureSize {
+    /// As large as the window or tab allows, keeping its shape.
+    Fit,
+    /// One of its pixels on one screen pixel.
+    Actual,
+}
+
+impl PictureSize {
+    /// Its row in the More menu.
+    pub fn label(self) -> &'static str {
+        match self {
+            PictureSize::Fit => "Fit to Window",
+            PictureSize::Actual => "Actual Size",
+        }
+    }
+}
+
+/// How much larger a picture would grow to fill a tab before it is drawn
+/// larger with nothing chosen: it is then much smaller than the tab (a
+/// 1280x720 screen in a 2200x1300 tab), and one stream pixel on one screen
+/// pixel would leave a small picture in a large dark area.
+pub const FILL_FROM: f64 = 1.4;
+
+/// Whether a picture that stands for `picture` pixels (`stands_for`) is
+/// drawn larger than that to fill `space`, in screen pixels: as chosen for
+/// the computer (Fit to Window, Actual Size), else always in a space made
+/// for it (`whole`: full screen, the viewer's own window), and in a tab
+/// only when filling would make it at least [`FILL_FROM`] times as large.
+/// A picture larger than its space is fitted into it either way. Every
+/// desktop sizes its picture from this (docs/architecture.md, "Scaling and
+/// Display Density").
+pub fn fills(chosen: Option<PictureSize>, picture: [u32; 2], space: [u32; 2], whole: bool) -> bool {
+    let [pw, ph] = picture.map(|v| f64::from(v.max(1)));
+    let [sw, sh] = space.map(|v| f64::from(v.max(1)));
+    let grows = (sw / pw).min(sh / ph);
+    match chosen {
+        Some(PictureSize::Fit) => grows > 1.0,
+        Some(PictureSize::Actual) => false,
+        None if whole => grows > 1.0,
+        None => grows >= FILL_FROM,
+    }
 }
 
 impl Screens {

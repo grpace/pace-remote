@@ -82,10 +82,14 @@ impl View<'_> {
     }
 
     /// Whether the window takes the picture's size as it changes: a plain
-    /// window does; one maximized, full screen or sized with `--window`
-    /// keeps its size and scales the picture into it.
+    /// window does; one maximized, full screen, sized with `--window` or
+    /// resized by the person keeps its size and scales the picture into
+    /// it.
     fn follows_picture(&self) -> bool {
-        !self.fullscreen && self.args.window.is_none() && !self.canvas.window().is_maximized()
+        !self.fullscreen
+            && self.args.window.is_none()
+            && !self.sized_by_person
+            && !self.canvas.window().is_maximized()
     }
 
     /// The window is on another display now, or went full screen on one:

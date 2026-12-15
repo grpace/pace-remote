@@ -1956,6 +1956,14 @@ mod tests {
     /// frame, and nothing would show it.
     #[test]
     fn the_recovery_probes_end_in_the_pictures_they_name() {
+        // The claim is about FFmpeg's own decoder. Where FFmpeg decodes
+        // H.264 through OpenH264 (Fedora's ffmpeg-free, as CI's image has),
+        // pictures come out one late and the viewer says it takes no
+        // recovery frame, which is the safe answer, not a broken probe.
+        if crate::openh264::decodes_through_openh264() {
+            eprintln!("skipped: H.264 decodes through OpenH264 here, not FFmpeg's own decoder");
+            return;
+        }
         let mut decoder = match Decoder::open(Backend::Software, Codec::H264, 1) {
             Ok(d) => d,
             Err(e) => {

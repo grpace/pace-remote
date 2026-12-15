@@ -886,6 +886,43 @@ pub fn size(list: &Monitors, shown: &Shown) -> String {
     }
 }
 
+/// The size a picture of `stream` pixels stands for: the host's own
+/// size of what it shows, when the host sends that smaller (a preset that
+/// favors motion holds the picture to about 1080p, a slow link or a busy
+/// decoder takes a smaller rung, all monitors at once are fitted to the
+/// encoder), so a viewer draws it as large as that screen and does not
+/// shrink it to its pixels. The stream's own size when it is already the
+/// screen's, when the list does not say (a screen made for this device is
+/// its size already), or when the shapes differ, so a picture is never
+/// stretched into another shape. Every viewer sizes its picture from this
+/// (docs/architecture.md, "Scaling and Display Density").
+pub fn stands_for(list: &Monitors, stream: [u32; 2]) -> [u32; 2] {
+    let own = match &list.shown {
+        Shown::Fitted => return stream,
+        Shown::All => {
+            let d = list.desktop();
+            [d.width, d.height]
+        }
+        Shown::Monitor(id) => match list.monitors.iter().find(|m| &m.id == id) {
+            Some(m) => [m.width, m.height],
+            None => return stream,
+        },
+    };
+    let [sw, sh] = stream;
+    let [ow, oh] = own;
+    if sw == 0 || sh == 0 || ow < sw || oh < sh || [ow, oh] == stream {
+        return stream;
+    }
+    // A host fits its picture to sizes its encoder takes (a multiple of
+    // 16 wide and 8 high), which bends the shape a little; more than that
+    // is a picture of something else.
+    let shape = (ow as f64 / oh as f64) / (sw as f64 / sh as f64);
+    if (shape - 1.0).abs() > 0.03 {
+        return stream;
+    }
+    own
+}
+
 /// How large the host sends every monitor as one picture, in percent of
 /// the desktop, when it sends it smaller (to fit its encoder, this screen
 /// or the network).

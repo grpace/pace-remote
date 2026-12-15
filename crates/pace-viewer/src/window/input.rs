@@ -325,6 +325,35 @@ impl View<'_> {
             }
             return;
         }
+        // What is open under a bar the pointer opened takes Escape, which
+        // closes it; a menu also takes the arrows, Tab and Enter, which
+        // give the bar the keyboard, so it stays where the pointer goes.
+        // Other keys still go to the computer.
+        if self.bar.holds() && !self.bar.has_keyboard() {
+            use sdl3::keyboard::Scancode as S;
+            match code {
+                S::Escape => {
+                    if !repeat && let Some(action) = self.bar.key(code, false) {
+                        self.actions.push(action);
+                    }
+                    self.redraw = true;
+                    return;
+                }
+                S::Up
+                | S::Down
+                | S::Left
+                | S::Right
+                | S::Tab
+                | S::Return
+                | S::KpEnter
+                | S::Space
+                    if self.bar.menu_open() =>
+                {
+                    self.bar.take_keyboard()
+                }
+                _ => {}
+            }
+        }
         if self.bar.has_keyboard() {
             if !repeat {
                 let shift = keymod
@@ -426,8 +455,12 @@ impl View<'_> {
             // A bar the pointer opened closes when it leaves:
             // when the mouse moves away, not when the system
             // says again where it rests, as Wayland does after
-            // a touch (a finger opened the bar there).
+            // a touch (a finger opened the bar there). Never while
+            // one of its menus is open: the pointer on its way into
+            // the menu crosses dividers and padding, and the bar
+            // goes only once the menu has closed.
             if self.bar.opened == Some(Opened::Pointer)
+                && !self.bar.holds()
                 && oy > self.bar.bottom() + 48.0 * pass.ui_scale
                 && (xrel != 0.0 || yrel != 0.0)
             {

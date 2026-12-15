@@ -16,7 +16,15 @@ impl<'a> View<'a> {
         audio: &'a mut Audio,
         events: &'a std::sync::mpsc::Receiver<Said>,
     ) -> anyhow::Result<Self> {
-        shell.show(args, info);
+        // The size the picture stands for: the host's screen, when a
+        // preset has it sent smaller.
+        let stands = session
+            .monitor_list()
+            .map_or((info.width, info.height), |list| {
+                let [w, h] = pace_client::monitors::stands_for(&list, [info.width, info.height]);
+                (w, h)
+            });
+        shell.show(args, info, stands);
         // Taken apart in the order the old window's setup made them, so that
         // an early return drops them in Vulkan's order too (the reverse).
         let sdl = shell.opening.sdl;
@@ -190,7 +198,7 @@ impl<'a> View<'a> {
             cursor_image: None,
             cursor_scale: 0.0,
             video_size,
-            window_for: video_size,
+            window_for: stands,
             host_name: String::new(),
             codec: stream_words(stream),
             encoder: info.encoder.clone(),

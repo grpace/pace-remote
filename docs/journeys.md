@@ -405,6 +405,13 @@ studio is an example computer, laptop an example device.
 - **Resizing and turning:** a picture at another size is drawn through
   the sharp filter, one pixel on one pixel where it fits. An added screen
   is this device's size; turning the device turns it, windows kept.
+- **A smaller picture on purpose:** Games (about 1080p above 60 frames a
+  second), a lower rung on a slow link, or all monitors fitted to the
+  encoder send a picture smaller than the computer's screen. It is drawn
+  as large as that screen in the tab, full screen and the viewer's window,
+  so a preset changes the detail and never the size. In 0.1.0 a desktop
+  tab showed Games' picture one to one, a small rectangle in a large black
+  tab, and the viewer's window shrank to it.
 - **Breaks under:** monitors at mixed scales here; the
   [scaling rules](architecture.md#scaling-and-display-density) at a scale
   other than 100%.
@@ -415,6 +422,14 @@ studio is an example computer, laptop an example device.
   Ctrl+Alt+Shift+M, or a controller's Back and Start held; its rows are in
   [Screens](using.md#screens). Phones: a pill that rests out of sight a
   few seconds after the last touch, and stays while a screen reader is on.
+- **While a menu is open** (More, Monitors, Picture, Statistics), the
+  desktop bar stays wherever the pointer goes, so the way into the menu
+  can cross its dividers and padding; it leaves once the menu closes
+  (Escape, a pick, a click on the picture) and the pointer is away. In
+  the viewer the open menu takes Escape, and the arrows give the bar the
+  keyboard. The 0.1.0 viewer closed the bar as the pointer crossed the
+  More menu's first divider, which made the menu unusable; the app's
+  Picture row closed its menu instead of opening the presets in place.
 - **Which buttons, in what order** ([bar.rs], `session_bar`): the core
   decides for every phone and tablet, and a controller's focus walks the
   same order. Held in the hand, Keyboard and Trackpad lead. Stood up like a

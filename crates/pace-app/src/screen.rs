@@ -254,7 +254,8 @@ pub struct Screen {
     frames: Arc<Frames>,
     texture: Option<TextureHandle>,
     /// The picture's size as decoded, and the full size it stands for
-    /// while the host sends it smaller for a slow network.
+    /// while the host sends it smaller: for a slow network, or for a
+    /// preset that holds it to 1080p (`monitors::stands_for`).
     picture: [usize; 2],
     full: [usize; 2],
     exact: bool,
@@ -1258,8 +1259,21 @@ impl Screen {
         let newest = self.frames.latest.locked().take();
         if let Some(picture) = newest {
             let size = picture.image.size;
+            // The size the picture stands for: the host's screen when it
+            // sends it smaller (a preset, a rung), so it fills the tab as
+            // that screen would. A rung taken mid-session keeps the size
+            // it had, so nothing jumps.
             if !picture.meta.reduced || self.full == [0, 0] {
-                self.full = size;
+                self.full = match &self.monitors {
+                    Some(list) => {
+                        let [w, h] = pace_client::monitors::stands_for(
+                            list,
+                            [size[0] as u32, size[1] as u32],
+                        );
+                        [w as usize, h as usize]
+                    }
+                    None => size,
+                };
             }
             self.picture = size;
             // Exact pixels when one lands on one; smoothed when the

@@ -392,7 +392,9 @@ impl Shell {
 
     /// Names the window for the host, sizes it for its picture and shows
     /// it, on the display it was opened on.
-    fn show(&mut self, args: &ConnectArgs, info: &StreamInfo) {
+    /// `stands`: the size the picture stands for, the host's screen when
+    /// it is sent smaller (`pace_client::monitors::stands_for`).
+    fn show(&mut self, args: &ConnectArgs, info: &StreamInfo, stands: (u32, u32)) {
         let usable = self.usable.unwrap_or((info.width, info.height));
         let bounds = self.bounds;
         let window = self.canvas.window_mut();
@@ -405,7 +407,7 @@ impl Shell {
         let place = |window: &mut sdl3::video::Window, density: f32| {
             let (w, h) = args
                 .window
-                .unwrap_or_else(|| initial_window_size((info.width, info.height), usable, density));
+                .unwrap_or_else(|| initial_window_size(stands, usable, density));
             let _ = window.set_size(w.max(1), h.max(1));
             match centered(bounds, w.max(1), h.max(1)) {
                 Some((x, y)) => window.set_position(

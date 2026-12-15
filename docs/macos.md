@@ -113,6 +113,19 @@ folder) says what it lacks at each start.
 Each build asks once. A host restarted without the grant does not raise the
 dialog again, and waits for the switch and a restart of sharing.
 
+**Reset Permissions.** A switch left from another build of Pace Remote
+(an earlier development build, or a copy signed another way) looks on and
+counts for nothing, and a build that already asked doesn't ask again. While
+the host lacks Screen Recording or Accessibility, the Permissions page and
+This Computer offer **Reset Permissions**, and `pace doctor` names the
+command, `pace doctor reset-permissions`. It clears Pace Remote's own
+entries (its two bundles, `com.paceremote.pace-remote` and
+`com.paceremote.host`, in Screen & System Audio Recording, Accessibility
+and Input Monitoring) with macOS's `tccutil`, no other app's, forgets that
+this build asked, and restarts sharing, so macOS asks afresh. It needs no
+administrator. A host run from a build folder, outside the app, is listed
+by its path instead: remove its entries by hand.
+
 **macOS asks again about once a month.** Since macOS 15, the system
 confirms Screen & System Audio Recording again roughly every month and
 after some system updates, with a dialog on the Mac's own screen. Until
@@ -131,6 +144,8 @@ signed ad hoc and known only by its exact contents, so a rebuilt host
 counts as a new program even though System Settings still shows it
 switched on. To fix it, select the old entry, remove it with the −
 button, start the host so it asks again, and switch on the new entry.
+Moving from such a build to the released app, use **Reset Permissions**
+(above).
 
 **Building from source,** `scripts/mac-dev-sign.sh` keeps the grants across
 builds. Run it after `cargo build --release`. It makes a self-signed

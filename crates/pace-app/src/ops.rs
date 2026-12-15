@@ -687,6 +687,7 @@ pub async fn host_change(env: &Env, change: HostChange) -> Result<HostChanged, H
             Ok(HostChanged::OpenToInternet(on))
         }
         HostChange::AskConsent => ask_consent(env).await,
+        HostChange::ResetPermissions => reset_permissions(env).await,
         HostChange::GameControllers(on) => {
             host_setting(env, "gamepads", on).await?;
             Ok(HostChanged::GameControllers(on))
@@ -695,6 +696,31 @@ pub async fn host_change(env: &Env, change: HostChange) -> Result<HostChanged, H
             host_setting(env, "agent-marks", on).await?;
             Ok(HostChanged::AgentMarks(on))
         }
+    }
+}
+
+/// Reset Permissions (macOS): `pace-host reset-permissions` clears Pace
+/// Remote's own entries in macOS's privacy lists, forgets that this build
+/// asked, and restarts sharing, so macOS asks afresh.
+async fn reset_permissions(env: &Env) -> Result<HostChanged, HostFailed> {
+    if !cfg!(target_os = "macos") {
+        return Err(HostFailed::Said(
+            "only a Mac keeps permissions this way".to_owned(),
+        ));
+    }
+    let output = command("pace-host")
+        .args(env.paths.program_args(&env.paths.host_key))
+        .arg("reset-permissions")
+        .stdin(Stdio::null())
+        .output()
+        .await
+        .map_err(|e| HostFailed::NoProgram(e.to_string()))?;
+    if output.status.success() {
+        Ok(HostChanged::ResetPermissions)
+    } else {
+        Err(HostFailed::Said(last_line(&String::from_utf8_lossy(
+            &output.stderr,
+        ))))
     }
 }
 

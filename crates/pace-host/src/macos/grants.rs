@@ -9,7 +9,8 @@
 //! The host also keeps a note of the exact program it last asked for: macOS
 //! puts its dialog up again each time a program without the grant asks, so
 //! a supervisor restarting a host from a build folder raised one at every
-//! restart. Each build asks once.
+//! restart. Each build asks once, until Reset Permissions ([`reset`])
+//! clears macOS's entries and these notes together.
 //!
 //! Neither file decides anything about who is admitted: they only say what
 //! to tell the person at the Mac, and whether to raise a dialog.
@@ -197,4 +198,93 @@ pub fn of_running_host(data_dir: &Path) -> Option<Grants> {
     let text = std::fs::read(data_dir.join(GRANTS)).ok()?;
     let grants: Grants = serde_json::from_slice(&text).ok()?;
     (now().saturating_sub(grants.at) <= STALE.as_secs()).then_some(grants)
+}
+
+/// The bundles macOS lists Pace Remote under: the app, and the host's
+/// helper app inside it. Reset Permissions touches these and nothing else.
+const BUNDLES: [&str; 2] = ["com.paceremote.host", "com.paceremote.pace-remote"];
+/// The privacy lists the host and the app are asked into.
+const SERVICES: [&str; 4] = ["ScreenCapture", "Accessibility", "ListenEvent", "PostEvent"];
+
+/// The bundles to clear: Pace Remote's own, or under the guard for real
+/// data (`PACE_STANDIN_ONLY`) only test bundles that
+/// `PACE_TEST_TCC_BUNDLES` names (`com.paceremote.test…`, comma between),
+/// since the real ones' entries are the installed app's.
+fn bundles() -> anyhow::Result<Vec<String>> {
+    if !pace_network::standin::only() {
+        return Ok(BUNDLES.iter().map(|b| (*b).to_owned()).collect());
+    }
+    let named: Vec<String> = std::env::var("PACE_TEST_TCC_BUNDLES")
+        .unwrap_or_default()
+        .split(',')
+        .map(str::trim)
+        .filter(|b| b.starts_with("com.paceremote.test"))
+        .map(str::to_owned)
+        .collect();
+    if named.is_empty() {
+        anyhow::bail!(
+            "on a stand-in machine Reset Permissions would clear the installed app's entries: \
+             name test bundles in PACE_TEST_TCC_BUNDLES (com.paceremote.test…)"
+        );
+    }
+    Ok(named)
+}
+
+/// Reset Permissions (`pace doctor reset-permissions`): clears Pace
+/// Remote's own entries in macOS's privacy lists, switches an earlier
+/// build left among them, which macOS ties to that build's signature and
+/// no longer counts; forgets that this build asked, which would otherwise
+/// keep it from asking again; and restarts the host's service, which then
+/// asks afresh. `tccutil` needs no administrator for these.
+pub fn reset(data_dir: &Path) -> anyhow::Result<()> {
+    let bundles = bundles()?;
+    let mut failed = Vec::new();
+    for service in SERVICES {
+        for bundle in &bundles {
+            let out = std::process::Command::new("/usr/bin/tccutil")
+                .args(["reset", service, bundle])
+                .output();
+            match out {
+                Ok(out) if out.status.success() => {}
+                // A bundle macOS has never seen is no failure: there was
+                // nothing of it to clear.
+                Ok(out) if String::from_utf8_lossy(&out.stderr).contains("No such bundle") => {}
+                Ok(out) => failed.push(format!(
+                    "{service} for {bundle}: {}",
+                    String::from_utf8_lossy(&out.stderr).trim()
+                )),
+                Err(e) => anyhow::bail!("can't run tccutil: {e}"),
+            }
+        }
+    }
+    if !failed.is_empty() {
+        anyhow::bail!("macOS didn't clear {}", failed.join("; "));
+    }
+    for note in [ASKED, ASKED_ACCESSIBILITY, HELD, GRANTS] {
+        let _ = std::fs::remove_file(data_dir.join(note));
+    }
+    println!(
+        "Cleared Pace Remote's entries in Screen Recording, Accessibility and Input \
+         Monitoring, and forgot that this build asked."
+    );
+    // A program run from a build folder, outside the app, is listed by its
+    // path, which no bundle names.
+    if crate::macos::listed_as() != "Pace Remote" {
+        println!(
+            "This copy isn't inside the app, so macOS lists it by its path: remove its entries \
+             in System Settings by hand (select it, then -)."
+        );
+    }
+    if crate::service::restart(data_dir)? {
+        println!(
+            "Sharing started again: when macOS asks for Screen Recording and Accessibility, \
+             allow both."
+        );
+    } else {
+        println!(
+            "Sharing isn't running as a service here: macOS asks the next time it starts \
+             (pace share on)."
+        );
+    }
+    Ok(())
 }

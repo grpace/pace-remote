@@ -20,10 +20,10 @@ advice.
 | Tailscale Key Expiry | The computer drops off the tailnet when its key expires. Turn off key expiry for it in Tailscale's admin console |
 | Tailscale Updates | Run `sudo tailscale set --auto-update` |
 | Tailscale Tags | A tagged computer has no owner, so your tailnet's access rules decide who reaches it. Make sure they let only your own devices in |
-| Screen Capture, Screen Recording | No display: run inside the graphical session, or pass `--display`. On Wayland, it names the portal package you need. On a Mac, turn on Screen & System Audio Recording for Pace Remote in System Settings, Privacy & Security |
+| Screen Capture, Screen Recording | No display: run inside the graphical session, or pass `--display`. On Wayland, it names the portal package you need. On a Mac, turn on Screen & System Audio Recording for Pace Remote in System Settings, Privacy & Security. Already on and still refused, or no dialog came? **Reset Permissions** on the Permissions page, or `pace doctor reset-permissions`, clears Pace Remote's own entries and restarts sharing so macOS asks again ([macOS](macos.md#permissions)) |
 | Direct Screen Sharing | KDE Plasma or GNOME doesn't offer its own sharing to Pace Remote, so the desktop's portal asks once at the screen. On Plasma before 6.8, install the `.rpm` or `.deb` and sign in again |
 | Input | Without XTEST (X11) or the portal's remote control (Wayland), the host is view-only |
-| Accessibility | A Mac's host is view-only without it: turn it on in System Settings, Privacy & Security |
+| Accessibility | A Mac's host is view-only without it: turn it on in System Settings, Privacy & Security. Already on and still refused: **Reset Permissions**, as for Screen Recording |
 | Screen-Sharing Consent | On Wayland, the first device to connect makes the desktop ask ([Linux](linux.md#wayland)) |
 | A Screen for the Device, Privacy Screen | Whether this computer can make a screen of a device's size and blank its monitors, and what it lacks |
 | Display Driver | On Windows, Pace Remote's optional display driver is installed and not running. As administrator: `pace share screens --remove`, then `pace share screens --install` |

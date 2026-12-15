@@ -5,6 +5,12 @@ use super::*;
 
 /// Screen capture and input on macOS: the two privacy permissions, and
 /// whether the capture actually starts.
+/// What to do when a switch is on and the host still lacks the grant.
+const RESET: &str = "Turned on and still not allowed (a switch an earlier copy left counts for \
+                     nothing), or macOS no longer asks? Run `pace doctor reset-permissions`, \
+                     or Reset Permissions in the app: it clears Pace Remote's own entries and \
+                     restarts sharing, so macOS asks again.";
+
 pub(super) fn screen_and_input(screen: &Screen, data_dir: &Path) -> Vec<Check> {
     use crate::{
         macos::{ACCESSIBILITY_PANE, SCREEN_RECORDING_PANE, accessibility_allowed},
@@ -26,7 +32,7 @@ pub(super) fn screen_and_input(screen: &Screen, data_dir: &Path) -> Vec<Check> {
                 format!(
                     "In System Settings, open Privacy & Security, then {list}, and turn on {}; \
                      add it with the + button if it isn't listed. Then restart sharing. To open \
-                     that pane: `open \"{pane}\"`.",
+                     that pane: `open \"{pane}\"`. {RESET}",
                     host.program
                 )
             }),
@@ -64,7 +70,7 @@ pub(super) fn screen_and_input(screen: &Screen, data_dir: &Path) -> Vec<Check> {
     let screen_fix = format!(
         "In System Settings, open Privacy & Security, then Screen & System Audio Recording, and \
             turn on {who}; add it with the + button if it isn't listed. Then quit and restart it. \
-            To open that pane: `open \"{SCREEN_RECORDING_PANE}\"`."
+            To open that pane: `open \"{SCREEN_RECORDING_PANE}\"`. {RESET}"
     );
     let capture = if crate::macos::screen_recording_allowed() {
         match Capture::for_screen(screen) {
@@ -114,7 +120,7 @@ pub(super) fn screen_and_input(screen: &Screen, data_dir: &Path) -> Vec<Check> {
             format!(
                 "In System Settings, open Privacy & Security, then Accessibility, and turn on \
                     {who}; add it with the + button if it isn't listed. To open that pane: `open \
-                    \"{ACCESSIBILITY_PANE}\"`."
+                    \"{ACCESSIBILITY_PANE}\"`. {RESET}"
             )
         }),
     };

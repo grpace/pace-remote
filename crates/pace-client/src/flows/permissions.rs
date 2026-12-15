@@ -136,6 +136,9 @@ impl Steps for Permissions {
                 blocks.push(permissions::block(m, &called, &mut main_used));
             }
         }
+        if let Some(reset) = permissions::reset_block(&measured) {
+            blocks.push(reset);
+        }
         if device.desk.is_some() && measured.is_empty() && !desk_waiting {
             blocks.push(Block::small(
                 "Sharing's own permissions are checked while sharing is on.",
@@ -175,6 +178,38 @@ impl Steps for Permissions {
             if let Some(report) = crate::for_ai::permissions(&measured) {
                 crate::for_ai::copy(&report, out);
             }
+            return;
+        }
+        if id == permissions::RESET {
+            if self.consenting {
+                return;
+            }
+            self.consenting = true;
+            out.run(
+                |device| {
+                    device
+                        .desk
+                        .as_ref()
+                        .map(|d| d.host().change(HostChange::ResetPermissions))
+                },
+                |me, result, out| {
+                    me.consenting = false;
+                    match result {
+                        Some(Err(why)) => {
+                            let problem = super::share::failed(HostChange::ResetPermissions, &why);
+                            out.effect(problem.notice());
+                        }
+                        Some(Ok(changed)) => {
+                            let (title, detail) = super::share::changed_words(&changed);
+                            out.notice(crate::flow::Tone::Good, title, detail);
+                        }
+                        None => {}
+                    }
+                    if let Some(desk) = out.device.desk.as_ref() {
+                        desk.host().recheck_permissions();
+                    }
+                },
+            );
             return;
         }
         let Some(press) = permissions::press(&measured, id) else {

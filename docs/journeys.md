@@ -161,7 +161,11 @@ studio is an example computer, laptop an example device.
   **Off**, says what it would add, and raises no banner: the Fleet page's
   banner is for a permission Pace Remote needs. First run's page shows only
   what is needed now. While one is off, **Copy for AI** under the rows
-  copies which, to ask someone about.
+  copies which, to ask someone about. On a Mac whose host lacks Screen Recording
+  or Accessibility, **Reset Permissions** under the rows clears Pace
+  Remote's own entries (switches another build left look on and count for
+  nothing), forgets that this build asked, and restarts sharing so macOS
+  asks again; CLI `pace doctor reset-permissions`.
 - **Breaks under:** a Wayland desktop with nobody at it to answer the
   dialog; a Mac build replaced by an update.
 

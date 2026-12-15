@@ -1023,6 +1023,11 @@ owner's session, the iOS simulator and the Android emulator.
   `open` and by an AppleScript activate, quit by AppleScript); the menu
   bar item's **Open Pace Remote** and **Quit** clicked by hand, a
   notification clicked, and Launchpad and Spotlight did not run.
+- **Reset Permissions** ran with a test bundle (`PACE_TEST_TCC_BUNDLES`),
+  a test launch agent and a scratch home: restarts did not ask again, the
+  reset cleared the entries and notes and the restarted host asked again.
+  Not run: the button on the Permissions page and This Computer, the
+  real bundles' entries cleared, and switching on what macOS then lists.
 - **A launch agent from another copy** moved to the copy the app opens
   from ran with a test label and a scratch home (`PACE_TEST_SERVICE`);
   not run: the packaged app in Applications taking over from the disk

@@ -455,6 +455,9 @@ a watchdog says which stage is producing nothing, in the log and in `host_stats`
   1080p-class size) opens an encoder for it beside the one in use and changes at a keyframe.
   Until 2026-12-15 a preset connected again: 70 to 85 ms without a frame on loopback, about
   240 ms over an 80 ms round trip, and every other device saw the device leave and come back.
+  `preset` and `view` go only to a host whose `welcome` lists them (`takes`, protocol section
+  13): a host of 0.1.0 gets a reconnect for a preset, as before, and a window's size only in the
+  next `hello`, which it ignores.
 - **The picture waits a moment for its device.** When the last viewer leaves, the screen and the
   encoder stay open five seconds for that device to come back to, grabbing and encoding nothing:
   a reconnect then finds them open rather than spending 100 to 400 ms opening them. The privacy screen ends at once unless the device said it was connecting

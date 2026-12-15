@@ -59,11 +59,6 @@ pub struct Options {
     /// every connection: the host expects it.
     pub fleet: FleetDir,
     pub name: String,
-    pub max_fps: u32,
-    pub bitrate_kbps: u32,
-    /// The highest frame rate the screen shows, for a preset that asks for
-    /// all of it; 0 is `max_fps`.
-    pub screen_fps: u32,
     /// Codecs the app's decoder handles, best first, and those it also
     /// handles in 4:4:4.
     pub codecs: Vec<Codec>,
@@ -577,7 +572,12 @@ async fn stream(
             (show, privacy, join, opens, preset)
         }
     };
-    let ask = preset.ask(options.max_fps, options.bitrate_kbps, options.screen_fps);
+    // The screen's frame rate as it is now: the window may have moved to
+    // another display since connecting (`Session::set_screen_fps`).
+    let ask = {
+        let (fps, kbps, screen) = *shared.device_ask.locked();
+        preset.ask(fps, kbps, screen)
+    };
     let metered = {
         let mut m = shared.metered.locked();
         m.to_host = None;
@@ -804,8 +804,17 @@ async fn stream(
             audio,
             gamepads,
             monitors,
+            takes,
             ..
         }) => {
+            // What this host takes of what came after 0.1.0: a host of
+            // 0.1.0 ends a session on a message it does not know.
+            shared.takes_preset.store(
+                takes.contains(&pace_protocol::control::Takes::Preset),
+                Ordering::Relaxed,
+            );
+            shared.display.locked().takes_view =
+                takes.contains(&pace_protocol::control::Takes::View);
             // The host's words: shown nowhere with a line break or escape.
             let name = pace_protocol::text::shown(&name).into_owned();
             let encoder = pace_protocol::text::shown(&encoder).into_owned();
@@ -908,6 +917,10 @@ async fn stream(
         m.ask_one_screen();
     }
     *shared.to_host.locked() = Some(ctl_tx.clone());
+    // A preset chosen since `Hello` was said: said now.
+    if shared.preset_now() != preset {
+        shared.tell_preset(true);
+    }
     shared.mic.connected(conn.clone(), ctl_tx.clone());
     // A session opened behind another, or hidden while it reconnected.
     if shared.stream_hidden.load(Ordering::Relaxed) {

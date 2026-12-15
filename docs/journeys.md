@@ -526,7 +526,8 @@ studio is an example computer, laptop an example device.
   the next keyframe where the size changes, and the other devices see no
   one leave and come back. In 0.1.0 each pick connected again: "Connecting
   to studio…" flashed in a tab, and over an 80 ms round trip the picture
-  stopped for a quarter of a second.
+  stopped for a quarter of a second. A computer still on 0.1.0 is
+  connected to again in the same way, so the pick works there too.
 - **What it tells, in three kinds** ([kit.rs], brand/README.md, "Notice
   and Banner"): a **state** that needs nothing (the picture turned down,
   Guest Watching, an added screen) is a mark or chip on the bar and never

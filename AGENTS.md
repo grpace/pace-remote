@@ -295,9 +295,10 @@ And keep tests off what is live on the machine you work on:
   tag is pushed. The nightly signing key is the repository secret
   `PACE_NIGHTLY_KEY`, with a copy the maintainer keeps offline; the public
   half is in
-  `pace_update::TRUSTED_KEYS`. The stable key's secret half is kept offline
-  by the maintainer and never given to the workflow; stable manifests are
-  signed on the maintainer's own machine.
+  `pace_update::TRUSTED_KEYS`. The stable key's secret half stays on the
+  maintainer's own machine, in a file only the maintainer's account can
+  read, and is never given to the workflow; stable manifests are signed
+  there.
 - Keys are kept in each system's own store (`pace_network::keystore`,
   docs/security.md, "Where Keys Live"), with three gaps: a host's key is
   sealed by the TPM or the Secure Enclave and not made in it, the macOS

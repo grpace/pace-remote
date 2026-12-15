@@ -2016,7 +2016,7 @@ screen** is drawn by each app itself, because it is what that platform is for.
 | Groups: New Group, Rename, Delete, Connect All | Flow |
 | A computer's Recent Activity, and Wake | Flow |
 | Invite a Guest (the link, who is asking, each guest's switches, Remove) and Join as a Guest | Flow |
-| This Computer: Share, Keep Sharing at the Sign-In and Lock Screen, Needs Fixing (desktop only) | Flow |
+| This Computer: Share, Keep Sharing at the Sign-In and Lock Screen, System Health (desktop only) | Flow |
 | Tailscale in Settings: which one this device uses, and signing in to the one built in | Flow |
 | Fleet page notices and each menu's rows | Core, as data |
 | Typing that feels local | Core (`pace_client::typing`) |
@@ -2484,7 +2484,7 @@ share` manage it.
 
 | Feature | Note |
 |---|---|
-| Signed builds and a published release | Signing needs a Windows certificate and an Apple Developer ID; a release waits on a public repository |
+| A signed Windows installer | Needs a Windows code-signing certificate. The Mac app is already signed with a Developer ID and notarized |
 | Lossless refinement of still regions | Video for motion, exact pixels for what holds still |
 
 **Not planned for now:** a web viewer for the owner's own devices (a guest has one), a self-hosted account or sync service, HDR, and Android

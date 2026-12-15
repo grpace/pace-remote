@@ -4,10 +4,8 @@ What is left to build for Pace Remote. Its other half is
 [verification.md](verification.md): what is built and has not been run
 yet. What is built is described in the guides.
 
-It has four parts. [Must Before Launch](#must-before-launch) is what the
-first public release, 0.1.0, still waits on.
-[Soon After Launch](#soon-after-launch) is what follows it, what a person
-would notice first. [Ideas](#ideas) is everything else worth doing, later:
+It has three parts. [Next](#next) is what comes after 0.1.0, what a
+person would notice first. [Ideas](#ideas) is everything else worth doing, later:
 the stream's tuning, the protocol's next steps and ideas not yet committed
 to. [Decided Against](#decided-against) is what was weighed and left out.
 
@@ -47,44 +45,22 @@ says how). Say in an issue which one you are taking.
   `click_every_ms` in `crates/pace-viewer/src/window/measure.rs`, and
   `scripts/measure.sh --click-every`. Needs Linux and an NVIDIA GPU.
 
-## Must Before Launch
+## Next
 
-<a id="needs-the-maintainer"></a>What the first public release, 0.1.0,
-still waits on. Most of it is the maintainer's to do and needs an
-account, a certificate or a device; what each step runs for the first
-time is in [verification.md](verification.md).
+Most noticeable first. Each names the platforms it is for.
 
 - **The stream measured after the decoder change** (every platform's
   host). A viewer now reports how far behind its decoder is and the host
   answers ([performance](performance.md#a-decoder-that-cant-keep-up)):
   the before and after `scripts/measure.sh` run on NVENC, and
   `scripts/versus.sh` beside Sunshine and Moonlight, are still owed.
-- **A walk on real hardware**: the iPhone and iPad app on a real phone
-  through TestFlight ([A Real iPhone or
-  iPad](verification.md#a-real-iphone-or-ipad)), the maintainer's desk,
-  the Windows PC and the Mac
-  ([verification](verification.md#the-maintainers-desk)).
-- **The Mac app signed with a Developer ID and notarized**
-  ([A Signed Build](verification.md#a-signed-build)), and then **the docs
-  for a signed Mac**: the README, [macos.md](macos.md),
-  [getting-started.md](getting-started.md) and [faq.md](faq.md) say the
-  app is not signed and give Gatekeeper's steps. Once a signed build has
-  opened on a Mac, they say what that build does: no Open Anyway,
-  permissions kept across an update, the fleet's key in the Keychain.
 - **Invite links that open the app by themselves** (iPhone, iPad,
   Android). A guest's link opens its page, and the page's button opens
   the app. The apps claim the links (on iOS in a build with
-  `PACE_APP_LINKS=1`, [apple.md](apple.md#invite-links)); opening the app
+  `PACE_APP_LINKS=1`, [phone-apps.md](phone-apps.md#invite-links)); opening the app
   straight from the link needs the site's `.well-known` files to name the
   release builds: the Android release key's fingerprint and the release
   App ID.
-- **Publishing**: the release workflow's first run, the repository made
-  public, and the `v0.1.0` tag with its manifest signed offline
-  ([A Published Release](verification.md#a-published-release)).
-
-## Soon After Launch
-
-Most noticeable first. Each names the platforms it is for.
 
 - **A black picture after the Android app is shown again** (Android). Seen
   on the emulator against the Linux system service, on the computer's own
@@ -145,10 +121,11 @@ Most noticeable first. Each names the platforms it is for.
 - **Finding a computer before connecting** (every platform) took 1.2 s on
   a stand-in machine with no Tailscale to ask, and is most of a tab's
   start there. Measure it on a real tailnet.
-- **The ARM Linux files and the Intel Mac app in the release channels:**
-  the AUR package for aarch64 (from the ARM AppImage) and the Homebrew
-  cask with the Intel disk image beside the Apple silicon one. The files
-  themselves are built (`scripts/package.sh --arch`,
+- **The AUR package and the Homebrew tap** (Linux, macOS):
+  `pace-remote-bin` on the AUR and the cask in `grpace/tap` are planned;
+  the workflow that would feed them is written (`channels.yml`). Each
+  should carry the ARM Linux and Intel Mac files too, which are built
+  (`scripts/package.sh --arch`,
   [packaging](../packaging/README.md#other-processors)).
 - **The last path to `ttf-parser`** (Linux), which RustSec marks
   unmaintained (`deny.toml` ignores RUSTSEC-2026-0192 for it): the app's
@@ -158,10 +135,14 @@ Most noticeable first. Each names the platforms it is for.
 - **A computer on another build, said before it is opened** (every
   platform). A session whose two sides can't read each other ends with
   which one to update; a card could say so first.
-- **Real hardware walks** (every platform): two laptops on Wi-Fi and a
-  cellular link, a real Android phone, a game controller on every
-  platform, an Intel Mac and an ARM Linux computer, and tablets and
-  foldables beyond the simulators ([verification](verification.md)).
+- **Real hardware walks** (every platform): the iPhone and iPad app on a
+  real phone through TestFlight ([A Real iPhone or
+  iPad](verification.md#a-real-iphone-or-ipad)), a Linux desktop with an
+  NVIDIA GPU and three monitors, the Windows PC and the Mac
+  ([verification](verification.md#on-real-hardware)); two laptops on
+  Wi-Fi and a cellular link, a real Android phone, a game controller on
+  every platform, an Intel Mac and an ARM Linux computer, and tablets and
+  foldables beyond the simulators.
 
 ## Ideas
 
@@ -579,8 +560,6 @@ account or sync service, Android sharing its own screen, and HDR.
 - **A frame's slices sent as they are encoded.** The stream panel ranked
   it last: the decoder waits for the last slice, so it saves at most part
   of the encode time (about 1 ms).
-- **A narrower r in the wordmark.** The maintainer chose the logo's
-  letter shapes, widths and spacing.
 - **A double-click on the picture for full screen.** A double-click on the
   picture is the computer's (it opens a file there), and a double tap is a
   double-click on a phone or tablet: full screen is one press from the

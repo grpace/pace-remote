@@ -34,8 +34,8 @@ for changing it.
 | Platform | What builds there | How |
 |---|---|---|
 | Linux | Every program for Linux, and the Windows programs by cross-compiling | Below |
-| Linux, macOS or Windows | The Android app, with the Android SDK and NDK | [android.md](android.md#build-and-run) |
-| macOS | The Mac programs, and the iPhone and iPad app | [macos.md](macos.md#build), [apple.md](apple.md#build-and-run) |
+| Linux, macOS or Windows | The Android app, with the Android SDK and NDK | [phone-apps.md](phone-apps.md#build-and-run) |
+| macOS | The Mac programs, and the iPhone and iPad app | [macos.md](macos.md#build), [phone-apps.md](phone-apps.md#build-on-a-mac) |
 | Windows | Nothing yet: the Windows programs are cross-compiled from Linux | [windows.md](windows.md#build) |
 
 The Rust version is pinned by `rust-toolchain.toml` (stable, edition
@@ -177,7 +177,7 @@ app runs:
 | Files dragged out of a screen | The host's `drag.rs` (what is being dragged), the viewer's `drag/` (each system's drag source) |
 | Which OpenH264 library may be used, by the host and the viewer | `crates/pace-openh264`; fetching it is the host's `codec.rs` |
 | The iPhone and iPad app | `apps/apple` (SwiftUI) over `crates/pace-client`, the session as a library reached through UniFFI. Needs a Mac |
-| The Android app | `apps/android` (Kotlin, Jetpack Compose) over the same library, through UniFFI's Kotlin bindings ([android.md](android.md#how-it-works)). Tried in an emulator against the stand-in fleet with `scripts/android-emulator.sh` |
+| The Android app | `apps/android` (Kotlin, Jetpack Compose) over the same library, through UniFFI's Kotlin bindings ([phone-apps.md](phone-apps.md#how-the-android-app-works)). Tried in an emulator against the stand-in fleet with `scripts/android-emulator.sh` |
 | The Tailscale node built into Pace Remote | `go/tailnet`, the only Go in the product ([its README](../go/tailnet/README.md)) |
 | What turns the programs into one file to install | `packaging/` and `scripts/package.sh` ([Packages](#packages)) |
 | A parser of another machine's bytes, under a fuzzer | `fuzz/` ([fuzzing.md](fuzzing.md)) |
@@ -450,7 +450,7 @@ machine running the host, which that machine's desktop sees too: leave
 cannot reach your own desktop.
 
 A guest in a web browser needs the page served here and a host that takes
-it from that page: [web.md](web.md#trying-it-here). Use a browser with a
+it from that page: [Trying the Page Here](#trying-the-page-here). Use a browser with a
 profile of its own (Playwright's Chrome for Testing and Firefox work
 headless), never your own.
 
@@ -1249,11 +1249,145 @@ documentation), stop one host, run `pace wake` against it, and listen on
 `send_to` with a few lines of Python: a magic packet is 6 bytes of `ff`
 and the hardware address 16 times. Starting the stopped host again when
 the packet arrives stands in for it waking; what that showed is in
-[linux.md](linux.md#what-has-been-run). The same stands in for a
+[Platform Status](platform-status.md#linux). The same stands in for a
 session's own Wake: open the stopped host's screen from the app or a
 phone ("Couldn't reach studio", with Wake), or stop the host while its
 screen is open (the reconnecting banner's Wake). The other host must be
 a `test-seams` build too, since it is the one that sends the packet.
+
+## The Guest Web Page
+
+A guest can watch a computer in a web browser with nothing installed
+([web.md](web.md) says what the guest gets). The page connects straight to
+the computer over WebTransport; nothing goes through a server of the
+project's, and the site only serves the page.
+
+| Page | |
+|---|---|
+| Where it lives | `apps/web`: the page, its scripts and styles, and the headers its site sends (`_headers`, one block for each path) |
+| What it shares with the apps | `crates/pace-web`, Rust built for the browser: pace-protocol's messages, the proof, reassembly, receiver reports, input, the session's rules and the words a guest reads |
+| How it is built | `scripts/build-web.sh`, into `target/web/` |
+| What the computer runs for it | `pace_network::web` (choosing TLS by protocol, HTTP/3 and WebTransport) and `pace_network::guest` (the proof); see [protocol](protocol.md#a-guest-in-a-browser) and [security](security.md#a-guest-in-a-browser) |
+
+### Trying the Page Here
+
+Build the page and serve it on this computer alone, with the headers its site sends:
+
+```sh
+rustup target add wasm32-unknown-unknown   # once
+scripts/build-web.sh serve                  # http://localhost:8797/guest
+```
+
+A computer takes a session only from the project's page (`https://remote.greg.tech`) or one its
+owner names. Name the local one on a stand-in host, give it a guest port of its own, and
+make an invite:
+
+```sh
+scripts/standin.sh up --hosts 1
+PACE_GUEST_WEB_ORIGIN=http://localhost:8797 scripts/standin.sh host studio restart --guest-port 47604
+scripts/standin.sh as laptop pace guest invite studio
+```
+
+Open the invite with the page's address in front of `#` changed to the local one
+(`http://localhost:8797/guest#…`) in a browser with a profile of its own, and
+choose **Watch in This Browser**. `pace guest allow sam --on studio` lets the guest in,
+and `--keyboard-mouse on` gives them the keyboard and mouse
+([A Guest on the Stand-In Fleet](#a-guest-on-the-stand-in-fleet)).
+
+`scripts/build-web.sh check` lints the Rust half for WebAssembly; the full `scripts/ci.sh` runs it.
+
+### What the Computer Does for Particular Browsers
+
+Each of these was found by running the browser:
+
+- It never stops the browser's QPACK streams, though it reads nothing from them: Chrome
+  ends the connection when they are stopped.
+- It ends a session with WebTransport's close capsule and leaves the request stream
+  open, then closes the connection half a second later: Chrome 156's page crashes when
+  the stream is finished as the specification allows.
+- It sends no settings of WebTransport's draft 14: Safari would then wait for flow
+  control the computer does not send.
+
+### Publishing the Guest Page
+
+The page is published on the project's site, `https://remote.greg.tech`, at `/guest`.
+The site is static files served by Caddy from a repository of its own; pushing its
+`main` branch deploys it.
+
+**Nothing on the page's origin may run any script but the page's own.** Everything the
+page keeps (each invite's key, a certificate a computer named later, the invite in the
+tab) is the origin's, and so is the Origin a computer checks: any other script there
+could register a service worker over the page and use them. The site's marketing pages
+run none: its Caddyfile sends them `script-src 'none'`. The origin is one constant,
+`pace_protocol::guest::web::ORIGIN`, which hosts take browsers from and invite links
+start with (`https://remote.greg.tech/guest#…`); `scripts/build-web.sh` reads it and
+says where to publish. Links written before the site moved
+(`https://greg.tech/remote/guest#…`) are still read by the apps, and that address sends
+a browser on to `/guest` with the fragment kept.
+
+`scripts/build-web.sh` makes what the site takes:
+
+| Built here | In the site's repository |
+|---|---|
+| `target/web/site/guest.html` | `site/guest.html`: the page, at `/guest` |
+| `target/web/site/guest-assets/` | `site/guest-assets/`: its scripts, WebAssembly, styles, fonts and pictures, apart from the site's own `/assets` |
+| `target/web/Caddyfile.guest` | The lines for those two paths in `Caddyfile`, made from `apps/web/_headers` |
+
+1. Run `scripts/build-web.sh` here. Its headers name the published origin; for a copy
+   tried elsewhere, name that one: `PACE_WEB_ORIGIN=http://localhost:8798
+   scripts/build-web.sh` (`serve` names its own).
+2. Copy `target/web/site/` over the site's `site/` (`cp -r target/web/site/. SITE/site/`).
+   It replaces `guest.html` and `guest-assets/` and touches nothing else.
+3. In the site's `Caddyfile`, put the lines of `target/web/Caddyfile.guest` in place of
+   the guest page's own block (`@guest_page` and `@guest_assets`, or the older `@guest`).
+   The first time, two more lines change, so that the site's headers for every other
+   path stay off these two:
+
+   ```caddyfile
+   @notguest not path /guest /guest-assets/*
+   header @notguest Permissions-Policy "camera=(), microphone=(), geolocation=(), payment=(), usb=(), interest-cohort=()"
+   ```
+
+   The first in place of `@notguest not path /guest`, the second in place of the
+   `Permissions-Policy` line in the site-wide `header` block. That block deletes a header
+   (`-Server`), which has Caddy apply all of it after every other `header`, so a
+   Permissions-Policy there would replace the page's.
+4. Try it in the site's container before pushing, with a stand-in host naming that
+   address:
+
+   ```sh
+   podman build -t pace-remote-site . && podman run --rm -p 127.0.0.1:8798:80 pace-remote-site
+   PACE_GUEST_WEB_ORIGIN=http://localhost:8798 scripts/standin.sh host studio restart --guest-port 47604
+   ```
+
+   Open an invite at `http://localhost:8798/guest#…`, and check the headers:
+   `curl -sI http://localhost:8798/guest` and `/guest-assets/worker.js` carry the page's,
+   `/` and `/privacy` keep `script-src 'none'`.
+5. Push the site's `main`, which deploys it.
+
+The app-link files the site serves (`/.well-known/apple-app-site-association` and
+`/.well-known/assetlinks.json`) say which builds of the apps may open `/guest` links
+themselves ([iPhone and iPad](phone-apps.md#invite-links), [Android](phone-apps.md#release-builds)); they belong to the
+site's repository, not this build.
+
+The page's headers, and why:
+
+| Header | Why |
+|---|---|
+| `Content-Security-Policy: default-src 'none'; script-src https://remote.greg.tech/guest-assets/ 'wasm-unsafe-eval'; worker-src https://remote.greg.tech/guest-assets/; connect-src 'self' https:; style-src 'self'; font-src 'self'; img-src 'self' blob:; base-uri 'none'; form-action 'none'; frame-ancestors 'none'; require-trusted-types-for 'script'; trusted-types pace-remote` | Only scripts in the page's own folder run (a CSP source can name a path only with its origin, so `apps/web/_headers` writes `{origin}`, which the build fills in), WebAssembly may be compiled, nothing loads from another site, and nothing may frame it. A script starts only from an address the page's Trusted Types policy made, which it makes for the page's own files (`watch.js`). `connect-src` names only the scheme, since the computer's address is in the invite: the page itself connects nowhere but the computer it names |
+| `Referrer-Policy: no-referrer` | The page sends its address to nobody |
+| `Permissions-Policy` | No camera, microphone, location, payment or USB; controllers, full screen and the local network for the page itself. Keyboard Lock is not a feature this header names: it works in full screen without it |
+| `Cross-Origin-Opener-Policy` and `-Embedder-Policy` | Alone in its process, the page gets the precise clock receiver reports are measured by |
+| `Cross-Origin-Resource-Policy: same-origin` (its files) | No other site can load the page's scripts or WebAssembly |
+| `Cache-Control: no-cache` | A changed page or script is fetched at once, never mixed with an older one |
+
+The invite is the link's fragment (after `#`), which a browser never sends to the site.
+The page reads it once and takes it out of the address bar, so it stays out of the
+browser's history, a bookmark and a shared screen; the tab keeps it (`sessionStorage`) so
+a reload, and **Join Again** after one, still find it, and closing the tab forgets it. The
+page sends it nowhere but to the computer the link names, over a certificate the link
+names. A browser keeps one key for each invite, under the link's hash, and forgets it
+and any certificate the computer named later when the visit is over for good.
 
 ## The Component Gallery
 
@@ -1328,8 +1462,8 @@ say how to use them.
 | `PACE_MF_SOFTWARE`, `PACE_TEST_GPU_CAPTURE` | `pace-host` on Windows | The first lets `--encoder mf` use Microsoft's software H.264 encoder; the second has the capture read the desktop image as a texture where the driver keeps it in memory ([Measure](#measure)) | Read: each only changes how that host's own screen is encoded, by whoever can already start it |
 | `PACE_SCALER` | `pace-remote`, `pace-viewer` | `linear` draws a picture shown at another size with the GPU's bilinear filtering, as `--scaler linear` does for the viewer ([using.md](using.md)); `sharp` keeps the sharp scaler even on a software rasterizer, which otherwise draws bilinear, in the viewer and the app's tabs (`--scaler sharp` does the same for the viewer) | Read: a person may set it too |
 | `--demo-tailnet FILE` | `pace-remote` | The app believes the device list in the file instead of Tailscale ([Demo Mode and Sharing](#demo-mode-and-sharing)) | Read: it is a command-line flag, which nobody passes by accident; a host it starts listens only on the demo device's loopback address and port, and every other host still asks Tailscale about every caller |
-| `-PaceDataDir`, `-PaceListenAt`, `-PaceOpen`, `-PaceNoControllers`, `-PaceControllerTest`, `-PaceFoldPose`, `-PaceFoldCrease`, `-PaceDeckKeyboard`, `-PaceExternalDisplay`, `-PaceMeteredPath`, `-PaceAudioIOBuffer`, `-PaceNoTailnet`, `-PaceKeyDays`, `-PaceTouchTrace` | the phone app | Launch arguments for the simulator; [apple.md](apple.md#testing-aids) says what each does | Compiled out of release builds (`#if DEBUG`) |
-| `PaceListenAt`, `PaceDataDir`, `PaceOpen`, `PaceFoldPose`, `PaceFoldCrease` (launch extras) | the Android app | Launch extras for the emulator; [android.md](android.md#trying-it-in-the-emulator) says what each does | Read by debug builds only (`BuildConfig.DEBUG`) |
+| `-PaceDataDir`, `-PaceListenAt`, `-PaceOpen`, `-PaceNoControllers`, `-PaceControllerTest`, `-PaceFoldPose`, `-PaceFoldCrease`, `-PaceDeckKeyboard`, `-PaceExternalDisplay`, `-PaceMeteredPath`, `-PaceAudioIOBuffer`, `-PaceNoTailnet`, `-PaceKeyDays`, `-PaceTouchTrace` | the phone app | Launch arguments for the simulator; [phone-apps.md](phone-apps.md#trying-the-flows) says what each does | Compiled out of release builds (`#if DEBUG`) |
+| `PaceListenAt`, `PaceDataDir`, `PaceOpen`, `PaceFoldPose`, `PaceFoldCrease` (launch extras) | the Android app | Launch extras for the emulator; [phone-apps.md](phone-apps.md#trying-it-in-the-emulator) says what each does | Read by debug builds only (`BuildConfig.DEBUG`) |
 | `-PaceInterfaceOrientation`, `-PaceOrientationDelay` | the phone app | Turn the app to an orientation, for pictures | Read: they only turn the app, as the person could |
 
 Some other `PACE_` names in the code are how the programs speak to each
@@ -1340,8 +1474,8 @@ starts a host or a viewer sets them), `PACE_APPIMAGE` and `PACE_APPDIR`
 and `PACE_REMOTE_QUOTE` (what the host's SSH server gives a shell). What a
 build compiles in (`PACE_VERSION`, `PACE_CHANNEL`, `PACE_COMMIT`,
 `PACE_PACKAGE`) is in [packaging/README.md](../packaging/README.md), the
-phone builds' own settings in [apple.md](apple.md) and
-[android.md](android.md), and the fuzzer's in [fuzzing.md](fuzzing.md).
+phone builds' own settings in
+[phone-apps.md](phone-apps.md), and the fuzzer's in [fuzzing.md](fuzzing.md).
 
 ### The Scripts' Variables
 
@@ -1472,8 +1606,8 @@ never from the command line. `.github/workflows/release.yml` builds every
 package with `scripts/package.sh` and publishes them with a signed nightly
 manifest, which names the Linux AppImages, the Windows archive, the Mac
 disk images and the Android APK; a `v*` tag drafts a stable release whose manifest is
-signed on the maintainer's machine, never in the workflow. The workflow has not yet run since it was rewritten for the
-packages. The trust chain
+signed on the maintainer's machine, never in the workflow. It built and
+published [0.1.0](https://github.com/grpace/pace-remote/releases/tag/v0.1.0). The trust chain
 is described in [security.md](security.md#updates-and-releases).
 
 When the maintainer makes new release keys, the secret halves stay with

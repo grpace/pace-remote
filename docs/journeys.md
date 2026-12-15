@@ -57,9 +57,9 @@ studio is an example computer, laptop an example device.
   ([Install](getting-started.md#install)).
   Installing shares nothing. Without an NVIDIA GPU a computer may need
   **Get OpenH264 From Cisco** on This Computer.
-- **Breaks under:** an unsigned installer or app ([Windows](windows.md#install),
-  [macOS](macos.md#install)); a Mac build without a Developer ID loses its
-  permissions at every update.
+- **Breaks under:** Windows' unsigned installer
+  ([Windows](windows.md#install)); a Mac app built from source, signed ad
+  hoc, loses its permissions at every update.
 
 ### First Run
 
@@ -99,7 +99,8 @@ studio is an example computer, laptop an example device.
   back. A code typed on the admin device meanwhile joins, and Android's
   question to keep the fleet key waits for the person to come back to the
   app. A code typed from an admin device stays typed.
-- **Breaks under:** a real Tailscale account (run against headscale only).
+- **Breaks under:** a real Tailscale account (run against Tailscale's own service on two stand-in
+  machines only; every other run used headscale).
 
 ### Add a Device
 
@@ -843,8 +844,9 @@ studio is an example computer, laptop an example device.
   field does the same (Join a Fleet's code, recovery, Add a Device), on
   the iPhone and Android.
 - **Without the app:** the page says in one line what this is, and shows
-  where to get the app for the device it is on (Android's APK; the iPhone
-  and iPad "App Store: Coming Soon"; the desktops' downloads), then to come
+  where to get the app for the device it is on (Android's APK, Google
+  Play coming soon; the iPhone and iPad's TestFlight Beta, the full App
+  Store release coming soon; the desktops' downloads), then to come
   back to it and choose **Open in Pace Remote**; **Copy Invite Link** for
   another device. Android without the app comes back to the page told so.
 - **In the browser** ([web.md](web.md); `apps/web`, [network/web]): where the
@@ -1205,25 +1207,25 @@ on its way out.
 
 What a person's setup has and the rigs ([verification](verification.md),
 [development](development.md#trying-a-change)) don't, by default: how to
-get each here, or that it needs the maintainer's hardware. A walk names the
+get each here, or that it needs real hardware. A walk names the
 conditions it ran under.
 
 | Condition | What it breaks | On the rigs here | Needs |
 |---|---|---|---|
-| A real phone's main thread: 1 MB on an iPhone; a debug build keeps a SwiftUI body's nested types on the stack | The Session Bar crashed on a real iPhone as a guest session started | Nothing: a simulator's main thread is larger. Keep bodies shallow (type-erase repeated parts); build Release too | A real iPhone (`scripts/build-apple.sh device`, the maintainer's signing); a real Android phone with a [release build](android.md#release-builds) |
-| Several monitors, the primary not leftmost | A guest invited to "main" was shown the leftmost | `scripts/standin.sh up --monitors 3`, then `scripts/standin.sh as studio xrandr --delmonitor DP-2` and `scripts/standin.sh as studio xrandr --setmonitor '*DP-2' 1920/508x1080/286+1920+0 none` (the asterisk makes it primary; setting a monitor that is there already is refused). Wayland: a private KWin with `kscreen-doctor`, or the lab machines (`scripts/linux-lab.sh`) | The maintainer's KDE desk; the three-monitor Windows PC |
+| A real phone's main thread: 1 MB on an iPhone; a debug build keeps a SwiftUI body's nested types on the stack | The Session Bar crashed on a real iPhone as a guest session started | Nothing: a simulator's main thread is larger. Keep bodies shallow (type-erase repeated parts); build Release too | A real iPhone (`scripts/build-apple.sh device`, with an Apple developer account's signing); a real Android phone with a [release build](phone-apps.md#release-builds) |
+| Several monitors, the primary not leftmost | A guest invited to "main" was shown the leftmost | `scripts/standin.sh up --monitors 3`, then `scripts/standin.sh as studio xrandr --delmonitor DP-2` and `scripts/standin.sh as studio xrandr --setmonitor '*DP-2' 1920/508x1080/286+1920+0 none` (the asterisk makes it primary; setting a monitor that is there already is refused). Wayland: a private KWin with `kscreen-doctor`, or the lab machines (`scripts/linux-lab.sh`) | A three-monitor KDE desktop; a three-monitor Windows PC |
 | Mixed display scales | The [scaling rules](architecture.md#scaling-and-display-density); a window moved between monitors | X11 and Xvnc have one scale; the lab machines and a private KWin set one per output; the Windows VM per monitor | A Mac's built-in panel beside an external monitor; Windows at 150% beside 100% |
 | CGNAT, a phone on 5G, IPv6 only | Guests from elsewhere; a phone reaching a fleet | `scripts/router-lab.sh up cgnat` (only IPv6 reaches), `double`, `v6open`, `ipv4-only` ([A Guest From Elsewhere](development.md#a-guest-from-elsewhere)) | A phone on a carrier network; Tailscale's own relays |
 | A router with or without UPnP | What an invite says, and whether it reaches | `router-lab.sh up upnp`, `pmp`, `refuse`, `off`; a stand-in asks only the router `PACE_TEST_GATEWAY` names | A real home router ([Guests](verification.md#guests)) |
 | A computer that sleeps | Wake; opening it; reconnecting after this device sleeps | `PACE_WAKE_TEST` on a test-seams build ([Waking Stand-In Machines](development.md#waking-stand-in-machines)); nothing really sleeps | A computer with Wake-on-LAN on a cable |
 | Wayland's portal | The consent dialog nobody is there to answer; which monitors exist | A private headless KWin with the real KDE portal; the GNOME and KDE lab machines | A real session, locked or unattended |
-| A locked Mac and its login window | The system service's picture and input | The MacBook over SSH, with root walks the maintainer runs ([As Root](verification.md#as-root)) | The maintainer's password at the Mac |
+| A locked Mac and its login window | The system service's picture and input | A MacBook over SSH, with root walks a person at it runs ([As Root](verification.md#as-root)) | An administrator's password at the Mac |
 | A slow decoder: software decoding on a busy computer, an old or throttled phone | A device that can't keep up ([A Device That Can't Keep Up](#a-device-that-cant-keep-up)) | The desktop viewer in a CPU-limited systemd scope (`systemd-run --user --scope -p CPUQuota=10%`) with `--decoder software`; an Android emulator with two cores in a CPU-limited scope, decoding in software | A real old phone, a laptop on battery saver |
 | A slow or lossy link | The picture's rate, a second video, transfers, reconnects | `scripts/standin.sh link HOST rate=2000 delay=20` (or `up --link`); `scripts/measure.sh`; a phone emulator behind the same relay | A real cellular link and a Wi-Fi change mid-session |
 | Large text and the smallest phone | Rows cut off; the Session Bar at accessibility sizes, drawn a third way | Desktop Settings, Text Size; the simulator's and emulator's text size and their smallest devices | A real small phone at the largest text |
 | A phone put away mid-moment | A join code that can't answer while its app is suspended, or whose socket the system took back; a knock unheard; a session suspended | Home and lock on the simulator and the emulator | A real phone's suspension, Low Power Mode, a call coming in |
-| Installed as a person installs it | Permissions lost at an update (Mac); firewall prompts (Windows); the URL scheme for invites | `scripts/package.sh FORMAT`, `check FILE --in IMAGE`; the Windows VM; the lab machines | A signed, published release |
-| A real finger on a 120 Hz phone | Trackpad mode's feel: the acceleration, a stroke's start, a zoomed view following, touches near the edges | Strokes replayed through the recognizer at a phone's touch rate; the simulator's and emulator's touches are synthetic and the emulator's arrive late under load | The maintainer's iPhone Air and an Android phone |
+| Installed as a person installs it | Permissions lost at an update (Mac); firewall prompts (Windows); the URL scheme for invites | `scripts/package.sh FORMAT`, `check FILE --in IMAGE`; the Windows VM; the lab machines | The published release |
+| A real finger on a 120 Hz phone | Trackpad mode's feel: the acceleration, a stroke's start, a zoomed view following, touches near the edges | Strokes replayed through the recognizer at a phone's touch rate; the simulator's and emulator's touches are synthetic and the emulator's arrive late under load | A ProMotion iPhone and an Android phone |
 | Real controllers, speakers and microphones | Rumble, delay, a microphone chosen in a call app | Virtual controllers (uinput, ViGEm in the VM); a private PipeWire with null sinks | Real controllers and a real call |
 
 <!-- The files each entry cites. -->

@@ -13,32 +13,41 @@ Accessibility, so your other device's mouse and keyboard work. Without the
 second, your devices can watch and not touch. macOS asks for one at a
 time, and the page lists each prompt.
 
-Two more things are worth knowing. The app is not signed with an Apple
-developer certificate yet, so macOS stops it the first time you open it,
-and the page shows how to open it anyway. Until it is signed, macOS also
-asks for those permissions again after every update. And a Mac that should
-be reachable before anyone logs in needs the optional system service,
-which has run in part: it shows the login window, which macOS lets no
-program type at, and has not yet run at the lock screen.
+The app is signed with a Developer ID and notarized by Apple, so it opens
+like any other app, and updates keep its permissions. A Mac that should be
+reachable before anyone logs in needs the optional system service, which
+has run in part: it shows the login window, which macOS lets no program
+type at, and has not yet run at the lock screen.
 
 Everything here ran on one MacBook Pro.
 
 ---
 
-Pace Remote is built for Apple silicon and macOS 13 and later. Setting up a
+Pace Remote is built for Apple silicon and macOS 13 and later; an Intel
+build is on the release page too, not yet run on Intel hardware. Setting up a
 fleet is the same everywhere ([Getting Started](getting-started.md)).
 Everything that has run, ran on one 14-inch MacBook Pro (M1 Pro, macOS 27)
 against Linux computers over a tailnet.
 
 ## Install
 
-One file, `pace-remote-…-macos-arm64.dmg` for Apple silicon, or
-`pace-remote-…-macos-x86_64.dmg` for an Intel Mac, from the
-[latest release](https://github.com/grpace/pace-remote/releases/latest), or
-built on a Mac with `scripts/package.sh macos` (add `--arch x86_64` for
-Intel; the Intel build compiles in CI and has not run on Intel hardware yet)
-([packaging](../packaging/README.md)). Open it and drag **Pace Remote** to
-**Applications**, then open it from there. It needs nothing from Homebrew.
+1. Download `pace-remote-…-macos-arm64.dmg` (Apple silicon) from the
+   [latest release](https://github.com/grpace/pace-remote/releases/latest).
+   The Intel build, `pace-remote-…-macos-x86_64.dmg`, is on the release
+   page too, and has not yet run on Intel hardware.
+2. Open it and drag **Pace Remote** to **Applications**.
+3. Open it from Applications. It is signed with a Developer ID and
+   notarized by Apple, so it opens with no warning. Keep it there: sharing
+   refuses to start from the disk image or a temporary copy, because it
+   would stop at the next login.
+
+![The disk image in Finder: the Pace Remote app beside a link to Applications](images/macos/disk-image.png)
+
+It needs nothing from Homebrew. A Homebrew cask (`brew install
+grpace/tap/pace-remote`) is planned. To build the disk image yourself, run
+`scripts/package.sh macos` on a Mac (`--arch x86_64` for Intel;
+[packaging](../packaging/README.md)).
+
 The `pace` command is at
 `/Applications/Pace Remote.app/Contents/MacOS/pace`. The host,
 `pace-host`, is a small helper app inside it
@@ -46,27 +55,9 @@ The `pace` command is at
 `Contents/MacOS/pace-host`), so that it can carry the permissions Apple
 grants per app; macOS still names it Pace Remote.
 
-From the first stable release on, Homebrew installs it too: `brew install
-grpace/tap/pace-remote` (a cask, updated by the release workflow).
-
-![The disk image in Finder: the Pace Remote app beside a link to Applications](images/macos/disk-image.png)
-
-**The app is not signed yet**, so macOS stops a
-downloaded copy:
-
-1. Opening it shows "“Pace Remote” Not Opened." Choose **Done**.
-
-   ![Gatekeeper: "Pace Remote" Not Opened, with Move to Trash and Done](images/macos/gatekeeper-not-opened.png)
-
-2. In System Settings, Privacy & Security, under Security, choose **Open
-   Anyway**, confirm, and give your password or Touch ID. (This step has
-   been seen up to the button, and not confirmed.)
-3. Keep it in Applications. Sharing refuses to start from the disk image or
-   a temporary copy, because it would stop at the next login.
-
-**Updates.** Settings, About, **Update Now**, or `pace update`. Until the
-project has a Developer ID, macOS treats each new version as another
-program and asks for its permissions again. With the system service on, an
+**Updates.** Settings, About, **Update Now**, or `pace update`. The update
+replaces the app in place, and macOS keeps its permissions, because each
+version carries the same Developer ID. With the system service on, an
 update asks once for an administrator to update the service's own copy
 ([Updates](updates.md#the-system-service)).
 
@@ -107,7 +98,7 @@ the Fleet page points there while one is off.
 
 macOS grants these per program. While a host is running, `pace doctor` and
 This Computer report **that host's** grants, whichever program asks, so a
-host that cannot capture shows under Needs Fixing. With no host running they
+host that cannot capture shows under System Health. With no host running they
 report the program they run from. The host's log (`host.log` in the data
 folder) says what it lacks at each start.
 
@@ -124,18 +115,20 @@ entitlement it grants on request, which Pace Remote does not have yet.
 
 ### A New Build Loses the Permissions
 
-macOS ties each grant to a program's signature. An app signed ad hoc, which
-every build is today, is known only by its exact contents, so a rebuilt or
-updated host counts as a new program even though System Settings still
-shows it switched on. To fix it, select the old entry, remove it with the −
+This applies to a build from source. The released app is signed with a
+Developer ID, so it keeps its permissions across updates.
+
+macOS ties each grant to a program's signature. A build from source is
+signed ad hoc and known only by its exact contents, so a rebuilt host
+counts as a new program even though System Settings still shows it
+switched on. To fix it, select the old entry, remove it with the −
 button, start the host so it asks again, and switch on the new entry.
 
 **Building from source,** `scripts/mac-dev-sign.sh` keeps the grants across
 builds. Run it after `cargo build --release`. It makes a self-signed
 certificate in a keychain of its own and signs the programs with it, and
 `--remove` deletes it. Gatekeeper does not trust this certificate, so it is
-for a development computer only. A Developer ID would solve this for
-releases.
+for a development computer only.
 
 ## Start at Login
 
@@ -150,7 +143,7 @@ the host restarting, and end when you log out or restart the Mac.
 For a Mac nobody sits at: a host that starts before anyone logs in, shows
 the login window to a viewer, and keeps a session through a locked screen.
 
-**Partly run.** On one Mac (macOS 27, unsigned), turned on and off from
+**Partly run.** On one Mac (macOS 27, an earlier unsigned build), turned on and off from
 the app's switch, it showed a viewer the real login window. Typing and
 clicking at the login window do not work: macOS drops them (see What
 macOS itself decides). The lock screen and a restart have not been run
@@ -197,8 +190,8 @@ the service starts, Screen Recording when a viewer first connects. Until
 Screen Recording is on, a viewer sees black and is told which switch to
 turn on, and the picture comes by itself within a few seconds of turning
 it on. The same two grants serve the login window, where the service's
-root agent reads the screen. A copy that is not signed is a new program
-to macOS after every update: its old `pace-host` row still looks on and
+root agent reads the screen. A copy signed ad hoc (from a build from
+source) is a new program to macOS after every rebuild: its old `pace-host` row still looks on and
 no longer counts. Select it, press −, and let macOS ask again (or add
 `/Library/Application Support/Pace Remote/bin/pace-host` with +).
 
@@ -226,8 +219,8 @@ password.
   Secure Event Input there, and macOS drops every key and click a program
   posts, a root agent's included. A viewer says so as the sign-in or lock
   screen comes up ("You can see it, but typing and clicking there don't
-  reach it"), rather than letting keys vanish. Log in at the Mac, or turn
-  on Screen Sharing in System Settings for that moment. Typing there waits
+  reach it"), rather than letting keys vanish. Log in at the Mac itself
+  for that moment; once you are logged in, the session works. Typing there waits
   on Apple's virtual HID entitlement, whose keyboard macOS treats as
   hardware ([Game Controllers](#game-controllers) waits on the same one):
   a copy signed with it types through a virtual keyboard while Secure Event
@@ -292,10 +285,10 @@ logs stay in `/Library/Logs/Pace Remote/`.
   App Store build's path is written from Tailscale's sources and not run.
 - **Keys:** a device's key is made in the Secure Enclave, a host's is sealed
   by it (the system service's is a file only root can read), and the root
-  key is behind your passphrase, then sealed by the Secure Enclave. Touch ID
-  stands before it only in a copy of Pace Remote signed with a Keychain
-  group of its own, which takes a Developer ID the project does not have
-  yet ([security](security.md#the-person-before-the-root-key-signs)).
+  key is behind your passphrase, then sealed by the Secure Enclave. The
+  released app carries a Keychain access group of its own, so Touch ID can
+  stand before the fleet key; that is built into the release and has not
+  yet run ([security](security.md#the-person-before-the-root-key-signs)).
 
 ### A Screen the Viewer's Size
 
@@ -463,7 +456,7 @@ sudo pace share microphone on       # `off` removes it, `status` says how it sta
 - **After an update** that changes the plug-in, `pace doctor` says the
   installed one is from another version: run the command again.
 
-It has run on one Mac ([what has been run](#what-has-been-run)); what is
+It has run on one Mac ([Platform Status](platform-status.md#macos)); what is
 left is in [verification](verification.md#the-mac).
 
 ## Build
@@ -490,39 +483,15 @@ the menu bar slides down over the picture when the pointer reaches the top,
 and the Session Bar opens under it. Reduced motion is **Reduce motion** in
 Accessibility, Display.
 
-## What Has Been Run
-
-Once each, on one M1 Pro on macOS 27, with Linux computers over a tailnet
-on home Wi-Fi or stand-in machines through a pipe. The Mac runs with its
-lid closed, on the placeholder display macOS makes. What has not been run
-is in [verification.md](verification.md#the-mac).
-
-| Area | What ran |
-|---|---|
-| As a host | Capture, VideoToolbox (HEVC, H.264), the picture fitted to a viewer, keys and pointing, SSH and SFTP, running terminals through a restart and an update, the clipboard, sound, sessions on a still screen |
-| As a viewer | Its own VideoToolbox decoder (HEVC 4:2:0 and 4:4:4, H.264) drawn from the GPU, a change of format mid-session, full screen, reconnecting, the clipboard, a file dragged from Finder, sound, the sharp scaler |
-| The app | From its disk image on a private fleet: joining, managing the fleet, a recovery code, a screen in a tab and in its own window, a terminal, Files, Approve New Key, the offline states, updating from test releases and rolling back |
-| Screens | A screen the viewer's size (3456x2234) beside the built-in one and as the main one, turned in place, kept for a viewer that comes back, the privacy screen, an added screen that cannot be made, One Screen While Connected on two displays made for the check (on, sized, put back on exit and after a kill), the conformance runner (22 steps) |
-| Several devices, a second encode for slower devices, guests | Over loopback with windowless viewers; no input sent, nothing decoded |
-| Recovery frames | VideoToolbox's encoders and decoder in tests, and NVENC's and OpenH264's decoded bit for bit |
-| The ways in | The built-in Tailscale against a private control server; Local Network found by a simulator on the same Mac |
-| Keys | The Secure Enclave, the fleet key behind a passphrase (`pace admin protect`, Protect the Fleet Key), a change named at its prompt |
-| The system service, as root | Turned on and off from the app's switch with one password each, the new key approved in that step, its keys root's alone, `pace rekey`, the built-in Tailscale moved to it, macOS asking once for each permission and the picture coming without a reconnect, the real login window shown to a viewer, `sudo launchctl kickstart -k` at the login window, `sudo pace share off` |
-| Pace Remote Microphone | Installed and removed, a tone from a windowless viewer recorded 60 to 80 ms later, a program with no key refused, through the service too |
-| The connected sign | The menu bar item with a viewer and an SSH login, each ended from it |
-| Touch and controllers | The touch rows forced on and worked by mouse; `pace doctor` and a session saying why no controller is made without Apple's entitlement |
-
-Built and not run on a Mac: several screens at once, groups, several
-displays, typing at the login window (macOS drops it), the app dragged to
-Applications, a host's game controllers (they wait on Apple), and touch on
-a touch display.
-
 ## Limits
+
+[Platform Status](platform-status.md) says what has been run on real hardware.
 
 - **Encoding the whole Retina screen is slow:** about 25 ms a frame at
   3456x2234, so a busy screen streams at about 35 fps. Fitted to a 1080p
   viewer it is about 9 ms and 46 to 52 fps.
-- **Updates lose the permissions** until the app is signed.
+- **A build from source loses the permissions** at each rebuild (it is
+  signed ad hoc); the released app keeps them.
 - **Screen Recording is confirmed again about monthly**, at the Mac
   ([Permissions](#permissions)).
 - **A host that starts at login cannot capture the lock or login screens.**

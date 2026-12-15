@@ -24,7 +24,7 @@
 #                                       devices and the emulator, signed
 #                                       with the upload key the environment
 #                                       names (PACE_ANDROID_KEYSTORE and its
-#                                       passwords, docs/android.md). Without
+#                                       passwords, docs/phone-apps.md). Without
 #                                       one: unsigned with
 #                                       PACE_ANDROID_UNSIGNED=1 (the release
 #                                       workflow signs it in a step of its

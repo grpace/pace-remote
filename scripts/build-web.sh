@@ -54,7 +54,7 @@ CARGO_PROFILE_RELEASE_DEBUG=0 CARGO_PROFILE_RELEASE_STRIP=symbols CARGO_PROFILE_
   CARGO_PROFILE_RELEASE_CODEGEN_UNITS=1 CARGO_PROFILE_RELEASE_PANIC=abort \
   cargo build --release --target "$target" -p pace-web --target-dir "$target_dir/web-build"
 
-# What the project's site serves (docs/web.md, "Publishing"): the page at
+# What the project's site serves (docs/development.md, "Publishing the Guest Page"): the page at
 # /guest, its files in a folder of their own beside the site's /assets.
 out="$target_dir/web"
 rm -rf "$out"
@@ -112,7 +112,7 @@ if block:
     print("\t}")
 PY
 
-echo "built $out, to be published at $origin/guest, its headers naming $page_origin (docs/web.md, \"Publishing\"):"
+echo "built $out, to be published at $origin/guest, its headers naming $page_origin (docs/development.md, \"Publishing the Guest Page\"):"
 (cd "$out" && find . -type f -printf '%8s  %P\n' | sort -k2)
 if [ "${1:-}" = serve ]; then
   exec python3 apps/web/serve.py "$out" "${2:-8797}"

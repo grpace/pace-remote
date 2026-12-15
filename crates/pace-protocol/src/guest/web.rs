@@ -20,7 +20,7 @@ pub const PATH: &str = "/paceremote/guest";
 /// takes a browser from unless its owner names another, and the start of
 /// every invite's link (`crate::guest::PAGE`), so the two can't part.
 /// `scripts/build-web.sh` reads it here to say where the page goes. It
-/// must serve nothing but that page (docs/web.md, "Publishing"): any
+/// must serve nothing but that page (docs/development.md, "Publishing the Guest Page"): any
 /// script of the same origin could use what the page keeps.
 #[macro_export]
 macro_rules! guest_origin {

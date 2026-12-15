@@ -11,8 +11,10 @@ give it [Agent Setup](agent-setup.md).
 - **A way for your devices to meet.** One of the three below. Whichever
   you use, only a device your fleet lists gets in.
 - **On a computer you want to reach:** Linux (X11, or KDE Plasma, GNOME,
-  Sway or Hyprland on Wayland), Windows 11, or a Mac with Apple silicon. A GPU encoder is
-  used when there is one, and Cisco's OpenH264 otherwise.
+  Sway or Hyprland on Wayland), Windows 11, or a Mac with Apple silicon
+  (an Intel build is on the release page too, not yet run on Intel
+  hardware). A GPU encoder is used when there is one, and Cisco's
+  OpenH264 otherwise.
 - **To open one from:** any of those, an iPhone or iPad, or an Android
   phone or tablet.
 
@@ -34,9 +36,9 @@ is also one command from a checkout ([packaging](../packaging/README.md)).
 | Debian 13, Ubuntu 26.04 | `sudo apt install ./pace-remote-*-debian13-amd64.deb` (or `…-ubuntu26.04-amd64.deb`; `…-arm64.deb` on ARM) |
 | Any other Linux with glibc 2.35 or newer | `chmod +x pace-remote-*.AppImage`, then run it. **Add to Launcher** on its This Computer page puts it in your menu and adds the `pace` command |
 | Windows 11 | Run `pace-remote-…-windows-x86_64-setup.exe` ([what Windows shows for an unsigned installer](windows.md#install)) |
-| Mac with Apple silicon | Open the `.dmg` and drag Pace Remote to Applications ([what macOS shows for an unsigned app](macos.md#install)) |
+| Mac | Open the `.dmg` (`…-macos-arm64.dmg` for Apple silicon; `…-macos-x86_64.dmg` for Intel, not yet run on Intel hardware) and drag Pace Remote to Applications ([macos.md](macos.md#install)) |
 | iPhone and iPad | [Public beta on TestFlight](https://testflight.apple.com/join/tZ6TfWzc); the full App Store release is coming soon ([apple.md](apple.md)) |
-| Android | Open `pace-remote-…-android.apk` on the phone or tablet ([android.md](android.md#install)) |
+| Android | Open `pace-remote-…-android.apk` on the phone or tablet; Google Play is coming soon ([android.md](android.md#install)) |
 
 Installing shares nothing. You get two programs: **`pace-remote`**, the
 app, and **`pace`**, the same from a terminal. A computer without an
@@ -142,7 +144,7 @@ your computers. An **admin device** also holds a copy of the fleet key,
 so it can add, rename, and remove devices, edit groups, and view activity
 logs. Open **Device Access…** in any device's menu to see what it can do
 and add or remove its admin access. When you unlock an admin device for
-routine changes, an **Unlocked (X min)** status and lock button appear in
+routine changes, an **Unlocked · X min Left** status and lock button appear in
 the header for your chosen unlock window; destructive actions such as
 removing admin access or using a recovery code always confirm fresh.
 
@@ -332,7 +334,7 @@ Pace Remote can share this computer.
 
 `FAIL` lines stop the host from running, and `warn` lines turn off one
 thing or are advice. The app shows the same checks on **This Computer**,
-under **Needs Fixing**, and nothing when all is well.
+under **System Health**, and nothing when all is well.
 [Troubleshooting](troubleshooting.md) explains each check and message.
 
 To ask an AI assistant or someone else about a problem, press **Copy for

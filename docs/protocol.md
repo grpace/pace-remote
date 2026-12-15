@@ -1940,7 +1940,7 @@ Christopher Taylor's Leopard-RS), exactly as the `reed-solomon-simd` crate
 version 3.1 computes it with its default rate selection. The `count` data
 fragments are the code's original shards, each `chunk` bytes, the last
 one padded with zero bytes to `chunk`; the parity fragments are its
-recovery shards in order, recovery shard *j* travelling as fragment
+recovery shards in order, recovery shard *j* traveling as fragment
 `count + j`. Any `count` of the `count + parity` shards rebuild the rest,
 with no round trip. A shape is supported when `count` and `parity` are
 each between 1 and 65535 and the smaller of the two, rounded up to a

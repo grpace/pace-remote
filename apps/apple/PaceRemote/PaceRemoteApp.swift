@@ -531,7 +531,7 @@ final class AppModel: ObservableObject {
                 // A simulator's Mac may turn callers away at its firewall:
                 // `-PaceListenAt 127.0.0.1:50607` has this device wait to
                 // join, and offer the fleet's key, there instead of at its
-                // tailnet address (docs/apple.md, "Trying the Flows").
+                // tailnet address (docs/phone-apps.md, "Trying the Flows").
                 if let at = UserDefaults.standard.string(forKey: "PaceListenAt"), !at.isEmpty {
                     try? device.standInListen(address: at)
                 }

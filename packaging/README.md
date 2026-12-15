@@ -13,7 +13,9 @@ systems, an installer for Windows, a disk image for a Mac and an `.apk`
 for Android. Each one carries what Pace Remote needs to run or, on Linux,
 names what the system should install beside it. One piece is always left
 out: Cisco's video encoder, whose license holds only when your own
-computer downloads it from Cisco. None of the files is signed yet.
+computer downloads it from Cisco. The Mac app is signed with a Developer
+ID and notarized by Apple, and the Android APK is signed with the
+project's own key; the Windows installer is not signed yet.
 
 One command builds each file. For the Linux files, another proves it: it
 installs the file on a clean system, tries the programs, removes it, and
@@ -134,7 +136,7 @@ the message above
 | `packaging/linux/emulated.sh` | Runs that check for another processor under qemu-user, registered in the container alone |
 | `packaging/windows/pace-remote.nsi`, `welcome.bmp` | The Windows installer and uninstaller (NSIS), and its welcome page's picture |
 | `packaging/windows/driver/` | The optional Windows display driver ([its README](windows/driver/README.md)), built by `scripts/build-windows-driver.sh` |
-| `packaging/macos/Info.plist`, `entitlements.plist` | The Mac app's description, and what a Developer ID signature would ask for |
+| `packaging/macos/Info.plist`, `entitlements.plist` | The Mac app's description, and what its Developer ID signature asks for |
 | `packaging/macos/keychain-entitlements.plist` | What the app and `pace` ask for instead when a provisioning profile is given: a Keychain group of their own, for the fleet's key |
 | `packaging/macos/Host-Info.plist`, `host-entitlements.plist` | The same for the host's helper app inside it (`Contents/Helpers/Pace Remote Host.app`) |
 | `packaging/channels/` | What feeds the release channels below: `linux-repos.py` (the apt and dnf repository), `aur.sh` (the AUR's `PKGBUILD`), `homebrew.sh` (the cask) |
@@ -316,8 +318,10 @@ needs.
 
 ### Signatures
 
-Nothing is signed yet: the project has no Windows code-signing certificate and no
-Apple Developer ID. `packaging/macos.sh` signs and notarizes when given one
+The Mac app in a release is signed with the project's Developer ID and
+notarized by Apple. Windows has no code-signing certificate yet, so its
+installer is unsigned. `packaging/macos.sh` signs and notarizes when given an
+identity
 (`PACE_SIGN_IDENTITY`, `PACE_NOTARY_PROFILE`): the libraries and programs, the
 host's helper app with its own entitlements, then the app, whose entitlements
 ask for the microphone and for Apple Events (**Open in System Terminal** drives
@@ -328,7 +332,9 @@ Store Connect API key or an Apple ID; the job lists them), and says in its log
 which it lacks. It builds the app first with no secret in reach, then imports
 the certificate in one step that packs and signs the built programs again
 (`scripts/package.sh macos --no-build`) and deletes the keychain as it ends.
-Neither path has run. Updates do not depend on any of these:
+That is how 0.1.0's two disk images were signed and notarized. A build from
+source, with no identity given, is signed ad hoc. Updates do not depend on any
+of these:
 they are trusted through the Ed25519 signature on their manifest.
 
 **The fleet's key and the Mac's signature.** A Mac keeps the fleet's root key in
@@ -351,7 +357,9 @@ once, and if it does not start, signs it without the Keychain entitlements
 and says so (changes to the fleet are then made in the app on that Mac). The
 release workflow takes the profile as the secret `MACOS_PROVISION_PROFILE`.
 Without a profile nothing changes: the app is signed as before, and the
-fleet's key waits for a passphrase. None of this has run.
+fleet's key waits for a passphrase. The released app carries the profile; the
+fleet key in the Keychain behind Touch ID is built, and has not yet run on a
+Mac.
 
 The Windows installer carries the optional display driver unsigned and does not
 install it. When a person turns it on, their own PC signs it for that one
@@ -364,7 +372,7 @@ the driver kit's terms.
 
 Every native library in the APK and the bundle is aligned for 16 KB memory
 pages, as Google Play requires, and both carry arm64-v8a and x86_64 only
-([docs/android.md](../docs/android.md#build-and-run)).
+([docs/phone-apps.md](../docs/phone-apps.md#build-and-run)).
 
 The release page offers an APK (`scripts/build-android.sh apk`), built by the
 release workflow's `android` job for stable and nightly releases when its
@@ -411,10 +419,12 @@ kept in a GitHub environment of its own (`channels-repository`, `channels-aur`,
 | Channel | What the job does | Secret |
 |---|---|---|
 | apt and dnf | Downloads the release's `.deb` and `.rpm`, signs and indexes them with `packaging/channels/linux-repos.py`, and publishes the folder with GitHub Pages, at `https://grpace.github.io/pace-remote`: `apt/` (one suite per system, `debian13`, `ubuntu26.04`), `rpm/fedora/<release>/`, `pace-remote.repo` and the key, `pace-remote.asc` | `REPO_GPG_PRIVATE_KEY`: the repository's signing key, armored, with no passphrase |
-| AUR | Writes `pace-remote-bin`'s `PKGBUILD` and `.SRCINFO` with `packaging/channels/aur.sh` (the AppImage's programs unpacked into `/opt/pace-remote`) and pushes them | `AUR_SSH_KEY`: the AUR account's private SSH key |
-| Homebrew | Writes `Casks/pace-remote.rb` with `packaging/channels/homebrew.sh` and pushes it to `grpace/homebrew-tap` | `HOMEBREW_TAP_TOKEN`: a token that may push to that repository |
+| AUR (planned: the account is not set up yet) | Writes `pace-remote-bin`'s `PKGBUILD` and `.SRCINFO` with `packaging/channels/aur.sh` (the AppImage's programs unpacked into `/opt/pace-remote`) and pushes them | `AUR_SSH_KEY`: the AUR account's private SSH key |
+| Homebrew (planned: the tap is not set up yet) | Writes `Casks/pace-remote.rb` with `packaging/channels/homebrew.sh` and pushes it to `grpace/homebrew-tap` | `HOMEBREW_TAP_TOKEN`: a token that may push to that repository |
 
-The repository holds the newest stable release only.
+The apt and dnf repository is live, at the address above, and holds the newest
+stable release only. The AUR package and the Homebrew cask are planned: their
+jobs are written and wait for their accounts and secrets.
 
 **Every release's repository, as a file.** `release.yml` also makes the
 repository from each run's own `.deb` and `.rpm`, nightly or stable, and keeps
@@ -458,9 +468,8 @@ build, `dnf upgrade` and `apt upgrade` each moved the package from 0.1.0 to
 (`go run github.com/rhysd/actionlint/cmd/actionlint@v1.7.7`), and have not
 run.
 
-The nightly schedule in `release.yml` is commented out while the repository is
-private, since even a skipped run is a run; it goes back on when the repository
-is public. Until then a nightly is started by hand.
+The nightly schedule in `release.yml` is kept off during early releases, so a
+nightly is started by hand (`workflow_dispatch`) when one is wanted.
 
 ### The AppImage
 

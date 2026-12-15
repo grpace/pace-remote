@@ -3,7 +3,7 @@
 Start with `pace doctor` on the computer that has the problem. It checks
 everything the host needs and says what to fix. `--json` prints the result
 for a script, and the app shows the same checks on **This Computer**, under
-**Needs Fixing**. For more detail from any program, run it with
+**System Health**. For more detail from any program, run it with
 `RUST_LOG=debug`.
 
 ## What `pace doctor` Checks
@@ -35,7 +35,7 @@ advice.
 | Sound | No sound server the host can reach: it names what to install |
 | Microphone | On a Mac, Pace Remote Microphone is not installed, so a device's Use My Microphone has nothing to speak into here. At the Mac: `sudo pace share microphone on` ([macOS](macos.md#a-viewers-microphone)) |
 | Game Controllers | The host cannot add a virtual controller: it gives the fix for this system |
-| DualShock 4 for Games | On Linux, whether a PlayStation controller reaches games through the kernel's own driver (`/dev/uhid`), with its motion, touchpad and light. Only flagged under **Needs Fixing** after a DualShock 4 has connected and fallen back to `uinput` |
+| DualShock 4 for Games | On Linux, whether a PlayStation controller reaches games through the kernel's own driver (`/dev/uhid`), with its motion, touchpad and light. Only flagged under **System Health** after a DualShock 4 has connected and fallen back to `uinput` |
 | Fleet Key on a Shared Computer | This computer holds a fleet key that signs without asking and has SSH on. Run `pace admin protect` |
 | Fleet Key | The fleet key signs without asking you. Run `pace admin protect` |
 | Fleet | Whether this computer is in a fleet, and how many devices may connect |

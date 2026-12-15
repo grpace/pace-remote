@@ -107,9 +107,12 @@ Tailscale's WireGuard tunnel. See [Security](security.md).
 
 There are native apps for iPhone and iPad, and for Android phones, tablets and
 foldables. They open computers, use a terminal and files, and can manage the
-fleet. Both are built from source and have run only in the simulator and the
-emulator ([iPhone and iPad](apple.md), [Android](android.md)). A phone is never
-opened itself.
+fleet. Android's app is an APK on the
+[release page](https://github.com/grpace/pace-remote/releases/latest), and
+Google Play is coming soon ([Android](android.md)). iPhone and iPad are in
+public beta on [TestFlight](https://testflight.apple.com/join/tZ6TfWzc), and
+the full App Store release is coming soon ([iPhone and iPad](apple.md)). A
+phone opens computers and is never opened itself.
 
 ## What Can AI Agents Do?
 
@@ -124,7 +127,8 @@ computer's activity log under the device.
 
 Over home Wi-Fi from a Linux host to a MacBook Pro, full-screen motion was on
 the Mac's screen 17 ms after capture (median; 107 ms at the 99th percentile,
-the Wi-Fi's). With both ends on one computer, 4.2 ms on desktop content. The monitor's own
+the Wi-Fi's). With both ends on one computer, a typed character is on
+screen in 5 ms and 1080p60 full-screen motion in 10 ms. The monitor's own
 delay comes on top, and a wired link and a cellular link have not been
 measured. [Performance](performance.md) has every number, including where it
 loses.

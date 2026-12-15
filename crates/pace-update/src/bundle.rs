@@ -9,9 +9,10 @@
 //! inside must be whole: the programs there, the same bundle identifier,
 //! and a code signature that verifies. When the running app is signed with
 //! a certificate (a Developer ID), the new one must also meet its
-//! designated requirement, so only the same signer can replace it. An app
-//! signed ad hoc, as every build is until the project has a Developer ID,
-//! has no signer to compare: the manifest's signature is all there is.
+//! designated requirement, so only the same signer can replace it, as
+//! for a release build, which is signed with the project's Developer ID.
+//! A build from source, signed ad hoc, has no signer to compare: the
+//! manifest's signature is all there is.
 
 use crate::install::InstallError;
 #[cfg(target_os = "macos")]

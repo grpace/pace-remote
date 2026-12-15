@@ -100,6 +100,7 @@ that page or the repositories below, and from nowhere else.
 | Any other Linux with glibc 2.35 or newer | `pace-remote-VERSION-linux-x86_64.AppImage` | See [The AppImage](#the-appimage) |
 | Windows 11 | `pace-remote-VERSION-windows-x86_64-setup.exe` | The person opens it, and approves the administrator's prompt |
 | A Mac with Apple silicon, macOS 13 or newer | `pace-remote-VERSION-macos-arm64.dmg` | Open it and drag Pace Remote to Applications |
+| A Mac with an Intel processor, macOS 13 or newer | `pace-remote-VERSION-macos-x86_64.dmg` | The same; this build has not yet run on Intel hardware |
 
 On 64-bit ARM Linux the same files end in `-aarch64.rpm`, `-arm64.deb` and
 `-linux-aarch64.AppImage`. To tell which Linux this is, read `uname -m`, `ldd
@@ -148,20 +149,19 @@ service](#6-before-anyone-signs-in).
 
 ### What the System Warns About
 
-The Windows and Mac programs are not signed yet, so the system stops them
-once. That warning is for the person to judge. Say this, and wait:
+The Windows installer is not signed yet, so Windows stops it once. That
+warning is for the person to judge. Say this, and wait:
 
 - **Windows:** "Windows will say it protected your PC, because the installer
   isn't signed yet. If you want to go on, choose More info, then Run anyway,
   and then approve the prompt for an unknown publisher."
-- **A Mac:** "macOS will say Pace Remote was not opened. If you want to go on,
-  choose Done, then open System Settings, Privacy & Security, and choose Open
-  Anyway."
+
+The Mac app is signed with a Developer ID and notarized by Apple, so macOS
+opens it with no warning.
 
 ### Build It When There Is No Release
 
-It needs the source code, which the person can open once the repository is
-shared with them or public, and about 10 GB of disk:
+It needs the source code and about 10 GB of disk:
 
 ```sh
 git clone https://github.com/grpace/pace-remote && cd pace-remote

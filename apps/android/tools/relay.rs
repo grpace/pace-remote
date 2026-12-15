@@ -1,5 +1,5 @@
 //! A small relay for trying the Android app in an emulator against
-//! computers on the development machine (docs/android.md, "Trying It in
+//! computers on the development machine (docs/phone-apps.md, "Trying It in
 //! the Emulator").
 //!
 //! An emulator's network is its own: the machine it runs on is at

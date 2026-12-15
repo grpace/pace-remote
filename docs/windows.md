@@ -250,8 +250,8 @@ anyone signs in, and a viewer shows its sign-in screen.
 
 ![The Windows sign-in screen in the viewer, with a notice that nobody is signed in](images/windows/sign-in-screen.png)
 
-**Install it** with an administrator's approval: **Also at the Sign-In
-Screen** on This Computer, or `pace share on` from an administrator's
+**Install it** with an administrator's approval: **Keep Sharing at the
+Sign-In and Lock Screen** on This Computer, or `pace share on` from an administrator's
 prompt. It does this:
 
 - Runs the programs from `C:\Program Files\Pace Remote`.
@@ -444,56 +444,9 @@ on the monitor the app's window is on, and **Move Window to Next Monitor**
 moves it. Reduced motion is **Animation effects** in Settings,
 Accessibility, Visual effects.
 
-## What Has Been Run
-
-Once each. What has not been run is in
-[verification.md](verification.md#windows).
-
-### On a Windows 11 PC With an NVIDIA GPU
-
-A Ryzen 7 5800X with an RTX 3080 and three monitors (1920x1080,
-2560x1440 at 144 Hz, 1920x1080), without the service or the display driver
-installed.
-
-| Area | What ran |
-|---|---|
-| `pace doctor` and `pace doctor bench` | Desktop Duplication at 2560x1440 with the picture kept on the GPU, NVENC (H.264, HEVC, HEVC 4:4:4) and Media Foundation (H.264, HEVC) |
-| The host in a session, to a Linux viewer over a tailnet | Each encoder at 2560x1440, a change from 4:2:0 to 4:4:4 mid-session, the picture scaled on the GPU, three monitors as one picture, recovery frames behind `pace-relay` with no keyframe asked for, `--audio-source`, a color chart through Media Foundation within 1 of 255 |
-| The service's capture helper | `pace-host bench --through-helper` as the system account, the picture kept on the GPU |
-| The viewer, from a Linux host | H.264 and HEVC drawn straight from the GPU through D3D11VA, with and without `--vsync`, beside `--present copy`; HEVC 4:4:4 through Vulkan Video; the sharp scaler and an odd-sized window |
-| The app | A screen in a tab through wgpu, with the sharp scaler |
-
-Measured there at 2560x1440, median and 99th percentile: NVENC encodes
-HEVC 4:2:0 in 5.3 and 12.1 ms, H.264 in 5.2 and 11.9 ms and HEVC 4:4:4 in
-9.7 and 14.8 ms, and grabs a frame in 0.13 ms. The viewer drawing a
-1080p60 stream from the GPU shows a picture 11.6 ms after capture at the
-median, against 18.4 ms copying it, for a fifth of the processor time.
-
-### In a Windows 11 Virtual Machine
-
-Windows 11 Pro under QEMU/KVM with no GPU and two processors, against
-Linux computers over a tailnet or a port forward.
-
-| Area | What ran |
-|---|---|
-| The installer | Downloaded, through SmartScreen and the approval prompt, the app opened, sharing as the service and as the sign-in task, updated with the service installed and rolled back, uninstalled |
-| The fleet | Start a New Fleet with the passphrase and the recovery code, `pace create`, `join` and `add`, Approve New Key, Rename, keys in an emulated TPM, SSH and SFTP, running terminals, `pace ssh --setup` with `scp` and Git |
-| The service | A restart with nobody signed in, signing in through the viewer, lock and unlock, UAC prompts, Ctrl+Alt+Del, its keys out of the owner's reach, `pace rekey`, the owner's junctions refused |
-| A session | Capture, input, OpenH264, a change of resolution, two monitors, the clipboard, dropped files, sound, controllers through ViGEmBus (an Xbox controller and a DualShock 4 with motion, touchpad, rumble and light) |
-| Guests | At the service's UAC prompt and lock screen: no picture, and no keys taken |
-| Which screens a guest sees | In the virtual machine with two displays, the host in the user's session: a guest of the main monitor sees it alone, and moves to the other at once when the owner chooses it |
-| The display driver | An added screen through the service, and one that cannot be made, with the conformance runner |
-| Drags and large copies | A real OLE drag source and drop target, by hand and through the service |
-| Touch | Synthetic touches: the touch controller and Edit Layout in the app's tab and the viewer |
-| The built-in Tailscale | Signing in against a private control server, moving to the service, the sign-in screen through it after a restart |
-| The connected sign | `pace-host sign --example`: the icon, its menu and Disconnect |
-
-Built and linted, and not run on Windows: Local Network and Open to the
-Internet, several devices on one computer, the second encode for slower
-devices, a guest from elsewhere, side by side, Pop Out, groups, and AMD
-and Intel GPUs.
-
 ## Limits
+
+[Platform Status](platform-status.md) says what has been run on real hardware.
 
 - As the sign-in task, capture pauses and input is refused at the lock
   screen and UAC prompts. The service follows them.

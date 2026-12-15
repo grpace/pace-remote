@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # The Android app in an emulator, against the stand-in fleet on this
-# machine (docs/android.md, "Trying It in the Emulator").
+# machine (docs/phone-apps.md, "Trying It in the Emulator").
 #
 #   scripts/android-emulator.sh up AVD [options]   start the emulator, carry
 #                                                   the stand-in fleet's

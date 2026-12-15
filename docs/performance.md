@@ -618,8 +618,8 @@ way included, at its corners and with no shift.
 in turn at loads of 23 to 29: end to end p50 8.1, 9.0 and 10.3 ms before,
 8.6, 9.2 and 7.0 after, about 57 frames a second both.
 
-Not measured: the service's real path through the keeper on the
-maintainer's monitors (the stand-in has no KMS; `sudo pace doctor
+Not measured: the service's real path through the keeper on a
+real desktop's monitors (the stand-in has no KMS; `sudo pace doctor
 console` checks a real one), and the whole stream to a phone. Nor AMD and
 Intel (Mesa): their picture is now drawn in a linear layout that VA-API's
 video processor converts in place for the encoder, as KDE's remote desktop
@@ -680,7 +680,7 @@ pictures in memory, the read from the graphics card left out:
 | A 400 × 20 block | 4.4 ms |
 | A portrait monitor KWin turns, every pixel | 4.9 ms |
 
-| The maintainer's desk as one picture (6000 × 2654) | Sent at 4080 × 1808, the encoders' limit | Sent at 2736 × 1208, an iPhone Air |
+| A three-monitor desk as one picture (6000 × 2654) | Sent at 4080 × 1808, the encoders' limit | Sent at 2736 × 1208, an iPhone Air |
 |---|---|---|
 | Every pixel of all three monitors | 46 ms | 35 ms |
 | The 4K flipped, a 400 × 20 block changed | 4.4 ms | 4.4 ms |
@@ -862,7 +862,7 @@ inside the spread of the baseline's own runs (5.2 to 5.5). Not judged with
 - **Other machines and resolutions.** The Linux numbers are from one
   machine, at 1080p unless a row says otherwise (`scripts/measure.sh`
   streams 1024x576 without `--full-resolution`). Windows GPU numbers
-  are in [windows.md](windows.md#what-has-been-run).
+  are in [Platform Status](platform-status.md#windows).
 
 ## Findings
 
@@ -908,7 +908,7 @@ design that follows from each is in
    each left the host's CPU where it was.
 9. **A screencast's damage needs checking on KDE, and costs a few
    milliseconds there.** Measured on a private KWin 6.8.4
-   laid out as the maintainer's desk (a 4K monitor at 150% and two
+   laid out as a three-monitor desk (a 4K monitor at 150% and two
    portrait 1080p monitors), windows moving and resizing, the host's
    `PACE_DAMAGE_AUDIT` on: 81 pictures a minute kept part of an old
    window before, none after. Two causes. PipeWire hands a reader that

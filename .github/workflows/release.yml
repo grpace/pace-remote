@@ -17,9 +17,8 @@ name: release
 # cross-compiled on the Apple silicon runner.
 #   Android          pace-remote-…-android.apk (when its signing key is set)
 #
-# Nightly: every night once the repository is public (a private one skips
-# the schedule), or started by hand; builds only if main changed since the
-# last nightly.
+# Nightly: started by hand while the schedule below is kept off during
+# early releases; builds only if main changed since the last nightly.
 # Stable: when a v* tag is pushed. Publishing that draft (after signing
 # stable.json) starts channels.yml, which feeds apt, dnf, the AUR and
 # Homebrew.
@@ -49,9 +48,10 @@ name: release
 # (packaging/README.md, "Reproducible Builds").
 #
 # Nothing here signs a program for Windows or macOS unless the secrets
-# named in those jobs exist, and none does yet: the installer and the Mac
-# app are published unsigned (docs/windows.md and docs/macos.md say what a
-# person then sees). A job missing a secret says so in its log.
+# named in those jobs exist. The Mac secrets are set, so the Mac app is
+# signed with a Developer ID and notarized; Windows has none yet, so its
+# installer is published unsigned (docs/windows.md says what a person then
+# sees). A job missing a secret says so in its log.
 #
 # Every file carries the Tailscale built into Pace Remote (pace-tailnet,
 # or tailnet.aar in the APK), built with Go in each job: PACE_CHANNEL makes

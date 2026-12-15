@@ -1104,7 +1104,7 @@ FILE`. Turn off key expiry for it there, as for any host. For a tailnet you
 host yourself (headscale): `pace tailnet control https://your.server`
 before signing in.
 
-A computer shared **Keep Sharing at the Sign-In and Lock Screen** needs nothing more. Turning
+A computer with **Keep Sharing at the Sign-In and Lock Screen** on needs nothing more. Turning
 that on moves its built-in Tailscale to the system service, the same device
 under the same name, so it stays on your tailnet with nobody signed in and
 after a restart. Your own programs on it keep working through the service.

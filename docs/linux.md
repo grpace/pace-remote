@@ -40,12 +40,9 @@ Linux is where Pace Remote is developed and where most of it has run.
 Each comes for x86_64 and for 64-bit ARM (aarch64: a Raspberry Pi 5, an
 Ampere server, a Snapdragon laptop), with the same programs in both.
 
-From the first stable release on, each release also reaches an apt and a dnf
-repository of the project's own, and `pace-remote-bin` on the AUR, so `apt
-upgrade`, `dnf upgrade` or an AUR helper keeps Pace Remote current
-([packaging](../packaging/README.md#release-channels)). The AUR package is the
-AppImage's programs unpacked into `/opt/pace-remote`, so it updates through the
-AUR helper, not through `pace update`. Each is added once:
+Each release also reaches an apt and a dnf repository of the project's own,
+so `apt upgrade` or `dnf upgrade` keeps Pace Remote current
+([packaging](../packaging/README.md#release-channels)). Each is added once:
 
 ```sh
 # Fedora 45
@@ -55,9 +52,11 @@ sudo dnf install pace-remote
 sudo curl -o /etc/apt/keyrings/pace-remote.asc https://grpace.github.io/pace-remote/pace-remote.asc
 sudo curl -o /etc/apt/sources.list.d/pace-remote.sources https://grpace.github.io/pace-remote/apt/pace-remote-debian13.sources
 sudo apt update && sudo apt install pace-remote
-# Arch Linux, with an AUR helper such as yay
-yay -S pace-remote-bin
 ```
+
+An AUR package for Arch Linux, `pace-remote-bin`, is planned: the
+AppImage's programs unpacked into `/opt/pace-remote`, updated through an
+AUR helper rather than `pace update`. Until then, the AppImage runs on Arch.
 
 The repository's signing key, `pace-remote.asc`, has the fingerprint
 `2A608E431958E32B852ECA78A88FCFB2B124EB88`; `gpg --show-keys pace-remote.asc`
@@ -669,49 +668,9 @@ unless `PACE_SCALER=sharp` asks for the filter. The app's tabs do the same
 on llvmpipe. A window drawing copies through SDL's Vulkan renderer (the rare
 fallback after the GPU's own way failed in a session) is drawn bilinear.
 
-## What Has Been Run
-
-Once each, on an Intel i5-12600K with an NVIDIA RTX 3070: the programs as
-stand-in machines on throwaway Xvnc displays, private headless
-compositors, and stock desktops in virtual machines with no GPU. The
-numbers are in [performance.md](performance.md); what has not been run is
-in [verification.md](verification.md).
-
-| Area | Run on |
-|---|---|
-| The stream: NVENC (H.264, HEVC, 4:4:4) and OpenH264, Vulkan Video and NVDEC, loss recovery and recovery frames, codec choice and a forced codec, a second encode for slower devices, several devices at once | Stand-in machines behind `pace-relay`, and to a MacBook over real Wi-Fi |
-| The picture kept on the GPU (DMA-BUFs into NVENC), and its fall back to shared memory | A private headless KWin 6.8 |
-| The system service's console drawn on the GPU into NVENC: one monitor scaled, 4K unscaled, turned a quarter each way, 8-bit, 10-bit and half-float framebuffers, the picture compared with the processor's reading, beside Unigine Heaven | `pace-host bench --console-test` (the service's capture against a stand-in screen on the RTX 3070, not a real monitor's framebuffer) |
-| X11: a screen the viewer's size, the privacy screen and its watcher after a killed host, an added screen that cannot be made, a made screen kept across a dropped connection | Xvnc, and an Xorg with the dummy driver |
-| `wlr-screencopy` on a thread of its own: 60 new pictures a second at 60 where it read 30, monitors added, removed and resized during a session, a screen made for the viewer with the privacy screen, a monitor put to sleep and woken, the damage audit; a change from HEVC 4:2:0 to 4:4:4 with no pause there and on KWin's DMA-BUFs | Hyprland 0.57 in a private headless session (`scripts/versus.sh --host-display hypr`), KWin 6.8 |
-| Wayland with no dialog, and the portal as the fallback: the picture, input, the clipboard, added screens, All Monitors, display scales, the privacy screen, a killed host | GNOME 51 in a virtual machine, KWin 6.8, Sway 1.12 and Hyprland 0.57 in private headless sessions |
-| How a session that can't start, is refused or ends is shown: "Couldn't reach studio" with Wake, Waking, and the picture once the stand-in host answered the packet; the reconnecting banner's Wake; another device's Disconnect Others; a protocol version the host refused ("studio needs an update"), in the app's tab, the viewer's dialog and `pace open`; `pace open` waiting while `pace wake` ran | Stand-in machines with `test-seams` hosts |
-| The system service: a restart, signing in through the viewer, lock and unlock, two monitors (one turned, clicks landing to the pixel at KDE's lock screen), its key sealed by an emulated TPM, the built-in Tailscale as the service's | GNOME on Fedora 45 and Ubuntu 26.04, and KDE Plasma on Fedora, in virtual machines |
-| The system service's All Monitors on the maintainer's desk (a 4K monitor at 150% between two KWin turns to portrait, the 4K the main one): the picture placed, turned and sent at 21% and 46%; each monitor's corners and middle pointed at from the desktop viewer, tapped from the iPhone simulator and the Android emulator, and checked against KWin's own pointer (within one device pixel); switching between one monitor and all of them from each; the sign-in screen's three monitors as one picture | KDE Plasma on Fedora in a virtual machine with three displays |
-| Use as a Second Screen through the system service, with the maintainer's monitor layout: touches at 100% and 200% landing where aimed on the made screen (checked against KWin's own pointer), a window there dragged and its button pressed from the Android emulator, KWin's remembered layout moving a monitor and the helper putting it back, the first picture at the phone's full size, and the monitors as they were after Disconnect | KDE Plasma on Fedora in a virtual machine with three displays; the Android emulator and the `probe` example |
-| The made screen on NVIDIA, through the owner's helper as the service drives it: its picture (black before, when the helper asked for DMA-BUFs nobody read) and where the pointer is and its shape (the made screen's middle and a corner to the pixel, not shown on each of the three monitors, 64 pixels square at 200%); the same made screen from the host itself to the `probe` example and the desktop viewer | A private headless KWin 6.8 compositing with OpenGL ES on the RTX 3070, shaped like the maintainer's desk; the helper's capture job driven over its pipe as the service drives it |
-| `pace type` through the system service's keyboard, paced: a web form's fields (`pace click`, `pace key ctrl+a`, `pace type` each) and a 95-character line with capitals, doubled letters and shifted digits, exact in a Firefox form every time with four busy loops loading the machine (before, 3 of 7 garbled, with `SYN_DROPPED` from the kernel and Firefox's add-ons opened by a stuck Shift); a typing command killed midway left no key down. The same line through X11 into a Tk editor, exact unpaced | KDE Plasma on Fedora in a virtual machine (`libinput debug-events` as the second reader); stand-in machines on Xvnc |
-| A server with no desktop (`pace share headless --install`) | Fedora 45 with its desktop removed |
-| The packages: a first run from the launcher, a fleet both ways, the service, a reinstall over a running host, removal | The `.rpm` on Fedora 45, the `.deb` and the AppImage on Ubuntu 26.04, in virtual machines; the AppImage also in containers of Ubuntu 22.04, Debian 13, Arch and openSUSE Tumbleweed |
-| The ways in: the built-in Tailscale, Local Network with no Tailscale, Open to the Internet refusing another fleet's key | Stand-in machines and a private control server (headscale) |
-| The built-in Tailscale against Tailscale's own service: signing in on its real page from the app, the screen, a terminal and files over a direct path and a relayed one, a restart without signing in again, Sign Out | Two stand-in machines on one computer, on the maintainer's tailnet |
-| Guests: an invite from the app and from `pace guest`, Let In, a controller, Keyboard and Mouse, Remove; a guest from elsewhere through UPnP, PCP and NAT-PMP | Stand-in machines; a real miniupnpd in private network namespaces |
-| Which screens a guest sees: invites for the main monitor, one monitor and all of them from the app, `pace guest` and an Android tablet; This Screen Isn't Available while another monitor or every monitor is shown, and while its monitor is unplugged; a monitor plugged in that is never its; the screens changed while it watches; the picture going to its monitor once the owner left | Stand-in machines, studio with three monitors on Xvnc (X11) |
-| An invite's connection that drops and comes back: the app frozen past QUIC's 30 s idle timeout while a guest knocked, then the knock shown with a working Let In; the host frozen, then "Couldn't reach studio" with Try Again and every answer waiting, and the invite back by itself. A knock heard by a second running app (tablet) at its check and its notice gone within a second of Let In on laptop. A card naming a guest ("Open on laptop and Guest Sam"), and catching up 40 s after a viewer was killed. The viewer's "Guest Sam sees nothing now" staying its 12 s | Stand-in machines (X11) |
-| The maintainer's own KDE Plasma 6.8 on Wayland: sharing with no dialog and through the portal (its dialog naming Pace Remote), each monitor and All Monitors at 150% and 100% with clicks at the monitors' edges, the monitors' names and Next Monitor, NVENC, input, a lock during a session, the clipboard with Klipper, the keyboard grab and the app's title bar; `doctor console` on the NVIDIA card, at the lock screen too, with turned monitors and a 16-bit framebuffer | An RTX 3070 with a 4K monitor and two portrait ones, the viewer on a throwaway display of the same computer |
-| One Screen While Connected: on, off, Sized to This Device, a second device, a monitor plugged in meanwhile, and every monitor put back after Disconnect, a dropped link and a killed host | The maintainer's three monitors; a private KWin with phones, tablets and foldables as the devices; GNOME and KDE in virtual machines (KDE through the system service); an Xorg with the dummy driver |
-| A second screen beside another device's session: its own added screen and encode while that device shows Monitor 1, a touch landing on the added screen, One Screen from the other device leaving it on, the other device's Monitors menu naming it, a dropped connection coming back to the same screen, and nothing resized where there is no room (a virtual server's one output); One Screen refused up front where monitors share one output, and a failed ask told to the device that asked | An Xorg with the dummy driver and Xvnc (X11); a private KWin on its direct route (Wayland) |
-| No stale picture from a desktop's short damage (`PACE_DAMAGE_AUDIT=1`) | A private KWin shaped like the maintainer's desk; GNOME 51 in a virtual machine and a headless Sway, both at 150% |
-| Drags, dropped files and large copies, with a slow clipboard owner | Qt programs on X11 and in a private KWin |
-| The connected sign: the tray icon and its menu, the notification where there is no tray, the app's icon carrying it | A real KDE Plasma 6.8 panel in a private headless session; Waybar and mako |
-| The app and the viewer: every page and flow, tabs, running terminals, files, sound, controllers, updates, recovery, groups, the fleet key's passphrase, the sharp scaler, a viewer drawing in software | Stand-in machines, with test audio devices and virtual controllers |
-| A bug said, not a silent close: the app's panic on a thread of its own (shown at once) and on its main thread (shown at the next start), its viewer window ended by a crash; the app's window and the viewer's at 1 by 1 pixel and minimized, and the host's screen changed four times under both | Stand-in machines on Xvnc |
-| A host stopped mid-session (SIGTERM, as an update or the service manager stops it): its devices told first, then every screen and encoder let go of before the process ends; 50 stops while streaming with NVENC, each within 1.2 s, 10 more with the GPU's memory nearly full, and two whose encoder close never returned, which ended within 7.4 s and said why | Stand-in machines (X11) |
-| A viewer window closed and the app quit while decoding with NVDEC, at random moments (the window's close, SIGTERM, SIGINT; before and after the first picture): 60 closes of the viewer and 50 of the app with a tab open, 34 of them with the GPU's memory nearly full, each ending within 3 s, none hung or crashed; Vulkan Video the same, 15 closes; a decoder close made slower than the viewer waits ended at the wait without exit handlers | Stand-in machines (X11), Vulkan hidden for the app's NVDEC |
-| A session's labels in the core's words (`session_words`, `files_words`, `terminal_words`, `running_words`): the app's Session Bar tooltips and More menu, Share the Clipboard turned off for one session with its hint and notice (Settings left on), the viewer's More menu and the same switch, a Files tab's row menu ("Delete Documents…", "Open Terminal Here") and an empty folder, a terminal's menu and Find ("4 of 4", "No Matches"), Running Terminals and its End question | Stand-in machines (X11) |
-| What a session says, in the core's words (`pace_client::says`): in the app's tab, studio's one monitor at Next Monitor, "No sound", Capture Keys on and off, Lock the Mouse, both let go, studio's clipboard sharing turned off and on there, Here Now, Disconnect Others (its "Disconnecting tablet…" replaced at once by "tablet disconnected from studio."), "Reconnected to studio." after a host restart, a download's line in the Files drawer; in the viewer's window, the outcome of files sent with `--send-files` | Stand-in machines (X11) |
-
 ## Limits
+
+[Platform Status](platform-status.md) says what has been run on real hardware.
 
 Not yet run: a screen lit beside a real monitor, a real monitor blanked by
 the privacy screen, focus hints on a wlroots desktop, river, labwc or

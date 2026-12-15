@@ -4,7 +4,7 @@
 # The script fills in ${PACE_TEAM_ID}, ${PACE_BUNDLE_ID} and
 # ${PACE_APP_GROUP} (the project's own unless they are set), so that anyone
 # can build for their own iPhone or iPad under their own team and
-# identifiers (docs/apple.md, "On Your Own iPhone or iPad").
+# identifiers (docs/phone-apps.md, "On Your Own iPhone or iPad").
 name: PaceRemote
 options:
   bundleIdPrefix: com.paceremote

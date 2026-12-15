@@ -48,7 +48,7 @@ by anyone outside the project.** To report a vulnerability, see
 | Where keys live | In the system's own store: TPM, Secure Enclave, Android Keystore, keyring or Windows data protection, and a file only your user can read where there is none | A host's key made in hardware |
 | Who can change the fleet | Admin devices, whose root key asks for you before it signs. A recovery code, kept on no device, can replace that key | |
 | Encryption | QUIC with TLS 1.3, both sides authenticated by pinned keys; inside WireGuard too on a tailnet | The same |
-| Updates | Signed manifests checked against keys built into the programs, a nightly key and a stable one, with automatic rollback | A published stable release |
+| Updates | Signed manifests checked against keys built into the programs, a nightly key and a stable one, with automatic rollback | |
 | Record of who came | A hash-chained audit log on each computer, with copies kept by up to four others | |
 
 ## What Is Exposed, and to Whom
@@ -502,7 +502,7 @@ the guest port's front door, so this is the argument for that door.
   is not a browser can say anything, and still has the invite to prove. **Nothing on the
   page's origin may run a script but the page's own:** any other could register a
   service worker over it, use the keys it keeps and pass this check
-  ([web.md](web.md#publishing)). The origin is the project's site,
+  ([development.md](development.md#publishing-the-guest-page)). The origin is the project's site,
   `https://remote.greg.tech`, whose other pages are sent `script-src 'none'` and load
   nothing from another site.
 - **Its proof.** Browsers give a page no TLS exporter, so the proofs are bound to what the
@@ -535,7 +535,7 @@ the guest port's front door, so this is the argument for that door.
   turned off for a while), since the invite is bound to that key and only it lets the
   guest back in. Its Content-Security-Policy loads nothing from
   another site, its scripts are its own and start only through its Trusted Types
-  policy, and it sends no Referer ([web.md](web.md#publishing)).
+  policy, and it sends no Referer ([development.md](development.md#publishing-the-guest-page)).
 - **What a computer can do to the page.** A host is believed about the picture, not
   about the guest's browser: the page decodes no more than 32 frames behind (a keyframe
   starts it again), draws nothing larger than 8,192 pixels a side, takes one `welcome`,
@@ -657,8 +657,8 @@ administrator trust. Kernel-mode drivers are held to Microsoft's signature, and 
 
 On Linux and macOS the host can be a system service
 ([Linux](linux.md#the-system-service), [macOS](macos.md#the-system-service)). **Run on
-Linux in virtual machines. On a Mac it has run as root, and has not yet shown the login
-window or the lock screen.** A login screen belongs to no
+Linux in virtual machines. On a Mac it has run as root and shown a viewer the real login
+window, which macOS lets no program type at; the lock screen has not been run.** A login screen belongs to no
 user, so something more privileged than you has to read it and type at it.
 
 | What | Runs as |
@@ -1031,10 +1031,10 @@ key for Pace Remote alone and asks for you.
    the screen lock. A Mac's Keychain does the same for a copy of Pace Remote that is signed
    with a keychain group of its own, behind Touch ID or your password: no other developer's
    program, and no unsigned one, can read the item, raise its dialog or choose the dialog's
-   words. **That Mac copy does not exist yet:** it takes a Developer ID and a provisioning
-   profile ([packaging](../packaging/README.md#signatures)), and the project has neither. A
-   copy built from source or signed ad hoc is told the Keychain has no place for it, and uses
-   a passphrase. `pace status` says which, and why.
+   words. **The released Mac app is that copy:** it is signed with a Developer ID and carries a
+   provisioning profile ([packaging](../packaging/README.md#signatures)). That is built and not
+   yet run on a Mac. A copy built from source, signed ad hoc, is told the Keychain has no place
+   for it, and uses a passphrase. `pace status` says which, and why.
 3. **Nothing,** where nobody could be asked (`pace create` from a script). The device says
    so every time, until `pace admin protect` puts the key behind you.
 
@@ -1057,7 +1057,7 @@ key for Pace Remote alone and asks for you.
   routine fleet edits (adding a device, renaming, grouping, reading
   activity) for your chosen **Admin Unlock** window in Settings (default
   15 minutes; configurable to Ask Every Time, 15 Minutes, 1 Hour, or Until
-  Quit), shown by an **Unlocked (X min)** status and lock button in the
+  Quit), shown by an **Unlocked · X min Left** status and lock button in the
   header that locks immediately on click. High-impact actions
   (`KeyImpact::Sensitive`: removing or replacing an existing device,
   adding or changing an admin device, approving a host's new key,
@@ -1342,7 +1342,7 @@ SHA-256.
   holds no secret it does not use: the tool that signs the nightly manifest is built in a job that
   builds no third-party C library, and the signing keys reach only the steps that sign, in GitHub
   environments of their own.
-- **The package channels** (apt, dnf, the AUR, Homebrew) carry a stable release only after its
+- **The package channels** (apt and dnf today; the AUR and Homebrew are planned) carry a stable release only after its
   `stable.json` verifies with the stable key, and only the files it names, with the same SHA-256.
   The dnf repository's metadata is signed and checked (`repo_gpgcheck`).
 - **Each machine updates itself.** No device can tell another to update.
@@ -1388,8 +1388,9 @@ What Pace Remote does not protect against today, or does not do yet:
 - **The system service uses the GPU** through the `render` group, reachable from the part that faces
   the network. It has read screens through a virtual machine's graphics driver and NVIDIA's.
   `sudo pace doctor console` says whether a screen can be read.
-- **The Mac's system service runs as root,** and has not yet shown the login window or the lock
-  screen. Its install checks where the program runs from, not what it is.
+- **The Mac's system service runs as root.** On one Mac it has shown a viewer the real login window,
+  which macOS lets no program type at; the lock screen has not been run. Its install checks where the
+  program runs from, not what it is.
 - **A program running as a Windows service's owner holds the SSH helper's key.** With it, that
   program can answer as this computer's SSH server until the certificate runs out (at most fourteen
   days). It cannot read the device key or change who may view.
@@ -1442,8 +1443,9 @@ What Pace Remote does not protect against today, or does not do yet:
 - **Local Network and Open to the Internet take away Tailscale's second check.** There a device key
   alone gets a caller in, so a key copied from a device where it is a file is enough from that network,
   or from anywhere.
-- **The built-in Tailscale has run only against a private control server,** on stand-in machines and
-  in virtual machines, and on one Mac, as a person's node and as a system service's.
+- **The built-in Tailscale is young.** It has run against a private control server, on stand-in
+  machines and in virtual machines, and on one Mac, as a person's node and as a system service's; and
+  against Tailscale's own service on two stand-in machines.
 - **Host names are shared.** Every member holds the roster's names, keys and addresses, and each host's
   wake card.
 - **Administrators win.** Someone with root on the host, or on a viewer during a session, is outside

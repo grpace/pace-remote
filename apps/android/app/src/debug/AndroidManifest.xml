@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- Debug builds only: plain http to this device's own loopback, where
      `adb reverse` carries a local server for trying the update notice
-     (docs/android.md). A release build never has it. -->
+     (docs/phone-apps.md). A release build never has it. -->
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
     <application android:networkSecurityConfig="@xml/debug_network" />
 </manifest>

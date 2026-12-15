@@ -17,13 +17,15 @@ pace update --auto off                     # the default: only when asked
 
 ## Channels
 
-- **nightly:** built from `main` by the release workflow, each night that
-  `main` changed.
+- **nightly:** built from `main` by the release workflow when `main` has
+  changed since the last one. The nightly schedule is off during early
+  releases, so a nightly is started by hand for now.
 - **stable:** tagged releases, signed with a key that never leaves the
   maintainer's machine. Its `stable.json` also names
-  each `.deb` and `.rpm`, under its own file name, so that the apt, dnf, AUR
-  and Homebrew channels can check every file they carry against it: they
-  feed nothing the signed manifest does not name (packaging/README.md,
+  each `.deb` and `.rpm`, under its own file name, so that the apt and dnf
+  repositories (and the planned AUR package and Homebrew cask) can check
+  every file they carry against it: they feed nothing the signed manifest
+  does not name (packaging/README.md,
   "Release Channels").
 
 A device follows the channel its build came from (stable for a build from
@@ -43,8 +45,10 @@ A **system service** (the one that starts with the computer, before anyone signs
 in) runs a copy of its own that only an administrator can change. See
 [The System Service](#the-system-service).
 
-On a Mac, a build without a Developer ID loses its Screen Recording and
-Accessibility permissions when it is replaced, and says so first
+On a Mac, the released app is signed with a Developer ID, so an update
+replaces it in place and macOS keeps its Screen Recording and Accessibility
+permissions. A build from source is signed ad hoc and loses them when it is
+replaced, and says so first
 ([macOS](macos.md#a-new-build-loses-the-permissions)).
 
 ## What Is Checked
@@ -69,8 +73,8 @@ A manifest counts for 30 days on the nightly channel and 180 on stable. A channe
 with nothing new signs its manifest again before then, with `pace-release renew`.
 
 A Mac's disk image is also attached read-only, and the app in it must be whole
-with a signature that verifies. Once the app is signed with a certificate,
-only the same signer can replace it.
+with a signature that verifies. The released app is signed with a
+Developer ID, so only the same signer can replace it.
 
 ## What Happens, and When It Fails
 
@@ -109,8 +113,8 @@ under About, or with `pace update --auto`:
 
 A version that was installed and did not stay is not tried again by itself. An
 update that would need an administrator's approval is left for a person, since
-nobody is there to answer the prompt, and so is a Mac build with no lasting
-signature, which would lose its permissions.
+nobody is there to answer the prompt, and so is a Mac build signed ad hoc
+(from source), which would lose its permissions.
 
 ## The System Service
 

@@ -79,7 +79,7 @@ deleting the folder, as the account that used it. By hand:
   and `-delkey <name>` deletes one.
 - **A Mac's Keychain:** the items are under the service name Pace Remote. They
   are there on a Mac with no Secure Enclave, and for an admin device's fleet key
-  on a copy of Pace Remote signed for the Keychain.
+  in the released app, which is signed for the Keychain.
 
 **`pace leave` is not an uninstall.** It moves the fleet's files and this
 device's keys aside, so it can join again with new keys, and deletes nothing.

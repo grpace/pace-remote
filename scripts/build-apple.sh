@@ -182,7 +182,7 @@ fi
 # without it, and the claim on the project site's invite links (Associated
 # Domains) unless PACE_APP_LINKS=1. Only a paid Apple Developer team can
 # sign that claim, and the site's apple-app-site-association must name the
-# team and bundle ID (docs/apple.md, "Invite Links").
+# team and bundle ID (docs/phone-apps.md, "Invite Links").
 left_out=()
 if [ -d "$tailnet" ]; then
   cp -R "$tailnet" "$gen/"
@@ -197,7 +197,7 @@ fi
 
 echo "==> Xcode project"
 # Whose team signs a device build, and the identifiers it is signed under:
-# the project's own unless set (docs/apple.md, "On Your Own iPhone or iPad").
+# the project's own unless set (docs/phone-apps.md, "On Your Own iPhone or iPad").
 export PACE_TEAM_ID="${PACE_TEAM_ID:-}"
 export PACE_BUNDLE_ID="${PACE_BUNDLE_ID:-com.paceremote.app}"
 export PACE_APP_GROUP="${PACE_APP_GROUP:-group.$PACE_BUNDLE_ID}"

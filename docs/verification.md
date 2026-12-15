@@ -2,11 +2,11 @@
 
 What is built and has not been run, grouped by what running it needs: the
 list the end-to-end walks work from. What *was* run is in the platform
-guides ([linux.md](linux.md#what-has-been-run),
-[windows.md](windows.md#what-has-been-run),
-[macos.md](macos.md#what-has-been-run),
-[apple.md](apple.md#what-has-been-run),
-[android.md](android.md#what-has-been-run)) and
+guides ([Linux](platform-status.md#linux),
+[Windows](platform-status.md#windows),
+[macOS](platform-status.md#macos),
+[iPhone and iPad](platform-status.md#iphone-and-ipad),
+[Android](platform-status.md#android)) and
 [performance.md](performance.md). What still needs building is in the
 [backlog](backlog.md).
 
@@ -19,14 +19,14 @@ platform's guide, not here.
 | You have | Section |
 |---|---|
 | An iPhone, an iPad or a folding iPhone | [A Real iPhone or iPad](#a-real-iphone-or-ipad) |
-| The maintainer's desk: KDE Plasma on Wayland, an NVIDIA RTX 3070, three monitors | [The Maintainer's Desk](#the-maintainers-desk) |
+| A Linux desktop: KDE Plasma on Wayland, an NVIDIA RTX 3070, three monitors | [On Real Hardware](#on-real-hardware) |
 | A Windows PC with a GPU (the project's has an RTX 3080 and three monitors) | [A Windows PC With a GPU](#a-windows-pc-with-a-gpu) |
 | A Mac: a person at it, its administrator's password, a signed build | [The Mac](#the-mac) |
 | An Android phone, tablet or foldable | [A Real Android Phone or Tablet](#a-real-android-phone-or-tablet) |
 | Two machines on real networks, Tailscale's own service, a home router, a cellular link | [A Real Network](#a-real-network) |
 | A computer that really sleeps | [A Sleeping Computer](#a-sleeping-computer) |
-| The public repository and a published release | [A Published Release](#a-published-release) |
-| A Linux PC with a monitor; AMD or Intel graphics (after launch); a TPM; controllers; ARM; an Intel Mac | [Other Hardware](#other-hardware) |
+| The published release, 0.1.0 | [A Published Release](#a-published-release) |
+| A Linux PC with a monitor; AMD or Intel graphics; a TPM; controllers; ARM; an Intel Mac | [Other Hardware](#other-hardware) |
 | A second machine, a camera or a slow link, for measuring | [Stream and Protocol](#stream-and-protocol) |
 | An AI agent's app with a model signed in | [Computer Use for AI Agents](#computer-use-for-ai-agents) |
 | A checkout and the project's rigs, nothing else | [On the Project's Own Rigs](#on-the-projects-own-rigs) |
@@ -36,7 +36,7 @@ platform's guide, not here.
 <a id="iphone-and-ipad"></a>The simulator has run the app. A debug build
 has run on a device once, as a guest over a cellular network. A device
 build needs an Apple developer account
-([apple.md](apple.md#on-your-own-iphone-or-ipad)).
+([phone-apps.md](phone-apps.md#on-your-own-iphone-or-ipad)).
 
 **The main paths, once each**
 
@@ -46,12 +46,12 @@ build needs an Apple developer account
 
 - First run, Join a Fleet by camera, a session in HEVC, the terminal,
   Files, Recent Activity, Fleet and Settings as tabs.
-- Picture set to Balanced on a ProMotion iPhone (the iPhone Air): it asks
+- Picture set to Balanced on a ProMotion iPhone: it asks
   for 120 and the computer sends 1920x1080, Statistics showing about 120
   fps, the Settings row saying "Up to 120 frames a second at 1080p, for
   motion."
 - The screen held at the session's rate while a picture shows: 120 Hz on
-  the iPhone Air (Instruments' Display or the Core Animation FPS HUD), and
+  a ProMotion iPhone (Instruments' Display or the Core Animation FPS HUD), and
   the log's five-second line of decoder-to-screen time against a build
   without the display link, fitted and zoomed.
 - A change of the stream announced ahead (`upcoming`): HEVC 4:2:0 to
@@ -173,15 +173,15 @@ build needs an Apple developer account
   export compliance questions asked.
 - Opening the app from an invite link itself (universal links): a build with
   `PACE_APP_LINKS=1` from a paid team, and that team's App ID in the site's
-  `apple-app-site-association` (today it names a personal team's). Both
+  `apple-app-site-association` (today it names a development team's). Both
   addresses: `remote.greg.tech/guest` and the old `greg.tech/remote/guest`.
 
-## The Maintainer's Desk
+## On Real Hardware
 
-<a id="linux-host-on-wayland"></a>The development machine's live KDE
-Plasma session on Wayland: an RTX 3070, a 4K monitor at 150% and two
-portrait monitors at 100%. Each line needs the maintainer at it. What has
-run there is in [linux.md](linux.md#what-has-been-run).
+<a id="linux-host-on-wayland"></a>A Linux desktop's live KDE Plasma
+session on Wayland: an NVIDIA RTX 3070, a 4K monitor at 150% and two
+portrait monitors at 100%. Each line needs a person at it. What has
+run there is in [Platform Status](platform-status.md#linux).
 
 - No stale picture in ordinary use: the host with `PACE_DAMAGE_AUDIT=1`
   should log no `kept a stale picture`; note the `composed ... ms each`
@@ -203,13 +203,13 @@ run there is in [linux.md](linux.md#what-has-been-run).
   lands under the finger; the same a minute after a `dnf reinstall` of the
   package with the desktop signed in, and after unplugging and replugging
   a portrait monitor.
-- All Monitors through the system service: the iPhone Air's All Monitors
+- All Monitors through the system service: an iPhone's All Monitors
   row ("6000 × 2654 at 46%"), a tap on each monitor landing under the
   finger, the picture following a video on one monitor while the others
   stay still, and the service's CPU with the 4K busy.
 - The system service drawing the console on the GPU on the real outputs:
   `sudo pace doctor console` says "Drawn on the GPU … NVENC reads it there"
-  for DP-3 and both portraits; Rocket League on the 4K to the iPhone Air
+  for DP-3 and both portraits; a game on the 4K to an iPhone
   shows about 120 fps at 1080p in Statistics (Balanced or Games), and 60
   at 4K to a desktop viewer on Work; All Monitors with the game running;
   the sign-in and lock screens still shown; a framebuffer that does not
@@ -266,7 +266,7 @@ run there is in [linux.md](linux.md#what-has-been-run).
 
 <a id="windows"></a>An NVIDIA RTX 3080 PC with three monitors has run the
 host's encoders, capture and the viewer
-([windows.md](windows.md#what-has-been-run)); the app's pages ran in a
+([Platform Status](platform-status.md#windows)); the app's pages ran in a
 virtual machine. With an AMD or Intel GPU, run what
 [windows.md](windows.md#drawing-from-the-gpu) and
 [windows.md](windows.md#encoding-on-the-gpu) give and paste the output
@@ -354,7 +354,7 @@ into an issue, whatever it says.
 ## The Mac
 
 <a id="macos"></a>An M1 Pro MacBook on macOS 27 has run most of this
-platform ([macos.md](macos.md#what-has-been-run)). These need a person at
+platform ([Platform Status](platform-status.md#macos)). These need a person at
 it, its administrator's password, a signed build, or hardware it lacks.
 
 ### With a Person at It
@@ -400,7 +400,7 @@ it, its administrator's password, a signed build, or hardware it lacks.
 ### As Root
 
 <a id="the-system-services-keys"></a>What ran as root is in
-[macos.md](macos.md#what-has-been-run).
+[Platform Status](platform-status.md#macos).
 
 - Steps 3 and 5 of [What to Try](macos.md#the-system-service): the lock
   notice with a viewer connected, and the login window after `sudo
@@ -430,8 +430,9 @@ it, its administrator's password, a signed build, or hardware it lacks.
 
 ### A Signed Build
 
-- The app dragged into `/Applications` and opened with no Open Anyway; an
-  update there; then [uninstall.md](uninstall.md).
+- The release's app (signed with a Developer ID and notarized, and
+  opening with no Gatekeeper dialog) updated in place in `/Applications`;
+  then [uninstall.md](uninstall.md).
 - Screen Recording and Accessibility granted once and kept across an
   update, the service's copy too; the login window's picture with them.
 - Whether the bare copies in `/Library/Application Support/Pace
@@ -464,7 +465,7 @@ it, its administrator's password, a signed build, or hardware it lacks.
 ## A Real Android Phone or Tablet
 
 <a id="android"></a>Only the emulator has run the app
-([android.md](android.md#what-has-been-run)). The arm64 build compiles and
+([Platform Status](platform-status.md#android)). The arm64 build compiles and
 has never been installed.
 
 - Picture set to Balanced on a 120 Hz phone: it asks for 120 (`asking 120
@@ -536,7 +537,7 @@ has never been installed.
 ## A Real Network
 
 Two or more real machines, over Wi-Fi and a cellular link. Add a device to
-the maintainer's tailnet only when asked to.
+a person's own tailnet only when they ask.
 
 - **Tailscale's own service** across two real networks and a relay it
   chose, on a phone, Windows and the Mac; the device registering under its
@@ -629,23 +630,22 @@ The rigs' "sleep" is a stopped host.
 
 ## A Published Release
 
-<a id="updates"></a>These wait on a public repository and a published
-release ([backlog](backlog.md#must-before-launch)).
+<a id="updates"></a>0.1.0 is published, with every platform's file on its
+release page. What it has not run:
 
-- The release workflow, of which no job has run: the ARM and Intel Mac
-  jobs, the hardened environments, `linux-reproduce`, macOS signing with
-  real secrets, the `android` job with the real key.
+- The release workflow's other parts: the hardened environments,
+  `linux-reproduce`, and the Intel Mac app on Intel hardware.
 - The packages it makes: their programs run, `packaging/linux/check.sh`
   on them, the Windows installer replacing a running copy.
 - Updating from a published release: the AppImage by itself and by Update
   Now; Windows with the service and the sign-in task; over a running
   terminal, and its roll back; a power cut mid-swap.
-- `channels.yml`: the apt and dnf repository and installs from it on
-  Debian 13, Ubuntu 26.04 and Fedora 45; the AUR package; the Homebrew
-  cask.
+- The apt and dnf repository (live): installs from it on Debian 13,
+  Ubuntu 26.04 and Fedora 45. The AUR package and the Homebrew cask are
+  not set up yet ([backlog](backlog.md#next)).
 - The APK installed from the release page, a newer one over it, and the
   update notice against a published manifest.
-- The Mac app as the workflow signs and notarizes it
+- The rest of the Mac app as the workflow signed and notarized it
   ([A Signed Build](#a-signed-build)).
 - The README's clip and [how-it-works.md](how-it-works.md)'s diagrams seen
   on GitHub and in Safari.
@@ -663,7 +663,7 @@ release ([backlog](backlog.md#must-before-launch)).
 ### A Linux PC With a Real GPU and Monitor
 
 <a id="linux-host"></a>AMD and Intel graphics have a section of their own,
-[below](#amd-and-intel-graphics-on-linux-after-launch).
+[below](#amd-and-intel-graphics-on-linux).
 
 - A real Sway or Hyprland desktop: `wlr-screencopy` read at the stream's
   pace from a 144 Hz monitor (asked a little later after each picture),
@@ -716,12 +716,11 @@ release ([backlog](backlog.md#must-before-launch)).
 controller's udev rule without a reboot); GNOME Software and KDE Discover
 showing the package's metainfo; the AppImage's FFmpeg through VA-API.
 
-### AMD and Intel Graphics on Linux, After Launch
+### AMD and Intel Graphics on Linux
 
 <a id="vaapi"></a>VA-API encodes on AMD and Intel GPUs, on by default, and
 has never run on either: the development machine has an NVIDIA GPU only.
-These wait until after the first public release
-([backlog](backlog.md#soon-after-launch)). The first check, on any
+They are in the [backlog](backlog.md#next). The first check, on any
 computer with such a GPU:
 
 ```sh
@@ -861,7 +860,7 @@ owner's session, the iOS simulator and the Android emulator.
 
 - **The console's GPU not answering:** run in the KDE lab VM with
   `PACE_TEST_GPU=stall` through the system service: a device's probe and a
-  guest's (with alex signed in, the incident's path) got the picture about
+  guest's (with a user signed in) got the picture about
   3 s after the GPU's deadline, read by mapping; the next session went
   without the GPU at once; with `PACE_KMS_READ=driver` too, the device and
   the guest heard "desk stopped the session" with the reason and Try Again

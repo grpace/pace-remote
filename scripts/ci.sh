@@ -272,10 +272,10 @@ if [ "$mode" != quick ]; then
   fi
   if [ -d "${ANDROID_HOME:-${ANDROID_SDK_ROOT:-$HOME/Android/Sdk}}/ndk" ]; then
     step "Android app" \
-      "crates/pace-client must compile for Android (code for one system only belongs behind a cfg), and the Kotlin app against its bindings: a new case in a shared enum needs a branch in each app. A lint error is fixed, not suppressed: an API newer than minSdk gets a version check and a fallback (docs/android.md, Build and Run)." \
+      "crates/pace-client must compile for Android (code for one system only belongs behind a cfg), and the Kotlin app against its bindings: a new case in a shared enum needs a branch in each app. A lint error is fixed, not suppressed: an API newer than minSdk gets a version check and a fallback (docs/phone-apps.md, Build and Run)." \
       scripts/build-android.sh lint
   else
-    skipped "Android app" "no Android NDK is installed (docs/android.md, Build and Run)"
+    skipped "Android app" "no Android NDK is installed (docs/phone-apps.md, Build and Run)"
   fi
   fuzz_missing="$(scripts/fuzz.sh missing 2>&1 || true)"
   if [ -z "$fuzz_missing" ]; then

@@ -73,10 +73,10 @@ people are in `CONTRIBUTING.md`.
   gestures of every device (`src/touch.rs`); see
   docs/architecture.md, "Flows", before adding a screen.
 - `apps/apple`: the iPhone and iPad app (SwiftUI, VideoToolbox). Built on a
-  Mac with `scripts/build-apple.sh`; see `docs/apple.md`.
+  Mac with `scripts/build-apple.sh`; see `docs/phone-apps.md`.
 - `apps/android`: the Android app for phones, tablets and foldables
   (Kotlin, Jetpack Compose, MediaCodec). Built anywhere with
-  `scripts/build-android.sh`; see `docs/android.md`.
+  `scripts/build-android.sh`; see `docs/phone-apps.md`.
 - `go/tailnet`: the Tailscale node built into Pace Remote, the only Go in
   the product: Tailscale's embeddable node (`tsnet`) as the program
   `pace-tailnet` on desktops, and inside the phone apps through gomobile.
@@ -139,7 +139,7 @@ people are in `CONTRIBUTING.md`.
 | Recompile the viewer's shaders after changing one (`crates/pace-viewer/shaders`) | `scripts/shaders.sh` |
 | iPhone and iPad app (on the Mac) | `scripts/build-apple.sh [sim\|device]` |
 | Android app (needs the Android SDK and NDK) | `scripts/build-android.sh [emulator\|device\|check]` |
-| The Android app in an emulator, against the stand-in fleet | `scripts/android-emulator.sh up AVD` (see `docs/android.md`, "Trying It in the Emulator") |
+| The Android app in an emulator, against the stand-in fleet | `scripts/android-emulator.sh up AVD` (see `docs/phone-apps.md`, "Trying It in the Emulator") |
 | Keep a Mac's permissions across builds from source | `scripts/mac-dev-sign.sh` (after `cargo build --release`, on the Mac) |
 
 ## 4. Rules

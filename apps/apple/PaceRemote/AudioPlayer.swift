@@ -27,7 +27,7 @@ final class AudioPlayer: @unchecked Sendable {
     private var stopped = false
 
     /// The I/O buffer asked of iOS: 5 ms, which the simulator granted as
-    /// 2.7 ms against its own 10 ms (apple.md, Measured).
+    /// 2.7 ms against its own 10 ms (phone-apps.md, Measured in the Simulator).
     private static var preferredIOBuffer: TimeInterval {
         #if DEBUG
             // `-PaceAudioIOBuffer 0.01` asks for another, to compare.

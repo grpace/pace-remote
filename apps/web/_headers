@@ -1,8 +1,8 @@
 # The headers the guest page and its files are served with, by path: the
 # one place they are written. apps/web/serve.py sends them when the page is
 # tried here, and scripts/build-web.sh writes them as the Caddyfile lines
-# the project's site takes (target/web/Caddyfile.guest; docs/web.md,
-# "Publishing").
+# the project's site takes (target/web/Caddyfile.guest; docs/development.md,
+# "Publishing the Guest Page").
 #
 # Scripts come from the page's own folder alone, and WebAssembly may be
 # compiled. {origin} is the origin it is published at, which

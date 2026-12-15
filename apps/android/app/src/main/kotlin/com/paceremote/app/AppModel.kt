@@ -399,7 +399,7 @@ class AppModel(private val context: Context) {
             if (BuildConfig.DEBUG) {
                 // An emulator has no tailnet: `--es PaceListenAt
                 // 127.0.0.1:50607` has this device wait to join, and offer
-                // the fleet's key, there instead (docs/android.md, "Trying
+                // the fleet's key, there instead (docs/phone-apps.md, "Trying
                 // the Flows").
                 Launch.listenAt?.let { runCatching { device.standInListen(it) } }
             }

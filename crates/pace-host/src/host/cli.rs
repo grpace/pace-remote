@@ -460,6 +460,12 @@ pub(super) enum Command {
         #[arg(long)]
         list: bool,
     },
+    /// Clear Pace Remote's own entries in Screen Recording and
+    /// Accessibility (switches an earlier copy left count for nothing),
+    /// forget that this build asked, and restart sharing, so macOS asks
+    /// again. Touches no other app's entries.
+    #[cfg(target_os = "macos")]
+    ResetPermissions,
     /// Ask this desktop now to allow sharing, so nobody has to answer
     /// a dialog here while you are away (KDE Plasma and GNOME).
     #[cfg(target_os = "linux")]

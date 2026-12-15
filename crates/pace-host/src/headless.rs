@@ -168,6 +168,47 @@ fn unit_path() -> anyhow::Result<PathBuf> {
         .join(UNIT))
 }
 
+/// Points the headless desktop's unit at this copy of Pace Remote, when
+/// it starts another (`crate::service::follow`), from its next start: a
+/// desktop running now is not ended for it.
+pub fn follow(here: &pace_update::appimage::Lasting) {
+    let Ok(path) = unit_path() else {
+        return;
+    };
+    let Ok(unit) = fs::read_to_string(&path) else {
+        return;
+    };
+    let Some(line) = unit.lines().find_map(|l| l.strip_prefix("ExecStart=")) else {
+        return;
+    };
+    let words = crate::service::unquote(line);
+    let Some(split) = words
+        .iter()
+        .position(|w| matches!(w.as_str(), "--data-dir" | "--fleet-dir" | "headless"))
+    else {
+        return;
+    };
+    let own: Vec<String> = here
+        .words()
+        .iter()
+        .map(|w| w.to_string_lossy().into_owned())
+        .collect();
+    if words[..split] == own[..] {
+        return;
+    }
+    let now = own
+        .iter()
+        .chain(&words[split..])
+        .map(|w| crate::service::quote(w))
+        .collect::<Vec<_>>()
+        .join(" ");
+    let unit = unit.replacen(&format!("ExecStart={line}"), &format!("ExecStart={now}"), 1);
+    if fs::write(&path, unit).is_ok() {
+        let _ = systemctl(&["daemon-reload"]);
+        tracing::info!("the headless desktop starts this copy of Pace Remote from now on");
+    }
+}
+
 /// Whether this computer has its headless desktop set up.
 pub fn installed() -> bool {
     unit_path().is_ok_and(|path| path.exists())

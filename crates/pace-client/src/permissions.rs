@@ -505,6 +505,31 @@ pub(crate) fn block(m: &Measured, this: &str, main_used: &mut bool) -> Block {
     }
 }
 
+/// The press of Reset Permissions.
+pub(crate) const RESET: &str = "reset-permissions";
+
+/// Reset Permissions, where it can help: a Mac's host lacks Screen
+/// Recording or Accessibility. A switch left from an earlier copy counts
+/// for nothing, and a build that already asked doesn't ask again; this
+/// clears Pace Remote's own entries and has the host ask afresh.
+pub(crate) fn reset_block(measured: &[Measured]) -> Option<Block> {
+    let wanted = cfg!(target_os = "macos")
+        && measured.iter().any(|m| {
+            m.holder == Holder::Host
+                && by_program(m.grant)
+                && matches!(m.found, Found::Missing | Found::NotCounted)
+        });
+    wanted.then(|| {
+        Block::fix([(
+            FlowButton::secondary(RESET, "Reset Permissions"),
+            "Turned on and still not working? This clears Pace Remote's own entries in \
+             Screen Recording and Accessibility (switches an earlier copy left count for \
+             nothing) and restarts sharing, so macOS asks again."
+                .to_owned(),
+        )])
+    })
+}
+
 /// What a press on one of [`block`]'s buttons does, if it is one.
 pub(crate) fn press(measured: &[Measured], id: &str) -> Option<Press> {
     measured.iter().find_map(|m| {

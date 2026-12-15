@@ -984,6 +984,12 @@ owner's session, the iOS simulator and the Android emulator.
   with the service; the service installed for a data folder whose path
   has a space and ends in a backslash, and its capture helper started
   from there (the one quoting both share now, linted only).
+- **The window closed to the tray:** its taskbar button gone and the
+  window back from the tray, the Start menu and a second launch (ran on
+  Linux X11 only: the window unmapped, a second launch mapped it again).
+  The sign-in task moving to another copy ran in the VM with a test task
+  (`PACE_TEST_SERVICE`), a path with a space among them; the app's start
+  doing it there was not run.
 - **Sessions:** guests (let in, as the service, an invite link, its
   Ctrl+Alt+Del not passed on at the lock screen); two viewers and a
   Windows viewer joining; the service's second encode; a real drag out;
@@ -1012,6 +1018,21 @@ owner's session, the iOS simulator and the Android emulator.
 - **The look:** full screen by the green button under the notch; motion
   at 120 Hz and with Reduce Motion; the title bar in full screen; the
   menu bar with a fleet's computers.
+- **The window closed to the menu bar:** leaving the Dock and coming back
+  ran on a test bundle (closed by its close button, opened again with
+  `open` and by an AppleScript activate, quit by AppleScript); the menu
+  bar item's **Open Pace Remote** and **Quit** clicked by hand, a
+  notification clicked, and Launchpad and Spotlight did not run.
+- **Reset Permissions** ran with a test bundle (`PACE_TEST_TCC_BUNDLES`),
+  a test launch agent and a scratch home: restarts did not ask again, the
+  reset cleared the entries and notes and the restarted host asked again.
+  Not run: the button on the Permissions page and This Computer, the
+  real bundles' entries cleared, and switching on what macOS then lists.
+- **A launch agent from another copy** moved to the copy the app opens
+  from ran with a test label and a scratch home (`PACE_TEST_SERVICE`);
+  not run: the packaged app in Applications taking over from the disk
+  image's copy, and the host's Screen Recording and Accessibility grants
+  asked again for the new copy.
 - **What a session shows, decided in `pace-client`:** its labels, words
   and notices, the turned-down mark and its tooltip, in the app and the
   viewer.

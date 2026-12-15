@@ -85,8 +85,11 @@ LGPL build of FFmpeg inside. Name another program to run it:
 ./pace-remote-*.AppImage pace launcher add     # the launcher entry and the `pace` command
 ```
 
-If you move the file afterward, open it from its new place and choose
-**Point It Here** on This Computer (`pace launcher add`). Where FUSE is
+If you move the file afterward, open it from its new place: the sharing
+service moves to it by itself (as it does to whichever copy of Pace
+Remote the app opens from, a package or an AppImage), and **Point It
+Here** on This Computer (`pace launcher add`) moves the launcher entry and
+the commands. Where FUSE is
 missing (a container or a small server), unpack it once:
 
 ```sh

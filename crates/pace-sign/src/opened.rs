@@ -30,8 +30,41 @@ pub fn take() -> Option<String> {
     None
 }
 
+/// Calls `wake` whenever the app is opened again while it runs (from the
+/// Finder, Launchpad, Spotlight or the Dock) or becomes the active app
+/// (a notification clicked): a Mac's way of asking a running app for its
+/// window. Call once, on the main thread, after the app has finished
+/// launching. Nothing elsewhere, where a second launch is a second
+/// process.
+pub fn on_reopen(wake: extern "C" fn()) {
+    #[cfg(target_os = "macos")]
+    // SAFETY: a function pointer that lives for the program, on the main
+    // thread.
+    unsafe {
+        pace_reopen_listen(wake);
+    }
+    #[cfg(not(target_os = "macos"))]
+    let _ = wake;
+}
+
+/// Whether the app shows in the Dock (and the app switcher), or only in
+/// the menu bar: what a Mac app does whose window closed while it keeps
+/// running there. Shown again, it is brought to the front. On the main
+/// thread. Nothing elsewhere.
+pub fn dock(shown: bool) {
+    #[cfg(target_os = "macos")]
+    // SAFETY: a call with a plain argument, on the main thread.
+    unsafe {
+        pace_dock_shown(shown);
+    }
+    #[cfg(not(target_os = "macos"))]
+    let _ = shown;
+}
+
 #[cfg(target_os = "macos")]
 unsafe extern "C" {
+    fn pace_reopen_listen(wake: extern "C" fn());
+    fn pace_dock_shown(regular: bool);
     fn pace_link_listen();
     fn pace_link_take(buf: *mut std::ffi::c_char, cap: usize) -> usize;
 }

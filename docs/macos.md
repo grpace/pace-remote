@@ -113,6 +113,19 @@ folder) says what it lacks at each start.
 Each build asks once. A host restarted without the grant does not raise the
 dialog again, and waits for the switch and a restart of sharing.
 
+**Reset Permissions.** A switch left from another build of Pace Remote
+(an earlier development build, or a copy signed another way) looks on and
+counts for nothing, and a build that already asked doesn't ask again. While
+the host lacks Screen Recording or Accessibility, the Permissions page and
+This Computer offer **Reset Permissions**, and `pace doctor` names the
+command, `pace doctor reset-permissions`. It clears Pace Remote's own
+entries (its two bundles, `com.paceremote.pace-remote` and
+`com.paceremote.host`, in Screen & System Audio Recording, Accessibility
+and Input Monitoring) with macOS's `tccutil`, no other app's, forgets that
+this build asked, and restarts sharing, so macOS asks afresh. It needs no
+administrator. A host run from a build folder, outside the app, is listed
+by its path instead: remove its entries by hand.
+
 **macOS asks again about once a month.** Since macOS 15, the system
 confirms Screen & System Audio Recording again roughly every month and
 after some system updates, with a dialog on the Mac's own screen. Until
@@ -131,6 +144,8 @@ signed ad hoc and known only by its exact contents, so a rebuilt host
 counts as a new program even though System Settings still shows it
 switched on. To fix it, select the old entry, remove it with the −
 button, start the host so it asks again, and switch on the new entry.
+Moving from such a build to the released app, use **Reset Permissions**
+(above).
 
 **Building from source,** `scripts/mac-dev-sign.sh` keeps the grants across
 builds. Run it after `cargo build --release`. It makes a self-signed
@@ -143,7 +158,14 @@ for a development computer only.
 **Share This Computer**, or `pace share on`, installs a launch agent
 (`~/Library/LaunchAgents/pace-host.plist`), with no administrator rights.
 launchd starts it at login and again if it exits, and `pace share off`
-removes it. Kept shells are held by a process of their own, so they survive
+removes it. The launch agent names the copy of `pace-host` that turned it
+on. Open Pace Remote from somewhere else (dragged to Applications after
+first opening it from the disk image, moved, or replaced by another copy)
+and it moves the launch agent to itself, with the options it had, and
+restarts it; `pace share` does the same. It leaves it alone from the disk
+image and from the hidden copy macOS runs a downloaded app from until it is
+moved, and a build from source leaves an installed copy's agent where it
+is. `pace doctor` names an agent that starts another copy. Kept shells are held by a process of their own, so they survive
 the host restarting, and end when you log out or restart the Mac.
 
 ## The System Service

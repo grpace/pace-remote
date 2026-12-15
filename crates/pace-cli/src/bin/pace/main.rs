@@ -398,6 +398,11 @@ fn engine_command(cli: Cli) -> anyhow::Result<Option<Cli>> {
             #[cfg(target_os = "linux")]
             Some("console") => (host(&["console"], "pace doctor console"), p),
             #[cfg(target_os = "macos")]
+            Some("reset-permissions") => (
+                host(&["reset-permissions"], "pace doctor reset-permissions"),
+                p,
+            ),
+            #[cfg(target_os = "macos")]
             Some("console") => anyhow::bail!(
                 "a Mac has no `pace doctor console`: macOS lets the login window and the lock \
                  screen be read only from inside the login window's own session, by the agent \

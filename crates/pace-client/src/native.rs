@@ -179,6 +179,10 @@ pub enum HostChange {
     /// Linux Wayland: prompt the desktop's screen-sharing consent dialog now
     /// (`pace-host consent`) so unattended connections work.
     AskConsent,
+    /// macOS: clear Pace Remote's own entries in Screen Recording and
+    /// Accessibility, forget that this build asked, and restart sharing,
+    /// so macOS asks afresh (`pace doctor reset-permissions`).
+    ResetPermissions,
     /// Let the devices that open it play with their game controllers, or
     /// stop.
     GameControllers(bool),
@@ -225,6 +229,8 @@ pub enum HostChanged {
     AgentMarks(bool),
     /// Linux Wayland screen-sharing consent was saved.
     AskedConsent,
+    /// macOS forgot Pace Remote's permissions, and sharing restarted.
+    ResetPermissions,
 }
 
 /// Why a [`HostChange`] did not happen.

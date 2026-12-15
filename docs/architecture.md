@@ -2410,6 +2410,12 @@ share` manage it.
   Service and Its Helpers"). Without administrator rights, a scheduled task at sign-in.
 - **macOS:** a launch agent, or with an administrator's password the system service
   (section 4).
+- Each names the copy of the programs that installed it. When the app starts, and on
+  `pace share`, one that names another copy (moved, replaced, or opened from somewhere
+  else first) is installed again from this copy with the options it had, unless this
+  copy can't stay where it is (a Mac's disk image or translocated copy) or is a build
+  from source while the other is still there; `pace doctor` names it then. The system
+  services and the Windows service run from a copy in a fixed place.
 - All three start `pace-host service run`, a supervisor that restarts `pace-host run`
   when it exits and records what it ran. On Linux, with no `--display`, it reads the
   desktop's display from the service manager and restarts the host when it changes.

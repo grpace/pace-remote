@@ -324,6 +324,25 @@ enum Refresh {
 
 pub use crate::pads::Pads;
 
+/// Whether the app left the Dock when its window closed (a Mac with the
+/// menu bar item showing): it comes back with the window.
+static OUT_OF_DOCK: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
+/// Where a Mac's "open it again" goes: the same way as the menu bar's
+/// Show.
+static REOPEN: std::sync::OnceLock<std::sync::Arc<crate::input::WindowLifecycle>> =
+    std::sync::OnceLock::new();
+
+/// The app was opened again, or became active, while it runs: with its
+/// window closed to the menu bar, the window comes back.
+extern "C" fn reopened() {
+    if OUT_OF_DOCK.load(std::sync::atomic::Ordering::Relaxed)
+        && let Some(lifecycle) = REOPEN.get()
+    {
+        lifecycle.dispatch(crate::tray::Choice::Show);
+    }
+}
+
 pub struct App {
     pub env: Env,
     pub rt: tokio::runtime::Runtime,
@@ -565,6 +584,13 @@ impl App {
         };
         app.show_tray();
         crate::tray::answer_again(&app.env, &app_dir);
+        // A Mac opens a running app again with an event, not a second
+        // process: its window comes back as it does from the menu bar.
+        let _ = REOPEN.set(app.env.lifecycle.clone());
+        pace_sign::opened::on_reopen(reopened);
+        // A service left starting another copy of Pace Remote moves to
+        // this one.
+        app.rt.spawn(ops::follow_service(app.env.clone()));
         // An AppImage that was moved since it was added to the launcher,
         // or since sharing was turned on: say so at once, where it is
         // put right.
@@ -1411,6 +1437,12 @@ impl App {
     /// Hides the window. On Linux Wayland, saves settings, stashes the tray
     /// icon into `WindowLifecycle`, and exits `run_app_on_demand` so `eframe`
     /// drops its `Window` and sends `xdg_toplevel.destroy()` to the compositor.
+    ///
+    /// On a Mac with the menu bar item showing, the app leaves the Dock
+    /// too, as a menu bar app does: a running dot under a window that is
+    /// not there reads as open, and quitting it from the Dock would stop
+    /// what the menu bar item keeps going. With no menu bar item the Dock
+    /// icon stays, the one way back to the window.
     pub fn hide(&mut self, ctx: &egui::Context) {
         self.hidden = true;
         if crate::input::WindowLifecycle::is_wayland() {
@@ -1420,10 +1452,17 @@ impl App {
         } else {
             ctx.send_viewport_cmd(egui::ViewportCommand::Visible(false));
         }
+        if cfg!(target_os = "macos") && self.tray.is_some() {
+            pace_sign::opened::dock(false);
+            OUT_OF_DOCK.store(true, std::sync::atomic::Ordering::Relaxed);
+        }
     }
 
     fn show_window(&mut self) {
         self.hidden = false;
+        if OUT_OF_DOCK.swap(false, std::sync::atomic::Ordering::Relaxed) {
+            pace_sign::opened::dock(true);
+        }
         let ctx = self.env.ctx.clone();
         ctx.send_viewport_cmd(egui::ViewportCommand::Visible(true));
         ctx.send_viewport_cmd(egui::ViewportCommand::Minimized(false));

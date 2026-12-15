@@ -336,7 +336,9 @@ pub(super) enum Command {
     /// no network or viewer. `pace doctor focus` prints where the
     /// keyboard's focus moves, as a phone hears it. `sudo pace doctor
     /// console` (Linux) says what the system service can read of the
-    /// sign-in and lock screens.
+    /// sign-in and lock screens. `pace doctor reset-permissions` (macOS)
+    /// clears Pace Remote's own Screen Recording and Accessibility
+    /// entries and restarts sharing, so macOS asks again.
     Doctor(Pass),
     /// Update this device's programs.
     ///

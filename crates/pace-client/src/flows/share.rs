@@ -103,6 +103,7 @@ pub(super) fn failed(change: HostChange, why: &HostFailed) -> Problem {
         HostChange::LocalNetworkIfNoTailnet => "Couldn't open Local Network",
         HostChange::OpenToInternet(_) => "Couldn't change Open to the Internet",
         HostChange::AskConsent => "Couldn't save screen-sharing consent",
+        HostChange::ResetPermissions => "Couldn't reset permissions",
         HostChange::GameControllers(_) => "Couldn't change Game Controllers",
         HostChange::AgentMarks(_) => "Couldn't change Show What Agents Do",
     };
@@ -242,6 +243,12 @@ pub(super) fn changed_words(changed: &HostChanged) -> (String, String) {
         HostChanged::AgentMarks(false) => (
             "Agents' outline and pointer are off here".into(),
             "An agent using this computer still shows its name and Stop at the top of the screen."
+                .into(),
+        ),
+        HostChanged::ResetPermissions => (
+            "Permissions reset".into(),
+            "macOS forgot Pace Remote's switches, and sharing started again. When macOS asks for \
+             Screen Recording and Accessibility, allow both."
                 .into(),
         ),
         HostChanged::AskedConsent => (
@@ -805,6 +812,7 @@ impl Steps for Share {
                     crate::for_ai::copy(&report, out);
                 }
             }
+            crate::permissions::RESET => self.change(HostChange::ResetPermissions, out),
             "all-permissions" => out.effect(Effect::Start {
                 flow: crate::flow::FlowKind::SystemPermissions { first_run: false },
             }),
@@ -882,6 +890,9 @@ impl Share {
                 blocks.push(Block::Divider);
             }
             blocks.push(crate::permissions::block(m, "this computer", primary_used));
+        }
+        if let Some(reset) = crate::permissions::reset_block(&wanting) {
+            blocks.push(reset);
         }
         blocks.push(Block::fix([(
             FlowButton::secondary("all-permissions", "All Permissions…"),

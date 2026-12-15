@@ -548,6 +548,39 @@ pub async fn leave_fleet(env: Env) {
     env.send(Event::Done(Action::LeaveFleet, result));
 }
 
+/// Points a service that shares this computer from another copy of Pace
+/// Remote (one since moved, replaced or deleted, or opened from
+/// elsewhere) at this copy, with the options it had (`pace-host service
+/// follow`). Run once as the app starts. The host decides when to leave
+/// it, and logs what it did.
+pub async fn follow_service(env: Env) {
+    // (A stand-in machine has no service, unless a test one is named:
+    // pace-host says.)
+    #[cfg(unix)]
+    if env.paths.system_service().is_some() {
+        return;
+    }
+    let output = command("pace-host")
+        .args(env.paths.program_args(&env.paths.host_key))
+        .args(["service", "follow"])
+        .stdin(Stdio::null())
+        .output()
+        .await;
+    match output {
+        Ok(out) if out.status.success() => {
+            let said = String::from_utf8_lossy(&out.stdout);
+            if !said.trim().is_empty() {
+                tracing::info!("{}", said.trim());
+            }
+        }
+        Ok(out) => tracing::warn!(
+            "couldn't point the service at this copy: {}",
+            last_line(&String::from_utf8_lossy(&out.stderr))
+        ),
+        Err(e) => tracing::warn!("couldn't run pace-host to check the service: {e}"),
+    }
+}
+
 pub async fn doctor(env: Env) {
     let result = async {
         let output = command("pace-host")
@@ -654,6 +687,7 @@ pub async fn host_change(env: &Env, change: HostChange) -> Result<HostChanged, H
             Ok(HostChanged::OpenToInternet(on))
         }
         HostChange::AskConsent => ask_consent(env).await,
+        HostChange::ResetPermissions => reset_permissions(env).await,
         HostChange::GameControllers(on) => {
             host_setting(env, "gamepads", on).await?;
             Ok(HostChanged::GameControllers(on))
@@ -662,6 +696,31 @@ pub async fn host_change(env: &Env, change: HostChange) -> Result<HostChanged, H
             host_setting(env, "agent-marks", on).await?;
             Ok(HostChanged::AgentMarks(on))
         }
+    }
+}
+
+/// Reset Permissions (macOS): `pace-host reset-permissions` clears Pace
+/// Remote's own entries in macOS's privacy lists, forgets that this build
+/// asked, and restarts sharing, so macOS asks afresh.
+async fn reset_permissions(env: &Env) -> Result<HostChanged, HostFailed> {
+    if !cfg!(target_os = "macos") {
+        return Err(HostFailed::Said(
+            "only a Mac keeps permissions this way".to_owned(),
+        ));
+    }
+    let output = command("pace-host")
+        .args(env.paths.program_args(&env.paths.host_key))
+        .arg("reset-permissions")
+        .stdin(Stdio::null())
+        .output()
+        .await
+        .map_err(|e| HostFailed::NoProgram(e.to_string()))?;
+    if output.status.success() {
+        Ok(HostChanged::ResetPermissions)
+    } else {
+        Err(HostFailed::Said(last_line(&String::from_utf8_lossy(
+            &output.stderr,
+        ))))
     }
 }
 

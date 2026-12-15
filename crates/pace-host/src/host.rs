@@ -475,7 +475,8 @@ pub fn main() -> anyhow::Result<()> {
             command,
             crate::service::ServiceCommand::Install { .. }
                 | crate::service::ServiceCommand::Uninstall { .. }
-        ) {
+        ) && !crate::service::test_service()
+        {
             pace_network::standin::named(
                 "install or remove a service in your own session",
                 "Start a stand-in host by hand instead: `pace share now --display … --listen …`.",
@@ -505,6 +506,10 @@ pub fn main() -> anyhow::Result<()> {
     }
     if let Command::Settings { command, json } = cli.command {
         return crate::settings::command(&data_dir, cli.data_dir.is_some(), command, json);
+    }
+    #[cfg(target_os = "macos")]
+    if let Command::ResetPermissions = cli.command {
+        return crate::macos::grants::reset(&data_dir);
     }
     #[cfg(target_os = "linux")]
     if let Command::Consent { once } = cli.command {
@@ -992,7 +997,7 @@ pub fn main() -> anyhow::Result<()> {
             unreachable!("handled above")
         }
         #[cfg(target_os = "macos")]
-        Command::Microphone { .. } | Command::OneScreenTest { .. } => {
+        Command::Microphone { .. } | Command::OneScreenTest { .. } | Command::ResetPermissions => {
             unreachable!("handled above")
         }
         #[cfg(any(target_os = "linux", windows))]

@@ -368,6 +368,13 @@ jobs:
           security import "$RUNNER_TEMP/certificate.p12" -k "$keychain" \
             -P "$MACOS_CERTIFICATE_PASSWORD" -T /usr/bin/codesign
           rm "$RUNNER_TEMP/certificate.p12"
+          # Apple's Developer ID G2 intermediate, pinned: a runner image
+          # without it in the system's store finds the identity untrusted
+          # (one of v0.1.0's two Mac jobs did).
+          curl -fsSL https://www.apple.com/certificateauthority/DeveloperIDG2CA.cer -o "$RUNNER_TEMP/g2.cer"
+          echo "f16cd3c54c7f83cea4bf1a3e6a0819c8aaa8e4a1528fd144715f350643d2df3a  $RUNNER_TEMP/g2.cer" | shasum -a 256 -c -
+          security import "$RUNNER_TEMP/g2.cer" -k "$keychain"
+          rm "$RUNNER_TEMP/g2.cer"
           security set-key-partition-list -S apple-tool:,apple: -s -k "$password" "$keychain" >/dev/null
           security list-keychains -d user -s "$keychain" login.keychain-db
           security find-identity -v -p codesigning "$keychain" | grep -qF "$MACOS_SIGN_IDENTITY" || {

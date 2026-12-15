@@ -198,10 +198,11 @@ run there is in [Platform Status](platform-status.md#linux).
   100%: each open computer hears the new display, scale and refresh rate
   (the host logs the new size), and a preset that asks for all the
   display shows asks again (run on no display here: Xvnc has one).
-- The app minimized from the task bar, and the viewer's window minimized
-  and restored by KWin: the host logs `its picture is hidden` and `shown
-  again`, and the picture is back at once (the tab behind another page
-  ran on Xvnc; minimizing needs a window manager the stand-ins lack).
+- The app minimized from the task bar or closed into the tray, and the
+  viewer's window minimized and restored by KWin: the host logs `its
+  picture is hidden` within 2 s and `shown again` at once, and the picture
+  is back (the tab behind another page ran on Xvnc; minimizing and the
+  tray need a window manager and a tray the stand-ins lack).
 - No stale picture in ordinary use: the host with `PACE_DAMAGE_AUDIT=1`
   should log no `kept a stale picture`; note the `composed ... ms each`
   lines with the 4K busy.

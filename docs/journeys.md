@@ -498,7 +498,8 @@ studio is an example computer, laptop an example device.
   computer as the phone shows it. Before anything is typed it says "What
   you type shows here", in two lines where one won't hold it, never cut;
   **Hide** or **Show** at its end, a password field's words, hides the
-  text and its caret; beside it a key puts the keyboard away. A key row
+  text and its caret, and the keyboard's suggestions, autocorrect and
+  capitals with them, so a password arrives exactly as pressed; beside it a key puts the keyboard away. A key row
   under it adds Esc, Tab, Ctrl, Alt, Cmd and the arrows, whose ← and →
   move the field's caret with the computer's while it is in the text; a
   chevron at each edge it goes on past says so and scrolls it. The row's

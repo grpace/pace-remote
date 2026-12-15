@@ -83,7 +83,10 @@ Multitasking & Gestures** turns them off.
   **typing preview** above the key row is a text field: tap or drag the
   caret (or the space bar), select, delete or type over a selection, and
   the computer's field follows. **Hide** at its end hides the text (for a
-  password), and the key beside it puts the keyboard away. When the
+  password) and makes it secure entry: no suggestions, autocorrect,
+  capitals or "." after two spaces, and the keyboard learns nothing of it,
+  so every key arrives as pressed (dictation and other keyboards are off
+  meanwhile, as in any password field); the key beside it puts the keyboard away. When the
   computer reports a focused text field, the keyboard comes up by itself.
 - **The key row** adds Esc, Tab, Ctrl, the arrows, Alt, function keys and
   Paste; a chevron at an edge says it goes on, and scrolls it. **Terminal

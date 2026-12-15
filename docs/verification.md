@@ -128,6 +128,10 @@ build needs an Apple developer account
   computer, and the computer's field following each, in a real editor and
   in a browser's field that wraps; an iPad's floating and split keyboards,
   where the preview rests on the keyboard's layout guide.
+- Hidden typing as a password arrives as pressed, with no capital, "." or
+  correction: a password field on the computer that hides typing by itself
+  (a focus hint), and a third-party keyboard, which secure entry swaps for
+  Apple's.
 - A hardware keyboard: layout, modifiers, Cmd+C and Cmd+V, keys let go
   after Cmd+Tab, Next Monitor pressed quickly.
 - A mouse or trackpad on an iPad: five buttons, the wheel, coasting, the
@@ -522,6 +526,8 @@ has never been installed.
   selection handles, Samsung's and SwiftKey's keyboards (each moves the
   caret its own way), voice typing replacing words, and its menu's Paste
   going to the computer.
+- Hidden typing as a password on Samsung's keyboard and SwiftKey: no
+  capital, suggestion or "." after two spaces, nothing learned.
 - Controllers: a real one over Bluetooth, both motors, several, a
   DualSense's motion and touchpad; the touch controller in a game.
 - Sound through the speaker, and Use My Microphone.

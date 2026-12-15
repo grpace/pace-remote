@@ -1,0 +1,7 @@
+# What cargo runs (`cargo test`, `cargo run`) keeps new keys in files, as
+# every key was before the system's stores (docs/security.md, "Where Keys
+# Live"): a test must never put a key in the keyring or the TPM of
+# whoever runs it. A program started any other way is not affected, and
+# PACE_KEY_STORE=auto in the environment wins over this.
+[env]
+PACE_KEY_STORE = { value = "file", force = false }

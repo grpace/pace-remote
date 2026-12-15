@@ -1,0 +1,8 @@
+# shellcheck's settings for every script here (scripts/ci.sh runs it).
+# Follow `. file` to the file it names.
+external-sources=true
+# A command in single quotes is often meant for another shell (`bash -c`,
+# a container, ssh) to expand: that is not a mistake here.
+disable=SC2016
+# `a && b || die` stops when either fails, which is what each use means.
+disable=SC2015

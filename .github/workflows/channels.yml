@@ -1,0 +1,271 @@
+name: channels
+
+# Feeds the places a stable release is installed from, once it is published
+# (packaging/README.md, "Release Channels"):
+#
+#   apt and dnf   a signed repository, rebuilt from the release's .deb and
+#                 .rpm and published with GitHub Pages
+#   AUR           pace-remote-bin, its PKGBUILD bumped and pushed
+#   Homebrew      the pace-remote cask in grpace/homebrew-tap, bumped and pushed
+#
+# It runs when a stable release is published: release.yml drafts it on a
+# v* tag, and the maintainer publishes it after signing stable.json. Nightlies
+# never reach these channels. Each job needs its own secret, and a job whose
+# secret is missing says so in the log and does nothing:
+#
+#   REPO_GPG_PRIVATE_KEY   the repository's signing key, armored, without a
+#                          passphrase (gpg --armor --export-secret-keys KEYID)
+#   AUR_SSH_KEY            the private SSH key of the AUR account that owns
+#                          pace-remote-bin
+#   HOMEBREW_TAP_TOKEN     a fine-grained token that can push to
+#                          grpace/homebrew-tap (contents: read and write)
+#
+# Nothing is fed until the release's stable.json, signed offline with the
+# stable key, verifies with the keys built into the programs (pace-release
+# verify), and every file a job downloads from the release is named in it
+# with the same SHA-256 (packaging/channels/check-assets.py). So the
+# channels hand out exactly what the maintainer signed, whatever else the
+# release holds by then: sign stable.json with the .deb and .rpm files
+# too, under their own names (docs/updates.md).
+#
+# Each job that holds a secret runs in a GitHub environment of its own,
+# which holds that secret and says which refs may use it: channels-repository,
+# channels-aur and channels-homebrew. A token reaches only the steps that
+# run gh, and the actions are pinned to a commit (their tag beside it).
+#
+# Checked with actionlint; runs automatically when a stable release is published.
+on:
+  release:
+    types: [published]
+  # Feeds the channels again for a stable release already published, after a
+  # secret was added or a job failed.
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "A published stable release's tag, such as v0.1.0"
+        required: true
+
+permissions:
+  contents: read
+
+env:
+  GH_REPO: ${{ github.repository }}
+
+jobs:
+  plan:
+    # Stable releases only: their tags are vX.Y.Z, and a nightly is a
+    # prerelease tagged "nightly".
+    if: >-
+      github.event_name == 'workflow_dispatch' ||
+      (startsWith(github.event.release.tag_name, 'v') && !github.event.release.prerelease)
+    runs-on: ubuntu-latest
+    outputs:
+      tag: ${{ steps.plan.outputs.tag }}
+      version: ${{ steps.plan.outputs.version }}
+    steps:
+      - id: plan
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.event.release.tag_name || inputs.tag }}
+        run: |
+          if [[ ! "$TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+            echo "::error::$TAG is not a stable release's tag (vX.Y.Z): the channels carry stable releases only"
+            exit 1
+          fi
+          if [ "$(gh release view "$TAG" --json isDraft,isPrerelease --jq '.isDraft or .isPrerelease')" != false ]; then
+            echo "::error::$TAG is a draft or a prerelease: publish it first"
+            exit 1
+          fi
+          echo "tag=$TAG" >> "$GITHUB_OUTPUT"
+          echo "version=${TAG#v}" >> "$GITHUB_OUTPUT"
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      # The release's manifest, checked against the keys built into the
+      # programs: a stable one verifies only with the stable key.
+      - name: Verify stable.json
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ steps.plan.outputs.tag }}
+          VERSION: ${{ steps.plan.outputs.version }}
+        run: |
+          cargo build --release --locked -p pace-update --bin pace-release
+          gh release download "$TAG" --pattern stable.json --dir "$RUNNER_TEMP"
+          mkdir -p verified
+          target/release/pace-release verify "$RUNNER_TEMP/stable.json" > verified/manifest.json
+          python3 -c 'import json, sys; m = json.load(open(sys.argv[1])); sys.exit(m["channel"] != "stable" or m["version"] != sys.argv[2])' \
+            verified/manifest.json "$VERSION" \
+            || { echo "::error::stable.json is not a stable manifest for $VERSION"; exit 1; }
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: verified-manifest
+          path: verified/manifest.json
+
+  # The apt and dnf repository, made in Fedora, which has every tool it
+  # needs (dpkg, createrepo_c, rpm-sign), and published with GitHub Pages.
+  linux-repository:
+    needs: plan
+    runs-on: ubuntu-latest
+    container: fedora:45@sha256:a7d72ba2745b100a3351087472e5ee7b2450af7cf331e7673007e3817612839c
+    environment: channels-repository
+    outputs:
+      built: ${{ steps.key.outputs.have }}
+    env:
+      REPO_GPG_PRIVATE_KEY: ${{ secrets.REPO_GPG_PRIVATE_KEY }}
+      TAG: ${{ needs.plan.outputs.tag }}
+      VERSION: ${{ needs.plan.outputs.version }}
+    steps:
+      - id: key
+        run: |
+          if [ -z "$REPO_GPG_PRIVATE_KEY" ]; then
+            echo "::notice::REPO_GPG_PRIVATE_KEY is not set: the apt and dnf repository was not built or published"
+            echo "have=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "have=true" >> "$GITHUB_OUTPUT"
+          fi
+      - if: steps.key.outputs.have == 'true'
+        run: dnf install -y --setopt=install_weak_deps=False git gh tar gzip python3 dpkg createrepo_c rpm-sign gnupg2
+      - if: steps.key.outputs.have == 'true'
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - if: steps.key.outputs.have == 'true'
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          name: verified-manifest
+          path: ${{ runner.temp }}/verified
+      - if: steps.key.outputs.have == 'true'
+        name: Download and check the packages
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release download "$TAG" --pattern '*.deb' --pattern '*.rpm' --dir "$RUNNER_TEMP/packages"
+          python3 packaging/channels/check-assets.py --manifest "$RUNNER_TEMP/verified/manifest.json" \
+            --version "$VERSION" "$RUNNER_TEMP"/packages/*
+      - if: steps.key.outputs.have == 'true'
+        name: Build the repository
+        run: |
+          export GNUPGHOME="$RUNNER_TEMP/gnupg"
+          mkdir -m 700 "$GNUPGHOME"
+          printf '%s\n' "$REPO_GPG_PRIVATE_KEY" | gpg --batch --import
+          key="$(gpg --batch --list-secret-keys --with-colons | awk -F: '$1 == "fpr" { print $10; exit }')"
+          owner="${GH_REPO%%/*}" name="${GH_REPO#*/}"
+          python3 packaging/channels/linux-repos.py --packages "$RUNNER_TEMP/packages" \
+            --out site --key "$key" --url "https://${owner,,}.github.io/$name"
+          rm -rf "$GNUPGHOME"
+      - if: steps.key.outputs.have == 'true'
+        uses: actions/upload-pages-artifact@56afc609e74202658d3ffba0e8f6dda462b719fa # v3.0.1
+        with:
+          path: site
+
+  linux-repository-publish:
+    needs: linux-repository
+    if: needs.linux-repository.outputs.built == 'true'
+    runs-on: ubuntu-latest
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deploy.outputs.page_url }}
+    steps:
+      - id: deploy
+        uses: actions/deploy-pages@d6db90164ac5ed86f2b6aed7e0febac5b3c0c03e # v4.0.5
+
+  aur:
+    needs: plan
+    runs-on: ubuntu-latest
+    environment: channels-aur
+    env:
+      AUR_SSH_KEY: ${{ secrets.AUR_SSH_KEY }}
+      TAG: ${{ needs.plan.outputs.tag }}
+      VERSION: ${{ needs.plan.outputs.version }}
+    steps:
+      - id: key
+        run: |
+          if [ -z "$AUR_SSH_KEY" ]; then
+            echo "::notice::AUR_SSH_KEY is not set: pace-remote-bin on the AUR was not updated"
+            echo "have=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "have=true" >> "$GITHUB_OUTPUT"
+          fi
+      - if: steps.key.outputs.have == 'true'
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - if: steps.key.outputs.have == 'true'
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          name: verified-manifest
+          path: ${{ runner.temp }}/verified
+      - if: steps.key.outputs.have == 'true'
+        name: Download and check the AppImage
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release download "$TAG" --pattern "pace-remote-$VERSION-linux-x86_64.AppImage" --dir "$RUNNER_TEMP"
+          python3 packaging/channels/check-assets.py --manifest "$RUNNER_TEMP/verified/manifest.json" \
+            --version "$VERSION" "$RUNNER_TEMP/pace-remote-$VERSION-linux-x86_64.AppImage"
+      - if: steps.key.outputs.have == 'true'
+        name: Bump and push pace-remote-bin
+        run: |
+          mkdir -p ~/.ssh && chmod 700 ~/.ssh
+          printf '%s\n' "$AUR_SSH_KEY" > ~/.ssh/aur
+          chmod 600 ~/.ssh/aur
+          # The AUR's host key, whose fingerprint the AUR publishes on its home
+          # page: SHA256:RFzBCUItH9LZS0cKB5UE6ceAYhBD5C8GeOBip8Z11+4.
+          echo "aur.archlinux.org ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIEuBKrPzbawxA/k2g6NcyV5jmqwJ2s+zpgZGZ7tpLIcN" > ~/.ssh/known_hosts
+          export GIT_SSH_COMMAND="ssh -i ~/.ssh/aur -o IdentitiesOnly=yes -o StrictHostKeyChecking=yes"
+          git clone ssh://aur@aur.archlinux.org/pace-remote-bin.git "$RUNNER_TEMP/aur"
+          packaging/channels/aur.sh "$VERSION" "$RUNNER_TEMP/pace-remote-$VERSION-linux-x86_64.AppImage" "$RUNNER_TEMP/aur"
+          cd "$RUNNER_TEMP/aur"
+          git add PKGBUILD .SRCINFO
+          if git diff --cached --quiet; then
+            echo "pace-remote-bin is already at $VERSION"
+          else
+            git -c user.name="github-actions[bot]" -c user.email="41898282+github-actions[bot]@users.noreply.github.com" \
+              commit -m "Update to $VERSION"
+            git push origin HEAD:master
+          fi
+          rm -f ~/.ssh/aur
+
+  homebrew:
+    needs: plan
+    runs-on: ubuntu-latest
+    environment: channels-homebrew
+    env:
+      HOMEBREW_TAP_TOKEN: ${{ secrets.HOMEBREW_TAP_TOKEN }}
+      TAG: ${{ needs.plan.outputs.tag }}
+      VERSION: ${{ needs.plan.outputs.version }}
+    steps:
+      - id: key
+        run: |
+          if [ -z "$HOMEBREW_TAP_TOKEN" ]; then
+            echo "::notice::HOMEBREW_TAP_TOKEN is not set: the cask in grpace/homebrew-tap was not updated"
+            echo "have=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "have=true" >> "$GITHUB_OUTPUT"
+          fi
+      - if: steps.key.outputs.have == 'true'
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - if: steps.key.outputs.have == 'true'
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          name: verified-manifest
+          path: ${{ runner.temp }}/verified
+      - if: steps.key.outputs.have == 'true'
+        name: Download and check the disk image
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release download "$TAG" --pattern "pace-remote-$VERSION-macos-arm64.dmg" --dir "$RUNNER_TEMP"
+          python3 packaging/channels/check-assets.py --manifest "$RUNNER_TEMP/verified/manifest.json" \
+            --version "$VERSION" "$RUNNER_TEMP/pace-remote-$VERSION-macos-arm64.dmg"
+      - if: steps.key.outputs.have == 'true'
+        name: Bump and push the cask
+        run: |
+          git clone "https://x-access-token:${HOMEBREW_TAP_TOKEN}@github.com/grpace/homebrew-tap.git" "$RUNNER_TEMP/tap"
+          packaging/channels/homebrew.sh "$VERSION" "$RUNNER_TEMP/pace-remote-$VERSION-macos-arm64.dmg" "$RUNNER_TEMP/tap"
+          cd "$RUNNER_TEMP/tap"
+          git add Casks/pace-remote.rb
+          if git diff --cached --quiet; then
+            echo "the cask is already at $VERSION"
+          else
+            git -c user.name="github-actions[bot]" -c user.email="41898282+github-actions[bot]@users.noreply.github.com" \
+              commit -m "pace-remote $VERSION"
+            git push origin HEAD
+          fi

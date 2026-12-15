@@ -1,0 +1,310 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<title>Pace Remote Brand Kit</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Host+Grotesk:wght@400..600&family=Martian+Mono:wdth,wght@75..112.5,400..500&display=swap">
+<style>
+/* The kit, shown. Values are brand/tokens.json; rules are brand/README.md. */
+.kit{font:400 15px/22px "Host Grotesk",system-ui,sans-serif;color:var(--foreground,#171716);display:grid;gap:32px;max-width:920px;margin:0 auto}
+.kit *{box-sizing:border-box}
+.kit h2{font:600 19px/26px "Host Grotesk",sans-serif;letter-spacing:-.01em;margin:0 0 4px}
+.kit p.say{margin:0 0 12px;opacity:.72;max-width:70ch}
+.pair{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+@media (max-width:600px){.pair{grid-template-columns:1fr}}
+
+/* A panel carries one theme. Everything inside reads the theme's names. */
+.panel{border-radius:16px;padding:20px;background:var(--bg);color:var(--text);border:1px solid var(--border);display:grid;gap:16px;align-content:start}
+.light{--bg:#F4F3F0;--surface:#FFFFFF;--sunken:#EBEAE6;--hover:#FAFAF8;--border:#DEDCD7;--strong:#C8C6C0;--text:#171716;--muted:#575652;--faint:#65635E;--live:#14964F;--warn:#B36B00;--bad:#CF3B2F;--bad-text:#AB2C22;--bad-soft:#FBE6E4;--warn-soft:#FBF0D9;--on-bad:#FFFFFF;--accent:#171716;--accent-hover:#3D3C39;--on-accent:#FFFFFF;--accent-text:#171716;--shadow:0 8px 24px rgba(14,14,13,.10)}
+.dark{--bg:#171716;--surface:#1F1F1D;--sunken:#0E0E0D;--hover:#242422;--border:#292927;--strong:#3D3C39;--text:#F4F3F0;--muted:#A3A19B;--faint:#8C8A84;--live:#36D07A;--warn:#F2B441;--bad:#F26D62;--bad-text:#F26D62;--bad-soft:#33191A;--warn-soft:#2C2212;--on-bad:#0E0E0D;--accent:#F4F3F0;--accent-hover:#FFFFFF;--on-accent:#0E0E0D;--accent-text:#F4F3F0;--shadow:none}
+.row{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.cap{font:400 13px/18px "Host Grotesk",sans-serif;color:var(--muted)}
+.mono{font-family:"Martian Mono",ui-monospace,monospace;font-stretch:87.5%;font-size:12px;line-height:18px}
+
+/* Logo */
+.hero{padding:40px 24px;justify-items:center;text-align:center;gap:16px}
+.hero img{width:min(420px,84%)}
+.hero .line{color:var(--muted)}
+.logo-box{display:grid;place-items:center;min-height:120px;background:var(--surface);border:1px solid var(--border);border-radius:12px;padding:20px}
+.tiles{display:flex;gap:16px;align-items:flex-end}
+.tiles img{display:block}
+
+/* Color */
+.ramp{display:grid;grid-template-columns:repeat(16,1fr);border-radius:8px;overflow:hidden;border:1px solid var(--border)}
+.ramp i{height:44px}
+.swatches{display:grid;grid-template-columns:repeat(4,1fr);gap:8px}
+.sw{border-radius:8px;height:44px;display:grid;place-items:center;font:500 13px/16px "Host Grotesk",sans-serif}
+.qr{background:#fff;border:1px solid var(--strong);border-radius:12px;width:72px;height:72px;display:grid;place-items:center}
+
+/* Type */
+.display{font:600 26px/32px "Host Grotesk",sans-serif;letter-spacing:-.01em}
+.heading{font:600 16px/22px "Host Grotesk",sans-serif}
+.label{font:500 14px/20px "Host Grotesk",sans-serif}
+.small{font:400 13px/18px "Host Grotesk",sans-serif;color:var(--muted)}
+
+/* Components */
+.btn{height:36px;padding:0 16px;border-radius:8px;border:1px solid transparent;font:500 14px/20px "Host Grotesk",sans-serif;display:inline-flex;align-items:center;gap:8px;cursor:pointer;transition:background-color .12s cubic-bezier(.2,.8,.2,1),border-color .12s cubic-bezier(.2,.8,.2,1)}
+.btn.primary{background:var(--accent);color:var(--on-accent)}
+.btn.primary:hover{background:var(--accent-hover)}
+.btn.secondary{background:var(--surface);color:var(--text);border-color:var(--strong)}
+.btn.secondary:hover{background:var(--hover)}
+.btn.quiet{background:none;color:var(--text)}
+.btn.quiet:hover{background:var(--hover)}
+.btn.danger{background:var(--bad);color:var(--on-bad)}
+/* A destructive action before its confirmation: red words, no fill. */
+.btn.dtext{color:var(--bad-text)}
+.tbanner{background:var(--bad-soft);border:1px solid var(--strong);border-radius:12px;padding:12px 16px;display:grid;grid-template-columns:auto 1fr auto;gap:2px 12px;align-items:center}
+.tbanner .small{grid-column:2;color:var(--text)}
+.strip{background:var(--surface);border:1px solid var(--border);border-radius:12px;padding:8px 12px;display:flex;align-items:center;gap:8px}
+.btn:focus-visible,.switch:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.lamp{width:8px;height:8px;border-radius:50%;background:var(--faint);flex:none}
+.lamp.live{background:var(--live)}.lamp.warn{background:var(--warn)}.lamp.bad{background:var(--bad)}
+/* Something working: the spinner, 12, where its lamp goes. The one loop. */
+.spin{width:12px;height:12px;border-radius:50%;border:1.5px solid var(--border);border-top-color:var(--muted);flex:none;animation:spin 1s linear infinite}
+@keyframes spin{to{transform:rotate(1turn)}}
+@media (prefers-reduced-motion:reduce){.spin{animation-duration:3s}}
+.status{display:inline-flex;align-items:center;gap:8px;font:500 13px/16px "Host Grotesk",sans-serif}
+.status.passed{color:var(--muted);gap:4px}
+.status.passed svg{width:16px;height:16px;stroke:var(--muted);fill:none;stroke-width:1.5;stroke-linecap:round;stroke-linejoin:round}
+.card{background:var(--surface);border:1px solid var(--border);border-radius:12px;padding:20px;display:grid;grid-template-columns:40px 1fr auto;gap:4px 12px;align-items:center;transition:border-color .12s,background-color .12s}
+.card:hover{border-color:var(--strong);background:var(--hover)}
+.glyph{width:40px;height:40px;border-radius:8px;background:var(--sunken);display:grid;place-items:center;grid-row:span 2}
+.glyph svg{width:20px;height:20px;stroke:var(--text);fill:none;stroke-width:1.5;stroke-linecap:round;stroke-linejoin:round}
+.card .status{grid-column:2/4;margin-top:8px}
+.card .opens{grid-column:3;grid-row:3;justify-self:end;margin-top:8px;display:inline-flex;align-items:center;gap:8px;font:500 13px/16px "Host Grotesk",sans-serif;color:var(--text)}
+.card .opens span{opacity:0;transition:opacity .12s cubic-bezier(.2,.8,.2,1)}
+.card .opens svg{width:16px;height:16px;stroke:var(--muted);fill:none;stroke-width:1.5;stroke-linecap:round;stroke-linejoin:round;transition:stroke .12s cubic-bezier(.2,.8,.2,1)}
+.card:hover .opens span,.card:focus-visible .opens span{opacity:1}
+.card:hover .opens svg,.card:focus-visible .opens svg{stroke:var(--text)}
+.switch{width:36px;height:20px;border-radius:999px;background:var(--strong);border:0;padding:2px;cursor:pointer;transition:background-color .18s cubic-bezier(.2,.8,.2,1)}
+.switch::after{content:"";display:block;width:16px;height:16px;border-radius:50%;background:#fff;transition:transform .18s cubic-bezier(.2,.8,.2,1)}
+.switch[aria-checked=true]{background:var(--accent)}
+.switch[aria-checked=true]::after{transform:translateX(16px);background:var(--on-accent)}
+.setting{display:grid;grid-template-columns:1fr auto;gap:4px 16px;align-items:center}
+.setting .small{grid-column:1}
+.tabs{display:inline-grid;grid-auto-flow:column;grid-auto-columns:1fr;background:var(--sunken);border-radius:8px;padding:4px;position:relative}
+.tabs button{position:relative;z-index:1;height:28px;padding:0 16px;border:0;background:none;color:var(--muted);font:500 14px/20px "Host Grotesk",sans-serif;cursor:pointer;border-radius:4px}
+.tabs button[aria-selected=true]{color:var(--accent-text)}
+.tabs .thumb{position:absolute;top:4px;bottom:4px;left:4px;width:calc((100% - 8px)/3);background:var(--surface);border:1px solid var(--border);border-radius:4px;transition:transform .18s cubic-bezier(.2,.8,.2,1)}
+.field{display:grid;gap:8px}
+.input{height:36px;border-radius:8px;border:1px solid var(--strong);background:var(--surface);display:flex;align-items:center;justify-content:space-between;padding:0 4px 0 12px;gap:8px}
+/* One outline, thicker at the bottom: not a line under the cap. */
+.key{display:inline-grid;place-items:center;min-width:20px;height:20px;padding:0 4px;border-radius:4px;background:var(--surface);border:1px solid var(--strong);border-bottom-width:2px;font:500 12px/16px "Host Grotesk",sans-serif;color:var(--text)}
+.meter{display:inline-flex;gap:2px;align-items:flex-end;height:16px}
+.meter i{width:2px;border-radius:1px;background:var(--strong)}
+@supports (corner-shape: squircle){.panel,.logo-box,.ramp,.sw,.qr,.btn,.tbanner,.strip,.card,.glyph,.tabs,.input{corner-shape:squircle}}
+@supports (corner-shape: superellipse(2)){.panel,.logo-box,.ramp,.sw,.qr,.btn,.tbanner,.strip,.card,.glyph,.tabs,.input{corner-shape:superellipse(1.31)}}
+.meter i:nth-child(1){height:4px}.meter i:nth-child(2){height:8px}.meter i:nth-child(3){height:12px}.meter i:nth-child(4){height:16px}
+.meter.good i:nth-child(-n+3){background:var(--text)}
+.tip{display:inline-flex;gap:8px;align-items:center;background:var(--text);color:var(--bg);border-radius:8px;padding:4px 8px;font:500 13px/16px "Host Grotesk",sans-serif}
+.tip .key{background:transparent;border-color:color-mix(in srgb,var(--bg) 35%,transparent);color:var(--bg)}
+.notice{background:var(--surface);border:1px solid var(--strong);border-radius:12px;padding:12px 16px;display:grid;grid-template-columns:auto 1fr;gap:2px 12px;align-items:center;box-shadow:var(--shadow)}
+.notice .small{grid-column:2}
+.code{background:var(--sunken);border-radius:12px;padding:16px;display:flex;justify-content:space-between;gap:12px;align-items:center}
+/* Menu: rows 32 tall, the chosen one checked; a divider before the last group. */
+/* On a phone: the folded Session Bar and the key row's strip (README, "On Each Platform"). */
+.pill{display:inline-flex;align-items:center;height:44px;border-radius:12px;background:var(--surface);border:1px solid var(--strong);box-shadow:var(--shadow);font:400 12px/18px "Martian Mono",ui-monospace,monospace;color:var(--text)}
+.pill .read{display:inline-flex;align-items:center;gap:8px;padding:0 8px 0 12px}
+.pill .div{width:1px;height:20px;background:var(--border)}
+.pill .kb{width:44px;height:44px;display:grid;place-items:center}
+.pill svg,.krow svg{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:1.5;stroke-linecap:round;stroke-linejoin:round}
+.krow{display:flex;gap:2px;padding:4px;background:var(--bg);border-top:1px solid var(--border);max-width:390px}
+.krow .strip{display:flex;gap:2px;overflow:hidden;flex:1;-webkit-mask-image:linear-gradient(90deg,#000 calc(100% - 24px),transparent);mask-image:linear-gradient(90deg,#000 calc(100% - 24px),transparent)}
+.kcap{flex:none;width:44px;height:44px;box-sizing:border-box;border-radius:4px;background:var(--surface);border:1px solid var(--strong);border-bottom-width:2px;display:grid;place-items:center;font:500 14px/20px "Host Grotesk",sans-serif;color:var(--text)}
+.kcap.mono{font:500 12px/18px "Martian Mono",ui-monospace,monospace}
+.ibtn{width:32px;height:32px;border-radius:8px;display:inline-grid;place-items:center;background:var(--hover)}
+.ibtn svg,.mrow svg{width:16px;height:16px;fill:none;stroke-width:1.5;stroke-linecap:round;stroke-linejoin:round}
+.ibtn svg{stroke:var(--text)}
+.menu{background:var(--surface);border:1px solid var(--strong);border-radius:12px;padding:4px;min-width:248px;width:max-content;box-shadow:var(--shadow)}
+.mrow{display:grid;grid-template-columns:16px 1fr auto;gap:8px 24px;align-items:center;height:32px;padding:0 8px;border-radius:8px;white-space:nowrap}
+.mrow:hover{background:var(--hover)}
+.mrow svg{stroke:var(--accent-text)}
+.mrow[aria-checked=true] .label{color:var(--accent-text)}
+.mrow .mono{color:var(--muted)}
+.menu hr{border:0;border-top:1px solid var(--border);margin:4px 8px}
+.mmap{position:relative;margin:8px;height:61px}
+.mmap span{position:absolute;box-sizing:border-box;border:1px solid var(--strong);border-radius:4px;background:var(--hover);background-clip:padding-box;outline:1px solid var(--surface)}
+.mmap span.on{background:color-mix(in srgb,var(--accent) 14%,var(--surface));border-color:var(--accent)}
+
+/* Terminal drawer: the terminal's own colors, from tokens.json "terminal". */
+.light .term,.light.term{--t-bg:#EBEAE6;--t-fg:#171716;--t-sel:#C8C6C0;--t0:#171716;--t1:#AB2C22;--t2:#0E5F34;--t3:#8A5300;--t4:#3348D6;--t5:#6941D9;--t6:#0B6B8A;--t7:#C8C6C0;--t8:#65635E;--t9:#8A2219;--t10:#0B4627;--t11:#6B4100;--t12:#2A3BB5;--t13:#5733BC;--t14:#095772;--t15:#FFFFFF}
+.dark .term,.dark.term{--t-bg:#0E0E0D;--t-fg:#F4F3F0;--t-sel:#3D3C39;--t0:#292927;--t1:#F26D62;--t2:#36D07A;--t3:#F2B441;--t4:#8496FF;--t5:#A68DFF;--t6:#58C4E8;--t7:#C8C6C0;--t8:#8C8A84;--t9:#F58A80;--t10:#6FE09B;--t11:#F7CC75;--t12:#A0AEFF;--t13:#BBA8FF;--t14:#80D3EF;--t15:#FFFFFF}
+.drawer{display:grid;gap:8px}
+.drawer .head{display:flex;align-items:center;justify-content:space-between}
+.ttabs{display:inline-flex;background:var(--sunken);border-radius:8px;padding:4px;gap:0}
+.ttabs>span{display:inline-flex;align-items:center;gap:8px;height:28px;padding:0 32px 0 12px;border-radius:4px;font:500 14px/20px "Host Grotesk",sans-serif;color:var(--muted)}
+.ttabs>span[aria-selected=true]{background:var(--surface);border:1px solid var(--border);color:var(--accent-text)}
+.term{background:var(--t-bg);color:var(--t-fg);border-radius:12px;padding:12px;font:400 12px/16px "Martian Mono",ui-monospace,monospace;font-stretch:87.5%;white-space:pre;overflow:hidden}
+.term b{font-weight:500}
+.tswatches{display:grid;grid-template-columns:repeat(8,1fr);border-radius:8px;overflow:hidden;border:1px solid var(--border)}
+.tswatches i{height:28px}
+</style>
+
+<div class="kit">
+
+<section class="panel dark hero">
+  <img src="logo/lockup-on-dark.svg" alt="Pace Remote">
+  <div class="line">Your desk, wherever you are</div>
+</section>
+
+<section>
+  <h2>The Logo</h2>
+  <p class="say">A p whose bowl is a screen. The wordmark is built from that screen, letter by letter, on one grid: a line of 4, a letter 23 tall, a screen 27 by 23. No font is involved, and the name is never typed beside the mark: where there is one line of room (the app's sidebar), the wordmark is the logo. At 32 pixels and under, the icon takes a heavier cut whose edges land on whole pixels. On a dark background the tile is the light one, at every size, so it does not vanish.</p>
+  <div class="pair">
+    <div class="panel light">
+      <div class="logo-box"><img src="logo/lockup.svg" alt="" style="width:78%"></div>
+      <div class="tiles">
+        <img src="icon/app-icon.svg" width="72" alt=""><img src="icon/app-icon.svg" width="48" alt=""><img src="icon/favicon.svg" width="32" alt=""><img src="icon/app-icon-24.svg" width="24" alt=""><img src="icon/favicon.svg" width="16" alt="">
+        <img src="logo/mark.svg" height="44" alt="" style="margin-left:auto">
+      </div>
+    </div>
+    <div class="panel dark">
+      <div class="logo-box"><img src="logo/lockup-on-dark.svg" alt="" style="width:78%"></div>
+      <div class="tiles">
+        <img src="icon/app-icon-light.svg" width="72" alt=""><img src="icon/app-icon-light.svg" width="48" alt=""><img src="icon/favicon-light.svg" width="32" alt=""><img src="icon/app-icon-24-light.svg" width="24" alt=""><img src="icon/favicon-light.svg" width="16" alt="">
+        <img src="logo/mark-on-dark.svg" height="44" alt="" style="margin-left:auto">
+      </div>
+    </div>
+  </div>
+</section>
+
+<section>
+  <h2>Color</h2>
+  <p class="say">Graphite and paper, and one lamp. Signal green means live and appears only as a small light beside a word; something working shows a spinner in its place, and something that passed and stays passed gets a quiet check instead. The accent fills the primary button, the switch and the focus ring, and colors the selected item's label: ink by default, and a person can choose another.</p>
+  <div class="panel light">
+    <div class="ramp"><i style="background:#FFFFFF"></i><i style="background:#FAFAF8"></i><i style="background:#F4F3F0"></i><i style="background:#EBEAE6"></i><i style="background:#DEDCD7"></i><i style="background:#C8C6C0"></i><i style="background:#A3A19B"></i><i style="background:#8C8A84"></i><i style="background:#65635E"></i><i style="background:#575652"></i><i style="background:#3D3C39"></i><i style="background:#292927"></i><i style="background:#242422"></i><i style="background:#1F1F1D"></i><i style="background:#171716"></i><i style="background:#0E0E0D"></i></div>
+    <div class="row">
+      <span class="status"><span class="lamp live"></span>Live</span>
+      <span class="status"><span class="lamp"></span>Idle</span>
+      <span class="status"><span class="lamp warn"></span>Needs Attention</span>
+      <span class="status"><span class="lamp bad"></span>Failed</span>
+      <span class="status"><span class="spin"></span>Waking</span>
+      <span class="status passed"><svg viewBox="0 0 20 20"><path d="M4.5 10.5 8 14l7.5-8"/></svg>In Place</span>
+    </div>
+    <div class="cap">Accents a person can choose</div>
+    <div class="swatches">
+      <div class="sw" style="background:#171716;color:#fff">Ink</div>
+      <div class="sw" style="background:#3348D6;color:#fff">Cobalt</div>
+      <div class="sw" style="background:#0B6B8A;color:#fff">Cyan</div>
+      <div class="sw" style="background:#6941D9;color:#fff">Violet</div>
+    </div>
+  </div>
+</section>
+
+<section>
+  <h2>Type</h2>
+  <p class="say">The wordmark is the only wide thing, so the type beside it is plain. Host Grotesk for what a person reads, Martian Mono for what a person copies, three weights, nothing heavier than SemiBold.</p>
+  <div class="panel light">
+    <div><div class="display">Your Fleet</div><div class="cap">Display: Host Grotesk SemiBold, 26 / 32</div></div>
+    <div><div class="heading">studio</div><div>Your other devices can open this computer. It shares its screen only inside your tailnet.</div><div class="cap">Heading and Body: Host Grotesk, 16 / 22 and 15 / 22</div></div>
+    <div><div class="mono">sha256:4d1b b642 9154 6568 18ae 126f 85c3 77a1 &nbsp; 7 ms · 60 fps · 20 Mb/s</div><div class="cap">Code: Martian Mono, narrowed, 12 / 18</div></div>
+  </div>
+</section>
+
+<section>
+  <h2>Terminal</h2>
+  <p class="say">A shell on a computer of the fleet, in a drawer at the bottom of the window with a tab for each. Mono on the sunken surface in both themes; its sixteen colors are the graphite ramp and the signal, amber, red and accent hues, each readable as text on its ground.</p>
+  <div class="pair">
+    <div class="panel light" data-term></div>
+    <div class="panel dark" data-term></div>
+  </div>
+</section>
+
+<section>
+  <h2>On a Phone</h2>
+  <p class="say">The Session Bar folds to a pill at the bottom center, where a thumb reaches it; opaque, so a terminal's text never shows through. Above the keyboard, one strip of 44-point keys in the order a shell needs them, the next key fading past the edge, and Paste at the right.</p>
+  <div class="pair">
+    <div class="panel light" data-phone></div>
+    <div class="panel dark" data-phone></div>
+  </div>
+</section>
+
+<section>
+  <h2>Components</h2>
+  <p class="say">The same parts in both themes. Hover a button or a card, flip the switch, pick a tab.</p>
+  <div class="pair">
+    <!-- The two panels are the same markup; only the theme class differs. -->
+    <div class="panel light" data-demo></div>
+    <div class="panel dark" data-demo></div>
+  </div>
+</section>
+
+</div>
+
+<template id="term">
+  <div class="drawer">
+    <div class="head"><span class="ttabs"><span aria-selected="true"><span class="lamp live"></span>studio</span><span><span class="lamp bad"></span>server</span></span><span class="row" style="gap:4px"><span class="key">Ctrl</span><span class="key">`</span></span></div>
+    <div class="term"><span style="color:var(--t2)">you@studio</span>:<span style="color:var(--t4)">~</span>$ ls --color
+<b style="color:var(--t12)">backups</b>  <b style="color:var(--t10)">deploy.sh</b>  <span style="color:var(--t3)">notes.md</span>  <b style="color:var(--t12)">photos</b>  <b style="color:var(--t14)">site</b>
+<span style="color:var(--t2)">you@studio</span>:<span style="color:var(--t4)">~</span>$ git diff --stat
+ notes.md | 3 <span style="color:var(--t2)">++</span><span style="color:var(--t1)">-</span>
+<span style="color:var(--t2)">you@studio</span>:<span style="color:var(--t4)">~</span>$ <span style="background:var(--t-fg);color:var(--t-bg)"> </span></div>
+    <div class="tswatches term" style="padding:0"><i style="background:var(--t0)"></i><i style="background:var(--t1)"></i><i style="background:var(--t2)"></i><i style="background:var(--t3)"></i><i style="background:var(--t4)"></i><i style="background:var(--t5)"></i><i style="background:var(--t6)"></i><i style="background:var(--t7)"></i><i style="background:var(--t8)"></i><i style="background:var(--t9)"></i><i style="background:var(--t10)"></i><i style="background:var(--t11)"></i><i style="background:var(--t12)"></i><i style="background:var(--t13)"></i><i style="background:var(--t14)"></i><i style="background:var(--t15)"></i></div>
+  </div>
+</template>
+
+<template id="phone">
+  <div><span class="pill"><span class="read"><span class="lamp live"></span><span class="meter good"><i></i><i></i><i></i><i></i></span>12 ms</span><span class="div"></span><span class="kb"><svg viewBox="0 0 20 20"><rect x="2" y="5" width="16" height="10" rx="2"/><path d="M5 8h1M8 8h1M11 8h1M14 8h1M5 11h1M14 11h1M8 11h4"/></svg></span></span><div class="cap">The pill: the lamp, the Meter (in the text color while good: the lamp is the one green), the delay, then Keyboard</div></div>
+  <div><div class="krow"><div class="strip"><span class="kcap">Esc</span><span class="kcap">Tab</span><span class="kcap">Ctrl</span><span class="kcap">←</span><span class="kcap">↑</span><span class="kcap">↓</span><span class="kcap">→</span><span class="kcap">Alt</span><span class="kcap mono">|</span></div><span class="kcap"><svg viewBox="0 0 20 20"><rect x="5" y="4" width="10" height="13" rx="2"/><path d="M8 4V3h4v1"/></svg></span></div><div class="cap">The key row at 390 points: seven keys whole, the next under the fade, Paste fixed at the right</div></div>
+</template>
+
+<template id="demo">
+  <div class="row"><button class="btn primary">Add a Computer</button><button class="btn secondary">Add a Device</button><button class="btn quiet">Cancel</button></div>
+  <div class="card" tabindex="0">
+    <div class="glyph"><svg viewBox="0 0 20 20"><rect x="2.5" y="3.5" width="15" height="10" rx="2.5"/><path d="M7 17h6M10 13.5V17"/></svg></div>
+    <div class="heading">studio</div><span class="status" style="color:var(--muted);grid-column:3;grid-row:1;justify-self:end"><span class="meter good"><i></i><i></i><i></i><i></i></span>Good<span class="mono">7 ms</span></span>
+    <div class="small" style="grid-column:2/4;grid-row:2">Computer You Can Open</div>
+    <span class="status" style="grid-column:2/3"><span class="lamp live"></span>Ready</span>
+    <span class="opens"><span>Open</span><svg viewBox="0 0 20 20"><path d="M4 10h12M11 5l5 5-5 5"/></svg></span>
+  </div>
+  <div class="setting"><span class="label">SSH and Files</span><button class="switch" role="switch" aria-checked="true" aria-label="SSH and Files"></button><span class="small">Your devices can open a shell and move files here</span></div>
+  <div><div class="tabs" role="tablist"><span class="thumb"></span><button role="tab" aria-selected="true">Sharing</button><button role="tab" aria-selected="false">Access</button><button role="tab" aria-selected="false">Updates</button></div></div>
+  <div class="field"><span class="label">Fleet</span><div class="input"><span class="mono">94fc 001b 0562 00d9</span><button class="btn quiet" style="height:24px;padding:0 8px">Copy</button></div></div>
+  <div class="row"><span class="tip">Open Terminal <span class="row" style="gap:4px"><span class="key">Shift</span><span class="key">Enter</span></span></span><span class="row" style="gap:4px"><span class="key">Ctrl</span><span class="key">K</span></span><span class="cap">Command Bar</span></div>
+  <div class="row" style="align-items:flex-start;gap:12px">
+    <!-- Two screens of different sizes on one desk line: the host's monitors. One screen alone is the Computer glyph. -->
+    <span class="ibtn" title="Monitors"><svg viewBox="0 0 20 20"><rect x="1.5" y="3.5" width="10" height="7.5" rx="1.5"/><rect x="13" y="6.5" width="5.5" height="4.5" rx="1.25"/><path d="M6.5 11v4.5M15.75 11v4.5M2.5 15.5h15"/></svg></span>
+    <div class="menu" role="menu" aria-label="Monitors">
+      <!-- The map: each monitor a tile at its place, to scale (1920x1080 at 0,144; 1280x1024 at 1920,0; 1600x900 at 3200,324). -->
+      <div class="mmap" aria-hidden="true"><span class="on" style="left:0;top:11.8%;width:40%;height:88.2%"></span><span style="left:40%;top:0;width:26.7%;height:83.7%"></span><span style="left:66.7%;top:26.5%;width:33.3%;height:73.5%"></span></div>
+      <hr>
+      <div class="mrow" role="menuitemradio" aria-checked="true"><svg viewBox="0 0 20 20"><path d="M4.5 10.5 8 14l7.5-8"/></svg><span class="label">DP-1</span><span class="mono">1920 × 1080</span></div>
+      <div class="mrow" role="menuitemradio" aria-checked="false"><i></i><span class="label">HDMI-1</span><span class="mono">1280 × 1024</span></div>
+      <div class="mrow" role="menuitemradio" aria-checked="false"><i></i><span class="label">DP-2</span><span class="mono">1600 × 900</span></div>
+      <div class="mrow" role="menuitemradio" aria-checked="false"><i></i><span class="label">All Monitors</span><span class="mono">4800 × 1224 at 53%</span></div>
+      <hr>
+      <div class="mrow" role="menuitem"><i></i><span class="label">Next Monitor</span><span class="row" style="gap:4px"><span class="key">Ctrl</span><span class="key">Alt</span><span class="key">Shift</span><span class="key">N</span></span></div>
+    </div>
+    <span class="cap">Monitors, in the Session Bar: a map of the computer's monitors at their places, then each by name and size</span>
+  </div>
+  <div class="notice"><span class="lamp live"></span><span class="label">ipad joined your fleet</span><span class="small">All 3 computers know</span></div>
+  <div class="notice"><svg viewBox="0 0 20 20" width="16" height="16" style="fill:none;stroke:var(--muted);stroke-width:1.5;stroke-linecap:round;stroke-linejoin:round"><path d="M4.5 10.5 8 14l7.5-8"/></svg><span class="label">Copied</span><span class="small">The fingerprint is on the clipboard.</span><span class="cap" style="grid-column:1/3">A notice's mark is its tone: the lamp only for what is live now, the quiet check for what is done</span></div>
+  <div class="tbanner"><span class="lamp bad"></span><span class="label">SSH is off on studio</span><button class="btn secondary">Reconnect</button><span class="small">Since 14:02:31. Turn it on there, then reconnect.</span></div>
+  <div class="cap">A banner over a terminal or a file list: its color's soft tint on the surface, opaque, its sentence in the text color</div>
+  <div class="strip"><span class="label">Transfers</span><span class="small">2 under way · 1 done</span><span style="flex:1"></span><button class="btn quiet" style="height:24px;padding:0 8px">Clear Finished</button></div>
+  <div class="cap">Transfers, folded: a strip docked under the tab, which reflows above it</div>
+  <div class="row"><span class="label">Running htop</span><button class="btn secondary">Attach</button><button class="btn secondary dtext">End…</button><span class="cap">In a list, End is red words; the red fill is the confirmation's: Cancel, End Shell</span></div>
+  <div class="row"><button class="btn secondary">Cancel</button><button class="btn danger">End Shell</button></div>
+  <div class="code"><span class="mono">pace guest invite</span><button class="btn quiet" style="height:24px;padding:0 8px">Copy</button></div>
+  <div class="row"><span class="qr"><svg viewBox="0 0 7 7" width="40" height="40" shape-rendering="crispEdges"><path d="M0 0h3v3H0zM4 0h3v3H4zM0 4h3v3H0zM4 4h1v1H4zM6 4h1v3H5V6h1zM4 6h1v1H4z" fill="#171716"/></svg></span><span class="cap">The QR panel: white in both themes, framed by the strong border; drawn only for a code of at most 85 squares a side</span></div>
+  <div><div class="label">Tailscale Says It Comes From</div><div class="small">The tailnet node buildbox, as this device's Tailscale knows it.</div><div class="label">The Request Claims</div><div class="small">To be buildbox in the fleet. Only the request says so, not Tailscale.</div><div class="cap">Fact, then claim: what this device checked, apart from what another device only says</div></div>
+  <div class="row"><button class="btn danger">Remove studio</button><span class="cap">inside its confirmation</span><span class="status"><span class="lamp warn"></span>Update Available</span><span class="status"><span class="lamp bad"></span>Not Updated</span></div>
+</template>
+
+<script>
+for (const panel of document.querySelectorAll('[data-phone]'))
+  panel.append(document.getElementById('phone').content.cloneNode(true));
+for (const panel of document.querySelectorAll('[data-term]'))
+  panel.append(document.getElementById('term').content.cloneNode(true));
+for (const panel of document.querySelectorAll('[data-demo]')) {
+  panel.append(document.getElementById('demo').content.cloneNode(true));
+  for (const sw of panel.querySelectorAll('.switch'))
+    sw.addEventListener('click', () => sw.setAttribute('aria-checked', sw.getAttribute('aria-checked') !== 'true'));
+  const tabs = [...panel.querySelectorAll('.tabs button')], thumb = panel.querySelector('.thumb');
+  tabs.forEach((tab, i) => tab.addEventListener('click', () => {
+    tabs.forEach(t => t.setAttribute('aria-selected', t === tab));
+    thumb.style.transform = `translateX(${i * 100}%)`;
+  }));
+}
+</script>
+</html>

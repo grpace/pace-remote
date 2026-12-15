@@ -1,0 +1,21 @@
+[package]
+name = "pace-conform"
+description = "A scripted peer for each role of the Pace Remote protocol, to check a host or a viewer against docs/protocol.md"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+rust-version.workspace = true
+
+[dependencies]
+anyhow = "1.0.104"
+bytes = "1.11.2"
+clap = { version = "4.6.8", features = ["derive"] }
+pace-network = { version = "0.1.0", path = "../pace-network" }
+pace-protocol = { version = "0.1.0", path = "../pace-protocol" }
+quinn = { version = "0.11.12", default-features = false, features = ["runtime-tokio", "rustls-ring"] }
+serde_json = "1.0.154"
+tokio = { version = "1.54.1", features = ["rt-multi-thread", "macros", "time"] }
+
+[lints]
+workspace = true

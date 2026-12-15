@@ -1,0 +1,32 @@
+#cloud-config
+# Ubuntu's desktop as its installer installs it, for the Linux lab
+# (scripts/linux-lab.sh), answered in advance. The only additions are the
+# lab's way in: OpenSSH with the lab's key, and sudo without a password for
+# the lab's user. scripts/linux-lab.sh fills in the @...@ values.
+autoinstall:
+  version: 1
+  locale: en_US.UTF-8
+  keyboard:
+    layout: us
+  timezone: America/Chicago
+  identity:
+    hostname: ubuntu
+    realname: "@GECOS@"
+    username: "@USER@"
+    password: "@PASSWORD_HASH@"
+  ssh:
+    install-server: true
+    allow-pw: false
+    authorized-keys:
+      - "@SSH_KEY@"
+  storage:
+    layout:
+      name: direct
+  updates: all
+  late-commands:
+    - "echo '@USER@ ALL=(ALL) NOPASSWD: ALL' > /target/etc/sudoers.d/90-lab"
+    - "chmod 440 /target/etc/sudoers.d/90-lab"
+    - "rm -f /target/etc/ssh/ssh_host_*"
+    # What scripts/linux-lab.sh looks for on the serial console.
+    - "echo PACE-LAB-INSTALLED > /dev/ttyS0"
+  shutdown: poweroff

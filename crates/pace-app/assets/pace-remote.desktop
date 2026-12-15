@@ -1,0 +1,11 @@
+[Desktop Entry]
+Type=Application
+Name=Pace Remote
+GenericName=Remote Desktop
+Comment=Open your own computers from this device: screen, terminal and files
+Exec=pace-remote -- %u
+Icon=pace-remote
+Terminal=false
+Categories=Network;RemoteAccess;
+MimeType=x-scheme-handler/paceremote;
+StartupWMClass=pace-remote

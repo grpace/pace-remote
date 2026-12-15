@@ -1,0 +1,86 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+  What software centers (GNOME Software, KDE Discover) show for Pace Remote.
+  scripts/package.sh fills in @VERSION@ and @DATE@ (the commit's date) and
+  installs it as /usr/share/metainfo/com.paceremote.app.metainfo.xml
+  in the .rpm, the .deb and the AppImage; `scripts/package.sh check` and
+  CI validate it with appstreamcli.
+-->
+<component type="desktop-application">
+  <id>com.paceremote.app</id>
+  <metadata_license>CC0-1.0</metadata_license>
+  <project_license>Apache-2.0</project_license>
+  <name>Pace Remote</name>
+  <summary>Open your own computers from any of your devices</summary>
+  <developer id="tech.greg">
+    <name>Greg.Tech</name>
+  </developer>
+  <description>
+    <p>
+      Pace Remote opens every computer you own from any of your devices: its
+      screen, with sound, clipboard and game controllers; a terminal, where
+      ssh, scp and rsync work with no keys to copy; and its files.
+    </p>
+    <p>
+      Your devices reach each other over Tailscale (its app, or the one built
+      into Pace Remote), the local network, or a port you open, and each
+      computer lets in only the devices your fleet lists. There is no account
+      to make and no server in between.
+    </p>
+    <ul>
+      <li>Screens, terminals and files as tabs in one window</li>
+      <li>Sound, the clipboard, files dragged across and game controllers</li>
+      <li>Sign-in and lock screens, with the system service turned on</li>
+      <li>Guests you invite with a link, to watch or to play</li>
+      <li>The same app on Linux, Windows, macOS, iPhone, iPad and Android</li>
+    </ul>
+  </description>
+  <launchable type="desktop-id">pace-remote.desktop</launchable>
+  <icon type="stock">pace-remote</icon>
+  <categories>
+    <category>Network</category>
+    <category>RemoteAccess</category>
+  </categories>
+  <keywords>
+    <keyword>remote desktop</keyword>
+    <keyword>screen sharing</keyword>
+    <keyword>ssh</keyword>
+    <keyword>terminal</keyword>
+    <keyword>game streaming</keyword>
+    <keyword>tailscale</keyword>
+  </keywords>
+  <url type="homepage">https://remote.greg.tech/</url>
+  <url type="bugtracker">https://github.com/grpace/pace-remote/issues</url>
+  <url type="vcs-browser">https://github.com/grpace/pace-remote</url>
+  <url type="help">https://github.com/grpace/pace-remote/tree/main/docs</url>
+  <screenshots>
+    <screenshot type="default">
+      <caption>Another computer's screen in a tab, with the Session Bar open</caption>
+      <image>https://raw.githubusercontent.com/grpace/pace-remote/main/docs/images/app/hero-light.png</image>
+    </screenshot>
+    <screenshot>
+      <caption>A terminal on another computer, with no keys to copy</caption>
+      <image>https://raw.githubusercontent.com/grpace/pace-remote/main/docs/images/app/terminal-light.png</image>
+    </screenshot>
+    <screenshot>
+      <caption>Another computer's files</caption>
+      <image>https://raw.githubusercontent.com/grpace/pace-remote/main/docs/images/app/files-light.png</image>
+    </screenshot>
+  </screenshots>
+  <provides>
+    <binary>pace-remote</binary>
+    <binary>pace</binary>
+  </provides>
+  <supports>
+    <control>pointing</control>
+    <control>keyboard</control>
+    <control>touch</control>
+  </supports>
+  <recommends>
+    <display_length compare="ge">768</display_length>
+  </recommends>
+  <content_rating type="oars-1.1"/>
+  <releases>
+    <release version="@VERSION@" date="@DATE@"/>
+  </releases>
+</component>

@@ -1,0 +1,111 @@
+[package]
+name = "pace-app"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+rust-version.workspace = true
+description = "The Pace Remote desktop app: your fleet, its machines, and one click to open them"
+
+[[bin]]
+name = "pace-remote"
+path = "src/main.rs"
+
+[dependencies]
+# The terminal drawer's state machine (escape sequences, the grid, the
+# scrollback, selection). The app draws the grid itself, in the kit's type.
+alacritty_terminal = { version = "0.26.0", default-features = false }
+anyhow = "1.0.104"
+# This device's clipboard, shared with the computer whose screen has the
+# keyboard: text and images, as eframe's own copy and paste use it.
+arboard = { version = "3.7.0", default-features = false, features = ["image-data", "wayland-data-control"] }
+chrono = { version = "0.4.45", default-features = false, features = ["clock", "std"] }
+clap = { version = "4.6.8", features = ["derive", "string"] }
+dirs = "7.0.0"
+eframe = { version = "0.37.0", default-features = false, features = ["accesskit", "clipboard"] }
+pace-brand = { version = "0.1.0", path = "../pace-brand" }
+pace-cli = { version = "0.1.0", path = "../pace-cli" }
+# The sessions the app shows in its own window: the session itself, and
+# its decoder, sound and controllers, which the viewer's window shares.
+pace-client = { version = "0.1.0", path = "../pace-client" }
+pace-viewer = { version = "0.1.0", path = "../pace-viewer" }
+pace-clipboard = { version = "0.1.0", path = "../pace-clipboard" }
+pace-network = { version = "0.1.0", path = "../pace-network" }
+pace-protocol = { version = "0.1.0", path = "../pace-protocol" }
+pace-sign = { version = "0.1.0", path = "../pace-sign" }
+pace-ssh = { version = "0.1.0", path = "../pace-ssh", default-features = false, features = ["session"] }
+pace-update = { version = "0.1.0", path = "../pace-update" }
+# Quick Look at an image in a Files tab: the decoders eframe's clipboard
+# already brings, and GIF and WebP.
+image = { version = "0.25.10", default-features = false, features = ["png", "jpeg", "gif", "webp"] }
+# The system's own dialog for Download To and Upload: the desktop portal
+# on Linux (libdbus loaded at run time), the native dialog elsewhere.
+rfd = { version = "0.18.0", default-features = false, features = ["xdg-portal"] }
+semver = "1.0.28"
+serde = { version = "1.0.229", features = ["derive"] }
+serde_json = "1.0.154"
+tokio = { version = "1.54.1", features = ["rt-multi-thread", "macros", "time", "process", "io-util", "signal", "net"] }
+tracing = "0.1.44"
+tracing-subscriber = { version = "0.3.23", features = ["env-filter"] }
+# The tray icon and its menu (the menu bar's on a Mac). On Linux it is a
+# StatusNotifierItem over D-Bus (ksni), with no GTK.
+tray-icon = { version = "0.26.1", default-features = false, features = ["ksni"] }
+# The event loop itself, for the keys and the pointer a session takes as
+# they arrive, not at the next frame (src/input.rs).
+winit = { version = "0.30.13", default-features = false }
+
+# OpenGL on Linux, where it works on any X server including a virtual one.
+# wgpu elsewhere: Direct3D on Windows (with a software fallback on machines
+# without a GPU driver, where OpenGL would be 1.1) and Metal on macOS.
+[target.'cfg(target_os = "linux")'.dependencies]
+eframe = { version = "0.37.0", default-features = false, features = ["glow", "wayland", "x11"] }
+# GNOME draws no title bar for a Wayland window: without this the window
+# had winit's bare fallback frame, gray with three unlabeled boxes.
+winit = { version = "0.30.13", default-features = false, features = ["wayland-csd-adwaita"] }
+# Files dropped on the window under Wayland, which winit does not take
+# (src/wayland_drop.rs): the same Wayland crates winit and the clipboard
+# already use.
+raw-window-handle = "0.6.2"
+wayland-backend = { version = "0.3.17", features = ["client_system"] }
+wayland-client = "0.31.15"
+# Every key to a tab (src/grab.rs): the keyboard grab on X11 and the
+# shortcuts-inhibit protocol on Wayland.
+wayland-protocols = { version = "0.32.13", default-features = false, features = ["client", "unstable"] }
+x11-dl = "2.21.0"
+# Whether the desktop hosts tray icons (src/tray.rs).
+zbus = { version = "5.19.0", default-features = false, features = ["async-io", "blocking-api"] }
+
+[target.'cfg(not(target_os = "linux"))'.dependencies]
+eframe = { version = "0.37.0", default-features = false, features = ["wgpu"] }
+
+# The title bar: Windows 11's snap layouts need the window's procedure to
+# answer for the Maximize button.
+[target.'cfg(windows)'.dependencies]
+windows = { version = "0.62.2", features = [
+    "Data_Xml_Dom",
+    "UI_Notifications",
+    "Win32_System_Registry",
+] }
+windows-sys = { version = "0.61.2", features = [
+    "Win32_Foundation",
+    "Win32_Graphics_Gdi",
+    "Win32_System_Com",
+    "Win32_System_LibraryLoader",
+    "Win32_System_Threading",
+    "Win32_UI_Input_KeyboardAndMouse",
+    "Win32_UI_Shell",
+    "Win32_UI_WindowsAndMessaging",
+] }
+
+# The title bar: the traffic lights, centered on the app's row.
+[target.'cfg(target_os = "macos")'.dependencies]
+# The completion block of User Notifications' authorization question.
+block2 = "0.6.2"
+objc2 = "0.6.5"
+objc2-foundation = { version = "0.3.2", default-features = false, features = ["std", "NSGeometry", "NSProcessInfo", "NSString", "objc2-core-foundation"] }
+
+[lints]
+workspace = true
+
+[build-dependencies]
+embed-resource = "3.0.12"

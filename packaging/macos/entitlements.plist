@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<!-- Used only when the app is signed with a Developer ID, which turns on
+     the hardened runtime (scripts/package.sh macos, PACE_SIGN_IDENTITY).
+     Not yet run: the project has no Developer ID. -->
+<plist version="1.0">
+<dict>
+    <!-- The host may load Cisco's OpenH264, which a person downloads from
+         Cisco and which is signed by Cisco, not by this project. Every Mac
+         since 2017 encodes in hardware, so few will. -->
+    <key>com.apple.security.cs.disable-library-validation</key>
+    <true/>
+    <!-- Use My Microphone: the hardened runtime refuses it without this. -->
+    <key>com.apple.security.device.audio-input</key>
+    <true/>
+    <!-- Open in System Terminal asks Terminal, through osascript, to run the
+         command (crates/pace-app/src/terminal.rs): the hardened runtime
+         refuses Apple Events without this. -->
+    <key>com.apple.security.automation.apple-events</key>
+    <true/>
+</dict>
+</plist>

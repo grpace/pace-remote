@@ -1,0 +1,214 @@
+# Fuzz targets for every parser that reads another machine's bytes
+# (docs/fuzzing.md). A workspace of its own, so the normal build, clippy
+# and tests never compile it: it needs nightly Rust and cargo-fuzz.
+[package]
+name = "pace-fuzz"
+version = "0.0.0"
+publish = false
+edition = "2024"
+license = "Apache-2.0"
+
+[package.metadata]
+cargo-fuzz = true
+
+[workspace]
+members = ["."]
+
+[dependencies]
+arbitrary = { version = "1.4.2", features = ["derive"] }
+libfuzzer-sys = "0.4.10"
+base64 = "0.22.1"
+bytes = "1.12.2"
+serde_json = "1.0.154"
+pace-protocol = { path = "../crates/pace-protocol" }
+pace-network = { path = "../crates/pace-network" }
+pace-update = { path = "../crates/pace-update", default-features = false }
+pace-ssh = { path = "../crates/pace-ssh", default-features = false, features = ["client"] }
+pace-client = { path = "../crates/pace-client" }
+pace-sound = { path = "../crates/pace-sound" }
+russh-sftp = "3.0.1"
+ed25519-dalek = "3.0.0"
+rcgen = "0.14.10"
+semver = "1.0.28"
+rustls-pki-types = "1.16.0"
+webpki = { package = "rustls-webpki", version = "0.103.17", default-features = false, features = ["alloc", "ring"] }
+sha2 = "0.11.1"
+# The terminal parser both terminals read with, built from the same copy
+# the workspace uses (below), and the host's kept-shell screen on top of it.
+vte = "0.15.0"
+vt100 = { version = "0.18.1", default-features = false }
+alacritty_terminal = { version = "0.26.0", default-features = false }
+
+# As in the workspace: the terminal parser with its limit on a command's
+# length (third_party/vte/README.md).
+[patch.crates-io]
+vte = { path = "../third_party/vte" }
+
+[profile.release]
+debug = 1
+
+[lib]
+path = "src/lib.rs"
+test = false
+doc = false
+
+[[bin]]
+name = "control"
+path = "fuzz_targets/control.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "share"
+path = "fuzz_targets/share.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "input"
+path = "fuzz_targets/input.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "datagrams"
+path = "fuzz_targets/datagrams.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "reassembler"
+path = "fuzz_targets/reassembler.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "av1"
+path = "fuzz_targets/av1.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "names"
+path = "fuzz_targets/names.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "roster"
+path = "fuzz_targets/roster.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "roster_signed"
+path = "fuzz_targets/roster_signed.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "codes"
+path = "fuzz_targets/codes.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "pairing"
+path = "fuzz_targets/pairing.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "certificates"
+path = "fuzz_targets/certificates.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "witness"
+path = "fuzz_targets/witness.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "web"
+path = "fuzz_targets/web.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "router"
+path = "fuzz_targets/router.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "manifest"
+path = "fuzz_targets/manifest.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "ssh_agent"
+path = "fuzz_targets/ssh_agent.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "sftp"
+path = "fuzz_targets/sftp.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "terminal"
+path = "fuzz_targets/terminal.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "nal"
+path = "fuzz_targets/nal.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "sound"
+path = "fuzz_targets/sound.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "video"
+path = "fuzz_targets/video.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "bitmap"
+path = "fuzz_targets/bitmap.rs"
+test = false
+doc = false
+bench = false

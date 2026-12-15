@@ -1,0 +1,36 @@
+#!/bin/sh
+# What an AppImage of Pace Remote runs: one of the four programs inside.
+#
+#   Pace-Remote.AppImage                       the app
+#   Pace-Remote.AppImage pace doctor           a program, named first
+#   pace doctor                                the same, when "pace" is
+#                                              a link to the AppImage
+#
+# The AppImage's runtime mounts the file somewhere new at every run and
+# says where in APPIMAGE (the file) and APPDIR (the mount). They are handed
+# to the programs under names of our own and then taken out of the
+# environment: a host starts shells and commands for other devices, and
+# those must not inherit a description of an AppImage they are not in
+# (ARGV0 alone changes what zsh calls every command it runs).
+#
+# Run from a folder the AppImage was unpacked into (--appimage-extract),
+# there is no APPIMAGE: the programs then are ordinary files that stay
+# where they are, and need no telling.
+here="${APPDIR:-$(dirname "$(readlink -f "$0")")}"
+name="$(basename "${ARGV0:-$0}")"
+case "$name" in
+  pace-remote|pace|pace-host|pace-viewer) ;;
+  *)
+    case "${1:-}" in
+      pace-remote|pace|pace-host|pace-viewer) name="$1"; shift ;;
+      *) name=pace-remote ;;
+    esac ;;
+esac
+unset PACE_APPIMAGE PACE_APPDIR
+if [ -n "${APPIMAGE:-}" ] && [ -n "${APPDIR:-}" ]; then
+  PACE_APPIMAGE="$APPIMAGE"
+  PACE_APPDIR="$APPDIR"
+  export PACE_APPIMAGE PACE_APPDIR
+fi
+unset APPIMAGE APPDIR ARGV0 OWD APPIMAGE_EXTRACT_AND_RUN
+exec "$here/usr/bin/$name" "$@"

@@ -1,0 +1,131 @@
+[package]
+name = "pace-host"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+rust-version.workspace = true
+
+[dependencies]
+anyhow = "1.0.104"
+bytes = "1.12.2"
+# Unpacks Cisco's OpenH264 binary, which Cisco serves as bzip2
+# (`pace-host openh264 install`). A decoder only, in Rust.
+bzip2-rs = "0.1.2"
+clap = { version = "4.6.8", features = ["derive", "string"] }
+dirs = "7.0.0"
+pace-cli = { version = "0.1.0", path = "../pace-cli" }
+pace-clipboard = { version = "0.1.0", path = "../pace-clipboard" }
+pace-network = { version = "0.1.0", path = "../pace-network" }
+pace-openh264 = { version = "0.1.0", path = "../pace-openh264" }
+pace-protocol = { version = "0.1.0", path = "../pace-protocol" }
+# The kit's colors and faces, for an AI agent's mark on the screen.
+pace-brand = { version = "0.1.0", path = "../pace-brand" }
+# Drawing that mark, and setting its words.
+tiny-skia = { version = "0.11.4", default-features = false, features = ["std", "simd"] }
+ab_glyph = "0.2.32"
+pace-sign = { version = "0.1.0", path = "../pace-sign" }
+pace-ssh = { version = "0.1.0", path = "../pace-ssh" }
+pace-update = { version = "0.1.0", path = "../pace-update" }
+hex = "0.4.3"
+# PNGs of what a screen showed (`doctor console --shot`, `screen --shot`).
+png = "0.18.1"
+opusic-c = "1.6.1"
+serde = { version = "1.0.229", features = ["derive"] }
+serde_json = "1.0.154"
+sha2 = "0.11.1"
+tokio = { version = "1.54.1", features = ["rt-multi-thread", "macros", "sync", "time", "signal", "process", "io-util", "fs", "net"] }
+tracing = "0.1.44"
+tracing-subscriber = { version = "0.3.23", features = ["env-filter"] }
+# The connected sign's icon and menu (`pace-host sign`). On Linux it is a
+# StatusNotifierItem over D-Bus (ksni), with no GTK.
+tray-icon = { version = "0.26.1", default-features = false, features = ["ksni"] }
+
+[lints]
+workspace = true
+
+[build-dependencies]
+cc = "1.11.2"
+
+[target.'cfg(target_os = "linux")'.dependencies]
+# A viewer's microphone: its buffer and Opus decoding (`src/microphone.rs`).
+pace-sound = { version = "0.1.0", path = "../pace-sound" }
+libc = "0.2.191"
+x11rb = { version = "0.14.0", features = ["shm", "xtest", "damage", "xfixes", "randr", "screensaver", "shape"] }
+wayland-client = "0.31.15"
+wayland-protocols = { version = "0.32.13", features = ["client", "unstable"] }
+wayland-protocols-wlr = { version = "0.3.12", features = ["client"] }
+wayland-protocols-misc = { version = "0.3.12", features = ["client"] }
+wayland-scanner = "0.31.11"
+zbus = { version = "5.19.0", default-features = false, features = ["async-io", "blocking-api"] }
+# Waiting on the portal's clipboard signals with a time limit.
+futures-core = "0.3.34"
+
+[target.'cfg(target_os = "macos")'.dependencies]
+# A viewer's microphone: its buffer and Opus decoding (`src/microphone.rs`).
+pace-sound = { version = "0.1.0", path = "../pace-sound" }
+libc = "0.2.191"
+
+[target.'cfg(windows)'.dependencies]
+# The ViGEmBus driver's client (MIT): opening the driver's device, when one
+# is installed, and its report layouts. The requests are made in
+# `src/windows/vigem.rs`.
+vigem-client = { version = "0.1.4", features = ["unstable_ds4"] }
+# The same crate `windows` is built on, named here because its `implement`
+# macro (one COM callback, for Media Foundation's events) refers to it.
+windows-core = "0.62.2"
+windows = { version = "0.62.2", features = [
+    "Data_Xml_Dom",
+    "Foundation",
+    "UI_Notifications",
+    "Win32_Devices_DeviceAndDriverInstallation",
+    "Win32_Devices_Display",
+    "Win32_Foundation",
+    "Win32_Graphics_Direct3D",
+    "Win32_Graphics_Direct3D11",
+    "Win32_Graphics_Dxgi",
+    "Win32_Graphics_Dxgi_Common",
+    "Win32_Graphics_Gdi",
+    "Win32_Media",
+    "Win32_Media_Audio",
+    "Win32_Media_MediaFoundation",
+    "Win32_NetworkManagement_WindowsFirewall",
+    "Win32_Security",
+    "Win32_Security_Authorization",
+    "Win32_Security_Cryptography",
+    "Win32_Security_Cryptography_Catalog",
+    "Win32_Security_Cryptography_Sip",
+    "Win32_Security_WinTrust",
+    "Win32_Storage_FileSystem",
+    "Win32_System_Environment",
+    "Win32_System_IO",
+    "Win32_System_LibraryLoader",
+    "Win32_System_Pipes",
+    "Win32_System_Registry",
+    "Win32_System_Services",
+    "Win32_System_Com",
+    "Win32_System_Com_StructuredStorage",
+    "Win32_System_Console",
+    "Win32_System_DataExchange",
+    "Win32_System_JobObjects",
+    "Win32_System_Memory",
+    "Win32_System_Ole",
+    "Win32_System_RemoteDesktop",
+    "Win32_System_StationsAndDesktops",
+    "Win32_System_SystemServices",
+    "Win32_System_SystemInformation",
+    "Win32_System_Threading",
+    "Win32_System_Time",
+    "Win32_System_Variant",
+    "Win32_UI_Accessibility",
+    "Win32_UI_HiDpi",
+    "Win32_UI_Shell",
+    "Win32_UI_Shell_PropertiesSystem",
+    "Win32_UI_Input_KeyboardAndMouse",
+    "Win32_UI_WindowsAndMessaging",
+] }
+
+[features]
+# A test-only AV1 encoder that runs ffmpeg (src/encode/standin_av1.rs). Never
+# in a release: it proves the AV1 path on a machine whose GPU cannot encode it.
+standin-av1 = []

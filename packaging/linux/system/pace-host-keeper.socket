@@ -1,0 +1,16 @@
+# Where the system service asks the keeper for the screen and a keyboard.
+# Only the service's account can connect, and the keeper checks who did.
+
+[Unit]
+Description=Pace Remote keeper: the console's screen and input, for the system service only
+ConditionPathExists=/etc/pace-remote/system.json
+
+[Socket]
+ListenSequentialPacket=/run/pace-remote-keeper.sock
+SocketUser=pace-remote
+SocketGroup=pace-remote
+SocketMode=0600
+RemoveOnStop=yes
+
+[Install]
+WantedBy=sockets.target

@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- The kit's dark theme (brand/tokens.json). -->
+    <color name="background">#171716</color>
+    <color name="surface">#1F1F1D</color>
+    <color name="border">#292927</color>
+    <color name="text">#F4F3F0</color>
+    <color name="muted">#A3A19B</color>
+    <color name="sunken">#0E0E0D</color>
+
+    <style name="Theme.PaceRemote" parent="android:Theme.Material.NoActionBar">
+        <item name="android:windowBackground">@color/background</item>
+        <item name="android:statusBarColor">@android:color/transparent</item>
+        <item name="android:navigationBarColor">@android:color/transparent</item>
+        <item name="android:windowLightStatusBar">false</item>
+        <item name="android:windowLayoutInDisplayCutoutMode" tools:targetApi="28" xmlns:tools="http://schemas.android.com/tools">shortEdges</item>
+        <item name="android:colorAccent">@color/text</item>
+    </style>
+</resources>

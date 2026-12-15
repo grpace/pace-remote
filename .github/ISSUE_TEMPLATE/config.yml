@@ -1,0 +1,8 @@
+blank_issues_enabled: false
+contact_links:
+  - name: Report a vulnerability
+    url: https://github.com/grpace/pace-remote/security/advisories/new
+    about: Privately, never in a public issue. SECURITY.md says what to include.
+  - name: Questions and help
+    url: https://remote.greg.tech/support
+    about: How to do something, or whether it should work. Issues are for bugs and ideas.

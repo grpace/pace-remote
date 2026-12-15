@@ -1,0 +1,26 @@
+[package]
+name = "pace-protocol"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+rust-version.workspace = true
+
+[dependencies]
+base64 = "0.23.1"
+bytes = "1.12.2"
+reed-solomon-simd = "3.1.0"
+serde = { version = "1.0.229", features = ["derive"] }
+serde_json = "1.0.154"
+thiserror = "2.0.21"
+unicode-general-category = "1.1.0"
+
+[target.'cfg(any(windows, fuzzing))'.dependencies]
+png = "0.18.1"
+
+# A browser has no clock of the standard library's (`src/time.rs`).
+[target.'cfg(all(target_family = "wasm", target_os = "unknown"))'.dependencies]
+web-time = "1.1.0"
+
+[lints]
+workspace = true

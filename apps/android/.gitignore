@@ -1,0 +1,9 @@
+# Made by scripts/build-android.sh: the Rust core for each ABI, its Kotlin
+# bindings, and the brand's fonts and icon.
+generated/
+# Gradle's and Android Studio's own.
+.gradle/
+build/
+local.properties
+.kotlin/
+*.iml

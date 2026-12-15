@@ -1,0 +1,14 @@
+# Compiles the viewer's shaders to SPIR-V for the C shims (scripts/shaders.sh).
+# Not part of the workspace: nothing else needs it, and the viewer builds
+# without it from the headers it writes.
+[package]
+name = "pace-shaders"
+version = "0.0.0"
+edition = "2024"
+publish = false
+license = "Apache-2.0"
+
+[dependencies]
+naga = { version = "=30.0.2", features = ["wgsl-in", "spv-out"] }
+
+[workspace]

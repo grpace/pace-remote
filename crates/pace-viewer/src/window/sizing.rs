@@ -1,0 +1,163 @@
+//! Sizes: the window's and the picture's at the start of each pass, the
+//! window following the host's picture, the host told of the display the
+//! window is on, and the pointer hidden over a full-screen picture.
+
+use super::*;
+
+impl View<'_> {
+    /// The start of a pass: the sizes it works with.
+    pub(super) fn begin(&mut self) -> Pass {
+        let (out_w, out_h) = self
+            .canvas
+            .output_size()
+            .unwrap_or((self.info.width, self.info.height));
+        if (out_w, out_h) != self.sized {
+            self.sized = (out_w, out_h);
+            self.redraw = true;
+        }
+        let (win_w, win_h) = self.canvas.window().size();
+        let placement = Placement::fit(
+            (self.video_size.0 as f32, self.video_size.1 as f32),
+            (out_w as f32, out_h as f32),
+        );
+        // Mouse positions arrive in window coordinates, which differ from
+        // output pixels on high-density displays.
+        let density = (
+            out_w as f32 / win_w.max(1) as f32,
+            out_h as f32 / win_h.max(1) as f32,
+        );
+        // Input reaches the host only while the link is known to be up,
+        // and a picture shows what it does.
+        let live = matches!(self.link, Link::Up) && !self.quiet && self.blank.is_none();
+        // What a finger's distances are measured against: SDL's display
+        // scale is pixels to a point, its density pixels to a window unit.
+        let units_per_point = self.canvas.window().display_scale() / density.0.max(0.01);
+        // The window's own controls follow the display's scale. On X11 that
+        // scale is not in the density, whose pixels are the window's units.
+        let ui_scale = self.canvas.window().display_scale().max(density.0).max(0.5);
+        if self.touch_sized != (win_w, win_h, units_per_point) {
+            self.touch_sized = (win_w, win_h, units_per_point);
+            self.touchscreen.set_window((win_w, win_h), units_per_point);
+        }
+        Pass {
+            out: (out_w, out_h),
+            win: (win_w, win_h),
+            placement,
+            density,
+            live,
+            ui_scale,
+        }
+    }
+
+    /// The window is on another display now, or went full screen on one:
+    /// the host hears of its size, so a screen made for this device and
+    /// the most it sends follow the window.
+    pub(super) fn follow_display(&mut self) {
+        if std::mem::take(&mut self.display_moved)
+            && !self.args.full_resolution
+            && let Some(facts) = self
+                .canvas
+                .window()
+                .get_display()
+                .ok()
+                .and_then(|d| crate::full_screen::display_facts(&d))
+            && self.told_display != Some(facts)
+        {
+            let ([w, h], scale) = facts;
+            tracing::info!("the window is on a display of {w}x{h} at {scale}%; telling the host");
+            self.session.set_display(w, h);
+            self.session.set_display_scale(scale);
+            self.told_display = Some(facts);
+        }
+    }
+
+    /// In full screen the pointer hides when it rests over the picture,
+    /// and any movement shows it.
+    pub(super) fn hide_pointer(&mut self, pass: &Pass) {
+        let hide = self.full.hides_pointer(
+            self.fullscreen && pass.live,
+            !self.relative
+                && !self.bar.is_open()
+                && self.asking.is_none()
+                && !self.touchscreen.touching(),
+        );
+        if hide && !self.full.pointer_hidden {
+            self.full.pointer_hidden = true;
+            self.mouse.show_cursor(false);
+        }
+    }
+
+    /// The picture's size, followed: a new full size moves a plain window
+    /// to it.
+    pub(super) fn follow_size(&mut self, frame: Option<&Decoded>) {
+        let Some(frame) = frame else {
+            return;
+        };
+        let size = (frame.width as u32, frame.height as u32);
+        let reduced = frame.meta.is_some_and(|m| m.reduced);
+        if size != self.video_size {
+            let (w, h) = self.canvas.window().size();
+            if reduced {
+                tracing::info!(
+                    "the picture is {}x{}, made smaller for the network; \
+                     drawn scaled up in the {w}x{h} window",
+                    size.0,
+                    size.1
+                );
+            } else if size == self.window_for {
+                tracing::info!(
+                    "the picture is back to its full size, {}x{}, in the {w}x{h} window",
+                    size.0,
+                    size.1
+                );
+            }
+        }
+        // The host's screen changed size. A plain window follows it, so
+        // one stream pixel still lands on one screen pixel. A window
+        // that is maximized, full screen or sized with `--window` keeps
+        // its size and scales the picture into it, as does every window
+        // while the picture is made smaller for the network.
+        let follow = !reduced && size != self.window_for;
+        if follow {
+            self.window_for = size;
+        }
+        if follow
+            && !self.fullscreen
+            && self.args.window.is_none()
+            && !self.canvas.window().is_maximized()
+        {
+            let density = self.canvas.window().pixel_density();
+            let (w, h) = initial_window_size(size, self.usable, density);
+            tracing::info!(
+                "the picture's full size is now {}x{}; the window follows it at {w}x{h}",
+                size.0,
+                size.1
+            );
+            let _ = self.canvas.window_mut().set_size(w.max(1), h.max(1));
+            // A picture that grew (another of the host's monitors,
+            // larger) keeps the window on its screen.
+            if let Ok(bounds) = self
+                .canvas
+                .window()
+                .get_display()
+                .and_then(|d| d.get_usable_bounds())
+            {
+                let (x, y) = self.canvas.window().position();
+                let fit = |at: i32, len: u32, start: i32, room: u32| {
+                    at.min(start + room as i32 - len as i32).max(start)
+                };
+                let to = (
+                    fit(x, w, bounds.x(), bounds.width()),
+                    fit(y, h, bounds.y(), bounds.height()),
+                );
+                if to != (x, y) {
+                    self.canvas.window_mut().set_position(
+                        sdl3::video::WindowPos::Positioned(to.0),
+                        sdl3::video::WindowPos::Positioned(to.1),
+                    );
+                }
+            }
+        }
+        self.video_size = size;
+    }
+}

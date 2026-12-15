@@ -1,0 +1,33 @@
+# The headers the guest page and its files are served with, by path: the
+# one place they are written. apps/web/serve.py sends them when the page is
+# tried here, and scripts/build-web.sh writes them as the Caddyfile lines
+# the project's site takes (target/web/Caddyfile.guest; docs/web.md,
+# "Publishing").
+#
+# Scripts come from the page's own folder alone, and WebAssembly may be
+# compiled. {origin} is the origin it is published at, which
+# scripts/build-web.sh writes in (a CSP source can't be a path alone). A script
+# starts only from an address the page's Trusted Types policy made, for its
+# own files (watch.js). It connects to the computer an invite names, whose
+# address nobody knows beforehand, so connect-src can name only the scheme:
+# the page itself connects nowhere else. Nothing is loaded from another
+# site, nothing may frame it, its files are for it alone, and it sends no
+# Referer. Alone in its process (COOP and COEP), it gets the clock the
+# receiver reports are measured by. Nothing is cached without asking: its
+# files' names don't change when they do.
+/guest
+  Content-Security-Policy: default-src 'none'; script-src {origin}/guest-assets/ 'wasm-unsafe-eval'; worker-src {origin}/guest-assets/; connect-src 'self' https:; style-src 'self'; font-src 'self'; img-src 'self' blob:; base-uri 'none'; form-action 'none'; frame-ancestors 'none'; require-trusted-types-for 'script'; trusted-types pace-remote
+  Referrer-Policy: no-referrer
+  Permissions-Policy: camera=(), microphone=(), geolocation=(), payment=(), usb=(), interest-cohort=(), gamepad=(self), fullscreen=(self), local-network=(self), local-network-access=(self)
+  Cross-Origin-Opener-Policy: same-origin
+  Cross-Origin-Embedder-Policy: require-corp
+  Cross-Origin-Resource-Policy: same-origin
+  X-Content-Type-Options: nosniff
+  Cache-Control: no-cache
+
+/guest-assets/*
+  Content-Security-Policy: default-src 'none'; script-src {origin}/guest-assets/ 'wasm-unsafe-eval'; connect-src 'self' https:; require-trusted-types-for 'script'
+  Cross-Origin-Embedder-Policy: require-corp
+  Cross-Origin-Resource-Policy: same-origin
+  X-Content-Type-Options: nosniff
+  Cache-Control: no-cache

@@ -1,0 +1,5 @@
+# The account the system service runs as. It owns /var/lib/pace-remote and
+# nothing else, has no password and no shell, and is in no other group:
+# the service's unit, and only it, runs with the `render` group besides
+# (pace-host-system.service says why).
+u pace-remote - "Pace Remote host" /var/lib/pace-remote /usr/sbin/nologin

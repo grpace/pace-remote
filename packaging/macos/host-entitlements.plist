@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<!-- The host's helper app's entitlements, used only when it is signed with
+     a Developer ID (scripts/package.sh macos, PACE_SIGN_IDENTITY). Once Apple grants them to the
+     com.paceremote.host App ID, the managed ones join here, and the
+     App ID's provisioning profile goes into the helper as
+     Contents/embedded.provisionprofile before it is signed:
+       com.apple.developer.hid.virtual.device
+       com.apple.developer.persistent-content-capture -->
+<plist version="1.0">
+<dict>
+    <!-- Cisco's OpenH264, which a person downloads and Cisco signs. No
+         audio input: the host records no microphone. The Mac's sound comes
+         through ScreenCaptureKit, and a viewer's microphone is played into
+         Pace Remote Microphone's feed, an output. -->
+    <key>com.apple.security.cs.disable-library-validation</key>
+    <true/>
+</dict>
+</plist>

@@ -1,0 +1,19 @@
+# The owner's helper for the system service, in each person's own service
+# manager: it runs only for the account the service was installed for
+# (anyone else's copy ends at once), as that account, and does what is
+# that person's: their shells and files, the clipboard, sound, an agent's
+# commands. The system service starts no program for anyone; it asks this.
+
+[Unit]
+Description=Pace Remote: your shells, files and clipboard, for this computer's system service
+Documentation=https://github.com/grpace/pace-remote/blob/main/docs/linux.md
+ConditionPathExists=/etc/pace-remote/system.json
+StartLimitIntervalSec=0
+
+[Service]
+ExecStart=/usr/bin/pace-host helper
+Restart=on-failure
+RestartSec=5
+
+[Install]
+WantedBy=default.target

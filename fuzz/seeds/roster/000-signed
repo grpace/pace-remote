@@ -1,0 +1,4 @@
+{
+  "roster": "{\n  \"fleet\": \"f5800109e1a21ae5\",\n  \"root\": \"BPiuYGrCv93vWzNngXup0Iux77GT7Sb32w5LNj+96YWfLZo7D9fEoxPmFBQZ1MjfjLCzMG6ugXFBD7wjz+1sFGc=\",\n  \"version\": 3,\n  \"members\": [\n    {\n      \"name\": \"desk\",\n      \"host\": \"sha256:2847401ec3f124da3aeef8b8b28e850fd3dca128e87f399b5b831920e2d4dfc5\",\n      \"address\": \"desk:47600\",\n      \"admin\": false,\n      \"added\": 1763456789\n    },\n    {\n      \"name\": \"laptop\",\n      \"viewer\": \"sha256:2222222222222222222222222222222222222222222222222222222222222222\",\n      \"admin\": false,\n      \"added\": 1763456789\n    }\n  ],\n  \"removed\": [\n    \"sha256:3333333333333333333333333333333333333333333333333333333333333333\"\n  ]\n}",
+  "signature": "OPXowYHhdCi9ml9TsL8M9m7MLMlgFdXQbxV+viiFRX8FU2ZO3FH+ZBxc8BkffjFQwj6wNfy00qg7JEkY47tLsw=="
+}

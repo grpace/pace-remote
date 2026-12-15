@@ -1,0 +1,22 @@
+# Pace Remote: what a host needs for the controllers it has made, and
+# nothing else. Every line matches only a device a host made (its phys
+# says "paceremote/virtual-gamepad"), so this file gives nobody anything
+# while no viewer's controller is here.
+#
+# Creating controllers at all takes /dev/uinput and /dev/uhid, which this
+# file does not hand out: the system service gets them from its root
+# keeper, for its owner's session alone, and an administrator who wants
+# a host that is not the service to make them turns that on with
+# `sudo pace share controllers on` (docs/linux.md, "Game Controllers").
+
+# The hidraw node of a DualShock 4 made through /dev/uhid, which is how
+# SDL's games reach its touchpad and light. A game that reads the kernel's
+# devices instead needs its motion sensors too, which are not given to the
+# person at the computer the way a controller is.
+SUBSYSTEM=="hidraw", ATTRS{uevent}=="*HID_PHYS=paceremote/virtual-gamepad*", TAG+="uaccess"
+SUBSYSTEM=="input", KERNEL=="event*", ENV{ID_INPUT_ACCELEROMETER}=="1", ATTRS{uevent}=="*HID_PHYS=paceremote/virtual-gamepad*", TAG+="uaccess"
+
+# A viewer's controller can bring a touchpad, which is the game's. Without
+# this the desktop would take it for a real one and move its pointer.
+SUBSYSTEM=="input", ATTRS{phys}=="paceremote/virtual-gamepad", ENV{LIBINPUT_IGNORE_DEVICE}="1"
+SUBSYSTEM=="input", ATTRS{uevent}=="*HID_PHYS=paceremote/virtual-gamepad*", ENV{LIBINPUT_IGNORE_DEVICE}="1"

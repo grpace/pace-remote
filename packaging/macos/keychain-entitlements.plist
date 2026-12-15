@@ -1,0 +1,41 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<!-- For the two programs that sign for the fleet, the app and `pace`, when
+     the app is signed with a Developer ID and a provisioning profile for
+     its application identifier (scripts/package.sh macos, PACE_SIGN_IDENTITY
+     and PACE_PROVISION_PROFILE; @TEAM@ is the team the identity names).
+
+     The first three give those two programs a place of their own in the
+     Mac's data protection Keychain, which is where the fleet's root key is
+     then kept, behind Touch ID or the account's password: no other
+     developer's program, and no unsigned one, can read the item or raise
+     its dialog (docs/security.md, "The Person, Before the Root Key Signs").
+     macOS lets a program claim them only with a profile that grants them.
+     Without one the app is signed with entitlements.plist as before, and
+     the root key waits for a passphrase.
+
+     No program that has these may load a library someone else signed:
+     there is no disable-library-validation here, and the viewer, the host
+     and the Tailscale node are signed without this file.
+
+     Not yet run: the project has no Developer ID. -->
+<plist version="1.0">
+<dict>
+    <key>com.apple.application-identifier</key>
+    <string>@TEAM@.com.paceremote.pace-remote</string>
+    <key>com.apple.developer.team-identifier</key>
+    <string>@TEAM@</string>
+    <key>keychain-access-groups</key>
+    <array>
+        <string>@TEAM@.com.paceremote.pace-remote</string>
+    </array>
+    <!-- Use My Microphone: the hardened runtime refuses it without this. -->
+    <key>com.apple.security.device.audio-input</key>
+    <true/>
+    <!-- Open in System Terminal asks Terminal, through osascript, to run the
+         command (crates/pace-app/src/terminal.rs): the hardened runtime
+         refuses Apple Events without this. -->
+    <key>com.apple.security.automation.apple-events</key>
+    <true/>
+</dict>
+</plist>

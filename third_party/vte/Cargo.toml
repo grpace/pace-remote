@@ -1,0 +1,28 @@
+# vte 0.15.0, with one change: see README.md. This manifest is written by
+# hand from the crate's own (the same features and dependencies), without
+# its example, which is not copied here.
+
+[package]
+name = "vte"
+version = "0.15.0"
+authors = ["Joe Wilm <joe@jwilm.com>", "Christian Duerr <contact@christianduerr.com>"]
+description = "Parser for implementing terminal emulators"
+repository = "https://github.com/alacritty/vte"
+license = "Apache-2.0 OR MIT"
+edition = "2021"
+rust-version = "1.62.1"
+readme = "README.md"
+
+[features]
+ansi = ["log", "cursor-icon", "bitflags"]
+default = ["std"]
+std = ["memchr/std"]
+serde = ["dep:serde"]
+
+[dependencies]
+arrayvec = { version = "0.7.2", default-features = false }
+bitflags = { version = "2.3.3", default-features = false, optional = true }
+cursor-icon = { version = "1.0.0", default-features = false, optional = true }
+log = { version = "0.4.17", optional = true }
+memchr = { version = "2.7.4", default-features = false }
+serde = { version = "1.0.160", features = ["derive"], optional = true }

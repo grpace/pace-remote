@@ -1,0 +1,188 @@
+//! USB HID keyboard usages to macOS virtual key codes (`kVK_*` in
+//! Carbon's `Events.h`). Both name a key's position, not its symbol, so
+//! the Mac's own layout decides what each key types.
+
+/// Modifier keys, as `CGEventFlags`: the device-independent bit and the
+/// device bit that says which side.
+pub const fn modifier_flags(usage: u16) -> Option<u64> {
+    const CONTROL: u64 = 0x0004_0000;
+    const SHIFT: u64 = 0x0002_0000;
+    const OPTION: u64 = 0x0008_0000;
+    const COMMAND: u64 = 0x0010_0000;
+    Some(match usage {
+        0xE0 => CONTROL | 0x0001,
+        0xE1 => SHIFT | 0x0002,
+        0xE2 => OPTION | 0x0020,
+        0xE3 => COMMAND | 0x0008,
+        0xE4 => CONTROL | 0x2000,
+        0xE5 => SHIFT | 0x0004,
+        0xE6 => OPTION | 0x0040,
+        0xE7 => COMMAND | 0x0010,
+        _ => return None,
+    })
+}
+
+/// Caps Lock's usage. On a Mac it toggles a flag rather than being held.
+pub const CAPS_LOCK: u16 = 0x39;
+pub const CAPS_LOCK_FLAG: u64 = 0x0001_0000;
+
+/// Flags a Mac keyboard sets on the key's own events: arrows count as
+/// keypad keys, and the keys a laptop reaches with Fn carry the Fn flag.
+pub const fn key_flags(usage: u16) -> u64 {
+    const NUMERIC_PAD: u64 = 0x0020_0000;
+    const FN: u64 = 0x0080_0000;
+    match usage {
+        0x4F..=0x52 => NUMERIC_PAD | FN,
+        0x3A..=0x45 | 0x68..=0x6F | 0x49..=0x4E => FN,
+        0x53..=0x63 | 0x67 | 0x85 => NUMERIC_PAD,
+        _ => 0,
+    }
+}
+
+/// The virtual key code for a HID usage, or `None` for keys a Mac has no
+/// code for.
+pub const fn from_hid(usage: u16) -> Option<u16> {
+    Some(match usage {
+        // Letters a to z.
+        0x04 => 0x00,
+        0x05 => 0x0B,
+        0x06 => 0x08,
+        0x07 => 0x02,
+        0x08 => 0x0E,
+        0x09 => 0x03,
+        0x0A => 0x05,
+        0x0B => 0x04,
+        0x0C => 0x22,
+        0x0D => 0x26,
+        0x0E => 0x28,
+        0x0F => 0x25,
+        0x10 => 0x2E,
+        0x11 => 0x2D,
+        0x12 => 0x1F,
+        0x13 => 0x23,
+        0x14 => 0x0C,
+        0x15 => 0x0F,
+        0x16 => 0x01,
+        0x17 => 0x11,
+        0x18 => 0x20,
+        0x19 => 0x09,
+        0x1A => 0x0D,
+        0x1B => 0x07,
+        0x1C => 0x10,
+        0x1D => 0x06,
+        // Digits 1 to 9, then 0.
+        0x1E => 0x12,
+        0x1F => 0x13,
+        0x20 => 0x14,
+        0x21 => 0x15,
+        0x22 => 0x17,
+        0x23 => 0x16,
+        0x24 => 0x1A,
+        0x25 => 0x1C,
+        0x26 => 0x19,
+        0x27 => 0x1D,
+        0x28 => 0x24, // Return
+        0x29 => 0x35, // Escape
+        0x2A => 0x33, // Backspace (Delete on a Mac)
+        0x2B => 0x30, // Tab
+        0x2C => 0x31, // Space
+        0x2D => 0x1B, // -
+        0x2E => 0x18, // =
+        0x2F => 0x21, // [
+        0x30 => 0x1E, // ]
+        0x31 => 0x2A, // backslash
+        0x32 => 0x2A, // the ISO key beside Return
+        0x33 => 0x29, // ;
+        0x34 => 0x27, // '
+        0x35 => 0x32, // `
+        0x36 => 0x2B, // ,
+        0x37 => 0x2F, // .
+        0x38 => 0x2C, // /
+        0x39 => 0x39, // Caps Lock
+        // F1 to F12.
+        0x3A => 0x7A,
+        0x3B => 0x78,
+        0x3C => 0x63,
+        0x3D => 0x76,
+        0x3E => 0x60,
+        0x3F => 0x61,
+        0x40 => 0x62,
+        0x41 => 0x64,
+        0x42 => 0x65,
+        0x43 => 0x6D,
+        0x44 => 0x67,
+        0x45 => 0x6F,
+        // Print Screen, Scroll Lock and Pause sit where a Mac keyboard has
+        // F13 to F15.
+        0x46 => 0x69,
+        0x47 => 0x6B,
+        0x48 => 0x71,
+        0x49 => 0x72, // Insert, where a Mac keyboard has Help
+        0x4A => 0x73, // Home
+        0x4B => 0x74, // Page Up
+        0x4C => 0x75, // Delete (forward)
+        0x4D => 0x77, // End
+        0x4E => 0x79, // Page Down
+        0x4F => 0x7C, // Right
+        0x50 => 0x7B, // Left
+        0x51 => 0x7D, // Down
+        0x52 => 0x7E, // Up
+        0x53 => 0x47, // Num Lock, where a Mac keypad has Clear
+        0x54 => 0x4B, // keypad /
+        0x55 => 0x43, // keypad *
+        0x56 => 0x4E, // keypad -
+        0x57 => 0x45, // keypad +
+        0x58 => 0x4C, // keypad Enter
+        0x59 => 0x53,
+        0x5A => 0x54,
+        0x5B => 0x55,
+        0x5C => 0x56,
+        0x5D => 0x57,
+        0x5E => 0x58,
+        0x5F => 0x59,
+        0x60 => 0x5B,
+        0x61 => 0x5C,
+        0x62 => 0x52, // keypad 0
+        0x63 => 0x41, // keypad .
+        0x64 => 0x0A, // the ISO key beside left Shift
+        0x67 => 0x51, // keypad =
+        // F13 to F20.
+        0x68 => 0x69,
+        0x69 => 0x6B,
+        0x6A => 0x71,
+        0x6B => 0x6A,
+        0x6C => 0x40,
+        0x6D => 0x4F,
+        0x6E => 0x50,
+        0x6F => 0x5A,
+        0x7F => 0x4A, // Mute
+        0x80 => 0x48, // Volume Up
+        0x81 => 0x49, // Volume Down
+        0x85 => 0x5F, // keypad , (JIS)
+        0x87 => 0x5E, // Ro (JIS)
+        0x89 => 0x5D, // Yen (JIS)
+        0x90 => 0x68, // Kana
+        0x91 => 0x66, // Eisu
+        0xE0 => 0x3B, // left Control
+        0xE1 => 0x38, // left Shift
+        0xE2 => 0x3A, // left Option
+        0xE3 => 0x37, // left Command
+        0xE4 => 0x3E, // right Control
+        0xE5 => 0x3C, // right Shift
+        0xE6 => 0x3D, // right Option
+        0xE7 => 0x36, // right Command
+        _ => return None,
+    })
+}
+
+/// A media key, as the `NX_KEYTYPE` a Mac's own keyboard sends: they are
+/// system events there, not key codes. A Mac has no Stop key.
+pub fn media_key(usage: u16) -> Option<i64> {
+    use pace_protocol::input::media;
+    Some(match usage {
+        media::PLAY_PAUSE => 16,
+        media::NEXT => 17,
+        media::PREVIOUS => 18,
+        _ => return None,
+    })
+}

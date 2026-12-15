@@ -1,0 +1,69 @@
+; The Pace Remote display driver: an indirect display driver (IddCx, UMDF 2).
+; Installed only when a person turns it on, by `pace share screens --install`.
+; See README.md beside this file.
+
+[Version]
+Signature   = "$Windows NT$"
+Class       = Display
+ClassGuid   = {4D36E968-E325-11CE-BFC1-08002BE10318}
+ClassVer    = 2.0
+Provider    = %Provider%
+CatalogFile = pace-display.cat
+DriverVer   = 11/23/2026,1.0.0.0
+PnpLockdown = 1
+
+[Manufacturer]
+%Provider% = Models, NTamd64.10.0...19041
+
+[Models.NTamd64.10.0...19041]
+%DeviceName% = Display_Install, Root\PaceRemoteDisplay
+
+[SourceDisksNames]
+1 = %DiskName%
+
+[SourceDisksFiles]
+pace-display.dll = 1
+
+[DestinationDirs]
+Display_Files = 13
+
+[Display_Files]
+pace-display.dll
+
+[Display_Install.NT]
+Include   = WUDFRD.inf
+Needs     = WUDFRD.NT
+CopyFiles = Display_Files
+
+[Display_Install.NT.HW]
+Include = WUDFRD.inf
+Needs   = WUDFRD.NT.HW
+AddReg  = Display_HW
+
+[Display_HW]
+HKR,, "UpperFilters", %REG_MULTI_SZ%, "IndirectKmd"
+HKR, "WUDF", "DeviceGroupId", %REG_SZ%, "PaceRemoteDisplayGroup"
+; Who may ask for a monitor: the system, administrators, and whoever is
+; signed in at this computer. Nobody on the network.
+HKR,, "Security",, "D:P(A;;GA;;;SY)(A;;GA;;;BA)(A;;GRGW;;;IU)"
+
+[Display_Install.NT.Services]
+Include = WUDFRD.inf
+Needs   = WUDFRD.NT.Services
+
+[Display_Install.NT.Wdf]
+UmdfService      = pace-display, Display_Service
+UmdfServiceOrder = pace-display
+UmdfKernelModeClientPolicy = AllowKernelModeClients
+
+[Display_Service]
+UmdfLibraryVersion = 2.25.0
+ServiceBinary      = %13%\pace-display.dll
+UmdfExtensions     = IddCx0102
+
+[Strings]
+Provider   = "Pace Remote"
+DiskName   = "Pace Remote Display Driver"
+DeviceName = "Pace Remote Display"
+REG_MULTI_SZ = 0x00010000
+REG_SZ       = 0x00000000

@@ -1,0 +1,67 @@
+ÿ{
+  "fleet": "f5800109e1a21ae5",
+  "root": "BPiuYGrCv93vWzNngXup0Iux77GT7Sb32w5LNj+96YWfLZo7D9fEoxPmFBQZ1MjfjLCzMG6ugXFBD7wjz+1sFGc=",
+  "version": 3,
+  "members": [
+    {
+      "name": "desk",
+      "host": "sha256:2847401ec3f124da3aeef8b8b28e850fd3dca128e87f399b5b831920e2d4dfc5",
+      "address": "desk:47600",
+      "admin": false,
+      "added": 1763456789
+    },
+    {
+      "name": "laptop",
+      "viewer": "sha256:2222222222222222222222222222222222222222222222222222222222222222",
+      "admin": false,
+      "added": 1763456789
+    }
+  ],
+  "removed": [
+    "sha256:3333333333333333333333333333333333333333333333333333333333333333"
+  ]
+}ÿ{
+  "fleet": "f5800109e1a21ae5",
+  "root": "BPiuYGrCv93vWzNngXup0Iux77GT7Sb32w5LNj+96YWfLZo7D9fEoxPmFBQZ1MjfjLCzMG6ugXFBD7wjz+1sFGc=",
+  "version": 3,
+  "members": [
+    {
+      "name": "desk",
+      "host": "sha256:2847401ec3f124da3aeef8b8b28e850fd3dca128e87f399b5b831920e2d4dfc5",
+      "address": "desk:47600",
+      "admin": false,
+      "added": 1763456789
+    },
+    {
+      "name": "laptop",
+      "viewer": "sha256:2222222222222222222222222222222222222222222222222222222222222222",
+      "admin": false,
+      "added": 1763456789
+    }
+  ],
+  "removed": [
+    "sha256:3333333333333333333333333333333333333333333333333333333333333333"
+  ]
+}ÿ{
+  "fleet": "f5800109e1a21ae5",
+  "root": "BPiuYGrCv93vWzNngXup0Iux77GT7Sb32w5LNj+96YWfLZo7D9fEoxPmFBQZ1MjfjLCzMG6ugXFBD7wjz+1sFGc=",
+  "version": 3,
+  "members": [
+    {
+      "name": "desk",
+      "host": "sha256:2847401ec3f124da3aeef8b8b28e850fd3dca128e87f399b5b831920e2d4dfc5",
+      "address": "desk:47600",
+      "admin": false,
+      "added": 1763456789
+    },
+    {
+      "name": "laptop",
+      "viewer": "sha256:2222222222222222222222222222222222222222222222222222222222222222",
+      "admin": false,
+      "added": 1763456789
+    }
+  ],
+  "removed": [
+    "sha256:3333333333333333333333333333333333333333333333333333333333333333"
+  ]
+}

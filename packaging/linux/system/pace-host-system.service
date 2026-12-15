@@ -1,0 +1,85 @@
+# The system service: this computer's host, started with the computer,
+# before anyone signs in. Turned on by `pace share on
+# --system`, which makes the file the condition below names; installed
+# and not turned on, it does nothing.
+#
+# It runs as an account of its own (pace-remote), not as root and not as
+# you: it holds this computer's key and decides who is admitted, and can
+# open nothing in anyone's home folder. The one thing it cannot do itself,
+# reading a login screen and typing at it, it asks of
+# pace-host-keeper.service. docs/security.md says what each part may do.
+
+[Unit]
+Description=Pace Remote host (system service): this computer, before and after sign-in
+Documentation=https://github.com/grpace/pace-remote/blob/main/docs/linux.md
+ConditionPathExists=/etc/pace-remote/system.json
+Requires=pace-host-keeper.socket
+After=pace-host-keeper.socket network-online.target tailscaled.service
+Wants=network-online.target
+# Keep restarting however often it fails.
+StartLimitIntervalSec=0
+
+[Service]
+User=pace-remote
+Group=pace-remote
+ExecStart=/usr/bin/pace-host run --system
+Restart=always
+RestartSec=5
+# It tells its viewer and stops within a second; never wait long for it.
+TimeoutStopSec=15
+# Its key, the roster it pinned and its audit log: its own alone.
+StateDirectory=pace-remote
+StateDirectoryMode=0700
+# What it says about itself, for every account to read.
+RuntimeDirectory=pace-remote
+RuntimeDirectoryMode=0755
+Environment=HOME=/var/lib/pace-remote
+UMask=0077
+
+# It gets no privilege, now or later, and sees no home folder.
+NoNewPrivileges=yes
+CapabilityBoundingSet=
+AmbientCapabilities=
+ProtectHome=yes
+ProtectSystem=strict
+PrivateTmp=yes
+ProtectKernelModules=yes
+ProtectKernelTunables=yes
+ProtectKernelLogs=yes
+ProtectControlGroups=yes
+ProtectHostname=yes
+RestrictSUIDSGID=yes
+RestrictNamespaces=yes
+RestrictRealtime=yes
+LockPersonality=yes
+SystemCallArchitectures=native
+
+# The one group it is given: `render`, whose members may use the GPU
+# through its render node. The service reads a framebuffer through the
+# graphics driver there when it cannot map it (most desktops on a real
+# GPU), and a GPU's encoder runs there. Fedora leaves that device open
+# to every account; Ubuntu and Debian keep it to this group and to
+# whoever sits at the screen, and there the service could not show most
+# screens without it. It gives the service what a person signed in at
+# the screen has of the GPU (drawing, computing, encoding) and nothing
+# of the screen itself, which stays the keeper's to read. The package
+# makes sure the group exists (its sysusers file).
+SupplementaryGroups=render
+
+# Beyond that, which devices it may open is left to the devices' own
+# permissions, as for any account at no seat: NVIDIA's device files,
+# where the driver leaves them open to all (it encodes in software
+# where it does not). The screen and the keyboard it does not open at
+# all: the keeper does, and hands them over.
+#
+# ProtectClock= is left out: it implies a rule about devices (the clock,
+# to read), which on some versions of systemd turns the unit's device
+# access into a closed list. The two tried here (259 and 262) do not,
+# and nothing is lost without it: the service has no capability to set
+# a clock with. A person who wants the service kept from the GPU adds
+# DevicePolicy=closed in a drop-in: it then encodes in software, and
+# shows only a screen whose framebuffer it can read without the
+# graphics driver (docs/linux.md, "The System Service").
+
+[Install]
+WantedBy=multi-user.target

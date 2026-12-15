@@ -1,0 +1,65 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<!-- The Mac app's description of itself. scripts/package.sh macos copies it
+     into the bundle with the version filled in (@VERSION@). -->
+<plist version="1.0">
+<dict>
+    <key>CFBundleName</key>
+    <string>Pace Remote</string>
+    <key>CFBundleDisplayName</key>
+    <string>Pace Remote</string>
+    <key>CFBundleIdentifier</key>
+    <string>com.paceremote.pace-remote</string>
+    <key>CFBundleExecutable</key>
+    <string>pace-remote</string>
+    <key>CFBundleIconFile</key>
+    <string>pace-remote</string>
+    <key>CFBundlePackageType</key>
+    <string>APPL</string>
+    <key>CFBundleInfoDictionaryVersion</key>
+    <string>6.0</string>
+    <key>CFBundleShortVersionString</key>
+    <string>@VERSION@</string>
+    <key>CFBundleVersion</key>
+    <string>@VERSION@</string>
+    <key>LSMinimumSystemVersion</key>
+    <string>@MINIMUM@</string>
+    <key>LSApplicationCategoryType</key>
+    <string>public.app-category.utilities</string>
+    <key>NSHighResolutionCapable</key>
+    <true/>
+    <!-- On a Mac with a touch display (macOS 27): the app's window and
+         the viewer's take touches themselves, through a gesture
+         recognizer of their own (crates/pace-viewer/src/mac_touch.rs),
+         so AppKit adds none that turns touches into clicks. -->
+    <key>NSIsTouchNative</key>
+    <true/>
+    <!-- paceremote:// links open the app: an invite to be someone's
+         guest. -->
+    <key>CFBundleURLTypes</key>
+    <array>
+        <dict>
+            <key>CFBundleURLName</key>
+            <string>com.paceremote.link</string>
+            <key>CFBundleURLSchemes</key>
+            <array>
+                <string>paceremote</string>
+            </array>
+        </dict>
+    </array>
+    <key>NSHumanReadableCopyright</key>
+    <string>Apache License 2.0</string>
+    <!-- macOS asks about the local network when a program reaches another
+         device on it; this is the sentence it shows. -->
+    <key>NSLocalNetworkUsageDescription</key>
+    <string>Pace Remote finds and opens your computers on your local network and your tailnet.</string>
+    <!-- Without this sentence macOS stops a program that opens the
+         microphone (Use My Microphone). -->
+    <key>NSMicrophoneUsageDescription</key>
+    <string>Pace Remote carries your microphone to a computer you have open, only while you have Use My Microphone on.</string>
+    <!-- macOS asks before the app has Terminal open a session (Open in System
+         Terminal); this is the sentence it shows. -->
+    <key>NSAppleEventsUsageDescription</key>
+    <string>Pace Remote asks Terminal to open a shell on your computer when you choose Open in System Terminal.</string>
+</dict>
+</plist>

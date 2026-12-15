@@ -1,0 +1,20 @@
+[package]
+name = "pace-measure"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+rust-version.workspace = true
+
+[dependencies]
+anyhow = "1.0.104"
+clap = { version = "4.6.8", features = ["derive"] }
+
+[lints]
+workspace = true
+
+# The beacon program draws on an X display; the library half (reading the
+# timecode back) is plain code and builds everywhere the viewer does.
+[target.'cfg(unix)'.dependencies]
+libc = "0.2.191"
+x11rb = { version = "0.14.0", features = ["shm", "xtest"] }

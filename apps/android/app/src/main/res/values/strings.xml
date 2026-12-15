@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Pace Remote</string>
+    <string name="widget_name">Quick Open</string>
+    <string name="widget_description">Your computers and groups, one tap from open.</string>
+    <string name="widget_empty">Join a fleet in Pace Remote, and its computers show here.</string>
+</resources>

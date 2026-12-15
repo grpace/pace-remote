@@ -1,0 +1,54 @@
+{
+  "devices": [
+    {
+      "name": "laptop.example-tailnet.ts.net",
+      "address": "127.0.0.1",
+      "me": true,
+      "os": "linux"
+    },
+    {
+      "name": "studio.example-tailnet.ts.net",
+      "address": "127.0.0.1",
+      "port": 47692,
+      "os": "windows"
+    },
+    {
+      "name": "server.example-tailnet.ts.net",
+      "address": "127.0.0.1",
+      "port": 47693,
+      "key_expires_in_days": 9,
+      "os": "linux"
+    },
+    {
+      "name": "media-pc.example-tailnet.ts.net",
+      "address": "127.0.0.1",
+      "os": "linux"
+    },
+    {
+      "name": "phone.example-tailnet.ts.net",
+      "address": "127.0.0.1",
+      "os": "iOS"
+    },
+    {
+      "name": "ipad.example-tailnet.ts.net",
+      "address": "127.0.0.1",
+      "online": false,
+      "os": "iOS"
+    }
+  ],
+  "replace": [
+    [
+      "your-machine.your-tailnet.ts.net",
+      "laptop.example-tailnet.ts.net"
+    ],
+    [
+      "100.101.102.103",
+      "100.64.0.2"
+    ],
+    [
+      "you@your-login.example",
+      "you@example.com"
+    ]
+  ],
+  "join_port": 47602
+}

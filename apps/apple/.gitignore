@@ -1,0 +1,4 @@
+# Built by scripts/build-apple.sh.
+Generated/
+PaceRemote.xcodeproj/
+build/

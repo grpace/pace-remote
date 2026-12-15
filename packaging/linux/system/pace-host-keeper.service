@@ -1,0 +1,63 @@
+# The keeper: the one part of Pace Remote that runs as root, started by
+# its socket the first time the system service asks. It hands the service
+# the framebuffers the screen is showing (opened to read) and handles to
+# /dev/uinput and /dev/uhid, and does nothing else: src/system/keeper.rs is
+# all of it.
+#
+# Everything below takes away what that job does not need. It has no
+# network at all, one capability (the one the kernel asks of a program
+# that reads a screen it is not drawing on), three kinds of device, and a
+# file system it cannot write.
+
+[Unit]
+Description=Pace Remote keeper (root, no network): the console's screen and input
+Documentation=https://github.com/grpace/pace-remote/blob/main/docs/security.md
+Requires=pace-host-keeper.socket
+
+[Service]
+ExecStart=/usr/bin/pace-host keeper
+Restart=on-failure
+RestartSec=2
+
+PrivateNetwork=yes
+IPAddressDeny=any
+RestrictAddressFamilies=AF_UNIX
+NoNewPrivileges=yes
+CapabilityBoundingSet=CAP_SYS_ADMIN
+AmbientCapabilities=
+DevicePolicy=closed
+DeviceAllow=char-drm rw
+DeviceAllow=/dev/uinput rw
+DeviceAllow=/dev/uhid rw
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+ProtectKernelModules=yes
+ProtectKernelTunables=yes
+ProtectKernelLogs=yes
+ProtectControlGroups=yes
+ProtectClock=yes
+ProtectHostname=yes
+ProtectProc=invisible
+RestrictSUIDSGID=yes
+RestrictNamespaces=yes
+RestrictRealtime=yes
+LockPersonality=yes
+MemoryDenyWriteExecute=yes
+SystemCallArchitectures=native
+SystemCallFilter=@system-service
+SystemCallFilter=~@mount @swap @reboot @module @raw-io @clock @debug @cpu-emulation @obsolete
+UMask=0077
+
+# How the login screen's monitors are arranged, so a click lands on the
+# right one. Their file is private to the login screen's account, and the
+# keeper has no capability that reads past that: the service manager mounts
+# this one file for it at start. A file that is not there is skipped, and
+# the monitors are taken as left to right. A new one is read when the keeper
+# next starts.
+BindReadOnlyPaths=-/var/lib/gdm/seat0/config/monitors.xml:/run/pace-host-keeper-greeter/seat0.xml
+BindReadOnlyPaths=-/var/lib/gdm/.config/monitors.xml:/run/pace-host-keeper-greeter/home.xml
+# KDE's sign-in screens: SDDM's and Plasma Login Manager's KWin keeps its
+# own, which also says how each monitor is turned.
+BindReadOnlyPaths=-/var/lib/sddm/.config/kwinoutputconfig.json:/run/pace-host-keeper-greeter/sddm.json
+BindReadOnlyPaths=-/var/lib/plasmalogin/.config/kwinoutputconfig.json:/run/pace-host-keeper-greeter/plasmalogin.json

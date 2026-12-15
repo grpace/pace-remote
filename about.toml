@@ -1,0 +1,45 @@
+# cargo-about configuration, used by scripts/notices.sh to generate
+# THIRD_PARTY_NOTICES.md. deny.toml holds the license policy; this file
+# only says which license text to print when a crate offers a choice.
+
+# In order of preference: Apache-2.0 first, matching this project's own
+# license, so most crates share one copy of its text.
+accepted = [
+  "Apache-2.0",
+  "MIT",
+  "Apache-2.0 WITH LLVM-exception",
+  "BSD-2-Clause",
+  "BSD-3-Clause",
+  "ISC",
+  "Zlib",
+  "Unicode-3.0",
+  "MPL-2.0",
+  "BSL-1.0",
+  "Unlicense",
+]
+
+# Notices cover what ships in a binary: not build scripts' helpers, not
+# test-only crates. The platform list is the planned release platforms,
+# so it does not go stale when a new build is added.
+targets = [
+  "x86_64-unknown-linux-gnu",
+  "x86_64-pc-windows-msvc",
+  "aarch64-apple-darwin",
+  "aarch64-apple-ios",
+  "aarch64-linux-android",
+]
+ignore-build-dependencies = true
+ignore-dev-dependencies = true
+
+# Known-messy crates whose license files cargo-about cannot read alone.
+workarounds = ["ring", "rustls", "rustix", "linux-raw-sys", "unicode-ident"]
+
+# opusic-sys bundles libopus's source, whose every file carries a license
+# header; the crate's LICENSE is libopus's COPYING, which covers them all.
+[opusic-sys.clarify]
+license = "BSD-3-Clause"
+
+[[opusic-sys.clarify.files]]
+path = "LICENSE"
+license = "BSD-3-Clause"
+checksum = "01e1167d54a096d123cf6dfbbeb19587278845c6481d2d66d545669846079551"

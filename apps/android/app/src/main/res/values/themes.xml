@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- The window before Compose draws: the kit's background, light (brand/tokens.json). -->
+    <color name="background">#F4F3F0</color>
+    <color name="surface">#FFFFFF</color>
+    <color name="border">#DEDCD7</color>
+    <color name="text">#171716</color>
+    <color name="muted">#575652</color>
+    <color name="sunken">#EBEAE6</color>
+
+    <style name="Theme.PaceRemote" parent="android:Theme.Material.Light.NoActionBar">
+        <item name="android:windowBackground">@color/background</item>
+        <item name="android:statusBarColor">@android:color/transparent</item>
+        <item name="android:navigationBarColor">@android:color/transparent</item>
+        <item name="android:windowLightStatusBar">true</item>
+        <item name="android:windowLayoutInDisplayCutoutMode" tools:targetApi="28" xmlns:tools="http://schemas.android.com/tools">shortEdges</item>
+        <item name="android:colorAccent">@color/text</item>
+    </style>
+</resources>

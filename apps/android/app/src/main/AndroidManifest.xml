@@ -1,0 +1,132 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+
+    <!-- Reaching your computers, over your tailnet or your own network. -->
+    <uses-permission android:name="android.permission.INTERNET" />
+    <!-- Whether the connection is metered, for Save Data. -->
+    <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
+    <!-- Scanning a join code. Nothing is recorded or kept. -->
+    <uses-permission android:name="android.permission.CAMERA" />
+    <!-- Use My Microphone: carried to a computer you have open, only while it is on. -->
+    <uses-permission android:name="android.permission.RECORD_AUDIO" />
+    <!-- Your fingerprint, face or screen lock before the fleet's key is used. -->
+    <uses-permission android:name="android.permission.USE_BIOMETRIC" />
+    <!-- A tick under a held key, and a game controller's rumble. -->
+    <uses-permission android:name="android.permission.VIBRATE" />
+    <!-- A download or upload that goes on while the phone is locked, and the notification saying so. -->
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_DATA_SYNC" />
+    <!-- An invite that asks first keeps its connection to the computer while the app is away, to hear its guest knock. -->
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_CONNECTED_DEVICE" />
+    <uses-permission android:name="android.permission.CHANGE_NETWORK_STATE" />
+    <uses-permission android:name="android.permission.WAKE_LOCK" />
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+
+    <uses-feature android:name="android.hardware.camera.any" android:required="false" />
+    <uses-feature android:name="android.hardware.touchscreen" android:required="false" />
+    <uses-feature android:name="android.hardware.gamepad" android:required="false" />
+
+    <application
+        android:name=".PaceApp"
+        android:allowBackup="false"
+        android:dataExtractionRules="@xml/data_extraction_rules"
+        android:fullBackupContent="false"
+        android:icon="@mipmap/ic_launcher"
+        android:label="@string/app_name"
+        android:roundIcon="@mipmap/ic_launcher"
+        android:supportsRtl="true"
+        android:theme="@style/Theme.PaceRemote"
+        android:enableOnBackInvokedCallback="true">
+
+        <!--
+            One window for the whole app. It follows a turn, a fold, a
+            keyboard coming or going and the theme itself, so a session is
+            never torn down for them; it can be resized and put beside
+            another app, and it takes a mouse's pointer as a pointer.
+        -->
+        <activity
+            android:name=".MainActivity"
+            android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboard|keyboardHidden|navigation|uiMode|density|fontScale|layoutDirection|locale"
+            android:exported="true"
+            android:launchMode="singleTask"
+            android:resizeableActivity="true"
+            android:windowSoftInputMode="adjustNothing">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+            <!-- paceremote://open/studio and paceremote://connect-all/Lab, from a shortcut or the widget; paceremote://guest/…, from an invite's page. -->
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="paceremote" />
+            </intent-filter>
+            <!--
+                An invite link as it is sent: the page's address opens the
+                app when Android has checked the site's assetlinks.json
+                against this build's signing key, and the page otherwise.
+                The project's site, and its old address, for links already
+                sent: a filter each, so each host is checked on its own.
+            -->
+            <intent-filter android:autoVerify="true">
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="https" android:host="remote.greg.tech" android:path="/guest" />
+            </intent-filter>
+            <intent-filter android:autoVerify="true">
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="https" android:host="greg.tech" android:path="/remote/guest" />
+            </intent-filter>
+            <meta-data android:name="android.app.shortcuts" android:resource="@xml/shortcuts" />
+        </activity>
+
+        <!--
+            A computer in a window of its own (Open in New Window): one task
+            a computer, so asking again brings its window forward, gone from
+            Recents once it closes.
+        -->
+        <activity
+            android:name=".ComputerActivity"
+            android:autoRemoveFromRecents="true"
+            android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboard|keyboardHidden|navigation|uiMode|density|fontScale|layoutDirection|locale"
+            android:documentLaunchMode="intoExisting"
+            android:exported="false"
+            android:resizeableActivity="true"
+            android:windowSoftInputMode="adjustNothing" />
+
+        <!-- Lends another app one file at a time: an image copied on a computer, a download being shared. -->
+        <provider
+            android:name="androidx.core.content.FileProvider"
+            android:authorities="${applicationId}.files"
+            android:exported="false"
+            android:grantUriPermissions="true">
+            <meta-data android:name="android.support.FILE_PROVIDER_PATHS" android:resource="@xml/file_paths" />
+        </provider>
+
+        <!-- The home-screen widget: your computers and groups, one tap from open. -->
+        <receiver android:name=".QuickOpenWidget" android:exported="false" android:label="@string/widget_name">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/quick_open_widget" />
+        </receiver>
+        <!-- Keeps an invite that asks first listening while the app is away. -->
+        <service
+            android:name=".GuestService"
+            android:exported="false"
+            android:foregroundServiceType="connectedDevice" />
+        <!-- Keeps a file transfer going while the phone is locked. -->
+        <service
+            android:name=".files.TransferService"
+            android:exported="false"
+            android:foregroundServiceType="dataSync" />
+        <service
+            android:name=".QuickOpenWidgetService"
+            android:exported="false"
+            android:permission="android.permission.BIND_REMOTEVIEWS" />
+    </application>
+</manifest>

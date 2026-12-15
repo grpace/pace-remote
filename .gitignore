@@ -1,0 +1,40 @@
+# Private planning and handoffs: never committed
+docs/internal/
+
+# Release assets the release workflow gathers
+dist/
+
+# Locally fetched build dependencies (scripts/fetch-dev-deps.sh): a folder,
+# or a link to one in another checkout (at the root, or wherever a build makes one)
+.deps
+
+# Logs and temp files
+*.log
+*.tmp
+*.swp
+.DS_Store
+Thumbs.db
+
+# Environment files and keys
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+
+# IDE and agent settings that are one person's own
+.idea/
+.vscode/
+.claude/settings.local.json
+
+# Cargo
+target/
+
+# Python bytecode
+__pycache__/
+
+# Editor backups and patch leftovers
+*~
+*.swo
+*.orig
+*.rej

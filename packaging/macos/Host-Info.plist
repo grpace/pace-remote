@@ -1,0 +1,36 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<!-- The host's helper app, "Contents/Helpers/Pace Remote Host.app" inside
+     the Mac app (packaging/macos.sh). It is a bundle of its own, with its
+     own identifier, so that it can carry the entitlements Apple grants per
+     app in a provisioning profile. It shows no Dock icon or menu bar, and
+     macOS names it "Pace Remote" in its prompts and in System Settings, as
+     it named the host before. -->
+<plist version="1.0">
+<dict>
+    <key>CFBundleName</key>
+    <string>Pace Remote</string>
+    <key>CFBundleDisplayName</key>
+    <string>Pace Remote</string>
+    <key>CFBundleIdentifier</key>
+    <string>com.paceremote.host</string>
+    <key>CFBundleExecutable</key>
+    <string>pace-host</string>
+    <key>CFBundlePackageType</key>
+    <string>APPL</string>
+    <key>CFBundleInfoDictionaryVersion</key>
+    <string>6.0</string>
+    <key>CFBundleShortVersionString</key>
+    <string>@VERSION@</string>
+    <key>CFBundleVersion</key>
+    <string>@VERSION@</string>
+    <key>LSMinimumSystemVersion</key>
+    <string>@MINIMUM@</string>
+    <key>LSUIElement</key>
+    <true/>
+    <key>NSHumanReadableCopyright</key>
+    <string>Apache License 2.0</string>
+    <key>NSLocalNetworkUsageDescription</key>
+    <string>Pace Remote lets your own devices on this network find and open this Mac.</string>
+</dict>
+</plist>

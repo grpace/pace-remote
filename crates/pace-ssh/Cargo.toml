@@ -1,0 +1,78 @@
+[package]
+name = "pace-ssh"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+rust-version.workspace = true
+
+[features]
+default = ["server", "client"]
+# The client side of a shell, in-process: the desktop app's terminal.
+client = ["dep:russh", "dep:russh-sftp", "tokio/net", "tokio/fs"]
+# What an app built on the client side shares: a kept shell's tab (the
+# terminal's state machine, reconnecting, keys and pastes) and the
+# transfers of a Files tab. The desktop app and `pace-client` (the phone)
+# both run these, so each draws only its own screen.
+session = ["client", "dep:alacritty_terminal", "dep:chrono", "dep:serde_json", "dep:tracing"]
+# The host's SSH server. The client side (agent, key checks) needs none of it.
+server = ["dep:anyhow", "dep:bytes", "dep:clap", "dep:portable-pty", "dep:russh", "dep:russh-sftp", "dep:serde_json", "dep:socket2", "dep:tracing", "dep:vt100", "tokio/process", "tokio/fs"]
+
+[dependencies]
+alacritty_terminal = { version = "0.26.0", default-features = false, optional = true }
+anyhow = { version = "1.0.104", optional = true }
+base64 = "0.22.1"
+bytes = { version = "1.12.2", optional = true }
+chrono = { version = "0.4.45", default-features = false, features = ["clock", "std"], optional = true }
+clap = { version = "4.6.8", features = ["derive"], optional = true }
+dirs = "7.0.0"
+pace-network = { version = "0.1.0", path = "../pace-network" }
+pace-protocol = { version = "0.1.0", path = "../pace-protocol" }
+hex = "0.4.3"
+portable-pty = { version = "0.9.0", optional = true }
+ring = "0.17.14"
+russh = { version = "0.65.2", default-features = false, features = ["ring"], optional = true }
+russh-sftp = { version = "3.0.1", optional = true }
+serde = { version = "1.0.229", features = ["derive"] }
+serde_json = { version = "1.0.154", optional = true }
+sha2 = "0.11.1"
+# IPv6 alone on an IPv6 listener, which tokio's socket does not offer.
+socket2 = { version = "0.6.5", optional = true }
+tokio = { version = "1.54.1", features = ["rt-multi-thread", "macros", "net", "time", "sync", "io-util", "signal"] }
+tracing = { version = "0.1.44", optional = true }
+# A kept shell's screen, held on the host for a device that attaches.
+vt100 = { version = "0.18.1", default-features = false, optional = true }
+
+[target.'cfg(unix)'.dependencies]
+# The shell holder: its own session, and a hang-up for what a shell runs.
+# Ending a command's whole process group when its login ends (`server`).
+# The free space on a volume a file is saved to (`files::local::free_space`).
+libc = "0.2.191"
+
+[target.'cfg(windows)'.dependencies]
+# The shell holder's named pipe (an access list of one account, and which
+# process is at its other end) and what a shell is running. A command's
+# job object, which ends what it started when its login ends (`job`). The
+# free space on a volume a file is saved to (`files::local::free_space`).
+windows = { version = "0.62.2", features = [
+    "Wdk_System_Threading",
+    "Win32_Foundation",
+    "Win32_Security",
+    "Win32_Security_Authorization",
+    "Win32_Storage_FileSystem",
+    "Win32_System_Console",
+    "Win32_System_Diagnostics_Debug",
+    "Win32_System_Diagnostics_ToolHelp",
+    "Win32_System_JobObjects",
+    "Win32_System_Kernel",
+    "Win32_System_Pipes",
+    "Win32_System_Threading",
+] }
+
+[dev-dependencies]
+# The parser both terminals read with, named here for the test of its
+# limit (`src/osc.rs`), and built as the programs build it, with `std`.
+vte = "0.15.0"
+
+[lints]
+workspace = true

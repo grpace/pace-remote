@@ -1,0 +1,52 @@
+[package]
+name = "pace-update"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+rust-version.workspace = true
+
+[dependencies]
+anyhow = "1.0.104"
+backhand = { version = "0.25.5", optional = true, default-features = false, features = ["zstd"] }
+base64 = { version = "0.23.1", optional = true }
+clap = { version = "4.6.8", features = ["derive"] }
+ed25519-dalek = "3.0.0"
+pace-protocol = { version = "0.1.0", path = "../pace-protocol" }
+getrandom = "0.4.3"
+hex = "0.4.3"
+miniz_oxide = { version = "0.8.9", optional = true }
+rustls = { version = "0.23.46", default-features = false, features = ["ring", "std"], optional = true }
+ruzstd = "0.9.1"
+semver = "1.0.28"
+serde = { version = "1.0.229", features = ["derive"] }
+serde_json = "1.0.154"
+sha2 = "0.11.1"
+tar = { version = "0.4.46", default-features = false }
+thiserror = "2.0.21"
+ureq = { version = "3.5.0", default-features = false, features = ["rustls-no-provider", "platform-verifier"], optional = true }
+
+[target.'cfg(target_os = "macos")'.dependencies]
+libc = "0.2.191"
+
+[features]
+default = ["fetch"]
+# Downloading manifests and archives (`fetch`). Off for the phone apps'
+# core, which reads only the manifest, through the phone's own networking.
+fetch = ["dep:ureq", "dep:rustls"]
+# Also trust the test key, whose secret half is in this repository, and
+# accept http from this machine: only for trying the update path end to
+# end. Never on in a release (`pace-release` and the release workflow
+# refuse such a build).
+test-keys = []
+# `pace-release appimage`, which packs the Linux AppImage, and looking
+# inside one, or inside the Mac app's disk image, before signing a
+# manifest for it. Only the release tool: no program a person runs is
+# built with it.
+appimage = ["dep:backhand", "dep:base64", "dep:miniz_oxide"]
+
+[lints]
+workspace = true
+
+[dev-dependencies]
+tempfile = "3.27.0"

@@ -1,0 +1,687 @@
+name: release
+
+# Builds what a person installs, with scripts/package.sh (packaging/README.md):
+#
+#   Fedora           pace-remote-…-fedora<N>-x86_64.rpm, …-aarch64.rpm
+#   Debian, Ubuntu   pace-remote-…-debian13-amd64.deb, …-ubuntu26.04-amd64.deb,
+#                    and each for arm64
+#   Any other Linux  pace-remote-…-linux-x86_64.AppImage, …-linux-aarch64.AppImage
+#                    (also the Linux update)
+#   Windows          pace-remote-…-windows-x86_64-setup.exe, and the .tar.zst update
+#   macOS            pace-remote-…-macos-arm64.dmg, …-macos-x86_64.dmg (Intel)
+#
+# The ARM Linux files are built natively on GitHub's ARM runners
+# (ubuntu-24.04-arm), by the same commands: the pinned containers are
+# multi-platform. A developer cross-compiles them on x86_64 instead
+# (scripts/package.sh --arch aarch64). The Intel Mac app is
+# cross-compiled on the Apple silicon runner.
+#   Android          pace-remote-…-android.apk (when its signing key is set)
+#
+# Nightly: every night once the repository is public (a private one skips
+# the schedule), or started by hand; builds only if main changed since the
+# last nightly.
+# Stable: when a v* tag is pushed. Publishing that draft (after signing
+# stable.json) starts channels.yml, which feeds apt, dnf, the AUR and
+# Homebrew.
+#
+# Needs the PACE_NIGHTLY_KEY secret (from `pace-release keygen`). The stable key
+# never enters CI: a stable run publishes the artifacts and leaves the
+# manifest for the maintainer to sign offline.
+#
+# Every job reads the repository and nothing more, and holds no secret it
+# does not use: only publish may write a release, a token reaches only the
+# steps that run gh, and a signing key only the step that signs. The
+# third-party actions are pinned to a commit (their tag beside it), the
+# containers to a digest, and every download a build makes is checked
+# against a SHA-256 the repository names (packaging/libs.sh). The tool
+# that signs the nightly manifest is built in a job of its own, which
+# builds no third-party C library.
+#
+# Each job that signs runs in a GitHub environment, which holds its
+# secrets and says which refs may use them: release-macos,
+# release-android, release-repository and release-publish.
+#
+# The Linux packages are reproducible: linux-reproduce builds each one
+# again from the same commit, on another runner and in another folder,
+# and nothing is published unless the bytes are the same. Every Linux job
+# builds with the one Rust release plan names, and the nightly's notes
+# name it with the version and commit, so anyone can build the same files
+# (packaging/README.md, "Reproducible Builds").
+#
+# Nothing here signs a program for Windows or macOS unless the secrets
+# named in those jobs exist, and none does yet: the installer and the Mac
+# app are published unsigned (docs/windows.md and docs/macos.md say what a
+# person then sees). A job missing a secret says so in its log.
+#
+# Every file carries the Tailscale built into Pace Remote (pace-tailnet,
+# or tailnet.aar in the APK), built with Go in each job: PACE_CHANNEL makes
+# each script a release build, which fails rather than leave it out.
+#
+# Only the Linux packages and the AppImage have been built by the same
+# commands on a developer's machine. As a workflow, the Windows and macOS jobs and the
+on:
+  # Nightly schedule kept off during early releases; run by hand via workflow_dispatch when wanted.
+  # schedule:
+  #   - cron: "17 7 * * *"
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  GH_REPO: ${{ github.repository }}
+
+jobs:
+  plan:
+    if: github.event_name != 'schedule' || !github.event.repository.private
+    runs-on: ubuntu-latest
+    outputs:
+      channel: ${{ steps.plan.outputs.channel }}
+      version: ${{ steps.plan.outputs.version }}
+      build: ${{ steps.plan.outputs.build }}
+      rust: ${{ steps.rust.outputs.version }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      # Today's stable Rust, by number, so every Linux job builds with the
+      # same one and a rebuild can name it (RUSTUP_TOOLCHAIN).
+      - id: rust
+        run: |
+          rustup toolchain install stable --profile minimal --no-self-update >/dev/null
+          echo "version=$(rustc +stable --version | cut -d' ' -f2)" >> "$GITHUB_OUTPUT"
+      - id: plan
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          base="$(grep -m1 '^version' Cargo.toml | cut -d'"' -f2)"
+          if [[ "$GITHUB_REF" == refs/tags/v* ]]; then
+            # A stable tag must name the version the workspace says.
+            if [ "${GITHUB_REF_NAME#v}" != "$base" ]; then
+              echo "::error::the tag $GITHUB_REF_NAME does not match Cargo.toml's version, $base"
+              exit 1
+            fi
+            echo "channel=stable" >> "$GITHUB_OUTPUT"
+            echo "version=${GITHUB_REF_NAME#v}" >> "$GITHUB_OUTPUT"
+            echo "build=true" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          echo "channel=nightly" >> "$GITHUB_OUTPUT"
+          echo "version=$base-nightly.$(date -u +%Y%m%d).$GITHUB_RUN_ATTEMPT" >> "$GITHUB_OUTPUT"
+          # Skip the night when the published nightly is already this commit.
+          published="$(gh release view nightly --json body --jq .body 2>/dev/null || true)"
+          if [[ "$published" == *"$GITHUB_SHA"* ]]; then
+            echo "build=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "build=true" >> "$GITHUB_OUTPUT"
+          fi
+
+  # A native package for each distribution, built inside that
+  # distribution: it links the release's own SDL3 and FFmpeg.
+  linux-packages:
+    needs: plan
+    if: needs.plan.outputs.build == 'true'
+    runs-on: ${{ matrix.runner }}
+    strategy:
+      fail-fast: false
+      matrix:
+        # Each system on x86_64 and on ARM.
+        runner: [ubuntu-latest, ubuntu-24.04-arm]
+        system: [fedora, debian, ubuntu]
+        include:
+          - system: fedora
+            image: fedora:45@sha256:a7d72ba2745b100a3351087472e5ee7b2450af7cf331e7673007e3817612839c
+            kind: rpm
+            setup: dnf install -y git rustup
+          - system: debian
+            image: debian:13@sha256:3cda3ca472ce45507a5109c6a3907093e24d9ae67d55954c9a07a45665dafba2
+            kind: deb
+            setup: apt-get update && apt-get install -y git curl ca-certificates
+          - system: ubuntu
+            image: ubuntu:26.04@sha256:d66b366dac61b575bee2aef07e9c26e8070096fbe84a3d4d3eb0da069b5d76db
+            kind: deb
+            setup: apt-get update && apt-get install -y git curl ca-certificates
+    container: ${{ matrix.image }}
+    env:
+      PACE_VERSION: ${{ needs.plan.outputs.version }}
+      PACE_CHANNEL: ${{ needs.plan.outputs.channel }}
+      PACE_COMMIT: ${{ github.sha }}
+      RUSTUP_TOOLCHAIN: ${{ needs.plan.outputs.rust }}
+    steps:
+      - run: ${{ matrix.setup }}
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      # The built-in Tailscale (pace-tailnet, go/tailnet), built in the
+      # container as Rust is. PACE_CHANNEL makes this a release build,
+      # which fails without it.
+      - uses: actions/setup-go@40f1582b2485089dde7abd97c1529aa768e1baff # v5.6.0
+        with:
+          go-version-file: go/tailnet/go.mod
+          cache-dependency-path: go/tailnet/go.sum
+      # Fedora's own rustup package, or rustup's installer checked
+      # against the SHA-256 scripts/rustup-init.sh names.
+      - name: Rust
+        run: |
+          if command -v rustup-init >/dev/null; then
+            rustup-init -y --default-toolchain none
+          else
+            scripts/rustup-init.sh
+          fi
+          echo "$HOME/.cargo/bin" >> "$GITHUB_PATH"
+      - run: rustup toolchain install "$RUSTUP_TOOLCHAIN" --profile minimal
+      - run: scripts/package.sh ${{ matrix.kind }} --deps
+      # Install it with the system's package manager, use it, remove it,
+      # and look for what is left. (A developer runs the same check in a
+      # clean container: scripts/package.sh check FILE --in IMAGE.)
+      - name: Check the package
+        run: sh packaging/linux/check.sh "$(ls "$PWD"/target/package/*.${{ matrix.kind }})"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: linux-${{ matrix.kind }}-${{ strategy.job-index }}
+          path: target/package/*.${{ matrix.kind }}
+
+  # The AppImage for every other Linux, and what `pace update`
+  # downloads. Built on an old Ubuntu so that it runs on newer systems
+  # (glibc 2.35; the build fails if the programs ask for a newer one).
+  # The tests run here too.
+  linux-appimage:
+    needs: plan
+    if: needs.plan.outputs.build == 'true'
+    runs-on: ${{ matrix.runner }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - runner: ubuntu-latest
+            arch: x86_64
+          - runner: ubuntu-24.04-arm
+            arch: aarch64
+    container:
+      image: ubuntu:22.04@sha256:b000e69a50ff940390233025e7a337fb8469b509e2334fa4d018ac30f3e18cdb
+      # So the check can also mount the file, as a desktop would. Without
+      # these it still runs every program, unpacked.
+      options: --device /dev/fuse --cap-add SYS_ADMIN --security-opt apparmor:unconfined
+    env:
+      PACE_VERSION: ${{ needs.plan.outputs.version }}
+      PACE_CHANNEL: ${{ needs.plan.outputs.channel }}
+      PACE_COMMIT: ${{ github.sha }}
+      RUSTUP_TOOLCHAIN: ${{ needs.plan.outputs.rust }}
+    steps:
+      - run: apt-get update && apt-get install -y git curl ca-certificates
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      # The built-in Tailscale (pace-tailnet, go/tailnet), built in the
+      # container as Rust is. PACE_CHANNEL makes this a release build,
+      # which fails without it.
+      - uses: actions/setup-go@40f1582b2485089dde7abd97c1529aa768e1baff # v5.6.0
+        with:
+          go-version-file: go/tailnet/go.mod
+          cache-dependency-path: go/tailnet/go.sum
+      - run: |
+          scripts/rustup-init.sh
+          echo "$HOME/.cargo/bin" >> "$GITHUB_PATH"
+      - run: rustup toolchain install "$RUSTUP_TOOLCHAIN" --profile minimal
+      - run: scripts/package.sh appimage --deps
+      # Run it as a person would, add it to a launcher, move it, unpack
+      # it, and look for what is left. (A developer runs the same check
+      # in a clean container: scripts/package.sh check FILE --in IMAGE.)
+      - name: Check the AppImage
+        run: sh packaging/linux/check-appimage.sh "$(ls "$PWD"/target/package/*.AppImage)"
+      - name: The tests
+        run: |
+          export PKG_CONFIG_PATH="$PWD/target/package/build/appimage/libs/lib/pkgconfig"
+          export LD_LIBRARY_PATH="$PWD/target/package/build/appimage/AppDir/usr/bin"
+          export CARGO_TARGET_DIR="$PWD/target/package/build/appimage/target"
+          cargo test --release --locked
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: linux-appimage-${{ matrix.arch }}
+          path: target/package/*.AppImage
+
+  # pace-release, which the publish job runs with the nightly signing key:
+  # built from the repository and its locked crates alone, apart from the
+  # jobs that build the third-party C libraries the packages carry. With
+  # the `appimage` feature, which looks inside the AppImage before it
+  # signs.
+  release-tool:
+    needs: plan
+    if: needs.plan.outputs.build == 'true'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - run: cargo build --release --locked -p pace-update --features appimage --bin pace-release
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: release-tool
+          path: target/release/pace-release
+
+  # Cross-compiled from Linux, as docs/windows.md describes, and the
+  # installer compiled by NSIS.
+  windows:
+    needs: plan
+    if: needs.plan.outputs.build == 'true'
+    runs-on: ubuntu-latest
+    env:
+      PACE_VERSION: ${{ needs.plan.outputs.version }}
+      PACE_CHANNEL: ${{ needs.plan.outputs.channel }}
+      PACE_COMMIT: ${{ github.sha }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      # The built-in Tailscale (pace-tailnet.exe, go/tailnet),
+      # cross-compiled. PACE_CHANNEL makes this a release build, which
+      # fails without it.
+      - uses: actions/setup-go@40f1582b2485089dde7abd97c1529aa768e1baff # v5.6.0
+        with:
+          go-version-file: go/tailnet/go.mod
+          cache-dependency-path: go/tailnet/go.sum
+      # msitools unpacks the Windows Driver Kit's installer files for the
+      # display driver (scripts/build-windows-driver.sh).
+      - run: sudo apt-get update && sudo apt-get install -y clang lld llvm nsis unzip msitools nasm meson ninja-build pkg-config
+      - run: rustup target add x86_64-pc-windows-msvc
+      # cargo-xwin downloads Microsoft's C runtime and Windows SDK, under
+      # Microsoft's license terms.
+      - run: cargo install cargo-xwin --locked --version 0.23.1
+      - run: scripts/fetch-windows-deps.sh
+      # With the optional display driver (packaging/windows/driver/README.md,
+      # "The Kit and Its Terms").
+      - run: scripts/package.sh windows
+      # Signing the programs and the installer goes here, once the project
+      # has a code-signing certificate: sign target/package/build/windows/files/*.exe
+      # before makensis runs, then the installer it writes.
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: windows
+          path: |
+            target/package/*-setup.exe
+            target/package/*-windows-x86_64.tar.zst
+
+  # Built first, and signed ad hoc, with no secret in reach; then, when
+  # the signing secrets exist, packed and signed again in a step of its
+  # own, which builds nothing (scripts/package.sh macos --no-build).
+  # Apple silicon natively, and Intel cross-compiled on the same runner
+  # (packaging/macos.sh); nasm is for FFmpeg's x86 code.
+  macos:
+    needs: plan
+    if: needs.plan.outputs.build == 'true'
+    runs-on: macos-latest
+    environment: release-macos
+    strategy:
+      fail-fast: false
+      matrix:
+        arch: [arm64, x86_64]
+    env:
+      PACE_VERSION: ${{ needs.plan.outputs.version }}
+      PACE_CHANNEL: ${{ needs.plan.outputs.channel }}
+      PACE_COMMIT: ${{ github.sha }}
+      ARCH: ${{ matrix.arch }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - run: brew install cmake pkgconf nasm meson ninja
+      # The built-in Tailscale (pace-tailnet, go/tailnet). PACE_CHANNEL
+      # makes this a release build, which fails without it.
+      - uses: actions/setup-go@40f1582b2485089dde7abd97c1529aa768e1baff # v5.6.0
+        with:
+          go-version-file: go/tailnet/go.mod
+          cache-dependency-path: go/tailnet/go.sum
+      - run: scripts/package.sh macos --arch "$ARCH"
+      # Signing with a Developer ID, and notarizing (packaging/macos.sh):
+      #   MACOS_CERTIFICATE           the Developer ID Application certificate
+      #                               and its key, a .p12, base64
+      #   MACOS_CERTIFICATE_PASSWORD  the .p12's password
+      #   MACOS_SIGN_IDENTITY         its name: "Developer ID Application: Name (TEAMID)"
+      # and for notarizing, either an App Store Connect API key
+      #   MACOS_NOTARY_KEY            the key (.p8), base64
+      #   MACOS_NOTARY_KEY_ID, MACOS_NOTARY_ISSUER
+      # or an Apple ID
+      #   MACOS_NOTARY_APPLE_ID, MACOS_NOTARY_TEAM_ID,
+      #   MACOS_NOTARY_PASSWORD       an app-specific password
+      # and, for keeping the fleet's key in the Keychain for Pace Remote
+      # alone (packaging/macos/keychain-entitlements.plist),
+      #   MACOS_PROVISION_PROFILE     a Developer ID provisioning profile for
+      #                               com.paceremote.pace-remote, base64
+      # Without the first three the app stays signed ad hoc; without a
+      # notary credential it is signed and not notarized; without a profile
+      # the fleet's key waits for a passphrase on a Mac. Each case says so.
+      # The keychain lives for this step only.
+      - name: Sign and notarize
+        env:
+          MACOS_CERTIFICATE: ${{ secrets.MACOS_CERTIFICATE }}
+          MACOS_CERTIFICATE_PASSWORD: ${{ secrets.MACOS_CERTIFICATE_PASSWORD }}
+          MACOS_SIGN_IDENTITY: ${{ secrets.MACOS_SIGN_IDENTITY }}
+          MACOS_NOTARY_KEY: ${{ secrets.MACOS_NOTARY_KEY }}
+          MACOS_NOTARY_KEY_ID: ${{ secrets.MACOS_NOTARY_KEY_ID }}
+          MACOS_NOTARY_ISSUER: ${{ secrets.MACOS_NOTARY_ISSUER }}
+          MACOS_NOTARY_APPLE_ID: ${{ secrets.MACOS_NOTARY_APPLE_ID }}
+          MACOS_NOTARY_TEAM_ID: ${{ secrets.MACOS_NOTARY_TEAM_ID }}
+          MACOS_NOTARY_PASSWORD: ${{ secrets.MACOS_NOTARY_PASSWORD }}
+          MACOS_PROVISION_PROFILE: ${{ secrets.MACOS_PROVISION_PROFILE }}
+        run: |
+          if [ -z "$MACOS_CERTIFICATE" ] || [ -z "$MACOS_CERTIFICATE_PASSWORD" ] || [ -z "$MACOS_SIGN_IDENTITY" ]; then
+            echo "::notice::MACOS_CERTIFICATE, MACOS_CERTIFICATE_PASSWORD or MACOS_SIGN_IDENTITY is not set: the Mac app is signed ad hoc and not notarized"
+            exit 0
+          fi
+          keychain="$RUNNER_TEMP/signing.keychain-db"
+          trap 'security delete-keychain "$keychain" 2>/dev/null || true; rm -f "$RUNNER_TEMP/certificate.p12" "$RUNNER_TEMP/notary.p8" "$RUNNER_TEMP/app.provisionprofile"' EXIT
+          password="$(openssl rand -hex 24)"
+          echo "$MACOS_CERTIFICATE" | base64 --decode > "$RUNNER_TEMP/certificate.p12"
+          security create-keychain -p "$password" "$keychain"
+          security set-keychain-settings "$keychain"
+          security unlock-keychain -p "$password" "$keychain"
+          security import "$RUNNER_TEMP/certificate.p12" -k "$keychain" \
+            -P "$MACOS_CERTIFICATE_PASSWORD" -T /usr/bin/codesign
+          rm "$RUNNER_TEMP/certificate.p12"
+          security set-key-partition-list -S apple-tool:,apple: -s -k "$password" "$keychain" >/dev/null
+          security list-keychains -d user -s "$keychain" login.keychain-db
+          security find-identity -v -p codesigning "$keychain" | grep -qF "$MACOS_SIGN_IDENTITY" || {
+            echo "::error::the certificate holds no identity named MACOS_SIGN_IDENTITY"
+            exit 1
+          }
+          export PACE_SIGN_IDENTITY="$MACOS_SIGN_IDENTITY"
+          if [ -n "$MACOS_PROVISION_PROFILE" ]; then
+            echo "$MACOS_PROVISION_PROFILE" | base64 --decode > "$RUNNER_TEMP/app.provisionprofile"
+            export PACE_PROVISION_PROFILE="$RUNNER_TEMP/app.provisionprofile"
+          else
+            echo "::notice::MACOS_PROVISION_PROFILE is not set: the fleet's key is kept behind a passphrase on a Mac, not in the Keychain behind Touch ID"
+          fi
+          if [ -n "$MACOS_NOTARY_KEY" ] && [ -n "$MACOS_NOTARY_KEY_ID" ] && [ -n "$MACOS_NOTARY_ISSUER" ]; then
+            echo "$MACOS_NOTARY_KEY" | base64 --decode > "$RUNNER_TEMP/notary.p8"
+            xcrun notarytool store-credentials pace-remote --key "$RUNNER_TEMP/notary.p8" \
+              --key-id "$MACOS_NOTARY_KEY_ID" --issuer "$MACOS_NOTARY_ISSUER" --keychain "$keychain"
+            rm "$RUNNER_TEMP/notary.p8"
+            export PACE_NOTARY_PROFILE=pace-remote
+          elif [ -n "$MACOS_NOTARY_APPLE_ID" ] && [ -n "$MACOS_NOTARY_TEAM_ID" ] && [ -n "$MACOS_NOTARY_PASSWORD" ]; then
+            xcrun notarytool store-credentials pace-remote --apple-id "$MACOS_NOTARY_APPLE_ID" \
+              --team-id "$MACOS_NOTARY_TEAM_ID" --password "$MACOS_NOTARY_PASSWORD" --keychain "$keychain"
+            export PACE_NOTARY_PROFILE=pace-remote
+          else
+            echo "::notice::no notary credential is set (MACOS_NOTARY_KEY or MACOS_NOTARY_APPLE_ID and theirs): the Mac app is signed and not notarized"
+          fi
+          scripts/package.sh macos --no-build --arch "$ARCH"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: macos-${{ matrix.arch }}
+          path: target/package/*.dmg
+
+  # The APK the release page offers, signed with the app signing key: the
+  # same key Play App Signing is given, so an APK install and a Play
+  # install update each other (packaging/README.md, "Android").
+  #   ANDROID_APP_KEYSTORE           the keystore holding the key, base64
+  #   ANDROID_APP_KEYSTORE_PASSWORD, ANDROID_APP_KEY_ALIAS, ANDROID_APP_KEY_PASSWORD
+  # Without them no APK is built, and the job says so. The APK is built
+  # unsigned, and the keystore is written out only in the step that signs
+  # it, with apksigner, which builds nothing.
+  android:
+    needs: plan
+    if: needs.plan.outputs.build == 'true'
+    runs-on: ubuntu-latest
+    environment: release-android
+    outputs:
+      certificate: ${{ steps.sign.outputs.certificate }}
+    env:
+      PACE_VERSION: ${{ needs.plan.outputs.version }}
+      PACE_CHANNEL: ${{ needs.plan.outputs.channel }}
+      PACE_COMMIT: ${{ github.sha }}
+    steps:
+      - id: key
+        env:
+          HAVE_KEYSTORE: ${{ secrets.ANDROID_APP_KEYSTORE != '' && secrets.ANDROID_APP_KEYSTORE_PASSWORD != '' && secrets.ANDROID_APP_KEY_ALIAS != '' && secrets.ANDROID_APP_KEY_PASSWORD != '' }}
+        run: |
+          if [ "$HAVE_KEYSTORE" != true ]; then
+            echo "::notice::ANDROID_APP_KEYSTORE or its passwords and alias are not set: no Android APK was built"
+            echo "have=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "have=true" >> "$GITHUB_OUTPUT"
+          fi
+      - if: steps.key.outputs.have == 'true'
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - if: steps.key.outputs.have == 'true'
+        uses: actions/setup-java@cf277c60eb25467037889841efdb72551f06f6c3 # v4.9.1
+        with:
+          distribution: temurin
+          java-version: "21"
+      - if: steps.key.outputs.have == 'true'
+        uses: android-actions/setup-android@9fc6c4e9069bf8d3d10b2204b1fb8f6ef7065407 # v3.2.2
+      - if: steps.key.outputs.have == 'true'
+        run: sdkmanager "ndk;27.2.12479018" "platforms;android-37.0" "build-tools;36.0.0"
+      # The Tailscale built into the app (tailnet.aar, through gomobile).
+      # PACE_CHANNEL makes this a release build, which fails without it.
+      - if: steps.key.outputs.have == 'true'
+        uses: actions/setup-go@40f1582b2485089dde7abd97c1529aa768e1baff # v5.6.0
+        with:
+          go-version-file: go/tailnet/go.mod
+          cache-dependency-path: go/tailnet/go.sum
+      # gomobile and gobind at the versions go/tailnet/go.mod pins.
+      - if: steps.key.outputs.have == 'true'
+        run: scripts/build-tailnet.sh tools
+      - if: steps.key.outputs.have == 'true'
+        name: Build the APK, unsigned
+        run: |
+          # A code that grows with the version, as an update over an APK
+          # needs; a nightly sits just under the stable release it leads to.
+          IFS=.- read -r major minor patch _ <<< "$PACE_VERSION"
+          code=$((major * 1000000 + minor * 10000 + patch * 100))
+          [ "$PACE_CHANNEL" = stable ] || code=$((code - 1))
+          export PACE_ANDROID_VERSION_CODE="$code"
+          PACE_ANDROID_UNSIGNED=1 scripts/build-android.sh apk
+      - if: steps.key.outputs.have == 'true'
+        id: sign
+        name: Sign the APK
+        env:
+          ANDROID_APP_KEYSTORE: ${{ secrets.ANDROID_APP_KEYSTORE }}
+          PACE_ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_APP_KEYSTORE_PASSWORD }}
+          PACE_ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_APP_KEY_ALIAS }}
+          PACE_ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_APP_KEY_PASSWORD }}
+        run: |
+          keystore="$RUNNER_TEMP/app.keystore"
+          trap 'rm -f "$keystore"' EXIT
+          echo "$ANDROID_APP_KEYSTORE" | base64 --decode > "$keystore"
+          tools="$ANDROID_HOME/build-tools/36.0.0"
+          mkdir -p target/package
+          apk="target/package/pace-remote-$PACE_VERSION-android.apk"
+          # A v2 signature and no JAR one, as Gradle signs a release.
+          "$tools/apksigner" sign --ks "$keystore" --ks-key-alias "$PACE_ANDROID_KEY_ALIAS" \
+            --ks-pass env:PACE_ANDROID_KEYSTORE_PASSWORD --key-pass env:PACE_ANDROID_KEY_PASSWORD \
+            --v1-signing-enabled false --v2-signing-enabled true --v3-signing-enabled false \
+            --out "$apk" apps/android/app/build/outputs/apk/release/app-release-unsigned.apk
+          certificate="$("$tools/apksigner" verify --print-certs "$apk" \
+            | sed -n 's/^Signer #1 certificate SHA-256 digest: //p')"
+          [ -n "$certificate" ] || { echo "::error::the APK's signature could not be read"; exit 1; }
+          echo "certificate=$certificate" >> "$GITHUB_OUTPUT"
+      - if: steps.key.outputs.have == 'true'
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: android
+          path: target/package/*.apk
+
+  # Each Linux package built again from the same commit, by another
+  # runner, in another folder, and compared byte for byte with the one
+  # the jobs above made (scripts/reproduce.sh). Publishing waits for it,
+  # so a release holds only what its commit builds, not merely what one
+  # runner made. Anyone can run the same check on a published file
+  # (packaging/README.md, "Reproducible Builds").
+  linux-reproduce:
+    needs: [plan, linux-packages, linux-appimage]
+    runs-on: ${{ matrix.runner }}
+    strategy:
+      fail-fast: false
+      matrix:
+        # Each package again, on the processor it was built for.
+        runner: [ubuntu-latest, ubuntu-24.04-arm]
+        system: [fedora, debian, ubuntu, appimage]
+        include:
+          - system: fedora
+            image: fedora:45@sha256:a7d72ba2745b100a3351087472e5ee7b2450af7cf331e7673007e3817612839c
+            kind: rpm
+            setup: dnf install -y git rustup cpio
+          - system: debian
+            image: debian:13@sha256:3cda3ca472ce45507a5109c6a3907093e24d9ae67d55954c9a07a45665dafba2
+            kind: deb
+            setup: apt-get update && apt-get install -y git curl ca-certificates
+          - system: ubuntu
+            image: ubuntu:26.04@sha256:d66b366dac61b575bee2aef07e9c26e8070096fbe84a3d4d3eb0da069b5d76db
+            kind: deb
+            setup: apt-get update && apt-get install -y git curl ca-certificates
+          - system: appimage
+            image: ubuntu:22.04@sha256:b000e69a50ff940390233025e7a337fb8469b509e2334fa4d018ac30f3e18cdb
+            kind: appimage
+            setup: apt-get update && apt-get install -y git curl ca-certificates
+    container: ${{ matrix.image }}
+    env:
+      PACE_VERSION: ${{ needs.plan.outputs.version }}
+      PACE_CHANNEL: ${{ needs.plan.outputs.channel }}
+      PACE_COMMIT: ${{ github.sha }}
+      RUSTUP_TOOLCHAIN: ${{ needs.plan.outputs.rust }}
+    steps:
+      - run: ${{ matrix.setup }}
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: actions/setup-go@40f1582b2485089dde7abd97c1529aa768e1baff # v5.6.0
+        with:
+          go-version-file: go/tailnet/go.mod
+          cache-dependency-path: go/tailnet/go.sum
+      - name: Rust
+        run: |
+          if command -v rustup-init >/dev/null; then
+            rustup-init -y --default-toolchain none
+          else
+            scripts/rustup-init.sh
+          fi
+          echo "$HOME/.cargo/bin" >> "$GITHUB_PATH"
+      - run: rustup toolchain install "$RUSTUP_TOOLCHAIN" --profile minimal
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          pattern: linux-*
+          path: ${{ runner.temp }}/built
+          merge-multiple: true
+      - name: Build again and compare
+        env:
+          KIND: ${{ matrix.kind }}
+        run: |
+          system="$(. /etc/os-release && echo "$ID$VERSION_ID")"
+          case "$KIND" in
+            rpm) name="*-$system-$(uname -m).rpm" ;;
+            deb) name="*-$system-$(dpkg --print-architecture).deb" ;;
+            appimage) name="*-linux-$(uname -m).AppImage" ;;
+          esac
+          built="$(find "$RUNNER_TEMP/built" -name "$name" | head -n1)"
+          [ -n "$built" ] || { echo "::error::no $name among the built packages"; exit 1; }
+          scripts/reproduce.sh "$KIND" --deps --against "$built"
+      # When they differ: the files inside each, with their SHA-256, to
+      # find the cause.
+      - if: failure()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: reproduce-${{ matrix.kind }}-${{ strategy.job-index }}
+          path: target/reproduce/*/*.sums
+
+  # The apt and dnf repository this run's .deb and .rpm make
+  # (packaging/channels/linux-repos.py), signed with REPO_GPG_PRIVATE_KEY
+  # (armored, no passphrase) and kept as this run's artifact,
+  # repository-linux. It is not published: where it is served is the
+  # maintainer's to choose, and the repository variable PACE_REPO_URL
+  # names that place in its descriptions. Without the key it is made
+  # unsigned, which apt and dnf refuse, and the job says so.
+  linux-repository:
+    needs: [plan, linux-packages]
+    runs-on: ubuntu-latest
+    container: fedora:45@sha256:a7d72ba2745b100a3351087472e5ee7b2450af7cf331e7673007e3817612839c
+    environment: release-repository
+    env:
+      CHANNEL: ${{ needs.plan.outputs.channel }}
+      PACE_REPO_URL: ${{ vars.PACE_REPO_URL }}
+    steps:
+      - run: dnf install -y --setopt=install_weak_deps=False git tar gzip python3 dpkg createrepo_c rpm-sign gnupg2
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          pattern: linux-*
+          path: ${{ runner.temp }}/packages
+          merge-multiple: true
+      - name: Build the repository
+        env:
+          REPO_GPG_PRIVATE_KEY: ${{ secrets.REPO_GPG_PRIVATE_KEY }}
+        run: |
+          SOURCE_DATE_EPOCH="$(git -c safe.directory="$PWD" log -1 --format=%ct)"
+          export SOURCE_DATE_EPOCH
+          url="${PACE_REPO_URL:-https://packages.example.invalid/pace-remote}"
+          [ -n "$PACE_REPO_URL" ] || echo "::notice::PACE_REPO_URL is not set: the repository's descriptions name $url, to be rewritten where it is served"
+          key=()
+          if [ -n "$REPO_GPG_PRIVATE_KEY" ]; then
+            export GNUPGHOME="$RUNNER_TEMP/gnupg"
+            mkdir -m 700 "$GNUPGHOME"
+            trap 'rm -rf "$GNUPGHOME"' EXIT
+            printf '%s\n' "$REPO_GPG_PRIVATE_KEY" | gpg --batch --import
+            key=(--key "$(gpg --batch --list-secret-keys --with-colons | awk -F: '$1 == "fpr" { print $10; exit }')")
+          else
+            echo "::notice::REPO_GPG_PRIVATE_KEY is not set: the apt and dnf repository was made unsigned, which apt and dnf refuse"
+          fi
+          python3 packaging/channels/linux-repos.py --packages "$RUNNER_TEMP/packages" \
+            --out repository --channel "$CHANNEL" --url "$url" "${key[@]}"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: repository-linux
+          path: repository
+          include-hidden-files: true
+
+  publish:
+    needs: [plan, linux-packages, linux-appimage, linux-reproduce, release-tool, windows, macos, android]
+    runs-on: ubuntu-latest
+    environment: release-publish
+    permissions:
+      contents: write
+    env:
+      CHANNEL: ${{ needs.plan.outputs.channel }}
+      VERSION: ${{ needs.plan.outputs.version }}
+      APK_CERTIFICATE: ${{ needs.android.outputs.certificate }}
+      RUST: ${{ needs.plan.outputs.rust }}
+    steps:
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          path: dist
+          merge-multiple: true
+      - name: Publish nightly
+        if: env.CHANNEL == 'nightly'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PACE_RELEASE_KEY: ${{ secrets.PACE_NIGHTLY_KEY }}
+        run: |
+          chmod +x dist/pace-release
+          # One nightly release, replaced each night: its files carry
+          # "nightly" in place of the version, so their addresses stay put.
+          for file in dist/pace-remote-"$VERSION"-*; do
+            mv "$file" "dist/pace-remote-nightly-${file#dist/pace-remote-"$VERSION"-}"
+          done
+          base="https://github.com/$GH_REPO/releases/download/nightly"
+          # What each platform's `pace update` reads. A copy a
+          # package manager installed only compares the version: it is
+          # updated by installing the new package. The Mac app takes the
+          # app out of its disk image (docs/updates.md).
+          # The Android app reads it too, for a notice on a copy installed
+          # from its APK (it never installs anything itself).
+          android=()
+          [ ! -f dist/pace-remote-nightly-android.apk ] || android=(android=dist/pace-remote-nightly-android.apk)
+          dist/pace-release manifest --channel nightly --version "$VERSION" \
+            --commit "$GITHUB_SHA" --base-url "$base" --out dist/nightly.json \
+            linux-x86_64=dist/pace-remote-nightly-linux-x86_64.AppImage \
+            linux-aarch64=dist/pace-remote-nightly-linux-aarch64.AppImage \
+            windows-x86_64=dist/pace-remote-nightly-windows-x86_64.tar.zst \
+            macos-aarch64=dist/pace-remote-nightly-macos-arm64.dmg \
+            macos-x86_64=dist/pace-remote-nightly-macos-x86_64.dmg \
+            "${android[@]}"
+          gh release view nightly >/dev/null 2>&1 || \
+            gh release create nightly --prerelease --title Nightly --notes ""
+          # The manifest goes up last: hosts read it first, so everything
+          # it points at must already be there.
+          gh release upload nightly dist/pace-remote-nightly-* --clobber
+          gh release upload nightly dist/nightly.json --clobber
+          notes="Version $VERSION, commit $GITHUB_SHA, Rust $RUST"
+          [ -z "$APK_CERTIFICATE" ] || notes="$notes"$'\n\n'"The Android APK's signing certificate, SHA-256: $APK_CERTIFICATE"
+          gh release edit nightly --notes "$notes"
+      - name: Draft stable
+        if: env.CHANNEL == 'stable'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          # The public description (.github/release-notes.md); signing
+          # stable.json offline before publishing is the maintainer's step.
+          notes="$(VERSION="$VERSION" envsubst '${VERSION}' < .github/release-notes.md)"
+          [ -z "$APK_CERTIFICATE" ] || notes="$notes"$'\n\n'"The Android APK's signing certificate, SHA-256: $APK_CERTIFICATE"
+          gh release create "v$VERSION" --draft --title "$VERSION" --notes "$notes" \
+            dist/pace-remote-"$VERSION"-*

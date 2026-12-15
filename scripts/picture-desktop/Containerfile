@@ -1,0 +1,14 @@
+# The desktop scripts/picture-desktop.sh shows on a stand-in host's screen:
+# Xfce, Thunar, Mousepad and Firefox, drawn on a display outside the
+# container through its X socket. Nothing here reaches a GPU or a network.
+FROM registry.fedoraproject.org/fedora:45
+RUN dnf -y install --setopt=install_weak_deps=False \
+      xfwm4 xfce4-panel xfdesktop Thunar mousepad firefox xfce4-settings xfconf \
+      xfce4-whiskermenu-plugin xfce4-docklike-plugin xfce4-terminal \
+      papirus-icon-theme adw-gtk3-theme arc-theme greybird-light-theme greybird-dark-theme \
+      adwaita-cursor-theme rsms-inter-fonts google-noto-sans-fonts google-noto-sans-mono-fonts \
+      google-noto-color-emoji-fonts gvfs tumbler librsvg2 gdk-pixbuf2-modules-extra \
+      dbus-daemon dbus-x11 xdotool xrandr xsetroot xdpyinfo catatonit \
+    && dnf clean all \
+    && useradd -m -u 1000 -c you you
+COPY policies.json /usr/lib64/firefox/distribution/policies.json

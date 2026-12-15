@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE policyconfig PUBLIC "-//freedesktop//DTD PolicyKit Policy Configuration 1.0//EN"
+ "http://www.freedesktop.org/standards/PolicyKit/1/policyconfig.dtd">
+<!-- What the system's administrator prompt says when Pace Remote changes
+     how this computer is shared, in place of a raw command line. -->
+<policyconfig>
+  <vendor>Pace Remote</vendor>
+  <action id="com.paceremote.host.change">
+    <description>Change how this computer is shared</description>
+    <message>Pace Remote needs an administrator to change how this computer is shared, such as sharing it at its sign-in screen.</message>
+    <icon_name>pace-remote</icon_name>
+    <defaults>
+      <allow_any>auth_admin</allow_any>
+      <allow_inactive>auth_admin</allow_inactive>
+      <allow_active>auth_admin</allow_active>
+    </defaults>
+    <annotate key="org.freedesktop.policykit.exec.path">/usr/bin/pace-host</annotate>
+  </action>
+</policyconfig>

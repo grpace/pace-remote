@@ -1,0 +1,46 @@
+# The Linux lab's tailnet: headscale (BSD-3-Clause, https://headscale.net),
+# run as you on loopback by scripts/linux-lab.sh, which fills in @LAB@. Lab
+# only: nothing of it ships.
+# The machines know the control server as control.example, which
+# scripts/linux-lab.sh points at this computer in each one's /etc/hosts, so
+# no real address shows as the tailnet's name in what the walks capture.
+server_url: http://control.example:48400
+listen_addr: 127.0.0.1:48400
+metrics_listen_addr: 127.0.0.1:48401
+grpc_listen_addr: 127.0.0.1:48402
+grpc_allow_insecure: false
+noise:
+  private_key_path: @LAB@/noise_private.key
+prefixes:
+  v4: 100.64.0.0/10
+  v6: fd7a:115c:a1e0::/48
+  allocation: sequential
+# Tailscale's public relays, only for when no direct path is found; the
+# machines share a private LAN, where Tailscale goes direct.
+derp:
+  server:
+    enabled: false
+  urls:
+    - https://controlplane.tailscale.com/derpmap/default
+  auto_update_enabled: false
+disable_check_updates: true
+database:
+  type: sqlite
+  sqlite:
+    path: @LAB@/db.sqlite
+    write_ahead_log: true
+log:
+  level: info
+policy:
+  mode: file
+  path: ""
+dns:
+  magic_dns: true
+  base_domain: tailnet.example
+  override_local_dns: false
+  nameservers:
+    global: []
+unix_socket: @LAB@/headscale.sock
+unix_socket_permission: "0700"
+logtail:
+  enabled: false

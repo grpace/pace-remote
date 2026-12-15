@@ -1,0 +1,15 @@
+[package]
+name = "pace-openh264"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+rust-version.workspace = true
+description = "Which OpenH264 library may be used: the rule the host and the viewer share"
+
+[dependencies]
+hex = "0.4.3"
+sha2 = "0.11.1"
+
+[lints]
+workspace = true

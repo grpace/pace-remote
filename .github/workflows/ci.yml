@@ -1,0 +1,26 @@
+name: ci
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  rust:
+    runs-on: ubuntu-latest
+    # Fedora ships SDL3 and a current FFmpeg, matching the development
+    # machine. Pinned to a digest: move it on purpose.
+    container: fedora:45@sha256:a7d72ba2745b100a3351087472e5ee7b2450af7cf331e7673007e3817612839c
+    steps:
+      - run: dnf install -y git gcc clang cmake pkgconf-pkg-config SDL3-devel ffmpeg-free-devel vulkan-headers pipewire-devel rustup
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - run: rustup-init -y --default-toolchain none && echo "$HOME/.cargo/bin" >> "$GITHUB_PATH"
+      - run: cargo fmt --all --check
+      - run: cargo clippy --all-targets -- -D warnings
+      # Hosted runners have no GPU and no X server: tests that need either
+      # skip themselves.
+      - run: cargo test

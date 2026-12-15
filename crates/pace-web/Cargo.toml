@@ -1,0 +1,28 @@
+[package]
+name = "pace-web"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+rust-version.workspace = true
+description = "A guest's side of a session in a web browser: the wire format, the proofs and loss recovery, for the page in apps/web"
+
+[lib]
+crate-type = ["cdylib", "rlib"]
+
+[dependencies]
+# The versions spake2 already brings: nothing new is compiled for them.
+hmac = "0.12.1"
+sha2 = "0.10.9"
+pace-protocol = { version = "0.1.0", path = "../pace-protocol" }
+serde = { version = "1.0.229", features = ["derive"] }
+serde_json = "1.0.154"
+spake2 = "0.4.0"
+
+[target.'cfg(all(target_family = "wasm", target_os = "unknown"))'.dependencies]
+# SPAKE2's randomness, from the browser's crypto.getRandomValues.
+getrandom = { version = "0.2.17", features = ["js"] }
+wasm-bindgen = "0.2.130"
+
+[lints]
+workspace = true

@@ -1,0 +1,5 @@
+{
+  "env": {
+    "PACE_STANDIN_ONLY": "1"
+  }
+}

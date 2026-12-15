@@ -1,0 +1,88 @@
+[package]
+name = "pace-viewer"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+rust-version.workspace = true
+
+[dependencies]
+ab_glyph_rasterizer = { version = "0.1.10", default-features = false, features = ["std"] }
+skrifa = { version = "0.44.0", default-features = false, features = ["std"] }
+anyhow = "1.0.104"
+# A screenshot's picture as an MCP server sends it (`src/agent/mcp.rs`).
+base64 = "0.22.1"
+clap = { version = "4.6.8", features = ["derive", "string"] }
+dirs = "7.0.0"
+# Screenshots for an agent: scaled down by averaging, written as PNG or
+# JPEG (`src/agent/shot.rs`).
+image = { version = "0.25.10", default-features = false, features = ["png", "jpeg"] }
+pace-measure = { version = "0.1.0", path = "../pace-measure" }
+pace-brand = { version = "0.1.0", path = "../pace-brand" }
+# The session itself: connection, loss recovery, reconnecting, sharing,
+# monitors, sound and controllers, as every client runs it.
+pace-client = { version = "0.1.0", path = "../pace-client" }
+pace-clipboard = { version = "0.1.0", path = "../pace-clipboard" }
+pace-network = { version = "0.1.0", path = "../pace-network" }
+# The fleet's places and names, for an agent's computers (`src/agent`).
+pace-cli = { version = "0.1.0", path = "../pace-cli" }
+pace-openh264 = { version = "0.1.0", path = "../pace-openh264" }
+pace-protocol = { version = "0.1.0", path = "../pace-protocol" }
+pace-update = { version = "0.1.0", path = "../pace-update" }
+sdl3 = "0.22.1"
+serde = { version = "1.0.229", features = ["derive"] }
+serde_json = "1.0.154"
+tracing = "0.1.44"
+tracing-subscriber = { version = "0.3.23", features = ["env-filter"] }
+
+[target.'cfg(target_os = "linux")'.dependencies]
+# Xlib's handler for a lost display (`src/display_lost.rs`), and reading a
+# large copy off the window's thread (`x11_clip`).
+libc = "0.2.191"
+x11rb = "0.14.0"
+# Dragging files out of a Wayland window (`src/drag/wayland.rs`), on the
+# window's own connection.
+wayland-backend = { version = "0.3.17", features = ["client_system"] }
+wayland-client = "0.31.15"
+
+[target.'cfg(target_os = "macos")'.dependencies]
+# Whether the person asked for less movement (`src/motion.rs`), which
+# only AppKit says.
+objc2 = "0.6.5"
+# Moving a dragged file into the place it was dropped without replacing
+# what is there (`renamex_np`), and marking a copy of it as from another
+# computer (`src/drag/mac.rs`).
+libc = "0.2.191"
+pace-ssh = { version = "0.1.0", path = "../pace-ssh", default-features = false }
+
+[target.'cfg(windows)'.dependencies]
+# Telling a host's own virtual controllers from real ones
+# (`src/gamepad/host_made.rs`): the device tree, and the host's marks.
+# The connection's cost: what Windows calls a metered connection; and the
+# clipboard's change count, which SDL does not listen for there.
+# Dragging files out (`src/drag/windows.rs`): OLE's drag and drop.
+windows-core = "0.62.2"
+windows = { version = "0.62.2", features = [
+    "Win32_Devices_DeviceAndDriverInstallation",
+    "Win32_Devices_Properties",
+    "Win32_Foundation",
+    "Win32_Graphics_Gdi",
+    "Win32_Networking_NetworkListManager",
+    "Win32_System_Com",
+    "Win32_System_Com_StructuredStorage",
+    "Win32_System_DataExchange",
+    "Win32_System_Memory",
+    "Win32_System_Ole",
+    "Win32_System_SystemServices",
+    "Win32_System_Threading",
+    "Win32_UI_Shell",
+    "Win32_UI_WindowsAndMessaging",
+] }
+
+[lints]
+workspace = true
+
+[build-dependencies]
+cc = "1.11.2"
+embed-resource = "3.0.12"
+pkg-config = "0.3.34"

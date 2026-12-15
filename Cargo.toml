@@ -1,0 +1,36 @@
+[workspace]
+resolver = "3"
+members = ["crates/*"]
+# Someone else's crate, kept as it came: not ours to format or lint.
+exclude = ["third_party/vte"]
+
+[workspace.package]
+version = "0.1.0"
+edition = "2024"
+license = "Apache-2.0"
+repository = "https://github.com/grpace/pace-remote"
+rust-version = "1.95"
+
+[workspace.lints.rust]
+unsafe_op_in_unsafe_fn = "deny"
+# Set by cargo-fuzz: what only the fuzz targets reach (fuzz/).
+unexpected_cfgs = { level = "warn", check-cfg = ["cfg(fuzzing)"] }
+
+[workspace.lints.clippy]
+dbg_macro = "warn"
+todo = "warn"
+
+[profile.release]
+debug = "line-tables-only"
+
+# The stream pipeline is unusable unoptimized, so dev builds optimize too.
+[profile.dev]
+opt-level = 2
+
+# The terminal parser both terminals read with (the host's, through
+# `vt100`, and the app's and the phone's, through `alacritty_terminal`),
+# with a limit on the one thing it kept without one. Why it is a copy in
+# this repository and not a filter in front of the parser:
+# third_party/vte/README.md.
+[patch.crates-io]
+vte = { path = "third_party/vte" }

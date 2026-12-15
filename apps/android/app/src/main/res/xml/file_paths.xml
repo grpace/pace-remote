@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<paths>
+    <!-- An image a computer copied, on its way to this device's clipboard. -->
+    <cache-path name="clipboard" path="clipboard/" />
+    <!-- Files brought from a computer, to open or share. -->
+    <cache-path name="downloads" path="downloads/" />
+    <files-path name="saved" path="Downloads/" />
+</paths>

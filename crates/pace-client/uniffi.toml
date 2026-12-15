@@ -1,0 +1,20 @@
+# Settings for the bindings UniFFI generates from this crate. The Swift
+# bindings (scripts/build-apple.sh) take the defaults.
+
+[bindings.kotlin]
+# The Android app (scripts/build-android.sh): objects are freed by
+# Android's own cleaner, where java.lang.ref.Cleaner is missing before
+# Android 13.
+android = true
+kotlin_target_version = "2.0.0"
+
+[bindings.kotlin.rename]
+# A Kotlin exception already has a `message`; the generated class would
+# declare it twice.
+"ClientError.Failed.message" = "words"
+# A Kotlin object already has a `close` (it frees the object), so the
+# methods that end what the object stands for go by another name there.
+"Flow.close" = "end"
+"RemoteFiles.close" = "end"
+"Session.close" = "end"
+"TerminalSession.close" = "end"

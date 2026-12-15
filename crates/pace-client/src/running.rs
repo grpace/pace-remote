@@ -76,6 +76,11 @@ pub(crate) fn start(
     };
     let shared = Arc::new(net::Shared {
         sound,
+        device_ask: Mutex::new((
+            start.options.max_fps,
+            start.options.bitrate_kbps,
+            start.options.screen_fps,
+        )),
         ..Default::default()
     });
     {

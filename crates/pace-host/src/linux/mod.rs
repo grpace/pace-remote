@@ -215,6 +215,16 @@ impl ScreenCapture for Capture {
         }
     }
 
+    fn retarget(&mut self) -> anyhow::Result<bool> {
+        match self {
+            Self::X11(c) => c.retarget(),
+            // A portal's or the compositor's stream is of one monitor, and
+            // the console's planes are read from the card per monitor: a
+            // new monitor is a new stream, which `resize` opens.
+            Self::Wayland(_) | Self::Direct(_) | Self::Console(_) | Self::Owner(_) => Ok(false),
+        }
+    }
+
     fn resize(&mut self) -> anyhow::Result<()> {
         match self {
             Self::X11(c) => c.resize(),

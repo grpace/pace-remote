@@ -274,6 +274,16 @@ pub trait ScreenCapture: Sized + Send + 'static {
     /// `pinnable_memory` named, so whatever page-locked it must let go
     /// first. The next grab must be `grab_all`.
     fn resize(&mut self) -> anyhow::Result<()>;
+    /// Follows a change `resized` noticed in place, when it keeps the
+    /// capture's size and the memory `pinnable_memory` names (and the
+    /// `link`): another monitor of the same size was chosen, and nothing
+    /// else changed. Returns whether it did; the encoder then stays open,
+    /// and only a keyframe of the new monitor is owed. When it returns
+    /// false nothing changed, and `resize` follows. The next grab must be
+    /// `grab_all`. By default it never does.
+    fn retarget(&mut self) -> anyhow::Result<bool> {
+        Ok(false)
+    }
     /// The monitors this capture can show, and what it shows now (as of
     /// the last `resize`). Read only when `monitors_epoch` moves, so it may
     /// allocate. By default the one screen captured, which a viewer cannot

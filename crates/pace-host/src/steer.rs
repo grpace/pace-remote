@@ -21,7 +21,7 @@ use crate::rate::{
 };
 use pace_network::{Conn, Fingerprint, RateHandle};
 use pace_protocol::{
-    control::RateState,
+    control::{GivesUp, RateState},
     report::ReceiverReport,
     video::{FrameMeta, HEADER_LEN, Packetizer},
 };
@@ -135,6 +135,19 @@ pub struct Knobs {
     /// The viewer said its picture is off its screen: it is sent nothing,
     /// so nothing is learned of its path, and the controller holds.
     pub hidden: AtomicBool,
+    /// What a picture preset chosen mid-session asks (`Control::Preset`),
+    /// until the steering task takes it.
+    asked: Mutex<Option<Asked>>,
+}
+
+/// What a viewer asks of the picture after a new picture preset: the
+/// steering's frame rate, cap and floor, and what gives way first.
+#[derive(Debug, Clone, Copy)]
+pub struct Asked {
+    pub cap_kbps: u32,
+    pub floor_kbps: u32,
+    pub max_fps: u32,
+    pub gives_up: GivesUp,
 }
 
 /// What the capture thread reads of one rung: its riders' knobs put
@@ -233,7 +246,18 @@ impl Knobs {
             path_kbps: AtomicU32::new(target_kbps),
             outage: AtomicBool::new(false),
             hidden: AtomicBool::new(false),
+            asked: Mutex::new(None),
         }
+    }
+
+    /// The viewer chose another picture preset: the steering task steers
+    /// to it from its next tick.
+    pub fn ask(&self, asked: Asked) {
+        *self.asked.lock().unwrap_or_else(|e| e.into_inner()) = Some(asked);
+    }
+
+    fn take_asked(&self) -> Option<Asked> {
+        self.asked.lock().unwrap_or_else(|e| e.into_inner()).take()
     }
 
     /// The share of packets lost lately, as the controller reads it.
@@ -385,7 +409,9 @@ pub async fn run(
     // What the last probe task sent, in kbps, once it is done.
     let mut probe_sent: Option<Arc<AtomicU32>> = None;
     let mut metered = plan.metered;
-    let fixed = Spend {
+    // The frame rate agreed, until a new picture preset changes it.
+    let mut max_fps = plan.shape.max_fps;
+    let mut fixed = Spend {
         encoder_kbps: knobs.encoder_kbps.load(Ordering::Relaxed),
         fps: knobs.fps.load(Ordering::Relaxed),
         parity: knobs.parity.load(Ordering::Relaxed) as u8,
@@ -500,7 +526,33 @@ pub async fn run(
             );
             controller.set_metered(metered);
         }
+        // A new picture preset: a new cap, frame rate and rungs, taken at
+        // once from what the path carries now.
+        let asked = knobs.take_asked();
+        if let Some(a) = asked {
+            tracing::info!(
+                "the viewer chose another picture preset: up to {} fps and {} kb/s, giving up \
+                 the {} first",
+                a.max_fps,
+                a.cap_kbps,
+                match a.gives_up {
+                    GivesUp::FrameRate => "frame rate",
+                    GivesUp::Size => "size",
+                }
+            );
+            max_fps = a.max_fps;
+            controller.set_cap(a.cap_kbps, a.floor_kbps);
+            ladder.set_shape(a.max_fps, a.gives_up);
+        }
         let d = controller.update(&t);
+        // With `adaptive` off, the fixed spend is what the new preset asks.
+        if asked.is_some() && !plan.adaptive {
+            fixed = Spend {
+                scale: 100,
+                decoder: false,
+                ..ladder.update(t.t, &d)
+            };
+        }
         // What the decoder shows, at the size it is sent now: its rung's,
         // or before the first frame what its own steering asks. A rung
         // that sends less than this viewer's steering asks (a second
@@ -512,12 +564,7 @@ pub async fn run(
             sent if sent < asked * 0.95 => (sent, sent),
             sent => (sent, f64::INFINITY),
         };
-        let limit = gauge.update(
-            t.t,
-            &decoding,
-            framed,
-            pixels as f64 * plan.shape.max_fps as f64,
-        );
+        let limit = gauge.update(t.t, &decoding, framed, pixels as f64 * max_fps as f64);
         ladder.set_decoder(limit, frame_most);
         knobs
             .decoder_limited
@@ -552,7 +599,7 @@ pub async fn run(
         } else {
             ladder.within_decoder(fixed)
         };
-        knobs.publish(&d, &s, plan.shape.max_fps);
+        knobs.publish(&d, &s, max_fps);
         // An outage says nothing about the path that comes back: what the
         // path carried before it stands.
         knobs

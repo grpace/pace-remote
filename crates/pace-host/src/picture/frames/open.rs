@@ -8,6 +8,8 @@ pub struct First {
     pub offer: Offer,
     pub display: Option<[u32; 2]>,
     pub scale: u32,
+    /// The window or tab it draws the picture in, where smaller.
+    pub view: Option<[u32; 2]>,
     pub show: Option<Shown>,
     pub privacy: bool,
     /// How a made screen joins the desktop, and whether that is only what
@@ -49,6 +51,7 @@ pub fn open(settings: &StreamSettings, first: First) -> anyhow::Result<OpenedPic
         offer,
         display,
         scale,
+        view,
         show,
         privacy,
         join,
@@ -109,7 +112,10 @@ pub fn open(settings: &StreamSettings, first: First) -> anyhow::Result<OpenedPic
     // No more pixels than the viewer's screen shows, nor, above 60 frames
     // a second, than a 1080p picture has (`size_limit`), where scaling is
     // free; the viewer asks for none of this with --full-resolution.
-    let screen = display.map(|d| facing(&capture, d)).map(|[w, h]| (w, h));
+    let made = capture.monitors().shown == Shown::Fitted;
+    let screen = display
+        .map(|d| facing(&capture, within(d, view, made)))
+        .map(|[w, h]| (w, h));
     let fit = size_limit((capture.width(), capture.height()), screen, fps);
     if fit != screen
         && let Some((w, h)) = fit

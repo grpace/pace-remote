@@ -194,6 +194,14 @@ run there is in [Platform Status](platform-status.md#linux).
 - A tab opening the MacBook in Games, at 120 Hz here: the picture fills
   the tab, and clicks land where aimed (run only on a stand-in host the
   MacBook's size, on Xvnc at 120 Hz).
+- The app's window dragged from the 4K at 150% to a portrait monitor at
+  100%: each open computer hears the new display, scale and refresh rate
+  (the host logs the new size), and a preset that asks for all the
+  display shows asks again (run on no display here: Xvnc has one).
+- The app minimized from the task bar, and the viewer's window minimized
+  and restored by KWin: the host logs `its picture is hidden` and `shown
+  again`, and the picture is back at once (the tab behind another page
+  ran on Xvnc; minimizing needs a window manager the stand-ins lack).
 - No stale picture in ordinary use: the host with `PACE_DAMAGE_AUDIT=1`
   should log no `kept a stale picture`; note the `composed ... ms each`
   lines with the 4K busy.
@@ -287,6 +295,12 @@ into an issue, whatever it says.
 
 - The viewer's Session Bar in full screen: More's menu walked into across
   its dividers keeps the bar until it closes.
+- A preset changed mid-session (`preset`), a viewer window resized
+  (`view`) and a tab hidden behind another (`stream_hidden`) against the
+  Windows host: no reconnect, the picture refitted at a keyframe, and no
+  frames while hidden. A switch between two of its monitors of one size
+  still opens a new duplication and encoder (`retarget` is X11's only),
+  as before.
 
 - The app on a real PC: the tray menu, When Closing the Window, the UAC
   prompt behind Keep Sharing at the Sign-In and Lock Screen, Admin Unlock,
@@ -385,6 +399,10 @@ it, its administrator's password, a signed build, or hardware it lacks.
 - A change of the stream on a Mac host (VideoToolbox opened beside the one
   in use, reading ScreenCaptureKit's surfaces) and in the Mac viewer (its
   VideoToolbox session opened ahead): built and linted, never run.
+- A preset changed mid-session, the viewer's window resized and
+  minimized, and the app's tab hidden, against the Mac host and in the
+  Mac app and viewer: what `preset`, `view` and `stream_hidden` do there
+  (written for every platform, run on Linux stand-ins only).
 - The app's newest pages once each: session endings with Wake, the quiet
   and reconnecting banners, **Pace Remote Ran Into a Bug**, Save to
   Downloads for a recovery code, the Permissions page after the host has
@@ -1166,6 +1184,13 @@ owner's session, the iOS simulator and the Android emulator.
 ### On Every Platform
 
 Each ran on Linux only unless it says otherwise.
+
+- **A computer that vanished:** the fresh handshake a silent session tries
+  beside itself (`PROBE_AFTER`) reconnecting to a host whose old
+  connection is dead while the host answers. On the stand-ins a killed
+  host came back by its stateless reset, as before, before the probe was
+  needed, and a host stopped for 6 s kept its session; a dead path with a
+  live host (a router dropping the old flow) was not made.
 
 - **The protocol:** the 0.1.0 baseline
   ([protocol.md](protocol.md#13-compatibility)) between each host and each

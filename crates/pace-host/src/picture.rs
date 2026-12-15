@@ -53,7 +53,7 @@ use bytes::Bytes;
 use hands::{InputJob, InputThread};
 use pace_network::{Conn, Fingerprint, RateHandle};
 use pace_protocol::{
-    control::{Codec, Control, MAX_VIEWERS, RateState, Upcoming, Viewer as ViewerEntry},
+    control::{Codec, Control, GivesUp, MAX_VIEWERS, RateState, Upcoming, Viewer as ViewerEntry},
     now_micros,
     video::{FrameMeta, RecoveryRequest, ResendRequest, is_before},
 };
@@ -410,7 +410,9 @@ impl Picture {
                 planning.scaled,
                 all(&|o| o.scaled_hevc),
             ),
-            motion: all(&|o| o.max_fps.clamp(1, self.settings.max_fps) > frames::SMOOTH_FPS),
+            motion: viewers
+                .clone()
+                .all(|v| v.max_fps().clamp(1, self.settings.max_fps) > frames::SMOOTH_FPS),
         }
         // A guest's setting is asked for only where no owner's device
         // shares the picture: a guest never chooses the owner's.
@@ -449,15 +451,12 @@ impl Picture {
     fn caps(&self, viewers: &[Arc<Viewer>]) -> (u32, u32) {
         let fps = viewers
             .iter()
-            .map(|v| v.offer.max_fps.clamp(1, self.settings.max_fps))
+            .map(|v| v.max_fps().clamp(1, self.settings.max_fps))
             .min()
             .unwrap_or(self.settings.max_fps);
         let kbps = viewers
             .iter()
-            .map(|v| {
-                self.settings
-                    .cap_for(v.offer.bitrate_kbps, v.guest.is_some())
-            })
+            .map(|v| self.settings.cap_for(v.bitrate_asked(), v.guest.is_some()))
             .min()
             .unwrap_or(self.settings.bitrate_kbps);
         (fps, kbps)
@@ -516,12 +515,15 @@ impl Picture {
             conn: asking.conn,
             link: asking.link,
             knobs,
+            asked_fps: AtomicU32::new(asking.offer.max_fps),
+            asked_kbps: AtomicU32::new(asking.offer.bitrate_kbps),
             offer: asking.offer,
             display: AtomicU64::new(
                 asking
                     .display
                     .map_or(NO_LIMIT, |[w, h]| frames::pack_display(w, h, asking.scale)),
             ),
+            view: AtomicU64::new(frames::pack_view(asking.view)),
             queue: Mutex::new(VecDeque::with_capacity(QUEUE_ROOM + 1)),
             ready: tokio::sync::Notify::new(),
             rung: AtomicU8::new(MAIN),
@@ -568,6 +570,7 @@ impl Picture {
             offer: asking.offer.clone(),
             display: asking.display,
             scale: asking.scale,
+            view: asking.view,
             show: asking.show.clone(),
             privacy: asking.privacy,
             join: asking.join,
@@ -636,7 +639,10 @@ impl Picture {
             source: (opened.capture.width(), opened.capture.height()),
             encoder: opened.encoder.describe(),
         };
-        let fit = asking.display.map(|[w, h]| (w, h));
+        let fit = asking
+            .display
+            .map(|d| frames::within(d, asking.view, monitors.shown == Shown::Fitted))
+            .map(|[w, h]| (w, h));
         let (fps, kbps) = (
             asking.offer.max_fps.clamp(1, settings.max_fps),
             settings.cap_for(asking.offer.bitrate_kbps, asking.guest.is_some()),
@@ -1563,6 +1569,69 @@ impl Picture {
         }
     }
 
+    /// The window or tab a viewer draws the picture in changed size: the
+    /// picture fits the most any viewer shows, as for a new screen size,
+    /// with the encoder changed at the next keyframe if its size changes.
+    pub fn view_changed(&self, viewer: &Viewer, view: [u32; 2]) {
+        tracing::info!(
+            "{} draws the picture in {}x{} now",
+            shown_name(&viewer.name),
+            view[0],
+            view[1]
+        );
+        viewer
+            .view
+            .store(frames::pack_view(Some(view)), Ordering::Relaxed);
+        let mut planning = self.lock_planning();
+        let viewers = self.lock_viewers();
+        let fit = fit_of(
+            &viewers,
+            self.made().source,
+            self.settings.max_fps,
+            self.shows_made(),
+        );
+        if fit != planning.fit {
+            planning.fit = fit;
+            self.new_fit.store(pack_fit(fit), Ordering::Relaxed);
+        }
+    }
+
+    /// A viewer chose another picture preset (`Control::Preset`): its
+    /// steering takes the new frame rate, cap and what gives way at its
+    /// next tick, and the picture is fitted again, since above 60 frames a
+    /// second it is held to a smaller size (`frames::size_limit`). A new
+    /// size changes the encoder at the next keyframe, as a new screen size
+    /// does; the session goes on.
+    pub fn asked(&self, viewer: &Viewer, max_fps: u32, bitrate_kbps: u32, gives_up: GivesUp) {
+        viewer.set_asked(max_fps, bitrate_kbps);
+        let fps = max_fps.clamp(1, self.settings.max_fps);
+        let cap = self.settings.cap_for(bitrate_kbps, viewer.guest.is_some());
+        viewer.knobs.ask(steer::Asked {
+            cap_kbps: cap,
+            floor_kbps: self.settings.min_bitrate_kbps.min(cap),
+            max_fps: fps,
+            gives_up,
+        });
+        {
+            let mut planning = self.lock_planning();
+            let viewers = self.lock_viewers();
+            let fit = fit_of(
+                &viewers,
+                self.made().source,
+                self.settings.max_fps,
+                self.shows_made(),
+            );
+            if fit != planning.fit {
+                planning.fit = fit;
+                self.new_fit.store(pack_fit(fit), Ordering::Relaxed);
+            }
+            // What the format is chosen from is read again: a picture in
+            // motion favors other codecs.
+            planning.company.clear();
+        }
+        self.merge();
+    }
+
     /// Looks at who rides which rung, and puts each rung's riders' knobs
     /// together for the capture thread: a rung's bitrate, frame rate and
     /// size are the lowest any of its riders whose link works calls for.
@@ -1736,7 +1805,7 @@ impl Picture {
                     .unwrap_or(0),
                 pixels: self.wants.pixels.load(Ordering::Relaxed),
                 fps: voters()
-                    .map(|v| v.offer.max_fps.clamp(1, self.settings.max_fps))
+                    .map(|v| v.max_fps().clamp(1, self.settings.max_fps))
                     .min()
                     .unwrap_or(1),
                 loss: voters().map(|v| v.knobs.loss()).fold(0.0, f32::max),

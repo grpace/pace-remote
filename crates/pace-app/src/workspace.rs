@@ -266,10 +266,21 @@ pub enum Layout {
     Grid,
 }
 
+/// The display the app's window is on (`Workspace::display_facts`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct DisplayFacts {
+    pub display: Option<[u32; 2]>,
+    pub scale: u32,
+    pub fps: u32,
+}
+
 #[derive(Default)]
 pub struct Workspace {
     /// A tab is in front, not a page.
     pub open: bool,
+    /// The display the window is on, as every screen's host was last told
+    /// (`DisplayFacts`).
+    display_told: Option<DisplayFacts>,
     pub tabs: Vec<Tab>,
     pub selected: usize,
     pub layout: Layout,
@@ -531,17 +542,11 @@ impl App {
         let ctx = self.env.ctx.clone();
         // This screen in physical pixels: the most it shows at one stream
         // pixel per screen pixel.
-        let display = ctx.input(|i| {
-            let v = i.viewport();
-            let ppp = v.native_pixels_per_point.unwrap_or(1.0);
-            v.monitor_size
-                .map(|s| [(s.x * ppp).round() as u32, (s.y * ppp).round() as u32])
-                .filter(|d| d[0] >= 64 && d[1] >= 64)
-        });
-        let scale = ctx.input(|i| {
-            let ppp = i.viewport().native_pixels_per_point.unwrap_or(1.0);
-            (ppp * 100.0).round().clamp(100.0, 400.0) as u32
-        });
+        let DisplayFacts {
+            display,
+            scale,
+            fps: screen_fps,
+        } = self.display_facts(&ctx);
         let id = self.work.next;
         self.work.next += 1;
         let mut screen = Screen::open(
@@ -558,7 +563,7 @@ impl App {
                 display,
                 codec: self.settings.video_codec,
                 scale,
-                screen_fps: self.screen_fps(),
+                screen_fps,
                 guest: None,
             },
         );
@@ -583,12 +588,31 @@ impl App {
 
     /// The fastest the window's monitor shows, in frames a second; 0 when
     /// the system does not say.
-    fn screen_fps(&self) -> u32 {
-        self.taps
+    /// The display the window is on now: its size in physical pixels (the
+    /// most a picture shows at one stream pixel per screen pixel), its
+    /// scale, and the most frames a second it shows.
+    fn display_facts(&self, ctx: &egui::Context) -> DisplayFacts {
+        let (display, scale) = ctx.input(|i| {
+            let v = i.viewport();
+            let ppp = v.native_pixels_per_point.unwrap_or(1.0);
+            (
+                v.monitor_size
+                    .map(|s| [(s.x * ppp).round() as u32, (s.y * ppp).round() as u32])
+                    .filter(|d| d[0] >= 64 && d[1] >= 64),
+                (ppp * 100.0).round().clamp(100.0, 400.0) as u32,
+            )
+        });
+        let fps = self
+            .taps
             .window()
             .and_then(|w| w.current_monitor())
             .and_then(|m| m.refresh_rate_millihertz())
-            .map_or(0, |mhz| (mhz + 500) / 1000)
+            .map_or(0, |mhz| (mhz + 500) / 1000);
+        DisplayFacts {
+            display,
+            scale,
+            fps,
+        }
     }
 
     /// Opens a computer this device was let in to as a guest (Join as a
@@ -602,17 +626,11 @@ impl App {
         let member = format!("{computer} (Guest)");
         let existing = self.work.screen_of(&member);
         let ctx = self.env.ctx.clone();
-        let display = ctx.input(|i| {
-            let v = i.viewport();
-            let ppp = v.native_pixels_per_point.unwrap_or(1.0);
-            v.monitor_size
-                .map(|s| [(s.x * ppp).round() as u32, (s.y * ppp).round() as u32])
-                .filter(|d| d[0] >= 64 && d[1] >= 64)
-        });
-        let scale = ctx.input(|i| {
-            let ppp = i.viewport().native_pixels_per_point.unwrap_or(1.0);
-            (ppp * 100.0).round().clamp(100.0, 400.0) as u32
-        });
+        let DisplayFacts {
+            display,
+            scale,
+            fps: screen_fps,
+        } = self.display_facts(&ctx);
         let id = self.work.next;
         self.work.next += 1;
         let screen = Screen::open(
@@ -630,7 +648,7 @@ impl App {
                 display,
                 codec: self.settings.video_codec,
                 scale,
-                screen_fps: self.screen_fps(),
+                screen_fps,
                 guest: Some((link, name)),
             },
         );
@@ -969,6 +987,31 @@ impl App {
     /// What every screen said since the last frame, whether it shows or
     /// not, and what the event loop asks. Called before anything is drawn.
     pub fn poll_screens(&mut self, ctx: &egui::Context) {
+        // The window moved to another display, or its display changed size,
+        // scale or refresh rate: every screen's computer hears of it, so the
+        // most it sends, a screen it made for this device and a preset that
+        // asks for all the display shows follow, as the viewer's window
+        // does.
+        let facts = self.display_facts(ctx);
+        if self.work.display_told != Some(facts) {
+            if self.work.display_told.is_some() {
+                tracing::info!(
+                    "the window is on a display of {:?} at {}% and {} Hz; telling the computers",
+                    facts.display,
+                    facts.scale,
+                    facts.fps
+                );
+                for tab in &mut self.work.tabs {
+                    if let Body::Screen(screen) = &mut tab.body {
+                        screen.follow_display(facts);
+                    }
+                }
+            }
+            self.work.display_told = Some(facts);
+        }
+        // A picture nobody can see is sent nothing (`Screen::poll`): the
+        // whole window is minimized.
+        let minimized = ctx.input(|i| i.viewport().minimized.unwrap_or(false));
         let focused = ctx.input(|i| i.viewport().focused.unwrap_or(true));
         let keyboard = self
             .taps
@@ -980,7 +1023,7 @@ impl App {
         for tab in &mut self.work.tabs {
             let id = tab.id;
             if let Body::Screen(screen) = &mut tab.body {
-                let said = screen.poll(ctx, &mut self.clipboard, keyboard == Some(id));
+                let said = screen.poll(ctx, &mut self.clipboard, keyboard == Some(id), minimized);
                 if keyboard == Some(id) {
                     rumbles.extend(said);
                 }

@@ -35,6 +35,22 @@ impl View<'_> {
         // The window's own controls follow the display's scale. On X11 that
         // scale is not in the density, whose pixels are the window's units.
         let ui_scale = self.canvas.window().display_scale().max(density.0).max(0.5);
+        // The computer sends no larger a picture than the window draws
+        // (`Session::set_view`, told once the size holds still): all of a
+        // window that keeps its size, and for one that follows the
+        // picture, the most it grows to, nine tenths of the screen's room,
+        // whatever shape the next picture has.
+        if !self.args.full_resolution {
+            let (w, h) = if self.follows_picture() {
+                (
+                    (self.usable.0 * 9 / 10) as f32 * density.0,
+                    (self.usable.1 * 9 / 10) as f32 * density.1,
+                )
+            } else {
+                (out_w as f32, out_h as f32)
+            };
+            self.session.set_view(w.round() as u32, h.round() as u32);
+        }
         if self.touch_sized != (win_w, win_h, units_per_point) {
             self.touch_sized = (win_w, win_h, units_per_point);
             self.touchscreen.set_window((win_w, win_h), units_per_point);
@@ -47,6 +63,13 @@ impl View<'_> {
             live,
             ui_scale,
         }
+    }
+
+    /// Whether the window takes the picture's size as it changes: a plain
+    /// window does; one maximized, full screen or sized with `--window`
+    /// keeps its size and scales the picture into it.
+    fn follows_picture(&self) -> bool {
+        !self.fullscreen && self.args.window.is_none() && !self.canvas.window().is_maximized()
     }
 
     /// The window is on another display now, or went full screen on one:

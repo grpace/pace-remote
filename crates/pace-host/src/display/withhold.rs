@@ -273,6 +273,16 @@ impl<C: ScreenCapture> ScreenCapture for Withhold<C> {
         self.due.get() || self.inner.resized()
     }
 
+    fn retarget(&mut self) -> anyhow::Result<bool> {
+        if self.black.is_some() || self.due.get() || !self.inner.retarget()? {
+            return Ok(false);
+        }
+        // A screen it shows now that is not there takes the black picture
+        // at the next `resize`.
+        self.judge();
+        Ok(true)
+    }
+
     fn resize(&mut self) -> anyhow::Result<()> {
         if self.inner.resized() {
             self.inner.resize()?;

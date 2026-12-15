@@ -170,8 +170,16 @@ pub struct Shared {
     /// The picture preset chosen for the host in this session; `None`
     /// until one is, or the host's remembered one was read.
     pub preset: Mutex<Option<crate::preset::PicturePreset>>,
-    /// Ends the connection to come back with what the preset asks.
+    /// Ends the connection and connects again at once, with nothing
+    /// changed (`Session::connect_again`, for measuring a reconnect).
     pub redial: tokio::sync::Notify,
+    /// What this device asks before a preset changes it: its own frame
+    /// rate and bitrate, and the most its screen shows
+    /// (`ConnectOptions`), for a preset chosen mid-session.
+    pub device_ask: Mutex<(u32, u32, u32)>,
+    /// The most frames a second the host sends, where its `Welcome` said
+    /// fewer than were asked; 0 where it did not.
+    pub fps_most: std::sync::atomic::AtomicU32,
     /// The app's game controllers.
     pub gamepads: crate::gamepad::Hub,
     /// The screen's size as the app last gave it, and the way to tell the
@@ -273,6 +281,44 @@ impl Shared {
     /// The picture preset in use for the connected computer.
     pub fn preset_now(&self) -> crate::preset::PicturePreset {
         self.preset.locked().unwrap_or_default()
+    }
+
+    /// Tells the connected host what the preset in use asks, mid-session
+    /// (`Control::Preset`), with the link's word beside it when the preset
+    /// saves data. The session goes on; while it is reconnecting, the next
+    /// `Hello` says it.
+    pub fn tell_preset(&self) {
+        use std::sync::atomic::Ordering;
+        let (fps, kbps, screen) = *self.device_ask.locked();
+        let ask = self.preset_now().ask(fps, kbps, screen);
+        {
+            let mut m = self.metered.locked();
+            m.saves_data = ask.saves_data;
+            m.tell_host();
+        }
+        let most = self.fps_most.load(Ordering::Relaxed);
+        self.agreed_fps.store(
+            if most > 0 {
+                ask.max_fps.min(most)
+            } else {
+                ask.max_fps
+            },
+            Ordering::Relaxed,
+        );
+        let Some(tx) = self.to_host.locked().clone() else {
+            return;
+        };
+        let message = Control::Preset {
+            max_fps: ask.max_fps,
+            bitrate_kbps: ask.bitrate_kbps,
+            gives_up: ask.gives_up,
+        };
+        if let Err(mpsc::error::TrySendError::Full(message)) = tx.try_send(message) {
+            // Never dropped: the host would steer to the old preset.
+            crate::runtime().spawn(async move {
+                let _ = tx.send(message).await;
+            });
+        }
     }
 }
 
@@ -624,11 +670,41 @@ pub struct DisplayState {
     pub scale: Option<u32>,
     /// The size and scale this connection's host was last told.
     pub told: Option<([u32; 2], u32)>,
+    /// The window or tab the picture is drawn in, in physical pixels, from
+    /// `Session::set_view`, and since when it has been that size.
+    pub view: Option<[u32; 2]>,
+    pub view_since: Option<std::time::Instant>,
+    /// The view this connection's host was last told (`Hello::view`, or
+    /// `Control::View` since).
+    pub view_told: Option<[u32; 2]>,
     /// This connection's control queue.
     pub to_host: Option<mpsc::Sender<Control>>,
 }
 
+/// How long a window or tab holds a size before the host is told of it:
+/// a drag at the window's corner passes through many, and each the host
+/// heard of would cost it a new encoder.
+pub const VIEW_SETTLES: std::time::Duration = std::time::Duration::from_millis(500);
+
 impl DisplayState {
+    /// Tells the host the window or tab's size, once it has held still
+    /// for `VIEW_SETTLES` and differs from what the host heard. Called
+    /// about twice a second.
+    pub fn tell_view(&mut self) {
+        let (Some(tx), Some(view), Some(since)) = (&self.to_host, self.view, self.view_since)
+        else {
+            return;
+        };
+        if self.view_told == Some(view) || since.elapsed() < VIEW_SETTLES {
+            return;
+        }
+        let [width, height] = view;
+        if tx.try_send(Control::View { width, height }).is_ok() {
+            tracing::debug!("the picture is drawn in {width}x{height} now; telling the host");
+            self.view_told = Some(view);
+        }
+    }
+
     /// Tells the host the latest size and scale, if it is connected and
     /// has not heard them.
     pub fn tell_host(&mut self) {

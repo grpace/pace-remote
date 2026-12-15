@@ -434,6 +434,37 @@ decoder allows, capture to presented is 4.2 ms on a typed page, 7.6 on
 scrolling text, 8.3 on full-screen motion at 1080p60, 6.6 at 120 frames
 a second and 10.4 at 1440p, with decode at 0.3 to 0.4 ms.
 
+### Changing the Stream Mid-Session
+
+What a change costs the picture, on the stand-in fleet (X11 on Xvnc, NVENC
+HEVC, loopback), each build in turn against the same host and display
+(the build before these changes, `88711afa`, against this one, 2026-12-15,
+load 13 to 34 from other work on the machine). The longest wait for a frame is read from the
+viewer's own frame trace or the probe's arrivals, against a screen that
+changes 60 times a second:
+
+| Change | Before | Now | How |
+|---|---|---|---|
+| A picture preset (Work and Sharp Text in turn), longest wait for a frame | 67 to 84 ms, a reconnect: the computer saw the device leave and come back | 26 to 35 ms, no reconnect: the frame interval's own jitter | 8 changes each, `pace-client`'s probe example |
+| Another monitor of the same size, longest wait for a frame | 160 to 216 ms (median 172), NVENC opened again | 28 to 39 ms (median 34), the encoder goes on | 6 switches each, `pace open` with `PACE_VIEW_FRAME_TRACE` |
+| A tab hidden behind the Fleet page: app / host CPU, % of a core | 220 / 4 with it in front; the stream went on behind | 9 / 0 hidden, sent nothing | the app at 1300x885 on llvmpipe |
+| The hidden tab shown again: the host told / first frame | (never stopped) | 9 ms after the click / 21 to 26 ms after the word | host log, probe |
+| A viewer window started to its first picture | 1.70 to 3.43 s (1.67 to 3.20 before connecting) | 0.45 to 1.41 s (0.43 to 1.36 before connecting) | 3 opens each, `pace open studio` |
+| A click on a card to the tab's first picture | 2.04 to 2.19 s | 0.04 to 1.61 s, as the decoder, the host's kept picture and the load allowed | 3 to 6 opens each |
+
+Where the time went in a first open: every program that had only just
+begun listening to the local network waited up to 1.2 s for an answer
+from it, even with the computer's address in hand (`pace_client`'s
+`ways`). Now the app and the viewer listen from their start and a session
+with a place to go waits 0.3 s at most.
+
+The steady stream did not change: `scripts/measure.sh --motion` in three
+pairs at load 22 to 31 gave capture to presented 10.2 ms at the median
+of the runs' medians (7.7 to 11.5) against 9.3 (8.0 to 13.0) before, and
+p99 41 (27 to 46) against 81 (32 to 144), both within what the load moves
+them by. No `scripts/versus.sh` comparison was run for this: nothing on
+the path a frame takes changed.
+
 ### Software Encoder
 
 <a id="software-encoder"></a>OpenH264 2.6.0 (Cisco's binary) on the same

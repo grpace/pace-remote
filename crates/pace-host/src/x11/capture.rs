@@ -1015,6 +1015,43 @@ impl ScreenCapture for X11Capture {
         self.resized
     }
 
+    fn retarget(&mut self) -> anyhow::Result<bool> {
+        // Every monitor as one picture is put together, and a made screen
+        // changes the monitors: those take `resize`.
+        if self.addr.is_null()
+            || self.scaled.is_some()
+            || !self.gaps.is_empty()
+            || matches!(self.shown, Shown::All | Shown::Fitted)
+        {
+            return Ok(false);
+        }
+        let root = self.read_root_size()?;
+        if root != self.root_size || self.read_monitors()? != self.monitors {
+            return Ok(false);
+        }
+        let shown = self.listed().resolve(&self.wanted);
+        if !matches!(shown, Shown::Monitor(_)) {
+            return Ok(false);
+        }
+        let Some(source) = self.source_for(&shown) else {
+            return Ok(false);
+        };
+        if (source.width, source.height) != (self.width as u32, self.height as u32) {
+            return Ok(false);
+        }
+        // The same memory, read from another part of the root window.
+        if shown != self.shown {
+            self.shown = shown;
+            self.epoch = self.epoch.wrapping_add(1);
+        }
+        self.wanted = self.shown.clone();
+        self.source = source;
+        self.resized = false;
+        self.conn
+            .damage_subtract(self.damage, x11rb::NONE, x11rb::NONE)?;
+        Ok(true)
+    }
+
     fn resize(&mut self) -> anyhow::Result<()> {
         let (rw, rh) = self.read_root_size()?;
         if rw < 2 || rh < 2 {

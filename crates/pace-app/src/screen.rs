@@ -77,6 +77,10 @@ struct Frames {
     wanted: AtomicBool,
     /// A picture came while none was wanted.
     unseen: AtomicBool,
+    /// The tab's size in physical pixels while the session opens, from its
+    /// first frame, for the session to say from the start
+    /// (`Session::set_view`).
+    view_ahead: Mutex<Option<[u32; 2]>>,
     ctx: egui::Context,
 }
 
@@ -127,6 +131,10 @@ impl Frames {
         }
     }
 }
+
+/// How long a screen goes undrawn before its computer is told nobody sees
+/// it (`Session::set_stream_hidden`).
+const HIDDEN_AFTER: Duration = Duration::from_secs(2);
 
 /// What to open.
 pub struct Open {
@@ -330,6 +338,9 @@ pub struct Screen {
     /// it is drawn, and the point of it, as fractions, in the middle of
     /// the part that shows. 1 shows it whole.
     zoom_scale: f32,
+    /// The display the window moved to, for the session to hear
+    /// (`follow_display`).
+    display_due: Option<crate::workspace::DisplayFacts>,
     zoom_center: Vec2,
     /// A pinch under way: the zoom it began at, and the point of the
     /// picture under the fingers then, as fractions.
@@ -416,6 +427,7 @@ impl Screen {
             spare: Mutex::new(Vec::new()),
             wanted: AtomicBool::new(true),
             unseen: AtomicBool::new(false),
+            view_ahead: Mutex::new(None),
             ctx: ctx.clone(),
         });
         // The sound device opens before connecting, so the host is asked
@@ -493,6 +505,7 @@ impl Screen {
             state_cue_until: None,
             codec_note_was: None,
             zoom_scale: 1.0,
+            display_due: None,
             zoom_center: vec2(0.5, 0.5),
             zoom_pinch: None,
             zoom_view: None,
@@ -521,6 +534,12 @@ impl Screen {
             bar_until: None,
             bar_shown_once: false,
         }
+    }
+
+    /// The window is on another display now, or its display changed: the
+    /// computer hears of it at the next poll, once the session is open.
+    pub fn follow_display(&mut self, facts: crate::workspace::DisplayFacts) {
+        self.display_due = Some(facts);
     }
 
     /// Input reaches the host: the link is up and a picture shows what it
@@ -1052,6 +1071,7 @@ impl Screen {
         ctx: &egui::Context,
         clipboard: &mut Clipboard,
         keyboard: bool,
+        minimized: bool,
     ) -> Vec<PadWord> {
         let mut rumble = Vec::new();
         let name = self.shown.clone();
@@ -1254,6 +1274,22 @@ impl Screen {
         // says so again, and asks for what it missed).
         let wanted = self.drawn_at.elapsed() < Duration::from_millis(500);
         self.frames.wanted.store(wanted, Ordering::Relaxed);
+        // A picture nobody sees is sent nothing, so neither the computer
+        // nor the link nor this device's decoder works for it: a tab behind
+        // another, a window minimized or hidden in the tray. The session
+        // stays; shown again, it starts from a keyframe (`show`). Not drawn
+        // for `HIDDEN_AFTER`, not half a second: a window that only paints
+        // when something changes, or a busy moment, must not read as one
+        // hidden, which costs a keyframe each time it is shown again.
+        session.set_stream_hidden(self.drawn_at.elapsed() >= HIDDEN_AFTER || minimized);
+        // The display the window is on, once the session can hear it.
+        if let Some(facts) = self.display_due.take() {
+            if let Some(display) = facts.display {
+                session.set_display(display[0], display[1]);
+            }
+            session.set_display_scale(facts.scale);
+            session.set_screen_fps(facts.fps);
+        }
         self.skipped |= self.saw_unseen();
         // The newest picture, into the texture egui draws.
         let newest = self.frames.latest.locked().take();
@@ -1521,6 +1557,14 @@ fn start(
         .viewer_key
         .parent()
         .map(|dir| monitors::Remembered::new(dir.join("monitors.json")));
+    // The tab's size, which its first frame says (a frame or two from
+    // now, if it has not yet): the computer hears it in the session's
+    // first word, and sends no larger a picture from the start.
+    let until = Instant::now() + Duration::from_millis(100);
+    while frames.view_ahead.locked().is_none() && Instant::now() < until {
+        std::thread::sleep(Duration::from_millis(4));
+    }
+    let view = *frames.view_ahead.locked();
     let sink = Decoding::new(control.clone(), decoders, Backend::Auto, 4, {
         move |fresh: Fresh<'_, '_>| frames.take(fresh)
     });
@@ -1576,6 +1620,9 @@ fn start(
         bridge.clone(),
         Box::new(sink),
     );
+    if let Some([w, h]) = view {
+        session.set_view(w, h);
+    }
     control.set_session(&session);
     session.set_clipboard_shared(what.clipboard);
     session.set_claimer(crate::clip::claimer());

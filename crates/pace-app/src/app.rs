@@ -471,6 +471,9 @@ impl App {
     ) -> anyhow::Result<Self> {
         // The window the screens are in, for the event loop.
         taps.set_window(cc.winit_window());
+        // The local network is looked at from the start: a computer there
+        // has answered by the time one is opened (`pace_client`'s `ways`).
+        pace_network::lan::look();
         // The touch settings and the touch controller's layouts, shared
         // with the viewer's window: in its data folder.
         crate::input::init_touch(

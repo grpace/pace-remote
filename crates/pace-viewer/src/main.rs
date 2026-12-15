@@ -666,6 +666,10 @@ fn connect(
     fleet: FleetDir,
 ) -> anyhow::Result<Option<String>> {
     let target = Target::parse(&args.host);
+    // The local network is looked at from the start, beside SDL and the
+    // decoder: a computer there has answered by the time the session
+    // looks for it (`pace_client`'s `ways`), instead of being waited for.
+    pace_network::lan::look();
     let handoff = Arc::new(Handoff::default());
     if let Some(side) = args.simulate_max_side {
         decode::simulate_max_side(side);

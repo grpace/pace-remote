@@ -325,11 +325,10 @@ pub(super) fn fit_of(
     // while none of them is viewing.
     let owners = viewers.iter().any(|v| v.guest.is_none());
     for v in viewers.iter().filter(|v| !owners || v.guest.is_none()) {
-        let screen = v.screen()?;
-        let (w, h) = (screen.width, screen.height);
+        let [w, h] = v.shows(made)?;
         let turned = made && (source.1 > source.0) != (h > w);
         let screen = if turned { (h, w) } else { (w, h) };
-        let fps = v.offer.max_fps.clamp(1, max_fps);
+        let fps = v.max_fps().clamp(1, max_fps);
         let limit = frames::size_limit(source, Some(screen), fps)?;
         // The most of the source's shape the limit holds, whatever size a
         // capture that scales itself is now.

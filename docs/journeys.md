@@ -213,6 +213,14 @@ studio is an example computer, laptop an example device.
   wake`): then it is tried again until the computer answers or the wake
   gives up, up to 2 min, saying "Waiting for studio to wake…" and how
   long ago it was asked ([running.rs], [waking.rs]).
+- **How long:** the app and the viewer listen to the local network from
+  their start, and the decoder opens while the computer answers, so the
+  click is followed by the connection at once. A tab or window says its
+  size in the session's first word, and the computer sends a picture that
+  size from the first frame. On the stand-in fleet a new viewer window had
+  its first picture 0.45 s after it started, where 0.1.0 took 1.7 s, 1.25
+  s of it waiting for a local network answer it already had a place
+  without ([ways.rs]).
 - **Fails:** [When It Fails](#when-it-fails).
 
 ### Nearby, Over Tailscale, and Away
@@ -346,6 +354,10 @@ studio is an example computer, laptop an example device.
   owner's desktop, and keeps the last arrangement read while it cannot
   ask again; one it never could read is left to right in the kernel's
   order (`system/arrange.rs`).
+- **Switching:** another monitor of the same size changes the picture in
+  about two frames (30 to 40 ms on the stand-in fleet) where the computer
+  reads both into the same memory (X11); elsewhere, and between monitors of
+  different sizes, its encoder opens again, a pause of 0.15 to 0.8 s.
 - **All Monitors:** offered wherever more than one monitor is lit, by
   every host, the system service included at the sign-in and lock screens
   (`system/console.rs`): the monitors at their places on one grid of
@@ -403,8 +415,23 @@ studio is an example computer, laptop an example device.
   under More. A tablet's Full Screen hides the strip until **Exit Full
   Screen**; a phone is always full.
 - **Resizing and turning:** a picture at another size is drawn through
-  the sharp filter, one pixel on one pixel where it fits. An added screen
+  the sharp filter, one pixel on one pixel where it fits. The computer
+  sends no more than the tab or window draws: half a second after a
+  resize settles, the picture is made that size (an encoder opened beside
+  the one in use, so the picture does not stop), and a plain window that
+  follows the picture asks for the most it grows to. Moving the app's
+  window to another display tells its computers that display's size,
+  scale and refresh rate, as the viewer's window does. An added screen
   is this device's size; turning the device turns it, windows kept.
+- **Out of sight:** a tab behind another, the app minimized or hidden in
+  the tray, and a minimized viewer window are sent no picture: the
+  computer stops capturing and encoding for them, and the session, its
+  sound and clipboard stay. Coming back shows the last picture for a
+  frame or two, then a fresh one (the computer hears of it 9 ms after the
+  click, and its keyframe is there about 25 ms later on the stand-in
+  fleet). In 0.1.0 a hidden tab went on streaming 60 frames a second, and
+  the app decoded them for nobody: the app drew 220% of a core with the
+  tab in front and 9% with it hidden, its computer 4% and 0.
 - **A smaller picture on purpose:** Games (about 1080p above 60 frames a
   second), a lower rung on a slow link, or all monitors fitted to the
   encoder send a picture smaller than the computer's screen. It is drawn
@@ -452,7 +479,12 @@ studio is an example computer, laptop an example device.
   what Work or Games gives up before choosing, and what each aims at: the
   presets for motion 120 frames a second at 1080p, those for reading 60 at
   up to 4K (the host holds a picture above 60 to 1080p). A pick folds the bar and a
-  notice names it; another pick undoes it.
+  notice names it; another pick undoes it. It takes effect without
+  connecting again: the computer steers to it and changes its encoder at
+  the next keyframe where the size changes, and the other devices see no
+  one leave and come back. In 0.1.0 each pick connected again: "Connecting
+  to studio…" flashed in a tab, and over an 80 ms round trip the picture
+  stopped for a quarter of a second.
 - **What it tells, in three kinds** ([kit.rs], brand/README.md, "Notice
   and Banner"): a **state** that needs nothing (the picture turned down,
   Guest Watching, an added screen) is a mark or chip on the bar and never
@@ -1198,7 +1230,11 @@ picture stays under the core's quiet banner ([ended.rs] `quiet_banner`):
 answers, what you type or press is dropped, never sent late.", and
 **Disconnect**. The Session Bar's lamp turns amber with "No Answer" in
 place of the Meter and the delay, which would be stale; so does a tab's
-lamp. At 30 s the session counts as lost and reconnects.
+lamp. From 3 s the device also tries a fresh connection to the computer
+every 2 s, keeping the old one: if the computer answers it while the
+session still hears nothing, the session reconnects at once ([net/mod.rs]
+`PROBE_AFTER`); a computer that stalled and came back keeps its session.
+At 30 s the session counts as lost and reconnects.
 
 **While a session that worked is down**, the last picture stays under a
 banner the core makes ([reconnecting.rs], [ended.rs] `reconnecting_banner`):

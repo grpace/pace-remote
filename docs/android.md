@@ -92,7 +92,9 @@ monitors. This section is what is particular to Android.
   function keys and Paste. The **typing preview** over it is a text field:
   tap or drag the caret (or swipe the space bar), select, delete or type
   over a selection, and the computer's field follows. **Hide** at its end
-  hides the text (for a password). **Terminal Keyboard**, remembered per
+  hides the text (for a password) and asks the keyboard for a password
+  field's: no suggestions, autocorrect or capitals, and nothing learned,
+  so every key arrives as pressed. **Terminal Keyboard**, remembered per
   computer, turns correction off and sends every key at once.
 - **A hardware keyboard or mouse** works as on a computer, whatever has the
   focus on screen: every mouse button, side buttons included, a wheel in

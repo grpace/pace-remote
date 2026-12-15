@@ -138,7 +138,7 @@ final class KeyboardField: UITextView, UITextViewDelegate {
             guard terminal != oldValue else { return }
             applyTraits()
             apply(typing.setTerminal(on: terminal))
-            if isFirstResponder { reloadInputViews() }
+            traitsChanged()
         }
     }
 
@@ -149,8 +149,8 @@ final class KeyboardField: UITextView, UITextViewDelegate {
         didSet {
             guard previewHidden != oldValue else { return }
             applyTraits()
-            if isFirstResponder { reloadInputViews() }
             apply(typing.setHidden(hidden: previewHidden))
+            traitsChanged()
         }
     }
 
@@ -225,9 +225,15 @@ final class KeyboardField: UITextView, UITextViewDelegate {
         smartInsertDeleteType = .no
         // Never offered to Writing Tools or other apps' services.
         if #available(iOS 18.0, *) { writingToolsBehavior = .none }
+        // Hidden typing is most often a password, and the Terminal
+        // Keyboard sends every key as it goes: both arrive exactly as
+        // pressed, with no capital the keyboard chose. Hidden typing is
+        // secure entry too: only that stops the keyboard's "." after two
+        // spaces, and its learning what was typed.
+        isSecureTextEntry = previewHidden && !terminal
         if terminal || previewHidden {
             autocorrectionType = .no
-            autocapitalizationType = terminal ? .none : .sentences
+            autocapitalizationType = .none
             spellCheckingType = .no
             inlinePredictionType = .no
             keyboardType = terminal ? .asciiCapable : .default
@@ -238,6 +244,17 @@ final class KeyboardField: UITextView, UITextViewDelegate {
             inlinePredictionType = .default
             keyboardType = .default
         }
+    }
+
+    /// The keyboard that is up takes the new traits. Its Shift was set
+    /// for the old ones (a capital to start a sentence), and stays until
+    /// it reads the field again: told the text changed, it does, so a
+    /// password typed after Hide starts with the letter pressed.
+    private func traitsChanged() {
+        guard isFirstResponder else { return }
+        reloadInputViews()
+        inputDelegate?.textWillChange(self)
+        inputDelegate?.textDidChange(self)
     }
 
     /// How the field is drawn: seen and editable, its text, caret and

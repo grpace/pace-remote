@@ -24,7 +24,7 @@ impl<'a> View<'a> {
                 let [w, h] = pace_client::monitors::stands_for(&list, [info.width, info.height]);
                 (w, h)
             });
-        shell.show(args, info, stands);
+        let asked = shell.show(args, info, stands);
         // Taken apart in the order the old window's setup made them, so that
         // an early return drops them in Vulkan's order too (the reverse).
         let sdl = shell.opening.sdl;
@@ -227,6 +227,12 @@ impl<'a> View<'a> {
             touch_sized: (0, 0, 0.0),
             fullscreen: false,
             keyboard_grab: false,
+            asked_size: Some(asked),
+            quiet_retry: None,
+            sized_by_person: false,
+            size_choice: None,
+            size_read: false,
+            filled: true,
             relative: false,
             motion_rest: (0.0, 0.0),
             wheel_rest: (0.0, 0.0),
@@ -269,6 +275,11 @@ impl<'a> View<'a> {
             sdl,
         };
         view.host_name = view.shown(info);
+        // Capture Keys was on in the app's tab it came from (Pop Out).
+        if view.args.capture_keys {
+            view.keyboard_grab = true;
+            view.canvas.window_mut().set_keyboard_grab(true);
+        }
         Ok(view)
     }
 

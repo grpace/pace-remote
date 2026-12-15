@@ -229,21 +229,40 @@ pub fn quiet_banner(host: String, silent_ms: u64) -> Option<ReconnectingBanner> 
     quiet(std::time::Duration::from_millis(silent_ms)).then(|| ReconnectingBanner {
         title: said.title,
         body: said.detail,
-        buttons: vec![disconnect()],
-        attempting: String::new(),
+        // Reconnect Now: a computer that restarted, or a link that moved,
+        // need not wait out the connection's timeout
+        // (`Session::reconnect_now`).
+        buttons: vec![
+            disconnect(),
+            button(SessionAct::ReconnectNow, "Reconnect Now", false),
+        ],
+        attempting: "Connecting…".to_owned(),
         chip: "No Answer".to_owned(),
         not_sent: format!("Not sent: nothing is arriving from {host}."),
         not_sent_detail: "What you type until it answers isn't sent.".to_owned(),
     })
 }
 
-/// The words of a session that is reaching `host` at `address` (empty for
-/// a guest's, whose computer has no address of its own to show): what a
-/// desktop shows while its session starts.
-pub fn connecting(host: &str, address: &str) -> crate::SessionState {
+/// The words of a session that is reaching `host`, with `how` under them
+/// (`reached`, or what the computer is waiting for): what a device shows
+/// while its session starts.
+pub fn connecting(host: &str, how: &str) -> crate::SessionState {
     crate::SessionState::Connecting {
         title: format!("Connecting to {host}…"),
-        message: address.to_owned(),
+        message: how.to_owned(),
+    }
+}
+
+/// How a computer is being reached, as the line under Connecting says it:
+/// never its address and port, which a person can do nothing with.
+pub(crate) fn reached(way: pace_network::reach::Way) -> &'static str {
+    use pace_network::reach::Way;
+    match way {
+        Way::Tailscale => "Over Tailscale.",
+        Way::BuiltIn => "Over the built-in Tailscale.",
+        Way::Lan => "On the local network.",
+        Way::Open => "Over the internet.",
+        Way::Given => "",
     }
 }
 

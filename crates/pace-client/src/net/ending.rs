@@ -521,6 +521,20 @@ fn lost(error: &quinn::ConnectionError, target: &str, options: &Options) -> Endi
                 .offering(Step::OpenAgainBeside)
                 .about(Trouble::Chosen);
             }
+            // This device opened the computer again, in another window or
+            // app: nothing went wrong, and opening it here again is the
+            // way back (docs/protocol.md, code 2).
+            if code == 2 {
+                return Ending::new(
+                    EndKind::Closed,
+                    "This device opened it again, so the session moved there. Open Again \
+                     brings it back here.",
+                    false,
+                )
+                .titled(format!("{target} is open in another window"))
+                .offering(Step::OpenAgain)
+                .about(Trouble::Chosen);
+            }
             // This device is no longer admitted there: told as it
             // happens (6), or after a removed device was told (4).
             if code == 6 || (code == 4 && said == pace_network::exchange::REMOVED_REASON) {

@@ -1252,11 +1252,13 @@ final class SessionModel: ObservableObject, Identifiable {
         session?.tryAgain()
     }
 
+    /// Reconnect Now, on the Reconnecting banner or the Waiting one: the
+    /// core tries at once, or lets go of a connection nothing arrives on.
     func reconnectNow() {
         if case let .reconnecting(banner, _) = phase {
             phase = .reconnecting(banner, next: Date())
         }
-        session?.resume()
+        session?.reconnectNow()
     }
 
     /// Something was typed. While reconnecting, or while nothing arrives

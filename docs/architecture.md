@@ -402,7 +402,7 @@ owns one number, the target for everything the session sends, between `min-bitra
 
 **No picture.** The capture thread counts grabs and encodes until a frame goes out. After 3 s
 a watchdog says which stage is producing nothing, in the log and in `host_stats`'s
-`no_picture`, and the viewer shows "No Picture From <host>" with what to do.
+`no_picture`, and the viewer shows "No picture from <host>" with what to do.
 
 **Outages and reconnects** (`pace_network::reconnect`):
 
@@ -1345,7 +1345,12 @@ The desktop app shows screens in its own window, as tabs or side by side
   exists.
 - **Input.** After each frame, the app says where each picture was drawn and which has the
   keyboard. Keys and pointer events go to the session as they arrive. Keys, the clipboard, sound
-  and controllers go to the screen last clicked.
+  and controllers go to the screen last clicked. What the app draws over a picture (the Session
+  Bar, its handle, the picture state's chip, a notice) is listed with it, and a click there never
+  reaches the computer.
+- **Full Screen** is the app's own window: `ViewportCommand::Fullscreen` with that screen alone in
+  it, the sidebar and the strip away, its session untouched (`Workspace::full`). It ends with what
+  it shows: the tab closed or put behind another, or the system's own way out.
 
 ### The Viewer Window
 
@@ -1418,6 +1423,16 @@ rules:
    would be, keeping its shape, and a window keeps that screen's size, so choosing Games does not
    leave a small picture in a black tab, and a rung taken mid-session changes nothing on screen
    but the detail. A picture the host's size, or a screen made for this device, stays one to one.
+   A screen smaller than the space it is shown in is the one exception the person decides:
+   **Fit to Window** draws it as large as the space allows, keeping its shape, and **Actual Size**
+   one to one with a border, a choice remembered for each computer in the device's
+   `screens.json` (`monitors::Asked::size`) and shared by the app and the viewer. Until it is
+   made, `monitors::fills` decides: a space made for the picture (full screen, the viewer's own
+   window, sized for it) is filled, and a tab only when filling would make the picture at least
+   1.4 times as large (`FILL_FROM`), a 1280x720 screen in a 2200x1300 tab, where one to one leaves
+   a small picture in a large dark area. Either way the picture is placed once and that rectangle
+   serves the pointer too (rule 4), and a picture shown larger goes through the sharp filter
+   below.
 
 **A host whose resolution changes.** The capture notices, holds the change until the capture thread
 has dropped the encoder, then takes the new size from the pixels. The encoder reopens, the input

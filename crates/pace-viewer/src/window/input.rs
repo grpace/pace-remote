@@ -61,7 +61,12 @@ impl View<'_> {
         if !live && let Some(act) = not_live_input(pressable, &event, density, &mut self.redraw) {
             match act {
                 crate::session_bar::PanelAct::Leave => return ControlFlow::Break(()),
-                crate::session_bar::PanelAct::Reconnect => self.session.resume(),
+                crate::session_bar::PanelAct::Reconnect => {
+                    if self.quiet {
+                        self.quiet_retry = Some(Instant::now());
+                    }
+                    self.session.reconnect_now();
+                }
                 crate::session_bar::PanelAct::TryAgain => self.session.try_again(),
                 crate::session_bar::PanelAct::Wake => self.session.wake_computer(),
                 crate::session_bar::PanelAct::CopyForAi => {
@@ -292,6 +297,20 @@ impl View<'_> {
                 self.actions.push(Action::FollowFullScreen(false));
             }
             WindowEvent::DisplayChanged(_) => self.display_moved = true,
+            // A size this window did not ask for, in a plain window: the
+            // person resized it, and it keeps that size from now on, the
+            // picture scaled into it, whatever the computer shows next.
+            WindowEvent::Resized(w, h) => {
+                let size = (w.max(0) as u32, h.max(0) as u32);
+                if !self.fullscreen
+                    && !self.canvas.window().is_maximized()
+                    && self.asked_size.is_some_and(|asked| asked != size)
+                    && !self.sized_by_person
+                {
+                    tracing::info!("the window was resized to {w}x{h}; it keeps that size");
+                    self.sized_by_person = true;
+                }
+            }
             _ => {}
         }
     }
@@ -441,8 +460,15 @@ impl View<'_> {
             let outside = x < 0.0 || y < 0.0 || x >= w as f32 || y >= h as f32;
             self.drag_out.pointer(self.session, held_left, outside);
         }
-        // The top edge, in window units, opens the bar.
-        if y <= 1.0 {
+        // The top edge, in window units, opens the bar: in a window, a
+        // band a few units deep, since the title bar just above takes a
+        // pointer that overshoots the last row.
+        let edge = if self.fullscreen {
+            1.0
+        } else {
+            super::pointer::WINDOW_TOP_EDGE
+        };
+        if y <= edge {
             self.pointer.on_edge_since.get_or_insert_with(Instant::now);
         } else {
             self.pointer.on_edge_since = None;
@@ -507,6 +533,21 @@ impl View<'_> {
             return;
         }
         if down && !relative && self.press_notice(ox, oy) {
+            return;
+        }
+        // The picture state's chip opens the bar, where its mark stays;
+        // the computer hears neither the press nor its release.
+        if down
+            && !relative
+            && !self.bar.is_open()
+            && self.state_chip.is_some_and(|r| r.contains(ox, oy))
+        {
+            if mouse_btn == MouseButton::Left {
+                self.bar.open(Opened::Pointer);
+                self.bar.point(ox, oy);
+                self.redraw = true;
+            }
+            self.notice_pressed = true;
             return;
         }
         // Ctrl+Alt+Shift and a click on the picture: from every

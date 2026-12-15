@@ -309,8 +309,15 @@ impl App {
         }
         for r in &rows {
             let name = &r.member.name;
-            // One verb for a screen, as every menu and the palette say it.
-            let label = format!("Open {}", r.member.shown());
+            // One verb for a screen, as every menu and the palette say it;
+            // one already open here is shown, not opened again.
+            let open_here = self.work.screen_of(name).is_some()
+                || self.sessions.get(name).is_some_and(|s| !s.state.over());
+            let label = if open_here {
+                format!("Show {}", r.member.shown())
+            } else {
+                format!("Open {}", r.member.shown())
+            };
             let ready = r.status.answers() || r.status.in_session();
             let row = MenuRow::new(&label)
                 .icon(Icon::Desktop)

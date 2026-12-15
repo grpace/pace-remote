@@ -958,7 +958,7 @@ PACE_NO_AUDIO=1 DISPLAY=:95 SDL_VIDEODRIVER=x11 pace open 127.0.0.1:47920 --wind
 `PACE_FAIL_SCREEN` in a host's environment makes a screen a viewer asks
 for fail to be made: `make` every one, `remake` only one made again for a
 screen that turned or changed size. The viewer should then get a black
-picture, **No Picture From** the host with the reason and **Try Again**,
+picture, **No picture from** the host with the reason and **Try Again**,
 and never one of the host's own monitors; blanked monitors should stay
 blank. `pace doctor screen --size 2420x1668 --then 1668x2420` shows the
 same without a viewer. `only` makes an X11 host behave as a Mac with no

@@ -91,6 +91,11 @@ impl View<'_> {
                         Notice::owned(vec![format!("{}: {}", preset.name(), preset.says())]);
                 }
             }
+            Action::Size(size) => {
+                self.size_choice = Some(size);
+                self.session.set_picture_size(size);
+                self.redraw = true;
+            }
             // Kept by the bar.
             Action::PictureMenu => {}
             Action::CopyForAi => {
@@ -329,12 +334,6 @@ impl View<'_> {
         };
         if want == self.fullscreen {
             return ControlFlow::Continue(false);
-        }
-        // Full screen that began in the app's tab ends back in
-        // that tab, as it came.
-        if !want && self.args.from_tab && crate::report::watched() {
-            self.docked = true;
-            return ControlFlow::Break(());
         }
         self.fullscreen = want;
         tracing::info!(

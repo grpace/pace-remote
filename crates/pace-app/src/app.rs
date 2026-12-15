@@ -189,9 +189,11 @@ pub enum Dialog {
     },
     /// Leave the Fleet, while still a member: asked first.
     LeaveFleet,
-    /// Closing to tray on Wayland while active sessions or file transfers are
-    /// open destroys the window and ends them: ask before hiding.
-    ConfirmHide,
+    /// Closing the window would end what is open: the screens in tabs,
+    /// and when it quits (`quit`), or hides on Wayland, which destroys the
+    /// window, the terminals and file transfers too. Asked first, with
+    /// Keep Open the default.
+    ConfirmClose { quit: bool },
     /// Rename on a terminal tab: the tab, and the name being typed.
     RenameShell { tab: u64, name: String },
     /// Quick Look at a file in a Files tab.
@@ -1111,6 +1113,9 @@ impl eframe::App for App {
             self.refresh_soon(&[RefreshKind::Probe]);
         }
         self.was_focused = focused;
+        // Full Screen shows one screen alone: it ends with what it shows.
+        self.follow_full_screen(&ctx);
+        let full = self.work.full.is_some();
         let p = theme::palette(&ctx);
         {
             let window = self.taps.window();
@@ -1167,7 +1172,9 @@ impl eframe::App for App {
                 // behind it.
                 if guest_tabs {
                     self.tab_keys(&ctx);
-                    self.strip_panel(ui);
+                    if !full {
+                        self.strip_panel(ui);
+                    }
                 }
                 if guest_tabs && self.work.open {
                     egui::CentralPanel::no_frame()
@@ -1205,23 +1212,27 @@ impl eframe::App for App {
                     d.insert_temp(egui::Id::unique("screen-in-front"), screen_in_front)
                 });
                 let pad = space::S3;
-                egui::Panel::left("nav")
-                    .exact_size(sidebar_width(&ctx).1)
-                    .resizable(false)
-                    .show_separator_line(false)
-                    .frame(
-                        egui::Frame::new()
-                            .fill(p.sunken)
-                            // Its first row is the title bar's.
-                            .inner_margin(Margin {
-                                left: pad as i8,
-                                right: pad as i8,
-                                top: 0,
-                                bottom: pad as i8,
-                            }),
-                    )
-                    .show(ui, |ui| self.sidebar(ui));
-                self.strip_panel(ui);
+                // In Full Screen the screen is all there is: no sidebar,
+                // no strip.
+                if !full {
+                    egui::Panel::left("nav")
+                        .exact_size(sidebar_width(&ctx).1)
+                        .resizable(false)
+                        .show_separator_line(false)
+                        .frame(
+                            egui::Frame::new()
+                                .fill(p.sunken)
+                                // Its first row is the title bar's.
+                                .inner_margin(Margin {
+                                    left: pad as i8,
+                                    right: pad as i8,
+                                    top: 0,
+                                    bottom: pad as i8,
+                                }),
+                        )
+                        .show(ui, |ui| self.sidebar(ui));
+                    self.strip_panel(ui);
+                }
                 let front = self.work.open && !self.work.tabs.is_empty();
                 egui::CentralPanel::no_frame()
                     .frame(egui::Frame::new().fill(p.sunken))
@@ -1387,15 +1398,17 @@ impl App {
     /// but the desktop has none, or when Settings says Quit Pace Remote,
     /// closing quits. The tray's menu follows the computers.
     fn keep_in_tray(&mut self, ctx: &egui::Context) {
-        let quiet = !self.quitting
-            && self.settings.close_action == CloseAction::Tray
+        let to_tray = self.settings.close_action == CloseAction::Tray
             && (self.tray.is_some() || !self.settings.tray_icon);
-        if quiet && ctx.input(|i| i.viewport().close_requested()) {
-            ctx.send_viewport_cmd(egui::ViewportCommand::CancelClose);
-            let live_work = !self.work.tabs.is_empty() || self.work.transfers.running() > 0;
-            if crate::input::WindowLifecycle::is_wayland() && live_work {
-                self.dialog = Some(Dialog::ConfirmHide);
-            } else {
+        if !self.quitting && ctx.input(|i| i.viewport().close_requested()) {
+            // The window's close, Alt+F4 meant for a computer, Cmd+W: what
+            // would end is asked about first, the same on every system.
+            let (computers, transfers) = self.closing_ends(!to_tray);
+            if !computers.is_empty() || transfers > 0 {
+                ctx.send_viewport_cmd(egui::ViewportCommand::CancelClose);
+                self.dialog = Some(Dialog::ConfirmClose { quit: !to_tray });
+            } else if to_tray {
+                ctx.send_viewport_cmd(egui::ViewportCommand::CancelClose);
                 self.hide(ctx);
             }
         }
@@ -1445,6 +1458,18 @@ impl App {
     /// icon stays, the one way back to the window.
     pub fn hide(&mut self, ctx: &egui::Context) {
         self.hidden = true;
+        // A screen nobody can see is not kept streaming: hidden, its
+        // session ends, on every system (Wayland's hiding closes them all
+        // anyway). Terminals and transfers go on where the window stays.
+        self.leave_full_screen();
+        while let Some(index) = self
+            .work
+            .tabs
+            .iter()
+            .position(|t| t.kind() == crate::workspace::Kind::Screen)
+        {
+            self.close_tab(index, false);
+        }
         if crate::input::WindowLifecycle::is_wayland() {
             self.save_settings();
             self.env.lifecycle.stash_tray(self.tray.take());
@@ -1468,6 +1493,30 @@ impl App {
         ctx.send_viewport_cmd(egui::ViewportCommand::Minimized(false));
         ctx.send_viewport_cmd(egui::ViewportCommand::Focus);
         self.refresh_soon(&[RefreshKind::Probe]);
+    }
+
+    /// What closing the window would end: the computers whose screens (and,
+    /// when it quits or on Wayland, terminals and files) are open in tabs,
+    /// by their names, and how many file transfers would stop.
+    pub fn closing_ends(&self, quit: bool) -> (Vec<String>, usize) {
+        let all = quit || crate::input::WindowLifecycle::is_wayland();
+        let mut computers: Vec<String> = Vec::new();
+        for tab in &self.work.tabs {
+            let ends = match tab.screen() {
+                Some(screen) => !screen.over(),
+                None => all,
+            };
+            let name = self.shown_of(tab.member().trim_end_matches(" (Guest)"));
+            if ends && !computers.contains(&name) {
+                computers.push(name);
+            }
+        }
+        let transfers = if all {
+            self.work.transfers.running()
+        } else {
+            0
+        };
+        (computers, transfers)
     }
 
     /// Quits: the window closes and the app with it.

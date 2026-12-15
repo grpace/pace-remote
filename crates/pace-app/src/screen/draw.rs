@@ -17,6 +17,10 @@ const BAR_REST: Duration = Duration::from_millis(120);
 const BAR_BAND_REST: Duration = Duration::from_millis(600);
 /// How long it stays after the first picture.
 const BAR_FIRST: Duration = Duration::from_secs(3);
+/// How long where the bar stood calls it back after it went away: long
+/// enough to find it again on the way back to it, not so long that work
+/// near the top of the computer's screen keeps calling it.
+const BAND_KEPT: Duration = Duration::from_secs(3);
 /// How long the place a finger lifted from counts as the pointer's.
 const TOUCH_LINGER: Duration = Duration::from_millis(800);
 /// The Meter's width: four bars, each 2 wide and 2 apart.
@@ -120,6 +124,11 @@ impl Screen {
         if focus || response.clicked() || response.drag_started() {
             response.request_focus();
         }
+        // A press on the picture gives it the keys back from a bar opened
+        // from the keyboard.
+        if response.clicked() || response.drag_started() {
+            self.bar_keys = false;
+        }
         if response.has_focus() {
             // Every key is the computer's: none moves the focus.
             ui.memory_mut(|m| {
@@ -152,7 +161,8 @@ impl Screen {
             theme::Motion::Enter,
         );
         let zoom = (self.texture.is_some() && self.full != [0, 0]).then(|| {
-            let (view, exact) = place(self.full, area, ppp);
+            self.filled = self.fills(area, ppp);
+            let (view, exact) = place(self.full, area, ppp, self.filled);
             // Zoomed in, the picture is drawn larger and the part that
             // shows is `view`: input goes through the same rectangle.
             (view, exact, self.zoomed(view))
@@ -189,6 +199,16 @@ impl Screen {
                     ),
                 );
             }
+            // A file dragged over the window: where it goes if dropped.
+            let hovering = ctx.input(|i| !i.raw.hovered_files.is_empty());
+            if hovering && self.live() && self.allowed.is_none_or(|(_, files)| files) {
+                drop_target(
+                    ui,
+                    view.intersect(clip),
+                    &format!("Drop to send to {name}'s Downloads"),
+                );
+                ctx.request_repaint_after(Duration::from_millis(100));
+            }
             shown.picture = Some(rect);
             shown.view = Some(view);
             shown.hovered =
@@ -215,22 +235,43 @@ impl Screen {
         if !connecting && wait > 0.0 && matches!(self.link, Link::Up) {
             let mut fading = ui.new_child(egui::UiBuilder::new());
             fading.multiply_opacity(wait);
-            waiting(&mut fading, area, &self.connecting.0, "");
+            waiting(&mut fading, area, &self.connecting.0, "", false);
+        }
+        // Escape, while it connects, is Cancel (docs/journeys.md): the
+        // keys are not the computer's until there is a picture.
+        let keys_here = response.has_focus() || (page && ctx.memory(|m| m.focused().is_none()));
+        if connecting && keys_here && ctx.input(|i| i.key_pressed(egui::Key::Escape)) {
+            shown.act = Some(Act::Close);
         }
         match &self.link {
             Link::Connecting => {
                 let (title, said) = &self.connecting;
                 let mut fading = ui.new_child(egui::UiBuilder::new());
                 fading.multiply_opacity(wait);
-                waiting(&mut fading, area, title, said);
+                if waiting(&mut fading, area, title, said, true) {
+                    shown.act = Some(Act::Close);
+                }
             }
             // Nothing heard for a while: the core's banner, Disconnect
             // alone.
             Link::Up if self.quiet.is_some() => {
-                if let Some(quiet) = &self.quiet
-                    && reconnect_banner(ui, below_bar, quiet, false) == Some(SessionAct::Close)
-                {
-                    shown.act = Some(Act::Disconnect);
+                // Busy while a Reconnect Now runs: the connection is
+                // given up and made again, which takes a moment where the
+                // computer answers and up to its patience where it doesn't.
+                let attempting = self
+                    .quiet_retry
+                    .is_some_and(|at| at.elapsed() < Duration::from_secs(10));
+                if let Some(quiet) = &self.quiet {
+                    match reconnect_banner(ui, below_bar, quiet, attempting) {
+                        Some(SessionAct::ReconnectNow) if !attempting => {
+                            self.quiet_retry = Some(Instant::now());
+                            if let Some(session) = &self.session {
+                                session.reconnect_now();
+                            }
+                        }
+                        Some(SessionAct::Close) => shown.act = Some(Act::Disconnect),
+                        _ => {}
+                    }
                 }
                 ctx.request_repaint_after(Duration::from_millis(250));
             }
@@ -259,7 +300,15 @@ impl Screen {
             Link::Up if !self.pictured => {
                 let mut fading = ui.new_child(egui::UiBuilder::new());
                 fading.multiply_opacity(wait);
-                waiting(&mut fading, area, &format!("Connecting to {name}…"), "");
+                if waiting(
+                    &mut fading,
+                    area,
+                    &format!("Connecting to {name}…"),
+                    "",
+                    true,
+                ) {
+                    shown.act = Some(Act::Close);
+                }
             }
             Link::Up => {}
             Link::Reconnecting {
@@ -270,7 +319,7 @@ impl Screen {
                 match reconnect_banner(ui, below_bar, banner, attempting) {
                     Some(SessionAct::ReconnectNow) => {
                         if let Some(session) = &self.session {
-                            session.resume();
+                            session.reconnect_now();
                         }
                     }
                     Some(SessionAct::Wake) => {
@@ -302,12 +351,16 @@ impl Screen {
         self.ask_main(&ctx);
         // The picture's state, while the bar that carries its mark is
         // away: a chip at the corner, never a notice over the picture.
+        self.chip_rect = None;
         if self.bar_rect.is_none()
             && let Some((state, cue)) = self.state_shown()
-            && state_chip(ui, area, state, cue)
+            && let Some((rect, clicked)) = state_chip(ui, area, state, cue)
         {
+            self.chip_rect = Some(rect);
             // A click on it opens the bar, where its mark stays.
-            self.bar_until = Some(Instant::now() + BAR_FIRST);
+            if clicked {
+                self.bar_until = Some(Instant::now() + BAR_FIRST);
+            }
         }
         self.notice_rect = None;
         if let Some((lines, until)) = self.notice.clone() {
@@ -489,6 +542,12 @@ impl Screen {
         let at_edge = at.is_some_and(|at| {
             area.x_range().contains(at.x) && at.y >= area.top() && at.y < area.top() + BAR_REACH
         });
+        if self
+            .bar_closed_at
+            .is_some_and(|at| now.duration_since(at) >= BAND_KEPT)
+        {
+            self.bar_band = None;
+        }
         let in_band = at.is_some_and(|at| self.bar_band.is_some_and(|band| band.contains(at)));
         let at_top = at_edge || in_band;
         let rest = if at_edge { BAR_REST } else { BAR_BAND_REST };
@@ -510,7 +569,13 @@ impl Screen {
             ctx.request_repaint_after(until - now);
         }
         let menu = self.bar_open && egui::Popup::is_any_open(ctx);
-        self.bar_open = on_bar || rested || menu || first;
+        let was = self.bar_open;
+        self.bar_open = on_bar || rested || menu || first || self.bar_keys;
+        if was && !self.bar_open {
+            self.bar_closed_at = Some(now);
+        } else if self.bar_open {
+            self.bar_closed_at = None;
+        }
         self.bar_open
     }
 
@@ -521,7 +586,8 @@ impl Screen {
     fn bar_handle(&mut self, ui: &mut Ui, area: Rect) {
         let ctx = ui.ctx().clone();
         let over = ctx.pointer_hover_pos().is_some_and(|at| area.contains(at));
-        if !over || self.capture || !self.pictured {
+        // Not over a banner either: it says what to do there.
+        if !over || self.capture || !self.pictured || !self.live() {
             return;
         }
         // At the picture's middle, which a wide window leaves to one side.
@@ -532,6 +598,7 @@ impl Screen {
         );
         // A target bigger than what is drawn, 12 above and below it.
         let target = pill.expand2(vec2(space::S3, space::S3));
+        self.handle_rect = Some(target);
         let r = ui.interact(
             target,
             Id::unique(("screen-bar-handle", self.id)),
@@ -565,6 +632,21 @@ impl Screen {
     pub fn hover_bar(&mut self, ui: &mut Ui, area: Rect) -> (Option<Act>, Option<Rect>) {
         let ctx = ui.ctx().clone();
         let p = theme::palette(&ctx);
+        self.handle_rect = None;
+        // Opened from the keyboard: Escape, or the shortcut again, gives
+        // the keys back to the picture.
+        if self.bar_keys
+            && !egui::Popup::is_any_open(&ctx)
+            && ctx.input_mut(|i| {
+                i.consume_key(egui::Modifiers::NONE, egui::Key::Escape)
+                    || i.consume_key(
+                        egui::Modifiers::CTRL | egui::Modifiers::ALT | egui::Modifiers::SHIFT,
+                        egui::Key::M,
+                    )
+            })
+        {
+            self.toggle_bar_keys();
+        }
         let open = self.bar_wanted(&ctx, area);
         // It arrives from the picture's top edge, traveling its last 4
         // points down, and leaves with a fade (brand/README.md, "Motion").
@@ -636,9 +718,12 @@ impl Screen {
         // The game controllers connected here, while there are some.
         let pads = crate::pads::connected();
         let has_stats = self.live() && self.stats.is_some();
+        // Full Screen, Pop Out, Capture Keys, Mute and More, less what
+        // this session has none of.
         let buttons = 5 + usize::from(choosable) + usize::from(pads > 0) + usize::from(has_stats)
             - 2 * usize::from(guest)
-            - usize::from(!self.types());
+            - usize::from(!self.types())
+            - usize::from(self.second_screen);
         let width = space::S3
             + lead_w
             + chip_w
@@ -705,13 +790,22 @@ impl Screen {
                 widgets::status_chip(ui, &chip);
             }
             ui.add_space(space::S1);
-            if !guest
-                && IconButton::new(Icon::FullScreen, &pace_client::open_words().full_screen)
+            // Opened from the keyboard: its first button takes the keys.
+            let mut first: Option<egui::Response> = None;
+            let full_label = if self.full_screen {
+                "Exit Full Screen".to_owned()
+            } else {
+                pace_client::open_words().full_screen
+            };
+            if !guest {
+                let full = IconButton::new(Icon::FullScreen, &full_label)
                     .keys(&["Ctrl", "Alt", "Shift", "F"])
-                    .show(ui)
-                    .clicked()
-            {
-                act = Some(Act::PopOut { full: true });
+                    .on(self.full_screen)
+                    .show(ui);
+                if full.clicked() {
+                    act = Some(Act::PopOut { full: true });
+                }
+                first.get_or_insert(full);
             }
             if !guest
                 && IconButton::new(Icon::External, &w.pop_out)
@@ -783,6 +877,14 @@ impl Screen {
                         act = Some(Act::Guests);
                     }
                 });
+            if self.bar_focus_due {
+                self.bar_focus_due = false;
+                match first {
+                    Some(first) => first.request_focus(),
+                    // A guest's bar: Tab reaches its buttons.
+                    None => ui.memory_mut(|m| m.surrender_focus(self.widget())),
+                }
+            }
             // Set apart: what ends the session.
             let (line, _) = ui.allocate_exact_size(vec2(size::BORDER, space::S5), Sense::hover());
             ui.painter().rect_filled(line, CornerRadius::ZERO, p.border);
@@ -1149,17 +1251,28 @@ impl Screen {
                 self.picture_open = !self.picture_open;
             }
             if self.picture_open {
+                // What each gives and gives up, under its name, before it
+                // is chosen.
                 for info in &presets {
                     let row = MenuRow::new(&info.name).check(info.preset == now);
-                    if widgets::menu_row(ui, row)
-                        .on_hover_text(&info.says)
-                        .clicked()
-                    {
+                    if widgets::menu_row(ui, row).clicked() {
                         session.set_picture_preset(info.preset);
                         self.say(vec![format!("{}: {}", info.name, info.says)]);
                         self.picture_open = false;
                         ui.close();
                     }
+                    widgets::menu_hint(ui, &info.says);
+                }
+            }
+            // A picture smaller than the tab: as large as the tab allows,
+            // or one of its pixels on one of this screen's, remembered for
+            // this computer.
+            widgets::menu_divider(ui);
+            for size in [monitors::PictureSize::Fit, monitors::PictureSize::Actual] {
+                let on = (size == monitors::PictureSize::Fit) == self.filled;
+                if widgets::menu_row(ui, MenuRow::new(size.label()).check(on)).clicked() {
+                    self.choose_size(size);
+                    ui.close();
                 }
             }
         }
@@ -1387,14 +1500,16 @@ pub(super) fn panel(
     act
 }
 
-/// The spinner and a line (plus optional detail line beneath), in the middle
-/// of `area`.
-fn waiting(ui: &mut Ui, area: Rect, title: &str, body: &str) {
+/// The spinner and a line, the detail line beneath (its place kept while it
+/// is empty, so nothing moves when it comes or goes), and with `cancel`
+/// the way out, Cancel (docs/journeys.md, "Opening a Computer"): in the
+/// middle of `area`. Whether Cancel was pressed.
+fn waiting(ui: &mut Ui, area: Rect, title: &str, body: &str, cancel: bool) -> bool {
     let ctx = ui.ctx().clone();
     let g = widgets::galley(ui, title, Type::Label, Color32::from_gray(230));
     let body_color = Color32::from_gray(175);
-    let body_galley = (!body.is_empty()).then(|| {
-        let max_w = (area.width() - space::S8).clamp(160.0, 440.0);
+    let max_w = (area.width() - space::S8).clamp(160.0, 440.0);
+    let body_galley = {
         let job = egui::text::LayoutJob::simple(
             body.to_owned(),
             theme::font(&ctx, Type::Small),
@@ -1402,12 +1517,21 @@ fn waiting(ui: &mut Ui, area: Rect, title: &str, body: &str) {
             max_w,
         );
         ui.fonts_mut(|f| f.layout_job(job))
-    });
+    };
     let side = size::LAMP + space::S2;
     let title_h = g.size().y;
     let row_h = title_h.max(side);
     let width = side + space::S3 + g.size().x;
-    let total_h = row_h + body_galley.as_ref().map_or(0.0, |b| space::S2 + b.size().y);
+    // One line's height at least, empty or not.
+    let line_h = theme::font(&ctx, Type::Small).size * 1.3;
+    let body_h = body_galley.size().y.max(line_h);
+    let button = Button::secondary("Cancel");
+    let button_h = if cancel {
+        space::S4 + theme::density(&ctx).control
+    } else {
+        0.0
+    };
+    let total_h = row_h + space::S2 + body_h + button_h;
     let top_y = area.center().y - total_h / 2.0;
     let left = area.center().x - width / 2.0;
     let cy = top_y + row_h / 2.0;
@@ -1422,11 +1546,53 @@ fn waiting(ui: &mut Ui, area: Rect, title: &str, body: &str) {
         g,
         Color32::from_gray(230),
     );
-    if let Some(bg) = body_galley {
-        let bx = area.center().x - bg.size().x / 2.0;
-        let by = top_y + row_h + space::S2;
-        ui.painter().galley(pos2(bx, by), bg, body_color);
+    let by = top_y + row_h + space::S2;
+    if !body.is_empty() {
+        let bx = area.center().x - body_galley.size().x / 2.0;
+        ui.painter().galley(pos2(bx, by), body_galley, body_color);
     }
+    if !cancel {
+        return false;
+    }
+    let bw = button.width(ui);
+    let at = Rect::from_min_size(
+        pos2(area.center().x - bw / 2.0, by + body_h + space::S4),
+        vec2(bw, theme::density(&ctx).control),
+    );
+    let mut child = ui.new_child(egui::UiBuilder::new().max_rect(at));
+    button.show(&mut child).clicked()
+}
+
+/// Where a file dragged over a picture goes: the picture outlined in the
+/// accent, and the words in a chip at its middle.
+fn drop_target(ui: &mut Ui, picture: Rect, words: &str) {
+    let p = theme::palette(ui.ctx());
+    ui.painter().rect_filled(
+        picture,
+        CornerRadius::ZERO,
+        Color32::BLACK.gamma_multiply(0.35),
+    );
+    ui.painter().rect_stroke(
+        picture.shrink(space::S1),
+        corner(radius::CARD),
+        Stroke::new(2.0, p.accent),
+        StrokeKind::Inside,
+    );
+    let g = widgets::galley(ui, words, Type::Label, p.text);
+    let chip = Rect::from_center_size(
+        picture.center(),
+        g.size() + vec2(space::S4 * 2.0, space::S3 * 2.0),
+    );
+    ui.painter().add(
+        egui::Frame::new()
+            .fill(p.surface)
+            .stroke(Stroke::new(size::BORDER, p.border_strong))
+            .corner_radius(corner(radius::CARD))
+            .shadow(p.float_shadow(false))
+            .paint(chip),
+    );
+    ui.painter()
+        .galley(chip.center() - g.size() / 2.0, g, p.text);
 }
 
 /// A session's banner across the top of `area` (`pace_client`'s, while it
@@ -1547,7 +1713,12 @@ fn state_mark(
 /// on the bar's surface: where the bar's mark is while the bar is away.
 /// Over the picture, it takes the pointer (for its words) and a click,
 /// which opens the bar: whether it was clicked.
-fn state_chip(ui: &mut Ui, area: Rect, state: &pace_client::PictureState, cue: bool) -> bool {
+fn state_chip(
+    ui: &mut Ui,
+    area: Rect,
+    state: &pace_client::PictureState,
+    cue: bool,
+) -> Option<(Rect, bool)> {
     let p = theme::palette(ui.ctx());
     let pad = space::S2;
     let w = state_mark_width(ui, state, cue) + pad * 2.0;
@@ -1557,7 +1728,7 @@ fn state_chip(ui: &mut Ui, area: Rect, state: &pace_client::PictureState, cue: b
         vec2(w, h),
     );
     if !area.contains_rect(rect) {
-        return false;
+        return None;
     }
     ui.painter().add(
         egui::Frame::new()
@@ -1578,8 +1749,10 @@ fn state_chip(ui: &mut Ui, area: Rect, state: &pace_client::PictureState, cue: b
         let said = format!("{}\n{}", state.title, state.detail);
         widgets::tooltip(ui, &chip, &said, &[]);
     }
-    chip.on_hover_cursor(egui::CursorIcon::PointingHand)
-        .clicked()
+    let clicked = chip
+        .on_hover_cursor(egui::CursorIcon::PointingHand)
+        .clicked();
+    Some((rect, clicked))
 }
 
 /// What was done to a notice over the picture.

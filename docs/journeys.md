@@ -202,13 +202,17 @@ studio is an example computer, laptop an example device.
   "Seen 12 min ago" ([last_seen.rs]). The way is chosen per computer: the
   local network where found, then the tailnet, then a set address
   ([ways.rs]).
-- **Waiting:** "Connecting to studio…" with its address. A first
+- **Waiting:** "Connecting to studio…", then how it is reached ("Over
+  Tailscale.", "On the local network."), never its address and port,
+  with **Cancel** under it; Escape is Cancel too, since the keys are not
+  the computer's until there is a picture. The line under the words keeps
+  its place while it is empty, so nothing moves when it comes. A first
   connection waits up to 10 s for the computer to answer, starting a fresh
   handshake every 3.3 s (and again after a second when the computer says
   it is busy), and after 3 s says "Still trying. A slow or busy network
   can take a few seconds more." ([net/mod.rs] `first_connect`), so a
   tunnel's lost first handshake (WireGuard repeats it after 5 s) doesn't
-  read as a computer that is off. Cancel stays on the panel. A first connection that never worked is not retried, except while
+  read as a computer that is off. A first connection that never worked is not retried, except while
   this device is waking it (a Wake from any of its programs, or `pace
   wake`): then it is tried again until the computer answers or the wake
   gives up, up to 2 min, saying "Waiting for studio to wake…" and how
@@ -282,7 +286,7 @@ studio is an example computer, laptop an example device.
   owes the first picture from the moment the session starts, so a capture
   that never finishes its first look is said after 3 s like one that
   stops later. With nothing to
-  show: "No Picture From studio", the reason, **Try Again** where asking
+  show: "No picture from studio", the reason, **Try Again** where asking
   again can help; its title, words and buttons are the core's for every
   app ([session.rs] `no_picture`).
 - **Breaks under:** a primary that isn't leftmost; a desktop with no
@@ -363,7 +367,7 @@ studio is an example computer, laptop an example device.
   is using the computer. Whoever is at the computer keeps its keyboard and
   mouse, shared with the devices by design; blanking and One Screen change
   only what its monitors show, and nothing at the desk ends a session. An added screen is never stood in for: when it
-  can't be made (a turn, after sleep), "No Picture From studio" and **Try
+  can't be made (a turn, after sleep), "No picture from studio" and **Try
   Again**; after a drop it is kept 60 s. A Mac with no screen lit asks
   **Use This Device as studio's Only Screen?**
 - **One Screen fails:** a computer that can't (monitors that are parts of
@@ -398,13 +402,31 @@ studio is an example computer, laptop an example device.
 - **Today:** **Full Screen** (Ctrl+Alt+Shift+F, the bar, a tab's menu, a
   Mac's green button) fills the monitor the window is on, every key going
   to the computer; the top edge brings the Session Bar, and the first time
-  a notice says how to leave. **Add a Screen This Size** is offered once
+  a notice says how to leave. From the app's tab it is the app's own
+  window that goes full screen, the sidebar and the tabs away, the same
+  session going on: no new connection and no other window, in and out at
+  once, and back in the tab as it was (Capture Keys as before). In 0.1.0
+  it closed the tab and opened the viewer's window with a new session,
+  2.4 s each way with the Fleet page between. **Pop Out** (Ctrl+Alt+Shift+B)
+  is the viewer's own window, still a new session, which keeps what the
+  tab had on: muted, the clipboard choice, Capture Keys, a second screen.
+  **Add a Screen This Size** is offered once
   per computer when the shapes differ. **Move Window to Next Monitor** is
   under More. A tablet's Full Screen hides the strip until **Exit Full
   Screen**; a phone is always full.
 - **Resizing and turning:** a picture at another size is drawn through
-  the sharp filter, one pixel on one pixel where it fits. An added screen
-  is this device's size; turning the device turns it, windows kept.
+  the sharp filter, one pixel on one pixel where it fits. A viewer window
+  the person resized keeps that size when the computer shows another
+  monitor or all of them; one the viewer sized follows the picture. An
+  added screen is this device's size; turning the device turns it,
+  windows kept.
+- **A smaller screen than the space:** a 1280x720 computer in a large tab
+  is drawn as large as the tab when it would grow by 1.4 times or more,
+  and in full screen and the viewer's window always; otherwise one to one,
+  sharpest, with a border. **Fit to Window** and **Actual Size**, under the
+  Session Bar's More, choose for each computer, in the app and the viewer
+  alike ([monitors.rs] `fills`). In 0.1.0 a smaller screen was a small
+  picture in a large black tab, with no way to fill it.
 - **A smaller picture on purpose:** Games (about 1080p above 60 frames a
   second), a lower rung on a slow link, or all monitors fitted to the
   encoder send a picture smaller than the computer's screen. It is drawn
@@ -422,6 +444,17 @@ studio is an example computer, laptop an example device.
   Ctrl+Alt+Shift+M, or a controller's Back and Start held; its rows are in
   [Screens](using.md#screens). Phones: a pill that rests out of sight a
   few seconds after the last touch, and stays while a screen reader is on.
+  In the app, Ctrl+Alt+Shift+M gives the bar's first button the keyboard
+  (Tab walks the rest, Escape gives the keys back to the picture); in
+  0.1.0 it went to the computer. A click on the handle or on the picture
+  state's chip (Lower Quality) opens the bar and never reaches the
+  computer; in 0.1.0 it clicked the computer's screen under them too. The
+  handle hides while a banner says something there. Where the bar stood
+  calls it back for 3 s after it went, not for good, so work along the top
+  of the computer's screen doesn't keep calling it. A viewer window opens
+  it from a band 6 units deep at its top, since the title bar above takes
+  a pointer that overshoots the last row. Each tile of Show All Side by
+  Side has its own bar.
 - **While a menu is open** (More, Monitors, Picture, Statistics), the
   desktop bar stays wherever the pointer goes, so the way into the menu
   can cross its dividers and padding; it leaves once the menu closes
@@ -430,6 +463,10 @@ studio is an example computer, laptop an example device.
   keyboard. The 0.1.0 viewer closed the bar as the pointer crossed the
   More menu's first divider, which made the menu unusable; the app's
   Picture row closed its menu instead of opening the presets in place.
+- **The More menu's Picture list** says under each preset what it gives
+  and gives up, before one is chosen, in the app and the viewer; then
+  Fit to Window and Actual Size. The viewer's Monitors map numbers its
+  tiles as its rows name them.
 - **Which buttons, in what order** ([bar.rs], `session_bar`): the core
   decides for every phone and tablet, and a controller's focus walks the
   same order. Held in the hand, Keyboard and Trackpad lead. Stood up like a
@@ -668,7 +705,12 @@ studio is an example computer, laptop an example device.
   device at a time, never a guest's, and a computer running the system
   service too, made by its owner's helper in their session
   ([microphone.rs]); a Mac needs `sudo pace share microphone on` once, and
-  Windows says it needs a signed driver.
+  Windows says it needs a signed driver. In the app the screen in front is
+  heard while its window shows, whichever window has the keyboard, as in
+  the viewer: a call or a video there goes on while another program is
+  used here. One behind another tab or a page, or in a window minimized
+  or hidden, is not. In 0.1.0 the app went quiet whenever another window
+  took the keyboard.
 - **Same everywhere:** what mute, the microphone and a computer with no
   sound say, and when the microphone starts and stops recording, are the
   core's for every app ([said.rs] `Moment`, [microphone.rs]
@@ -690,7 +732,9 @@ studio is an example computer, laptop an example device.
   window has the focus: text, and images up to 32 MiB; a copy over 256 KiB
   crosses only when pasted, and is gone after the session ([share.rs]).
   Files over SFTP in a tab or panel ([remote_files.rs]); a drop on a
-  screen lands in its Downloads; a drag past the edge becomes one here.
+  screen lands in its Downloads, and in the app a file dragged over the
+  picture outlines it with "Drop to send to studio's Downloads"; a drag
+  past the edge becomes one here.
   Transfers carry on after a drop; Delete asks, and skips the trash. A
   canceled transfer removes the file it was on: **Try Again** sends what
   didn't arrive, starting that file over.
@@ -1143,6 +1187,17 @@ studio is an example computer, laptop an example device.
 
 ### Leaving, and Being Removed
 
+- **Closing the app's window:** with screens open in tabs, closing the
+  window (its button, Alt+F4 meant for the computer, Cmd+W) asks first,
+  with **Keep Open** the default: "Quit Pace Remote? This disconnects
+  studio and server." where closing quits (no tray, or Settings says
+  Quit), "Hide Pace Remote?" where it goes to the tray. Hiding ends the
+  screens' sessions on every system, since nobody sees them; terminals and
+  file transfers go on, except on Wayland, where hiding closes the window
+  and the question says so. Quitting asks about terminals and transfers
+  too. The tray's own Quit asks nothing. In 0.1.0 closing quit with no
+  question where there was no tray, and a hidden window kept every
+  screen streaming except on Wayland.
 - **Today:** **Leave the Fleet…** asks first ([flows/mod], `leave_ask`),
   stops sharing and sets the fleet's files and keys aside; on the only
   admin device the fleet key goes with it. A fleet of this device alone
@@ -1189,14 +1244,20 @@ network, or at the address set for it ([ways.rs]).
 | Another of theirs disconnected this one | "laptop disconnected this device" | Close, **Open Again** |
 | Someone at the computer disconnected it | "Someone at studio disconnected this device": it doesn't reconnect by itself | Close, Open Again (neither the main one) |
 | The computer turned it away | "studio turned this device away", with its reason | Close |
+| This device opened it again, in another window or program (close code 2) | "studio is open in another window": "This device opened it again, so the session moved there. Open Again brings it back here." An idle lamp, never a failure's, and no Copy for AI | Close, **Open Again** |
 | The session failed on the computer (capture, the encoder), or its picture could not open (a GPU that did not answer within seconds: the reason says it is nearly out of memory and what frees it) | "studio stopped the session", with its reason, for a guest as for a member, never "Connecting…" left waiting | Close, **Try Again** |
 | A bug | "The session with studio stopped": "A bug in Pace Remote stopped it…" | Close, **Open Again** |
 
 **While nothing arrives** from a session that is up, after 2 s, the last
 picture stays under the core's quiet banner ([ended.rs] `quiet_banner`):
 **Waiting for studio…**, "Nothing has arrived from it for 4 s. Until it
-answers, what you type or press is dropped, never sent late.", and
-**Disconnect**. The Session Bar's lamp turns amber with "No Answer" in
+answers, what you type or press is dropped, never sent late.",
+**Disconnect** and **Reconnect Now**, which lets go of the connection
+nothing arrives on and connects again at once (`Session::reconnect_now`):
+a computer that restarted or crashed and came back is open again in a
+moment instead of after the connection's 30 s timeout, and one still gone
+shows Reconnecting. The picture under the banner is dimmed, in the tab and
+the viewer alike. The Session Bar's lamp turns amber with "No Answer" in
 place of the Meter and the delay, which would be stale; so does a tab's
 lamp. At 30 s the session counts as lost and reconnects.
 

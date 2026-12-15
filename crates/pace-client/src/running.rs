@@ -110,14 +110,9 @@ pub(crate) fn start(
         &start.address,
         start.guest.is_some(),
     ));
-    listener.state_changed(crate::ended::connecting(
-        &shown,
-        if start.guest.is_some() {
-            ""
-        } else {
-            &start.address
-        },
-    ));
+    // How it is reached is said once it is known; an address and port
+    // mean nothing to a person.
+    listener.state_changed(crate::ended::connecting(&shown, ""));
     // Frames go to the app from a thread of their own, for the whole
     // session, so a slow listener holds up the queue of frames, not
     // the network.
@@ -311,7 +306,7 @@ pub(super) async fn run(
             }
             () = left(&mut channels.input) => return None,
         }
-        listener.state_changed(crate::ended::connecting(&called, &target));
+        listener.state_changed(crate::ended::connecting(&called, ""));
     }
     // Wherever the computer is reached: over the tailnet, or on the local
     // network (`ways`). Both lookups begin with the tailnet's own names.
@@ -354,6 +349,12 @@ pub(super) async fn run(
             });
         },
     };
+    if guest.is_none() {
+        listener.state_changed(crate::ended::connecting(
+            &called,
+            crate::ended::reached(found.way),
+        ));
+    }
     let mut options = net::Options {
         target: called,
         addr: found.addr,

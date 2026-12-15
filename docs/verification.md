@@ -1167,6 +1167,20 @@ owner's session, the iOS simulator and the Android emulator.
 
 Each ran on Linux only unless it says otherwise.
 
+- **The session controls of the desktop viewing pass:** Full Screen from
+  the app's tab in place (run on X11 under xfwm4 only: not a Mac's green
+  button and Spaces, Windows, KDE or GNOME on Wayland, a monitor at
+  another scale); the question before closing (Alt+F4 with no tray, and
+  hiding with the tray icon off, run; a real tray on KDE, Windows' system
+  tray and a Mac's menu bar item not run); Pop Out carrying mute and
+  Capture Keys (the viewer's flags seen, its sound not heard:
+  `PACE_NO_AUDIO`); the screen in front heard while another window has
+  the keyboard (not heard, for the same reason); a viewer window the
+  person resized keeping its size (X11 only); the drop target while a
+  file is dragged over a tab (X11 only, not Wayland's own drag, Windows or
+  a Mac); Reconnect Now on the phones' Waiting banner (the Android build
+  checked, not pressed in the emulator; the iPhone app not built for it).
+
 - **The protocol:** the 0.1.0 baseline
   ([protocol.md](protocol.md#13-compatibility)) between each host and each
   viewer; `pace-conform host --changes` against a Mac host and `viewer`

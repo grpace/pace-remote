@@ -276,8 +276,8 @@ pub struct Screen {
     connected_at: Instant,
     encoder: String,
     audio: Audio,
-    /// The person muted it; apart from that, only the screen that has the
-    /// keyboard is heard.
+    /// The person muted it; apart from that, only the screen in front of
+    /// a window that shows is heard.
     muted: bool,
     monitors: Option<Monitors>,
     monitors_read: Instant,
@@ -326,6 +326,31 @@ pub struct Screen {
     pub mouse_locked: bool,
     /// The More menu shows the picture presets.
     picture_open: bool,
+    /// Fit to Window or Actual Size, as chosen for this computer (`None`:
+    /// `monitors::fills` decides), read once the computer answered.
+    size_choice: Option<monitors::PictureSize>,
+    size_read: bool,
+    /// Whether it was last drawn larger than its pixels, to fill its space.
+    filled: bool,
+    /// Where the bar's handle and the picture state's chip were drawn:
+    /// the pointer is the app's there, and a click on them never reaches
+    /// the computer.
+    handle_rect: Option<Rect>,
+    chip_rect: Option<Rect>,
+    /// When the bar last went away: where it stood calls it back only for
+    /// a moment after (`BAND_KEPT`).
+    bar_closed_at: Option<Instant>,
+    /// The bar was opened from the keyboard (Ctrl+Alt+Shift+M): its first
+    /// button takes the keyboard, and it stays until Escape or a choice.
+    pub bar_keys: bool,
+    bar_focus_due: bool,
+    /// Reconnect Now was pressed on the Waiting banner, at this time: its
+    /// button is busy for the attempt.
+    quiet_retry: Option<Instant>,
+    /// This tab is the app's Full Screen, and whether Capture Keys was on
+    /// before it (full screen takes every key, as the viewer's does).
+    pub full_screen: bool,
+    capture_before_full: Option<bool>,
     /// This device's zoom of the picture (a pinch): how many times larger
     /// it is drawn, and the point of it, as fractions, in the middle of
     /// the part that shows. 1 shows it whole.
@@ -371,10 +396,11 @@ pub struct Screen {
 }
 
 /// Where a picture of `stream` pixels goes in `area`: at one stream pixel
-/// per screen pixel when it fits, else as large as fits, keeping its
-/// shape; centered, on whole screen pixels. `ppp` is screen pixels per
-/// point. Returns the rectangle in points and whether it is exact.
-pub fn place(stream: [usize; 2], area: Rect, ppp: f32) -> (Rect, bool) {
+/// per screen pixel when it fits and is not to `fill` the area, else as
+/// large as fits, keeping its shape; centered, on whole screen pixels.
+/// `ppp` is screen pixels per point. Returns the rectangle in points and
+/// whether it is exact.
+pub fn place(stream: [usize; 2], area: Rect, ppp: f32, fill: bool) -> (Rect, bool) {
     // Rounded, not cut: an area a hair under the picture's size in points
     // (903 pixels that come to 902.999) still takes the picture one to one.
     let (aw, ah) = (
@@ -382,7 +408,7 @@ pub fn place(stream: [usize; 2], area: Rect, ppp: f32) -> (Rect, bool) {
         (area.height() * ppp).round().max(1.0),
     );
     let (sw, sh) = (stream[0].max(1) as f32, stream[1].max(1) as f32);
-    let exact = sw <= aw && sh <= ah;
+    let exact = sw <= aw && sh <= ah && !fill;
     // The limiting side fills the area exactly; only the other one is
     // computed, so rounding never leaves a sliver along a full edge.
     let (w, h) = if exact {
@@ -429,11 +455,7 @@ impl Screen {
         let guest = what.guest.clone();
         // What it says until the session does.
         let member_words = member.trim_end_matches(" (Guest)").to_owned();
-        let address_words = if guest.is_some() {
-            String::new()
-        } else {
-            what.address.clone()
-        };
+
         {
             let (env, rt, control, frames) =
                 (env.clone(), rt.clone(), control.clone(), frames.clone());
@@ -463,7 +485,9 @@ impl Screen {
             full: [0, 0],
             exact: true,
             link: Link::Connecting,
-            connecting: match pace_client::connecting_state(&member_words, &address_words) {
+            // How it is reached is said once the session knows it: never
+            // an address and port, which a person can do nothing with.
+            connecting: match pace_client::connecting_state(&member_words, "") {
                 SessionState::Connecting { title, message } => (title, message),
                 _ => Default::default(),
             },
@@ -508,6 +532,17 @@ impl Screen {
             capture: false,
             mouse_locked: false,
             picture_open: false,
+            size_choice: None,
+            size_read: false,
+            filled: false,
+            handle_rect: None,
+            chip_rect: None,
+            bar_closed_at: None,
+            bar_keys: false,
+            bar_focus_due: false,
+            quiet_retry: None,
+            full_screen: false,
+            capture_before_full: None,
             live_since: None,
             drawn_at: Instant::now(),
             skipped: false,
@@ -530,6 +565,16 @@ impl Screen {
             && self.quiet.is_none()
             && self.blank.is_none()
             && self.pictured
+    }
+
+    /// Opening, before its first picture: what it says is Connecting, and
+    /// Cancel.
+    pub fn connecting(&self) -> bool {
+        match self.link {
+            Link::Connecting => true,
+            Link::Up => self.quiet.is_none() && self.blank.is_none() && !self.pictured,
+            _ => false,
+        }
     }
 
     /// Over: only Open Again or closing the tab is left.
@@ -576,6 +621,12 @@ impl Screen {
                 kind: EndKind::Full { .. },
                 ..
             } => (Lamp::Idle, "Full"),
+            // Left on purpose, by either side (opened again in another
+            // window, ended there): nothing failed.
+            Link::Ended {
+                kind: EndKind::Closed,
+                ..
+            } => (Lamp::Idle, "Ended"),
             Link::Ended { .. } => (Lamp::Failed, "Ended"),
         }
     }
@@ -630,7 +681,83 @@ impl Screen {
         if self.full == [0, 0] {
             room
         } else {
-            place(self.full, room, ppp).0
+            place(self.full, room, ppp, self.fills(room, ppp)).0
+        }
+    }
+
+    /// Whether the picture is drawn larger than its pixels to fill `room`:
+    /// Fit to Window or Actual Size, as chosen for this computer, else in
+    /// Full Screen, or when it is much smaller than the tab
+    /// (`monitors::fills`).
+    pub fn fills(&self, room: Rect, ppp: f32) -> bool {
+        let px = |v: f32| (v * ppp).round().max(1.0) as u32;
+        monitors::fills(
+            self.size_choice,
+            self.full.map(|v| v as u32),
+            [px(room.width()), px(room.height())],
+            self.full_screen,
+        )
+    }
+
+    /// Fit to Window or Actual Size, chosen in the More menu: remembered
+    /// for this computer, in this app and its viewer alike.
+    pub fn choose_size(&mut self, size: monitors::PictureSize) {
+        self.size_choice = Some(size);
+        if let Some(session) = &self.session {
+            session.set_picture_size(size);
+        }
+    }
+
+    /// The app's own parts drawn over the picture, where the pointer is
+    /// the app's: the bar's handle, the picture state's chip, a notice,
+    /// the touch controller's edit bar.
+    pub fn own_rects(&self) -> impl Iterator<Item = Rect> + '_ {
+        self.handle_rect
+            .into_iter()
+            .chain(self.chip_rect)
+            .chain(self.pad_bar())
+            .chain(self.notice_rect())
+    }
+
+    /// Opens the Session Bar from the keyboard (Ctrl+Alt+Shift+M), with
+    /// its first button holding the keyboard; again, it closes and the
+    /// picture has the keys back.
+    pub fn toggle_bar_keys(&mut self) {
+        self.bar_keys = !self.bar_keys;
+        self.bar_focus_due = self.bar_keys;
+        if !self.bar_keys {
+            self.bar_until = None;
+            self.frames
+                .ctx
+                .memory_mut(|m| m.request_focus(self.widget()));
+        }
+    }
+
+    /// The app's window went full screen with this screen alone in it, or
+    /// came back: every key is the computer's meanwhile, as in the
+    /// viewer's full screen, and Capture Keys is as it was after.
+    pub fn set_full_screen(&mut self, on: bool) {
+        if on == self.full_screen {
+            return;
+        }
+        self.full_screen = on;
+        self.bar_until = None;
+        // How to come back, once while the app runs.
+        static HINTED: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+        if on {
+            self.capture_before_full = Some(self.capture);
+            self.capture = self.types();
+            if HINTED.swap(true, Ordering::Relaxed) {
+                return;
+            }
+            self.say(vec![
+                format!("Every key goes to {} now.", self.shown),
+                "Ctrl+Alt+Shift+F leaves full screen. Rest the pointer on the top edge for the \
+                 Session Bar."
+                    .to_owned(),
+            ]);
+        } else if let Some(was) = self.capture_before_full.take() {
+            self.capture = was;
         }
     }
 
@@ -924,6 +1051,11 @@ impl Screen {
         }
     }
 
+    /// Whether the person muted it.
+    pub fn is_muted(&self) -> bool {
+        self.muted
+    }
+
     pub fn toggle_mute(&mut self) {
         self.muted = !self.muted;
         let moment = match self.audio.sound() {
@@ -1052,6 +1184,7 @@ impl Screen {
         ctx: &egui::Context,
         clipboard: &mut Clipboard,
         keyboard: bool,
+        heard: bool,
     ) -> Vec<PadWord> {
         let mut rumble = Vec::new();
         let name = self.shown.clone();
@@ -1249,6 +1382,9 @@ impl Screen {
             Link::Up => pace_client::quiet_banner(name.clone(), session.silent_ms()),
             _ => None,
         };
+        if self.quiet.is_none() {
+            self.quiet_retry = None;
+        }
 
         // Pictures are converted only while the screen is drawn (`show`
         // says so again, and asks for what it missed).
@@ -1401,6 +1537,12 @@ impl Screen {
             if let Some(lines) = session.take_screen_answer(name.clone()) {
                 self.say(lines);
             }
+            // Fit to Window or Actual Size, as chosen for this computer,
+            // once it answered with its key.
+            if self.live() && !self.size_read {
+                self.size_read = true;
+                self.size_choice = session.picture_size();
+            }
             // How this session opened, said once its picture is up, with
             // its way back.
             if self.live()
@@ -1424,7 +1566,10 @@ impl Screen {
             self.had_keyboard = keyboard;
             session.set_focused(keyboard);
         }
-        self.audio.set_muted(self.muted || !keyboard);
+        // Heard while it is the screen in front of a window that shows,
+        // whatever window has the keyboard, as in the viewer: a call or a
+        // video there goes on while another program is used here.
+        self.audio.set_muted(self.muted || !heard);
         if let Some(lines) = self.audio.follow_microphone(&name) {
             self.say(lines);
         }

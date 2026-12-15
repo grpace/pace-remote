@@ -468,6 +468,9 @@ pub enum Action {
     /// Guests…, from the More menu: the app that started this window
     /// shows Invite a Guest for this computer.
     Guests,
+    /// Fit to Window or Actual Size, from the More menu: remembered for
+    /// the computer.
+    Size(pace_client::monitors::PictureSize),
     /// The More menu's Picture row: opens and closes the presets under
     /// it. The bar keeps it; the window never sees it.
     PictureMenu,
@@ -588,6 +591,9 @@ pub struct BarState<'a> {
     /// This window is the computer's second screen: it is sent no sound,
     /// and the screen added for it goes when it disconnects.
     pub second_screen: bool,
+    /// The picture is drawn larger than its pixels to fill the window:
+    /// Fit to Window, else Actual Size, in the More menu.
+    pub filled: bool,
 }
 
 #[derive(Default)]
@@ -659,13 +665,31 @@ impl Bar {
         }
     }
 
-    /// The bar, and its menu or statistics while open.
+    /// The bar, and its menu or statistics while open, with the gap
+    /// between the two: the pointer on its way down into a menu never
+    /// reaches the computer, and a click there closes nothing.
     pub fn contains(&self, x: f32, y: f32) -> bool {
+        let k = &self.kit;
+        let bridged = |panel: &Rect| {
+            let bottom = self.area.y + self.area.h;
+            panel.w > 0.0
+                && panel.y > bottom
+                && Rect {
+                    x: panel.x,
+                    y: bottom,
+                    w: panel.w,
+                    h: panel.y - bottom,
+                }
+                .contains(x, y)
+        };
         self.is_open()
             && (self.area.contains(x, y)
-                || self.kit.menu_area.contains(x, y)
-                || self.kit.monitor_area.contains(x, y)
-                || self.kit.stats_area.contains(x, y))
+                || k.menu_area.contains(x, y)
+                || k.monitor_area.contains(x, y)
+                || k.stats_area.contains(x, y)
+                || [&k.menu_area, &k.monitor_area, &k.stats_area]
+                    .into_iter()
+                    .any(bridged))
     }
 
     /// Scrolls the Monitors menu by `notches` of a wheel (up is

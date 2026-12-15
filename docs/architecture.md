@@ -1410,7 +1410,14 @@ rules:
    second mechanism the input path does not know about.
 5. **One stream pixel on one screen pixel by default.** The viewer asks for a full-resolution window
    on dense displays and sizes it in physical pixels, so text is not resampled unless the user
-   resizes the window.
+   resizes the window. The rule keeps a picture that is already the screen's size sharp; it never
+   shrinks one the host sent smaller on purpose. A picture smaller than the host's screen (a preset
+   that favors motion holds it to about 1080p, a slow link takes a lower rung, all monitors at once
+   are fitted to the encoder) stands for that screen (`pace_client::monitors::stands_for`, from the
+   size the monitor list gives what is shown): a tab or full screen draws it as large as that screen
+   would be, keeping its shape, and a window keeps that screen's size, so choosing Games does not
+   leave a small picture in a black tab, and a rung taken mid-session changes nothing on screen
+   but the detail. A picture the host's size, or a screen made for this device, stays one to one.
 
 **A host whose resolution changes.** The capture notices, holds the change until the capture thread
 has dropped the encoder, then takes the new size from the pixels. The encoder reopens, the input

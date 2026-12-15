@@ -117,9 +117,16 @@ impl View<'_> {
         // that is maximized, full screen or sized with `--window` keeps
         // its size and scales the picture into it, as does every window
         // while the picture is made smaller for the network.
-        let follow = !reduced && size != self.window_for;
+        // A picture the host sends smaller than its screen on purpose (a
+        // preset that favors motion) stands for that screen: the window
+        // keeps that size and draws it scaled up.
+        let stands = self.monitor_list.as_ref().map_or(size, |list| {
+            let [w, h] = pace_client::monitors::stands_for(list, [size.0, size.1]);
+            (w, h)
+        });
+        let follow = !reduced && stands != self.window_for;
         if follow {
-            self.window_for = size;
+            self.window_for = stands;
         }
         if follow
             && !self.fullscreen
@@ -127,9 +134,11 @@ impl View<'_> {
             && !self.canvas.window().is_maximized()
         {
             let density = self.canvas.window().pixel_density();
-            let (w, h) = initial_window_size(size, self.usable, density);
+            let (w, h) = initial_window_size(stands, self.usable, density);
             tracing::info!(
-                "the picture's full size is now {}x{}; the window follows it at {w}x{h}",
+                "the picture's full size is now {}x{} (sent at {}x{}); the window follows it at {w}x{h}",
+                stands.0,
+                stands.1,
                 size.0,
                 size.1
             );

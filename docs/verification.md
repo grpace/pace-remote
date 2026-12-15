@@ -187,6 +187,9 @@ run there is in [Platform Status](platform-status.md#linux).
   portrait monitor: open More from the top edge, walk down across its
   dividers into Picture, and the bar stays until the menu closes (run
   only on Xvnc at 100%).
+- A tab opening the MacBook in Games, at 120 Hz here: the picture fills
+  the tab, and clicks land where aimed (run only on a stand-in host the
+  MacBook's size, on Xvnc at 120 Hz).
 - No stale picture in ordinary use: the host with `PACE_DAMAGE_AUDIT=1`
   should log no `kept a stale picture`; note the `composed ... ms each`
   lines with the 4K busy.

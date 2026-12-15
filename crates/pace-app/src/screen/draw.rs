@@ -774,11 +774,15 @@ impl Screen {
                     .show(|ui| self.statistics_menu(ui));
             }
             let more = IconButton::new(Icon::More, &w.more).show(ui);
-            widgets::menu(&more).show(|ui| {
-                if self.more_menu(ui) {
-                    act = Some(Act::Guests);
-                }
-            });
+            // Each row that acts closes the menu itself; the Picture row
+            // opens its presets in place, so a click inside keeps it.
+            widgets::menu(&more)
+                .close_behavior(egui::PopupCloseBehavior::CloseOnClickOutside)
+                .show(|ui| {
+                    if self.more_menu(ui) {
+                        act = Some(Act::Guests);
+                    }
+                });
             // Set apart: what ends the session.
             let (line, _) = ui.allocate_exact_size(vec2(size::BORDER, space::S5), Sense::hover());
             ui.painter().rect_filled(line, CornerRadius::ZERO, p.border);

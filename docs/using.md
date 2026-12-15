@@ -65,7 +65,14 @@ picture; one that needs you carries the button that answers it.
 Closing the window follows **When Closing the Window** (default: keeps the
 app running in the tray, or the menu bar on a Mac, genuinely hiding the
 Wayland toplevel on Linux instead of minimizing it, and asking first on
-Wayland if live sessions or file transfers are open). On a desktop with no
+Wayland if live sessions or file transfers are open). The window leaves the
+taskbar with it, and on a Mac the app leaves the Dock too, so nothing looks
+open that isn't; the menu bar item stays. Opening Pace Remote again (from
+the Finder, Launchpad or Spotlight on a Mac, the Start menu or launcher
+elsewhere), the tray's **Open Pace Remote**, a link or a notification
+brings the window back to the front, and on a Mac the Dock icon with it,
+rather than starting a second copy. With **Show in the Tray** off, a Mac
+keeps the Dock icon, the one way back. On a desktop with no
 tray, closing quits, and Settings says so beside both choices. The tray menu offers
 sharing status and a Start/Stop Sharing toggle (which runs headlessly
 without forcing the window open), your fleet computers, **Add a Device…**,

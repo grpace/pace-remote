@@ -183,6 +183,10 @@ session on Wayland: an NVIDIA RTX 3070, a 4K monitor at 150% and two
 portrait monitors at 100%. Each line needs a person at it. What has
 run there is in [Platform Status](platform-status.md#linux).
 
+- The viewer's Session Bar in full screen on the 4K at 150%, and on a
+  portrait monitor: open More from the top edge, walk down across its
+  dividers into Picture, and the bar stays until the menu closes (run
+  only on Xvnc at 100%).
 - No stale picture in ordinary use: the host with `PACE_DAMAGE_AUDIT=1`
   should log no `kept a stale picture`; note the `composed ... ms each`
   lines with the 4K busy.
@@ -274,6 +278,9 @@ into an issue, whatever it says.
 
 **On the NVIDIA PC**
 
+- The viewer's Session Bar in full screen: More's menu walked into across
+  its dividers keeps the bar until it closes.
+
 - The app on a real PC: the tray menu, When Closing the Window, the UAC
   prompt behind Keep Sharing at the Sign-In and Lock Screen, Admin Unlock,
   a guest's knock as a toast (taken back when answered elsewhere),
@@ -358,6 +365,9 @@ platform ([Platform Status](platform-status.md#macos)). These need a person at
 it, its administrator's password, a signed build, or hardware it lacks.
 
 ### With a Person at It
+
+- The viewer's Session Bar in full screen: More's menu walked into with
+  the trackpad keeps the bar, under the menu bar macOS draws at the top.
 
 - Permissions: a grant an unsigned update voided reading **Not Counted**;
   Needed for the host and for the service's copy; each Open … Settings

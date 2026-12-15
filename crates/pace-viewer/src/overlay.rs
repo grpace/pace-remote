@@ -610,6 +610,7 @@ impl Bar {
         self.hover = None;
         self.kit.menu_open = false;
         self.kit.monitor_menu_open = false;
+        self.kit.menu_area = Rect::default();
         if how == Opened::Keyboard {
             self.focus = 0;
         }
@@ -637,11 +638,32 @@ impl Bar {
         self.opened == Some(Opened::Keyboard)
     }
 
+    /// Whether a menu or the statistics are open under the bar. While
+    /// one is, the bar stays wherever the pointer goes, and the keys go
+    /// to it: Escape closes the menu, the arrows walk it.
+    pub fn holds(&self) -> bool {
+        self.is_open() && self.kit.panel_open()
+    }
+
+    /// Whether the More or the Monitors menu is open.
+    pub fn menu_open(&self) -> bool {
+        self.is_open() && (self.kit.menu_open || self.kit.monitor_menu_open)
+    }
+
+    /// The keyboard came to a bar the pointer opened, while a menu was
+    /// open: from now on the bar is the keyboard's, its focus shown, and
+    /// it stays when the pointer leaves.
+    pub fn take_keyboard(&mut self) {
+        if self.is_open() {
+            self.opened = Some(Opened::Keyboard);
+        }
+    }
+
     /// The bar, and its menu or statistics while open.
     pub fn contains(&self, x: f32, y: f32) -> bool {
         self.is_open()
             && (self.area.contains(x, y)
-                || self.kit.menu_rows.iter().any(|r| r.contains(x, y))
+                || self.kit.menu_area.contains(x, y)
                 || self.kit.monitor_area.contains(x, y)
                 || self.kit.stats_area.contains(x, y))
     }
@@ -822,6 +844,11 @@ impl Bar {
         // button, Up back to it.
         if self.kit.stats_open {
             match code {
+                Scancode::Escape => {
+                    self.kit.stats_open = false;
+                    self.kit.stats_copy_focus = false;
+                    return None;
+                }
                 Scancode::Down => {
                     self.kit.stats_copy_focus = true;
                     return None;

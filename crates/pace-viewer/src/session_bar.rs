@@ -126,8 +126,10 @@ pub struct Extras {
     /// The Picture row is open: kept here, so it stays open while the
     /// menu does.
     pub picture_open: bool,
-    /// The menu's rows as last drawn.
+    /// The menu's rows as last drawn, and the whole menu: its padding,
+    /// dividers and Here Now count as the menu too.
     pub menu_rows: Vec<Rect>,
+    pub menu_area: Rect,
     pub menu_hover: Option<usize>,
     pub menu_focus: usize,
     pub stats_open: bool,
@@ -185,6 +187,12 @@ pub struct Extras {
 }
 
 impl Extras {
+    /// Whether a menu or the statistics are open under the bar: while
+    /// one is, the bar stays.
+    pub fn panel_open(&self) -> bool {
+        self.menu_open || self.monitor_menu_open || self.stats_open
+    }
+
     /// Whether anything under the bar is still on its way.
     pub fn moving(&self, now: f64) -> bool {
         [self.menu_in, self.monitors_in, self.stats_in, self.tip_in]
@@ -551,6 +559,7 @@ pub fn draw(p: &mut Painter, output: (f32, f32), state: &BarState, l: Layout) {
         });
     } else {
         l.extras.menu_rows.clear();
+        l.extras.menu_area = Rect::default();
         l.extras.picture_open = false;
     }
     match state.monitors {
@@ -919,6 +928,7 @@ fn menu(
             + pad * 2.0,
     };
     p.float(r, px(brand::radius::CARD), color::SURFACE);
+    extras.menu_area = r;
     let mut y = r.y + pad;
     for (i, (icon, label, keys, chosen)) in rows.iter().enumerate() {
         let chosen = *chosen;

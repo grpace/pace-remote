@@ -15,6 +15,12 @@ jobs:
     # Fedora ships SDL3 and a current FFmpeg, matching the development
     # machine. Pinned to a digest: move it on purpose.
     container: fedora:45@sha256:a7d72ba2745b100a3351087472e5ee7b2450af7cf331e7673007e3817612839c
+    # A hosted runner's disk does not hold the test build with full debug
+    # information (it ran out at about 14 GB): line tables are enough to
+    # read a failure, and no incremental cache is kept between runs anyway.
+    env:
+      CARGO_PROFILE_DEV_DEBUG: line-tables-only
+      CARGO_INCREMENTAL: "0"
     steps:
       - run: dnf install -y git gcc clang cmake pkgconf-pkg-config SDL3-devel ffmpeg-free-devel vulkan-headers pipewire-devel rustup
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0

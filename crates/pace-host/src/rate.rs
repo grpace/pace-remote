@@ -578,6 +578,19 @@ impl Controller {
         }
     }
 
+    /// A new cap and floor, for a viewer that chose another picture preset
+    /// mid-session. The target stays where the path put it, within them:
+    /// a higher cap is climbed to as the path proves it, as at the start.
+    pub fn set_cap(&mut self, cap_kbps: u32, floor_kbps: u32) {
+        self.cap = cap_kbps.max(1) as f64;
+        self.floor = (floor_kbps as f64).min(self.cap);
+        self.target = if self.adaptive {
+            self.target.clamp(self.floor, self.cap)
+        } else {
+            self.cap
+        };
+    }
+
     /// The viewer's link costs money by the byte, or stopped costing it:
     /// while it does, nothing is sent to learn the path (no probes), so an
     /// idle screen costs only what it sends. A busy screen still raises
@@ -1763,6 +1776,19 @@ impl Ladder {
     /// motion made NVENC send twice its bitrate, and queued 120 to 280 ms.
     /// Not at the ordinary start, which climbs within a second.
     pub fn fit_at_once(&mut self) {
+        self.first = true;
+    }
+
+    /// A new frame rate agreed and what gives way first, for a viewer
+    /// that chose another picture preset mid-session: the rungs are made
+    /// again, and the next update takes the one the target affords at
+    /// once.
+    pub fn set_shape(&mut self, max_fps: u32, gives_up: GivesUp) {
+        self.shape.max_fps = max_fps;
+        self.shape.gives_up = gives_up;
+        self.rungs = rungs(&self.shape);
+        self.rung = 0;
+        (self.low_since, self.high_since) = (None, None);
         self.first = true;
     }
 

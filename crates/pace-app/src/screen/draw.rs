@@ -84,6 +84,22 @@ impl Screen {
         if self.saw_unseen() | std::mem::take(&mut self.skipped) {
             self.control.want_keyframe();
         }
+        // Shown again, the computer sends at once (`poll` hid it), from a
+        // keyframe; and it sends no more than this tab draws, zoomed or
+        // not (`Session::set_view`).
+        let ppp = ctx.pixels_per_point() * self.zoom_scale.max(1.0);
+        let view = [
+            (area.width() * ppp).round() as u32,
+            (area.height() * ppp).round() as u32,
+        ];
+        if let Some(session) = &self.session {
+            if !ctx.input(|i| i.viewport().minimized.unwrap_or(false)) {
+                session.set_stream_hidden(false);
+            }
+            session.set_view(view[0], view[1]);
+        } else {
+            *self.frames.view_ahead.locked() = Some(view);
+        }
         // The kit's picture ground in both themes, as around any picture,
         // and the picture takes its corners. A tile is rounded all round.
         // Filling the page, only the corner inside the window is, where the

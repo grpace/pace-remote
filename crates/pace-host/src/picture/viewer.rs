@@ -59,6 +59,9 @@ pub struct Asking {
     /// Its screen (`Hello::display`, `Hello::scale`).
     pub display: Option<[u32; 2]>,
     pub scale: u32,
+    /// The window or tab it draws the picture in, where smaller
+    /// (`Hello::view`).
+    pub view: Option<[u32; 2]>,
     /// What it remembers wanting shown here, and the privacy screen: taken
     /// only by the device that opens the picture, or comes back to the one
     /// kept for it (`Picture::rejoin`). One that joins takes the picture as
@@ -123,9 +126,17 @@ pub struct Viewer {
     /// Its own steering's decisions.
     pub knobs: Knobs,
     pub(super) offer: Offer,
+    /// What it asks of the picture now: its `Hello`'s frame rate and
+    /// bitrate, or the `Preset` it sent since. `offer` keeps what `Hello`
+    /// said; its steering keeps what gives way first.
+    pub(super) asked_fps: AtomicU32,
+    pub(super) asked_kbps: AtomicU32,
     /// Its screen as it last said (`frames::pack_display`), or
     /// [`NO_LIMIT`].
     pub(super) display: AtomicU64,
+    /// The window or tab it draws the picture in, as it last said
+    /// (`frames::pack_view`), or [`NO_LIMIT`].
+    pub(super) view: AtomicU64,
     /// Frames cut and waiting for its send task.
     pub(super) queue: Mutex<VecDeque<Arc<Cut>>>,
     pub(super) ready: tokio::sync::Notify,
@@ -246,6 +257,18 @@ impl Viewer {
             NO_LIMIT => None,
             packed => Some(frames::unpack_display(packed)),
         }
+    }
+
+    /// The most of the picture it shows: its screen, within the window or
+    /// tab it draws the picture in, unless the picture is of a screen made
+    /// for it (`made`), which is its screen's size. `None` for no limit.
+    pub(super) fn shows(&self, made: bool) -> Option<[u32; 2]> {
+        let screen = self.screen()?;
+        Some(frames::within(
+            [screen.width, screen.height],
+            frames::unpack_view(self.view.load(Ordering::Relaxed)),
+            made,
+        ))
     }
 
     /// The next frame for this viewer's send task.
@@ -411,6 +434,22 @@ impl Viewer {
         } else {
             self.start_again(picture);
         }
+    }
+
+    /// The highest frame rate it asks for now.
+    pub(super) fn max_fps(&self) -> u32 {
+        self.asked_fps.load(Ordering::Relaxed)
+    }
+
+    /// The bitrate it asks for now; 0 for the host's own.
+    pub(super) fn bitrate_asked(&self) -> u32 {
+        self.asked_kbps.load(Ordering::Relaxed)
+    }
+
+    /// Takes what a new picture preset asks (`Control::Preset`).
+    pub(super) fn set_asked(&self, max_fps: u32, bitrate_kbps: u32) {
+        self.asked_fps.store(max_fps, Ordering::Relaxed);
+        self.asked_kbps.store(bitrate_kbps, Ordering::Relaxed);
     }
 
     /// Whether a request to resend `frame` of `stream` is for one this

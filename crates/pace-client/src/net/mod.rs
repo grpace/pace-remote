@@ -164,6 +164,19 @@ const KEYFRAME_REQUEST_GAP: Duration = Duration::from_millis(250);
 /// The message of an attempt that went unanswered while reconnecting.
 pub const NO_ANSWER: &str = "No answer from the computer yet.";
 
+/// How long nothing may arrive on a session before a fresh handshake is
+/// tried beside it: pings go twice a second, so this is several missed
+/// answers. The connection itself waits for QUIC's idle timeout (30 s),
+/// which keeps a session across a lift or a tunnel; a computer that
+/// answers a new handshake while the session hears nothing has restarted,
+/// or its network moved, and the session is given up at once for a new
+/// one.
+const PROBE_AFTER: Duration = Duration::from_secs(3);
+
+/// How often the fresh handshake is tried again while the session stays
+/// silent and nothing answers it either (the link itself is out).
+const PROBE_EVERY: Duration = Duration::from_secs(2);
+
 /// Initial network path label derived synchronously from the connected socket
 /// address; Tailscale paths are later refined asynchronously into Direct vs
 /// Relay when the local Tailscale API can be queried.
@@ -493,13 +506,14 @@ async fn stream(
 
     let mut loss = LossSim::new(options.loss.0, options.loss.1);
     // A reconnect says the screen's size as it is now, not at connect.
-    let (display, scale) = {
+    let (display, scale, view) = {
         let mut d = shared.display.locked();
         d.to_host = None;
         let size = d.latest.or(options.display);
         let scale = d.scale.unwrap_or(options.scale).max(25);
         d.told = size.map(|size| (size, scale));
-        (size, scale)
+        d.view_told = d.view;
+        (size, scale, d.view)
     };
     // What was chosen in this session, or else for this host before: a
     // monitor, a screen of this device's size, and the privacy screen.
@@ -583,6 +597,7 @@ async fn stream(
         bitrate_kbps: ask.bitrate_kbps,
         display,
         scale,
+        view,
         // A second screen is a screen: the computer's sound plays where it
         // does already (on the computer, or the device that opened it).
         audio: options.sound.is_some() && opens != pace_protocol::monitor::Opens::SecondScreen,
@@ -843,6 +858,12 @@ async fn stream(
     *shared.decodes_hw.locked() = Some(options.codecs_hw.contains(&codec));
     *shared.stream_size.locked() = (info.width.max(1), info.height.max(1));
     shared.agreed_fps.store(info.fps, Ordering::Relaxed);
+    // A host that sends fewer frames than were asked sends no more after a
+    // preset that asks for more.
+    shared.fps_most.store(
+        if info.fps < ask.max_fps { info.fps } else { 0 },
+        Ordering::Relaxed,
+    );
     *shared.no_picture.locked() = None;
     *shared.held_by.locked() = None;
     *shared.codec_note.locked() = None;
@@ -1337,12 +1358,17 @@ async fn stream(
         }
     };
 
+    let ping_shared = shared.clone();
     let control_out = async move {
         let mut ping = tokio::time::interval(Duration::from_millis(500));
         loop {
             let msg = tokio::select! {
                 Some(msg) = ctl_rx.recv() => msg,
-                _ = ping.tick() => Control::Ping { t_us: now_micros() },
+                _ = ping.tick() => {
+                    // A window or tab that settled at a new size.
+                    ping_shared.display.locked().tell_view();
+                    Control::Ping { t_us: now_micros() }
+                }
             };
             send_control(&mut ctl_send, &msg).await?;
         }
@@ -1443,8 +1469,59 @@ async fn stream(
         .await
     };
 
+    // A session that hears nothing tries a fresh handshake beside it
+    // (`PROBE_AFTER`). Not a guest's: a computer's guest door hears a
+    // connection that proves no invite as a stranger's knock.
+    let probing = {
+        let (shared, addr, trust) = (shared.clone(), options.addr, options.trust.clone());
+        async move {
+            if is_guest {
+                return std::future::pending().await;
+            }
+            loop {
+                tokio::time::sleep(PROBE_EVERY).await;
+                if crate::reconnecting::silent_for(&shared) < PROBE_AFTER {
+                    continue;
+                }
+                let tried = Instant::now();
+                let fresh = pace_network::reconnect::attempt(
+                    addr,
+                    identity,
+                    trust.clone(),
+                    pace_network::reconnect::ANSWER,
+                )
+                .await;
+                if let Ok(Ok(fresh)) = fresh {
+                    fresh
+                        .conn
+                        .close(0u32.into(), pace_protocol::control::VIEWER_BACK);
+                    // The session heard from the host meanwhile: it is the
+                    // link that was slow, and the session goes on.
+                    let silent = crate::reconnecting::silent_for(&shared);
+                    if silent >= PROBE_AFTER {
+                        tracing::info!(
+                            "nothing from the host for {} ms, and it answered a fresh handshake in                              {} ms: connecting again",
+                            silent.as_millis(),
+                            tried.elapsed().as_millis()
+                        );
+                        return;
+                    }
+                }
+            }
+        }
+    };
+
     tokio::select! {
         () = sharing => Ok(Ending::left()),
+        () = probing => Ok(Ending::new(
+            EndKind::Lost,
+            format!(
+                "{} answered a new connection while this one heard nothing: it restarted, or \
+                 its network changed.",
+                options.target
+            ),
+            true,
+        )),
         r = video_in => r.map(|()| Ending::left()),
         r = control_in => r,
         r = control_out => r.map(|()| Ending::left()),
@@ -1457,7 +1534,7 @@ async fn stream(
             conn.close(0u32.into(), pace_protocol::control::VIEWER_BACK);
             Ok(Ending {
                 redial: true,
-                ..Ending::new(EndKind::Other, "The picture preset changed.", true)
+                ..Ending::new(EndKind::Other, "Connecting again.", true)
             })
         }
     }

@@ -311,6 +311,13 @@ impl View<'_> {
                     self.sized_by_person = true;
                 }
             }
+            // A minimized window's picture is seen by nobody: the computer
+            // sends nothing meanwhile, and starts again from a keyframe
+            // when the window comes back. The session stays.
+            WindowEvent::Minimized | WindowEvent::Hidden => self.session.set_stream_hidden(true),
+            WindowEvent::Restored | WindowEvent::Maximized | WindowEvent::Shown => {
+                self.session.set_stream_hidden(false);
+            }
             _ => {}
         }
     }

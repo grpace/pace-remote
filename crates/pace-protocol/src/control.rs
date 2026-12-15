@@ -200,6 +200,14 @@ pub enum Control {
         /// viewer's own is. Absent means 100.
         #[serde(default = "one_to_one", skip_serializing_if = "is_one_to_one")]
         scale: u32,
+        /// The largest the viewer draws the picture now, `[width, height]`
+        /// in physical pixels: the window or tab it is shown in, where that
+        /// is smaller than `display`. A host that can scale cheaply sends no
+        /// more than fits in it either, so the picture is not made large
+        /// only to be drawn smaller; a screen it makes for this viewer is
+        /// still `display`'s size. Absent means all of `display`.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        view: Option<[u32; 2]>,
         /// Whether the viewer wants the host's sound. Absent means no.
         #[serde(default, skip_serializing_if = "std::ops::Not::not")]
         audio: bool,
@@ -343,6 +351,14 @@ pub enum Control {
         #[serde(default = "one_to_one", skip_serializing_if = "is_one_to_one")]
         scale: u32,
     },
+    /// Viewer to host: the window or tab the picture is drawn in changed
+    /// size: the new `Hello::view`, in physical pixels. A host that scales
+    /// fits its picture within it from now on, as for `Display`. Sent once
+    /// the size has held still a moment, not at every step of a drag.
+    View {
+        width: u32,
+        height: u32,
+    },
     /// Viewer to host: blank the host's own monitors from now on, or show
     /// them again. The host answers with `Monitors`, whose `privacy` says
     /// what came of it; they are shown again when the session ends,
@@ -380,6 +396,18 @@ pub enum Control {
     /// `Hello::metered`.
     Metered {
         metered: bool,
+    },
+    /// Viewer to host: the person chose another picture preset, which asks
+    /// for a new `Hello::max_fps`, `Hello::bitrate_kbps` and
+    /// `Hello::gives_up` from now on. The session goes on: the host steers
+    /// this viewer to them, and where the picture's size or frame rate
+    /// changes with them, changes its encoder at the next keyframe, as for
+    /// `Display`.
+    Preset {
+        max_fps: u32,
+        bitrate_kbps: u32,
+        #[serde(default, skip_serializing_if = "GivesUp::is_frame_rate")]
+        gives_up: GivesUp,
     },
     /// Viewer to host: this viewer's picture went off its screen (a screen
     /// open behind another) or came back. Hidden, it is sent no video and
@@ -1796,6 +1824,72 @@ mod tests {
         }
     }
 
+    /// A preset chosen mid-session, as the wire spells it: the session goes
+    /// on, so a host that misread it would steer to the wrong frame rate or
+    /// bitrate with nothing to say so.
+    #[test]
+    fn preset_is_spelled_on_the_wire() {
+        let message = Control::Preset {
+            max_fps: 120,
+            bitrate_kbps: 80_000,
+            gives_up: GivesUp::Size,
+        };
+        let json = serde_json::to_value(&message).unwrap();
+        assert_eq!(
+            json,
+            serde_json::json!({
+                "type": "preset",
+                "max_fps": 120,
+                "bitrate_kbps": 80_000,
+                "gives_up": "size",
+            })
+        );
+        assert_eq!(serde_json::from_value::<Control>(json).unwrap(), message);
+        // Giving up the frame rate is the default, and goes unsaid.
+        let back: Control =
+            serde_json::from_str(r#"{"type":"preset","max_fps":60,"bitrate_kbps":0}"#).unwrap();
+        assert_eq!(
+            back,
+            Control::Preset {
+                max_fps: 60,
+                bitrate_kbps: 0,
+                gives_up: GivesUp::FrameRate,
+            }
+        );
+    }
+
+    /// The window or tab a viewer draws the picture in, in its hello and as
+    /// it changes: a host that misread it would send a picture too small
+    /// for the window, or larger than it draws.
+    #[test]
+    fn view_travels_in_hello_and_on_its_own() {
+        let message = Control::View {
+            width: 1600,
+            height: 900,
+        };
+        let json = serde_json::to_value(&message).unwrap();
+        assert_eq!(
+            json,
+            serde_json::json!({"type": "view", "width": 1600, "height": 900})
+        );
+        assert_eq!(serde_json::from_value::<Control>(json).unwrap(), message);
+        let hello = br#"{"type":"hello","version":3,"name":"v","codecs":["h264"],"max_fps":60,"bitrate_kbps":0,"display":[2560,1440],"view":[1600,900]}"#;
+        assert!(matches!(
+            Control::decode_body(hello).unwrap(),
+            Control::Hello {
+                display: Some([2560, 1440]),
+                view: Some([1600, 900]),
+                ..
+            }
+        ));
+        // Absent, the whole display.
+        let plain = br#"{"type":"hello","version":3,"name":"v","codecs":["h264"],"max_fps":60,"bitrate_kbps":0}"#;
+        assert!(matches!(
+            Control::decode_body(plain).unwrap(),
+            Control::Hello { view: None, .. }
+        ));
+    }
+
     #[test]
     fn round_trips_through_the_length_prefix() {
         let msg = Control::Welcome {
@@ -1965,6 +2059,7 @@ mod tests {
             bitrate_kbps: 0,
             display: Some([1920, 1080]),
             scale: 100,
+            view: None,
             audio: false,
             gamepads: None,
             scaled_hevc: false,
@@ -2005,6 +2100,7 @@ mod tests {
             bitrate_kbps: 0,
             display: None,
             scale: 100,
+            view: None,
             audio: false,
             gamepads: None,
             scaled_hevc: false,

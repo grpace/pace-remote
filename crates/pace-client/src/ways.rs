@@ -120,15 +120,21 @@ pub(crate) async fn candidates(
         }
     }
     // Where it says it is on the local network (`pace_network::lan`). A
-    // program that began looking just now gives the answers a moment,
-    // when it has nowhere else to try or was never looking before.
+    // program that began looking just now gives the answers a moment: up
+    // to 1.2 s when it has nowhere else to try, and beside a place it has
+    // already, a glance of 0.3 s, which a host on the same network
+    // answers well within. Until 2026-12-15 that was 1.2 s as well, and a
+    // viewer opened from the app, a process of its own, waited it at
+    // every open before connecting at all.
     let looking = pace_network::lan::look();
+    let most = match (out.is_empty(), looking) {
+        (true, _) => 12,
+        (false, false) => 3,
+        (false, true) => 0,
+    };
     if let Some((fleet_id, key, _)) = &key {
         let mut waited = 0;
-        while pace_network::lan::host_at(fleet_id, key).is_none()
-            && (!looking || out.is_empty())
-            && waited < 12
-        {
+        while pace_network::lan::host_at(fleet_id, key).is_none() && waited < most {
             waited += 1;
             tokio::time::sleep(Duration::from_millis(100)).await;
         }

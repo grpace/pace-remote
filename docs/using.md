@@ -195,6 +195,10 @@ much as your screen shows, so Work and Sharp Text aim at 4K at 60. A
 computer sends up to 120 frames a second unless its owner changes it (`pace
 share set fps`).
 
+A preset takes effect at once, without connecting again: the picture
+changes at its next keyframe, and nobody else viewing the computer sees
+you leave and come back.
+
 A ceiling above 20 Mb/s applies while the computer's owner has left `pace
 share set bitrate` at its default. A bitrate the owner chose is the limit for
 everyone, and a guest stays within the default.

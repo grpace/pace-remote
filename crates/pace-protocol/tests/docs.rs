@@ -152,6 +152,7 @@ fn control_messages() -> Vec<Control> {
             bitrate_kbps: 0,
             display: Some([1, 1]),
             scale: 200,
+            view: Some([1, 1]),
             audio: true,
             gamepads: Some(GamepadOffer { rumble: true }),
             scaled_hevc: true,
@@ -196,6 +197,11 @@ fn control_messages() -> Vec<Control> {
         }),
         Control::UpcomingReady { id: 1 },
         Control::Metered { metered: true },
+        Control::Preset {
+            max_fps: 120,
+            bitrate_kbps: 1,
+            gives_up: pace_protocol::control::GivesUp::Size,
+        },
         Control::StreamHidden { hidden: true },
         Control::Looking {
             part: Some([0, 0, 32768, 32768]),
@@ -204,6 +210,10 @@ fn control_messages() -> Vec<Control> {
             width: 1,
             height: 1,
             scale: 200,
+        },
+        Control::View {
+            width: 1,
+            height: 1,
         },
         Control::Privacy { on: true },
         Control::OneScreen {

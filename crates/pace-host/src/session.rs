@@ -198,6 +198,7 @@ pub async fn run(
         bitrate_kbps,
         display,
         scale,
+        view,
         audio: wants_audio,
         gamepads: gamepad_offer,
         scaled_hevc,
@@ -320,6 +321,9 @@ pub async fn run(
     // which is sent nothing only to learn the network.
     let probe = (settings.adaptive && !metered && steer::last_kbps(session.peer).is_none())
         .then(|| steer::StartProbe::begin(conn.clone(), &session.rate, crate::rate::START_KBPS));
+    if let Some([w, h]) = view {
+        tracing::info!("the viewer draws the picture in {w}x{h}");
+    }
     let asking = Asking {
         peer: session.peer,
         name: who.name.clone(),
@@ -342,6 +346,7 @@ pub async fn run(
         },
         display: display.map(|[w, h]| [w, h].map(|side| side.max(SMALLEST_SCREEN))),
         scale,
+        view: view.map(|v| v.map(|side| side.max(SMALLEST_SCREEN))),
         show,
         privacy,
         join,
@@ -1066,6 +1071,10 @@ async fn serve(
                             scale,
                         },
                     ),
+                    Control::View { width, height } => picture.view_changed(
+                        viewer,
+                        [width, height].map(|side| side.max(SMALLEST_SCREEN)),
+                    ),
                     Control::Privacy { on } => {
                         tracing::info!(
                             "{} turned the privacy screen {}",
@@ -1119,6 +1128,11 @@ async fn serve(
                     Control::Metered { metered } => {
                         knobs.metered.store(metered, Ordering::Relaxed);
                     }
+                    Control::Preset {
+                        max_fps,
+                        bitrate_kbps,
+                        gives_up,
+                    } => picture.asked(viewer, max_fps, bitrate_kbps, gives_up),
                     Control::StreamHidden { hidden } => viewer.set_hidden(picture, hidden),
                     Control::Looking { part } => {
                         if let Some(following) = following {

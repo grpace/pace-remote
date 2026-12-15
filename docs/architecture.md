@@ -412,6 +412,15 @@ a watchdog says which stage is producing nothing, in the log and in `host_stats`
   tunnel's own handshake retried after 5 s) does not read as a computer that is off.
 - **A host that restarted says so at once,** through stateless resets derived from its device
   key.
+- **A silent session tries a fresh handshake beside it.** After 3 s with nothing from the host
+  (pings go twice a second), the viewer tries a new handshake to the same address every 2 s,
+  keeping the old connection (`pace_client::net`, `PROBE_AFTER`). A host that answers it while
+  the session still hears nothing has restarted where its resets do not reach, or its old path is
+  dead: the session is given up at once and a new one opened, instead of waiting out the idle
+  timeout. A host that answers nothing either (asleep, off, or this device's network out) is
+  waited for as before, and a host that stalled and came back (6 s stopped, on the stand-in fleet)
+  keeps its session. A guest's session does not try: a guest door takes a connection that proves
+  no invite for a stranger's.
 - **What waited through the outage is dropped.** Video sent 500 ms ago with nothing acknowledged
   marks the outage: the host stops, drops what it captured, and the next frame is a keyframe.
 - **A short outage costs one recovery frame.** Nothing acknowledged for a round trip and a
@@ -433,10 +442,22 @@ a watchdog says which stage is producing nothing, in the log and in `host_stats`
 - **Attempts.** One that hears nothing in a second starts afresh a quarter of a second later;
   after a minute of no answer they come every 5 s. Waking from sleep, a network change, or a key
   press cuts a wait short.
+- **A picture nobody sees is sent nothing.** A tab behind another, the app's window minimized
+  or hidden in the tray, and a viewer window minimized say so (`stream_hidden`): the host sends
+  that viewer no video and, if nobody else views, grabs and encodes nothing, while the session
+  and its sound, clipboard and input stay. Shown again, it is sent a keyframe of the screen as it
+  is then: the host hears of it 9 ms after the click on the tab, and the first frame arrives
+  21 to 26 ms after the word on loopback. The phone apps have said so in the background since
+  they were made.
+- **A new picture preset changes the stream, not the connection** (`preset`): the host steers
+  that viewer to the new frame rate, cap and order of what gives way from its next tick, and
+  where the picture's size changes with them (above 60 frames a second it is held to a
+  1080p-class size) opens an encoder for it beside the one in use and changes at a keyframe.
+  Until 2026-12-15 a preset connected again: 70 to 85 ms without a frame on loopback, about
+  240 ms over an 80 ms round trip, and every other device saw the device leave and come back.
 - **The picture waits a moment for its device.** When the last viewer leaves, the screen and the
   encoder stay open five seconds for that device to come back to, grabbing and encoding nothing:
-  a reconnect or a change of picture preset then finds them open rather than spending 100 to
-  400 ms opening them. The privacy screen ends at once unless the device said it was connecting
+  a reconnect then finds them open rather than spending 100 to 400 ms opening them. The privacy screen ends at once unless the device said it was connecting
   again at once (`viewer reconnecting`); a made screen stays only for a device that did not
   choose to leave. Any other device opens a picture of its own.
 - **Hello beside the exchange.** A reconnect to a host pinned by its key, while this device holds
@@ -539,7 +560,12 @@ addresses; then where it says it is on the local network. With more than one pla
 to try, each is knocked on at once and the first to answer with the roster's key is
 used, the tailnet's when both do. A device goes to a public address only when its
 person wrote that address out for that computer. The host's pinned key is checked
-whichever address is used.
+whichever address is used. The local network is listened to from the moment the app
+or a viewer starts, beside opening the decoder; a session that has a place already
+gives the local network a glance of 0.3 s, and waits up to 1.2 s only when it has
+nowhere else to go. Until 2026-12-15 it waited 1.2 s whenever its program had only
+just begun listening, which every viewer window opened from the app had: about 1.25 s
+of every open before connecting at all.
 
 **Joining** works the same on each: the join code carries the address the new
 machine waits on, which is its tailnet address or, with no tailnet, its address on
@@ -1434,6 +1460,19 @@ rules:
    serves the pointer too (rule 4), and a picture shown larger goes through the sharp filter
    below.
 
+   **A picture sized for its window or tab** fits this rule rather than bending it. Each viewer
+   tells the host how large it draws the picture now (`Hello.view`, then `view` once a new size
+   has held still for half a second: `Session::set_view`): an app's tab its area (times its zoom),
+   a viewer window that keeps its size (maximized, full screen, sized by hand) its own size, and a
+   plain window, which follows the picture, the most it grows to, nine tenths of the screen. The
+   host sends no more than fits in that and the display both, widened by the steps its picture
+   sizes take (16 pixels across, 8 down), so a window that follows the picture and says its size
+   back never shrinks it a step at a time. A screen made for this device is still made the
+   display's size. The picture then stands for the host's screen as above, and laid out in the
+   tab or window it comes back to its own size within a step: drawn one to one, or within a few
+   pixels of it, where before a 4K screen in a 2304-pixel window was sent at the display's 2560
+   and shrunk once more on the way to the screen.
+
 **A host whose resolution changes.** The capture notices, holds the change until the capture thread
 has dropped the encoder, then takes the new size from the pixels. The encoder reopens, the input
 mapping moves, and a keyframe goes out. The viewer's window takes the new size.
@@ -1444,6 +1483,12 @@ physical pixels, and shows one or all as one picture.
 - A switch is a change of size like any other, with no reconnect. All monitors as one picture is
   scaled down when larger than the encoders take (4096 pixels a side) or the viewer's screen, and
   the monitor list says so (`all_size`).
+- A switch to another monitor of the same size keeps the encoder where the capture reads the new
+  monitor into the same memory (`ScreenCapture::retarget`: X11, which reads each monitor as a part
+  of one root window): the next frame is a keyframe of it, 30 to 40 ms after the choice where
+  reopening NVENC left the picture still for 160 to 220 ms on this machine, and up to 760 ms
+  under load. Where a new monitor is a new stream (a Wayland portal's, the console's planes, a
+  Windows output's duplication, a Mac's display stream), the encoder is opened again as before.
 - Wayland and macOS place monitors in logical units, each with its own scale. Their hosts keep each
   monitor's own pixels and place it where those that come before it end (`composite::place`), so a
   2x monitor beside a 1x one shows each at its own detail, touching as on the desk.

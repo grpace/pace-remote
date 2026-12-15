@@ -136,8 +136,8 @@ impl Session {
         }
     }
 
-    /// Connects again at once, as a change of picture preset does, with
-    /// nothing changed: for measuring what a reconnect costs.
+    /// Connects again at once, with nothing changed: for measuring what a
+    /// reconnect costs.
     pub fn connect_again(&self) {
         self.shared.redial.notify_waiters();
     }
@@ -1449,7 +1449,9 @@ impl Session {
     }
 
     /// Chooses the picture preset for this computer: remembered for it,
-    /// and in effect at once, by connecting again with what it asks.
+    /// and in effect at once, without connecting again: the host is told
+    /// what it asks (`Control::Preset`) and changes its stream at the next
+    /// keyframe where it must.
     pub fn set_picture_preset(&self, preset: PicturePreset) {
         if self.shared.preset_now() == preset {
             return;
@@ -1458,7 +1460,7 @@ impl Session {
         if let Some((screens, host)) = &self.shared.monitors.locked().screens {
             screens.change(*host, |asked| asked.preset = preset);
         }
-        self.shared.redial.notify_waiters();
+        self.shared.tell_preset();
     }
 
     /// Ends the session. The listener hears `Ended` once the host has been
@@ -1485,6 +1487,40 @@ impl Session {
     pub fn set_picture_size(&self, size: crate::monitors::PictureSize) {
         if let Some((screens, host)) = &self.shared.monitors.locked().screens {
             screens.change(*host, |asked| asked.size = Some(size));
+        }
+    }
+
+    /// The window or tab the picture is drawn in, in physical pixels: the
+    /// most of it this device shows now, where that is less than its
+    /// display. Call it whenever it may have changed (each frame is fine):
+    /// the host hears a new size once it has held still a moment
+    /// (`net::shared::VIEW_SETTLES`, half a second), and from then on sends no larger a picture,
+    /// so none is made large only to be drawn smaller. A connection's
+    /// `Hello` says the latest. Does nothing when either side is 0.
+    pub fn set_view(&self, width: u32, height: u32) {
+        if width == 0 || height == 0 {
+            return;
+        }
+        let mut d = self.shared.display.locked();
+        if d.view != Some([width, height]) {
+            d.view = Some([width, height]);
+            d.view_since = Some(Instant::now());
+        }
+    }
+
+    /// The most frames a second this device's screen shows changed (the
+    /// window moved to another display): a preset that asks for all of it
+    /// asks the computer again (`Control::Preset`), with no reconnect.
+    pub fn set_screen_fps(&self, fps: u32) {
+        let preset = self.shared.preset_now();
+        let changed = {
+            let mut ask = self.shared.device_ask.locked();
+            let before = preset.ask(ask.0, ask.1, ask.2);
+            ask.2 = fps;
+            before != preset.ask(ask.0, ask.1, ask.2)
+        };
+        if changed {
+            self.shared.tell_preset();
         }
     }
 

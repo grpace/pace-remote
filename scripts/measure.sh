@@ -90,7 +90,7 @@
 #              fits the picture to that. With it the 1920x1080 screen is
 #              encoded and decoded whole, as on a desk.
 # --redial-at  have the measured viewer connect again at each of these
-#              times, as a change of picture preset does: its connection
+#              times, as a lost connection would: its connection
 #              closed and a new one opened at once, to the same host. The
 #              report's "connects" says where each connection's time to its
 #              first frame went, and "first_pictures" each one's first

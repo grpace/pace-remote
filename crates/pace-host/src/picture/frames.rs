@@ -986,6 +986,27 @@ fn capture_frames(
                 .map(|at| now.saturating_duration_since(at))
         });
         let changed = changed | std::mem::take(&mut held_change);
+        // Another monitor of the same size, read into the same memory: the
+        // encoders go on, from a keyframe of it, with no pause to open new
+        // ones (half a second for NVENC).
+        if capture.resized() && encoder.is_some() && capture.retarget()? {
+            let _ = picture
+                .input
+                .send(InputJob::Area(capture.area(), capture.pieces()));
+            let _ = picture.input.send(InputJob::Withheld(capture.withheld()));
+            *picture.lock_area() = capture.area();
+            if let Some(low) = low.as_mut() {
+                low.force_key = true;
+            }
+            tell_due = true;
+            tracing::info!(
+                "the screen is another one of the same size, {}x{}: the encoder goes on",
+                size.0,
+                size.1
+            );
+            (whole, force_key, settle) = (true, true, SETTLE_FRAMES);
+            continue;
+        }
         if capture.resized() {
             // The old encoders go first: one may hold the capture's memory
             // page-locked, and resizing frees that memory.
@@ -1676,6 +1697,35 @@ pub const ANY_SIZE: u64 = u64::MAX;
 /// which reads as "no news", nor [`ANY_SIZE`]. A side is at least
 /// [`SMALLEST_SCREEN`]: no real screen is smaller, and a picture fitted
 /// to less would be too small to use.
+/// The most a viewer shows of the picture: its screen (`display`), within
+/// the window or tab it draws the picture in (`view`) side by side, so the
+/// picture is not made larger only to be drawn smaller. A screen made for
+/// the viewer (`made`) is its screen's size, and is sent so.
+///
+/// The view is widened by the steps a fitted picture's size takes
+/// (`platform::fit_within`: 16 pixels across, 8 down): a window that
+/// follows the picture says the picture's own size back, which fitted
+/// again must give the same size, not one a step smaller, and smaller
+/// again at each turn.
+pub fn within(display: [u32; 2], view: Option<[u32; 2]>, made: bool) -> [u32; 2] {
+    match view {
+        Some([w, h]) if !made && w > 0 && h > 0 => [display[0].min(w + 15), display[1].min(h + 7)],
+        _ => display,
+    }
+}
+
+/// A viewer's window or tab (`Hello::view`) in one word, 0 for none.
+pub fn pack_view(view: Option<[u32; 2]>) -> u64 {
+    match view {
+        Some([w, h]) if w > 0 && h > 0 => (w as u64) << 32 | h as u64,
+        _ => 0,
+    }
+}
+
+pub fn unpack_view(packed: u64) -> Option<[u32; 2]> {
+    (packed != 0).then_some([(packed >> 32) as u32, packed as u32])
+}
+
 pub fn pack_display(width: u32, height: u32, scale: u32) -> u64 {
     const SIDE: u32 = (1 << 24) - 1;
     (u64::from(scale.clamp(1, 0xFFFE)) << 48)

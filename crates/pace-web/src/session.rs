@@ -250,6 +250,7 @@ impl Session {
             display: (browser.width > 0 && browser.height > 0)
                 .then_some([browser.width, browser.height]),
             scale: browser.scale.max(25),
+            view: None,
             audio: browser.audio,
             gamepads: browser.gamepads.then_some(GamepadOffer { rumble: true }),
             scaled_hevc: true,

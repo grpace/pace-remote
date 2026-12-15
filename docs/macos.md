@@ -300,9 +300,10 @@ logs stay in `/Library/Logs/Pace Remote/`.
   phones use too (`crates/pace-viewer/shaders/picture.metal`): bilinear at
   one stream pixel on one screen pixel, and through the sharp filter
   ([architecture](architecture.md#scaling-and-display-density)) at any other
-  size, unless `--scaler linear`. The app's tabs draw such a picture
-  through the same filter with wgpu, which is built and has not run on a
-  Mac (`PACE_SCALER=linear` turns it off). Drawing from the GPU
+  size, unless `--scaler linear`. The app's tabs upload each picture's
+  planes and draw them through the same filter with wgpu, linted on the Mac
+  and run on Linux through Vulkan, not yet on a Mac (`PACE_SCALER=linear`
+  turns the filter off). Drawing from the GPU
   about halved the viewer's CPU, and the session of its own halved the
   decode ([performance](performance.md#findings)).
 - **Input:** a PC keyboard's Ctrl stays Control, and its Windows key is

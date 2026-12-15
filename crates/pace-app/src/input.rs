@@ -1341,6 +1341,8 @@ pub struct Tap<A> {
     pub grab: crate::grab::KeyGrab,
     /// Coordinates Wayland close-to-tray suspend/resume.
     pub lifecycle: Arc<WindowLifecycle>,
+    /// Holds back drawings that bring no new picture (`crate::pacing`).
+    pub pacer: crate::pacing::Pacer,
 }
 
 impl<A> Tap<A> {
@@ -1457,6 +1459,13 @@ impl<A: ApplicationHandler<eframe::UserEvent>> ApplicationHandler<eframe::UserEv
     }
 
     fn window_event(&mut self, event_loop: &ActiveEventLoop, id: WindowId, event: WindowEvent) {
+        let drawing = matches!(event, WindowEvent::RedrawRequested);
+        if drawing
+            && let Some(window) = self.taps.window().filter(|w| w.id() == id)
+            && self.pacer.hold(&window, Instant::now())
+        {
+            return;
+        }
         {
             let mut s = self.taps.state.locked();
             // Only the app's own window shows sessions.
@@ -1566,7 +1575,13 @@ impl<A: ApplicationHandler<eframe::UserEvent>> ApplicationHandler<eframe::UserEv
                 _ => {}
             }
         }
+        let pictures = self.pacer.before_drawing();
         self.app.window_event(event_loop, id, event);
+        if drawing {
+            self.pacer.drew(pictures);
+        }
+        // Whatever the window drew is presented by now.
+        crate::screen::presented();
     }
 
     fn new_events(&mut self, event_loop: &ActiveEventLoop, cause: winit::event::StartCause) {
@@ -1578,6 +1593,7 @@ impl<A: ApplicationHandler<eframe::UserEvent>> ApplicationHandler<eframe::UserEv
             return;
         }
         self.app.user_event(event_loop, event);
+        crate::screen::presented();
     }
 
     fn device_event(&mut self, event_loop: &ActiveEventLoop, id: DeviceId, event: DeviceEvent) {
@@ -1616,6 +1632,7 @@ impl<A: ApplicationHandler<eframe::UserEvent>> ApplicationHandler<eframe::UserEv
             }
         }
         self.app.about_to_wait(event_loop);
+        crate::screen::presented();
         // App::logic may have just requested hiding to tray on Wayland.
         if self.handle_lifecycle(event_loop) {
             return;
@@ -1640,6 +1657,9 @@ impl<A: ApplicationHandler<eframe::UserEvent>> ApplicationHandler<eframe::UserEv
                 self.taps.state.locked().asks.push(Ask::Said(vec![said]));
             }
             self.lock_mouse(window, lock);
+            if self.pacer.wake(event_loop, window) {
+                self.window_event(event_loop, window.id(), WindowEvent::RedrawRequested);
+            }
         }
         // The loop sleeps no longer than the gestures can wait.
         if let Some(wake) = wake {

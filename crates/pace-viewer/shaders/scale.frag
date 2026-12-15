@@ -8,11 +8,19 @@
 // ES 1.00 and their successors, and a main after (pace_viewer::scale::glsl).
 // Loops have constant bounds and break, as GLSL ES 1.00 wants.
 
-uniform sampler2D picture;
 // The picture's size in stream pixels, and one texel of its texture (the
 // texture may be larger than the picture).
 uniform vec2 size;
 uniform vec2 texel;
+
+// The color of the stream pixel at column x and row y (whole numbers, as
+// floats, inside the picture). A caller that keeps the picture otherwise
+// defines PICTURE_AT before this file: the app's tabs, whose pictures
+// are YUV planes (crates/pace-app/src/screen/picture.rs).
+#ifndef PICTURE_AT
+uniform sampler2D picture;
+#define PICTURE_AT(x, y) TEX(picture, (vec2(x, y) + 0.5) * texel).rgb
+#endif
 
 // Catmull-Rom: B = 0, C = 1/2.
 float weight(float x) {
@@ -40,13 +48,13 @@ vec3 sharp(vec2 p, vec2 shown) {
         float ty = first.y + float(j);
         float dy = (ty - c.y) * s.y;
         float wy = weight(dy);
-        float v = (clamp(ty, 0.0, size.y - 1.0) + 0.5) * texel.y;
+        float y = clamp(ty, 0.0, size.y - 1.0);
         for (int i = 0; i < 16; i++) {
             if (float(i) >= count.x) break;
             float tx = first.x + float(i);
             float dx = (tx - c.x) * s.x;
             float w = weight(dx) * wy;
-            vec3 here = TEX(picture, vec2((clamp(tx, 0.0, size.x - 1.0) + 0.5) * texel.x, v)).rgb;
+            vec3 here = PICTURE_AT(clamp(tx, 0.0, size.x - 1.0), y);
             sum += w * here;
             total += w;
             if (abs(dx) < 1.0 && abs(dy) < 1.0) {

@@ -3,12 +3,13 @@
 //!
 //! The session is `pace_client`'s, as in the viewer's window and on the
 //! phone, and the decoder, sound and controllers are `pace_viewer`'s. What
-//! differs from the viewer's window is the drawing: each picture is
-//! converted to RGBA on the session's frame thread and drawn by egui as
-//! one of its own textures, so any number of screens share the app's
-//! window on every renderer egui has. That costs a copy through system
-//! memory the viewer's window does not make; Pop Out moves a screen to
-//! that window, which draws straight from the GPU.
+//! differs from the viewer's window is the drawing: each picture's planes
+//! are copied off the decoder on the session's frame thread, go up to the
+//! GPU as they are, and are made RGB by a shader as egui draws the window
+//! (`picture`), so any number of screens share it on every renderer egui
+//! has. A hardware decoder's picture makes a trip through system memory on
+//! the way, which the viewer's window, drawing the decoder's own surface,
+//! does not; Pop Out moves a screen to that window.
 //!
 //! The picture is placed once a frame ([`place`]) and the same rectangle
 //! is given to the event loop for the pointer (`crate::input`), so a
@@ -41,16 +42,16 @@ use pace_protocol::{
 use pace_viewer::gamepad::PadWord;
 use pace_viewer::{
     audio::{Audio, Sound},
-    convert,
     decode::Backend,
     events::{Bridge, Event as Said},
     meter,
     pipeline::{self, Control, Decoding, Fresh},
 };
+use picture::Planes;
 use std::{
     sync::{
         Arc, Mutex,
-        atomic::{AtomicBool, Ordering},
+        atomic::{AtomicBool, AtomicU64, Ordering},
         mpsc,
     },
     time::{Duration, Instant},
@@ -58,9 +59,10 @@ use std::{
 
 mod draw;
 mod pad;
-mod sharp;
+mod picture;
 #[cfg(not(target_os = "linux"))]
-pub use sharp::install as install_sharp;
+pub use picture::install as install_picture;
+pub use picture::sweep as sweep_pictures;
 
 pub use draw::*;
 
@@ -70,61 +72,81 @@ pub use draw::*;
 struct Frames {
     latest: Mutex<Option<Picture>>,
     /// Buffers to reuse, so steady state allocates nothing per frame.
-    spare: Mutex<Vec<Arc<ColorImage>>>,
+    spare: Mutex<Vec<Arc<Planes>>>,
     /// The screen is being drawn. While it is not (another tab is in
-    /// front), pictures are decoded, which the decoder needs, and not
-    /// converted, which nobody would see.
+    /// front), pictures are decoded, which the decoder needs, and neither
+    /// copied nor uploaded, which nobody would see.
     wanted: AtomicBool,
     /// A picture came while none was wanted.
     unseen: AtomicBool,
+    /// Counts the pictures taken, so each goes up to the GPU once.
+    serial: AtomicU64,
     ctx: egui::Context,
 }
 
 struct Picture {
-    image: Arc<ColorImage>,
+    planes: Arc<Planes>,
     meta: FrameMeta,
 }
 
 impl Frames {
-    /// Takes a decoded picture, on the frame thread: converted to RGBA
-    /// into a buffer the texture's last upload is done with.
+    /// Takes a decoded picture, on the frame thread: its planes copied
+    /// into a buffer the GPU's last upload is done with.
     fn take(&self, fresh: Fresh<'_, '_>) {
-        if !self.wanted.load(Ordering::Relaxed) {
+        // Left on the GPU, as a screen nobody sees asks (`Screen::poll`):
+        // the next picture shown is a whole one, asked for then.
+        if !self.wanted.load(Ordering::Relaxed) || fresh.picture.gpu.is_some() {
             self.unseen.store(true, Ordering::Relaxed);
             // Now and then, so a screen still in front is drawn, says it
             // is wanted, and cannot stay frozen on its last picture.
             self.ctx.request_repaint_after(Duration::from_millis(500));
             return;
         }
-        let size = [fresh.picture.width, fresh.picture.height];
-        let mut image = {
+        let mut planes = {
             let mut spare = self.spare.locked();
-            // Another size is another picture: its buffers are no use.
-            spare.retain(|i| i.size == size);
-            match spare.iter().position(|i| Arc::strong_count(i) == 1) {
+            match spare.iter().position(|p| Arc::strong_count(p) == 1) {
                 Some(i) => spare.swap_remove(i),
-                None => Arc::new(ColorImage::filled(size, Color32::BLACK)),
+                None => Arc::new(Planes::new()),
             }
         };
-        let Some(pixels) = Arc::get_mut(&mut image) else {
+        let Some(into) = Arc::get_mut(&mut planes) else {
             return;
         };
-        convert::to_rgba(fresh.picture, pixels.as_raw_mut());
+        into.fill(
+            fresh.picture,
+            self.serial.fetch_add(1, Ordering::Relaxed) + 1,
+        );
         let previous = self.latest.locked().replace(Picture {
-            image,
+            planes,
             meta: fresh.meta,
         });
         if let Some(previous) = previous {
-            self.give_back(previous.image);
+            self.give_back(previous.planes);
         }
+        crate::pacing::picture_arrived();
         self.ctx.request_repaint();
     }
 
-    fn give_back(&self, image: Arc<ColorImage>) {
+    fn give_back(&self, planes: Arc<Planes>) {
         let mut spare = self.spare.locked();
         if spare.len() < 4 {
-            spare.push(image);
+            spare.push(planes);
         }
+    }
+}
+
+/// The pictures the window took to draw, with their sessions: shown once
+/// it has presented them ([`presented`]).
+static DRAWING: Mutex<Vec<(Arc<Session>, u64)>> = Mutex::new(Vec::new());
+
+/// The window has presented what it drew: each picture it took is shown,
+/// for the delay the Session Bar, Statistics and Copy for AI say, as the
+/// viewer's window counts a picture once it has presented it. Called by
+/// the event loop after each event it hands the window.
+pub fn presented() {
+    let drawn = std::mem::take(&mut *DRAWING.locked());
+    for (session, capture_us) in drawn {
+        session.frame_shown(capture_us);
     }
 }
 
@@ -252,13 +274,16 @@ pub struct Screen {
     events: mpsc::Receiver<Said>,
     control: Arc<Control>,
     frames: Arc<Frames>,
-    texture: Option<TextureHandle>,
+    /// The newest picture taken, as the GPU draws it (`picture`), and
+    /// where the GPU can't: as egui's texture, and the picture it holds.
+    planes: Option<Arc<Planes>>,
+    gpu: picture::Gpu,
+    texture: Option<(TextureHandle, u64)>,
     /// The picture's size as decoded, and the full size it stands for
     /// while the host sends it smaller: for a slow network, or for a
     /// preset that holds it to 1080p (`monitors::stands_for`).
     picture: [usize; 2],
     full: [usize; 2],
-    exact: bool,
     pub link: Link,
     /// While connecting, what it says: "Connecting to studio…", and the
     /// address or what it waits for (`SessionState::Connecting`).
@@ -416,6 +441,7 @@ impl Screen {
             spare: Mutex::new(Vec::new()),
             wanted: AtomicBool::new(true),
             unseen: AtomicBool::new(false),
+            serial: AtomicU64::new(0),
             ctx: ctx.clone(),
         });
         // The sound device opens before connecting, so the host is asked
@@ -458,10 +484,11 @@ impl Screen {
             events,
             control,
             frames,
+            planes: None,
+            gpu: picture::Gpu::default(),
             texture: None,
             picture: [0, 0],
             full: [0, 0],
-            exact: true,
             link: Link::Connecting,
             connecting: match pace_client::connecting_state(&member_words, &address_words) {
                 SessionState::Connecting { title, message } => (title, message),
@@ -1049,7 +1076,7 @@ impl Screen {
     /// about this computer's controllers.
     pub fn poll(
         &mut self,
-        ctx: &egui::Context,
+        _ctx: &egui::Context,
         clipboard: &mut Clipboard,
         keyboard: bool,
     ) -> Vec<PadWord> {
@@ -1250,15 +1277,22 @@ impl Screen {
             _ => None,
         };
 
-        // Pictures are converted only while the screen is drawn (`show`
-        // says so again, and asks for what it missed).
-        let wanted = self.drawn_at.elapsed() < Duration::from_millis(500);
-        self.frames.wanted.store(wanted, Ordering::Relaxed);
+        // Pictures are copied only while the screen is drawn (`show` says
+        // so again, and asks for what it missed). Once it has plainly gone
+        // from view, the decoder leaves them on the GPU, where it can:
+        // nothing is read back that nobody sees.
+        let unseen_for = self.drawn_at.elapsed();
+        self.frames
+            .wanted
+            .store(unseen_for < Duration::from_millis(500), Ordering::Relaxed);
+        self.control
+            .keep_on_gpu
+            .store(unseen_for > Duration::from_secs(1), Ordering::Relaxed);
         self.skipped |= self.saw_unseen();
-        // The newest picture, into the texture egui draws.
+        // The newest picture, for the GPU to draw.
         let newest = self.frames.latest.locked().take();
         if let Some(picture) = newest {
-            let size = picture.image.size;
+            let size = picture.planes.size;
             // The size the picture stands for: the host's screen when it
             // sends it smaller (a preset, a rung), so it fills the tab as
             // that screen would. A rung taken mid-session keeps the size
@@ -1276,25 +1310,13 @@ impl Screen {
                 };
             }
             self.picture = size;
-            // Exact pixels when one lands on one; smoothed when the
-            // picture is drawn at another size.
-            let options = if self.exact && self.picture == self.full {
-                TextureOptions::NEAREST
-            } else {
-                TextureOptions::LINEAR
-            };
-            match &mut self.texture {
-                Some(texture) => texture.set(picture.image.clone(), options),
-                None => {
-                    self.texture = Some(ctx.load_texture(
-                        format!("screen-{}", self.id),
-                        picture.image.clone(),
-                        options,
-                    ));
-                }
+            if let Some(previous) = self.planes.replace(picture.planes) {
+                self.frames.give_back(previous);
             }
-            session.frame_shown(picture.meta.capture_us);
-            self.frames.give_back(picture.image);
+            // Shown once the window presents it.
+            DRAWING
+                .locked()
+                .push((session.clone(), picture.meta.capture_us));
             self.pictured = true;
             if matches!(self.link, Link::Up) {
                 self.live_since.get_or_insert_with(Instant::now);
@@ -1336,9 +1358,9 @@ impl Screen {
             }
             self.codec_note_was = said.codec_note.clone();
             // For measurements: the time from the host's capture to the
-            // picture's hand-over to the window's renderer.
+            // window presenting the picture.
             tracing::debug!(
-                "{name}: {:.0} fps, {:.0} kb/s, capture to drawn p50 {:.1} ms p95 {:.1} ms, \
+                "{name}: {:.0} fps, {:.0} kb/s, capture to shown p50 {:.1} ms p95 {:.1} ms, \
                  round trip {:.1} ms",
                 stats.fps,
                 stats.video_kbps,

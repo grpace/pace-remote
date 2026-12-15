@@ -116,8 +116,8 @@ click another, and paste there.
 
 **Pop Out** moves a screen to a window of its own, on the monitor the app
 is on. A window of its own draws straight from the GPU where it can, while a
-tab copies each picture through memory, so pop out for a game or the lowest
-delay. **Back to Pace Remote** in its **More** menu returns it to a tab.
+tab reads each picture back into memory first (a few milliseconds, and some
+of a processor core), so pop out for a game or the lowest delay. **Back to Pace Remote** in its **More** menu returns it to a tab.
 
 **Full Screen** gives the computer's screen the whole display, as if you
 were sitting at it. It is one press from a screen's bar in a tab, the tab's
@@ -541,7 +541,8 @@ smoothing, which costs it far less, in the viewer and the app's tabs alike;
 filter there too.
 
 **Viewer options** for `pace open`: `--vsync` waits for the display's
-refresh, `--decoder` picks a video decoder, `--codec` asks for one codec, `--bitrate` asks for a lower cap, `--my-size` and `--privacy` ask for
+refresh (`PACE_VSYNC=1` for the app's window, which otherwise shows a
+picture as it arrives, as the viewer does), `--decoder` picks a video decoder, `--codec` asks for one codec, `--bitrate` asks for a lower cap, `--my-size` and `--privacy` ask for
 a screen your size and the privacy screen, `--scaler` picks the filter for
 a screen at another size, and `--no-audio`, `--no-clipboard` and
 `--no-gamepads` keep those to this device.

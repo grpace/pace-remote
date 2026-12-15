@@ -1340,9 +1340,24 @@ The desktop app shows screens in its own window, as tabs or side by side
   adds 4:4:4, whole frames for FFmpeg, the desktop clipboard and remembered monitors.
 - **One decoder.** `pace-viewer` is also a library: the FFmpeg decoder, sound and controllers.
   Each screen has a session, a decoder and a sound stream of its own.
-- **Drawing.** Each picture is converted to RGBA on the session's frame thread and drawn as an
-  egui texture. That costs a copy the viewer's window does not make, which is why Pop Out
-  exists.
+- **Drawing.** Each picture's planes (Y, then the color, as the decoder left them) are copied off
+  the decoder on the session's frame thread, go up to the GPU as they are, and are made RGB by a
+  shader of the app's own as egui draws the window (`screen/picture.rs`: OpenGL on Linux, wgpu on
+  Windows and macOS): one to one, through the sharp scaler at another size, or bilinear where the
+  GPU draws on the CPU. A tab nobody sees copies and uploads nothing, and its decoder leaves its
+  pictures on the GPU. Where the GPU can't take planes (OpenGL before 3.1, or a shader that would
+  not build), each picture is converted to RGBA on the window's thread and egui draws it. A
+  hardware decoder's picture is still read back into system memory first, which the viewer's
+  window does not do (2.0 to 2.9 ms a 1080p picture on an RTX 3070): Pop Out moves a screen there
+  ([performance](performance.md#the-apps-tabs)).
+- **Presenting.** As in the viewer's window, a picture is drawn as soon as it arrives and shown
+  without waiting for the display's refresh (V-Sync off; `PACE_VSYNC=1` waits). A drawing that
+  brings no new picture (an animation, the pointer moving over the app) waits until a refresh
+  interval has passed since the last one, so the window still draws no more often than the
+  display shows (`pacing.rs`). On Wayland, where eframe has each drawing wait for the
+  compositor's frame callback, a new picture is drawn without that wait. A picture counts as
+  shown, for the delay the Session Bar, Statistics and Copy for AI say, once the window has
+  presented it, as the viewer counts it.
 - **Input.** After each frame, the app says where each picture was drawn and which has the
   keyboard. Keys and pointer events go to the session as they arrive. Keys, the clipboard, sound
   and controllers go to the screen last clicked.

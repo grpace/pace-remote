@@ -290,6 +290,12 @@ studio is an example computer, laptop an example device.
   fallback only: nothing calls it main, and **Show Its Main Monitor**
   reads **Show Monitor 1** there); Wayland, where only monitors chosen in
   the portal's dialog exist.
+- **In a tab** the picture is drawn and shown as it arrives, as in a
+  window of its own, 3 to 4 ms behind that window on an RTX 3070, which
+  still draws the decoder's own surface ([performance](performance.md#the-apps-tabs));
+  the delay a tab's bar says is the presented picture's, as the window's
+  is. Measured on a GPU-backed Xwayland and a headless KWin, not yet on a
+  monitor.
 
 ### A Device That Can't Keep Up
 

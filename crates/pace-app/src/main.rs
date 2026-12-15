@@ -31,6 +31,7 @@ mod mac_notify;
 mod motion;
 mod offer;
 mod ops;
+mod pacing;
 mod pads;
 mod pages;
 mod permissions;
@@ -135,6 +136,25 @@ fn run() -> anyhow::Result<()> {
                 .with_icon(icon()),
         ),
         centered: true,
+        // A picture is drawn and presented as it arrives, not at the next
+        // refresh (`pacing`).
+        #[cfg(target_os = "linux")]
+        glow_options: eframe::egui_glow::GlowConfiguration {
+            vsync: pacing::vsync(),
+            ..Default::default()
+        },
+        #[cfg(not(target_os = "linux"))]
+        wgpu_options: eframe::egui_wgpu::WgpuConfiguration {
+            surface: eframe::egui_wgpu::SurfaceConfig {
+                present_mode: if pacing::vsync() {
+                    eframe::wgpu::PresentMode::AutoVsync
+                } else {
+                    eframe::wgpu::PresentMode::AutoNoVsync
+                },
+                desired_maximum_frame_latency: Some(1),
+            },
+            ..Default::default()
+        },
         ..Default::default()
     };
     // eframe's own event loop, with the screens' keys and pointer taken
@@ -145,6 +165,10 @@ fn run() -> anyhow::Result<()> {
         .map_err(|e| anyhow::anyhow!("couldn't open the window: {e}"))?;
     let lifecycle = std::sync::Arc::new(input::WindowLifecycle::default());
     lifecycle.set_proxy(event_loop.create_proxy());
+    pacing::set_waker(
+        event_loop.create_proxy(),
+        input::WindowLifecycle::is_wayland(),
+    );
     let opened = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
 
     #[cfg(target_os = "linux")]
@@ -202,6 +226,7 @@ fn run() -> anyhow::Result<()> {
                 taps,
                 grab: grab::KeyGrab::default(),
                 lifecycle: lifecycle.clone(),
+                pacer: Default::default(),
             };
             event_loop
                 .run_app_on_demand(&mut tap)
@@ -377,6 +402,7 @@ fn run() -> anyhow::Result<()> {
         taps,
         grab: grab::KeyGrab::default(),
         lifecycle,
+        pacer: Default::default(),
     };
     event_loop
         .run_app(&mut tap)

@@ -414,16 +414,19 @@ each file a job downloads must be named in it with the same size and SHA-256
 (`packaging/channels/check-assets.py`): sign it with the `.deb` and `.rpm` files
 too, each under its own file name as the platform. Each job needs one secret,
 kept in a GitHub environment of its own (`channels-repository`, `channels-aur`,
-`channels-homebrew`), and says in its log when it is missing:
+`channels-homebrew`, `channels-site`), and says in its log when it is missing:
 
 | Channel | What the job does | Secret |
 |---|---|---|
 | apt and dnf | Downloads the release's `.deb` and `.rpm`, signs and indexes them with `packaging/channels/linux-repos.py`, and publishes the folder with GitHub Pages, at `https://grpace.github.io/pace-remote`: `apt/` (one suite per system, `debian13`, `ubuntu26.04`), `rpm/fedora/<release>/`, `pace-remote.repo` and the key, `pace-remote.asc` | `REPO_GPG_PRIVATE_KEY`: the repository's signing key, armored, with no passphrase |
 | AUR (planned: the account is not set up yet) | Writes `pace-remote-bin`'s `PKGBUILD` and `.SRCINFO` with `packaging/channels/aur.sh` (the AppImage's programs unpacked into `/opt/pace-remote`) and pushes them | `AUR_SSH_KEY`: the AUR account's private SSH key |
 | Homebrew | Writes `Casks/pace-remote.rb` with `packaging/channels/homebrew.sh` and pushes it to `grpace/homebrew-tap` | `HOMEBREW_TAP_DEPLOY_KEY`: a deploy key that may push to that repository alone |
+| The site | Runs the site's `scripts/sync-release.py` in `grpace/pace-remote-site`, which points its version and each download link (`https://remote.greg.tech/download/<name>`: `windows`, `mac`, `mac-intel`, `fedora`, `ubuntu`, `debian`, `appimage`, `android`, each Linux one with `-arm` too) at the release, and pushes it, which deploys the site | `SITE_DEPLOY_KEY`: a deploy key that may push to that repository alone |
 
 The apt and dnf repository is live, at the address above, and holds the newest
-stable release only. The Homebrew cask is live too, in `grpace/homebrew-tap`.
+stable release only. The Homebrew cask is live too, in `grpace/homebrew-tap`,
+and so are the site's download links, which always open the newest stable
+release's file.
 The AUR package is planned: its job is written and waits for its account.
 
 **Every release's repository, as a file.** `release.yml` also makes the

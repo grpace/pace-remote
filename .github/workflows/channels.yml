@@ -7,6 +7,9 @@ name: channels
 #                 .rpm and published with GitHub Pages
 #   AUR           pace-remote-bin, its PKGBUILD bumped and pushed
 #   Homebrew      the pace-remote cask in grpace/homebrew-tap, bumped and pushed
+#   The site      remote.greg.tech (grpace/pace-remote-site): its version, and
+#                 each /download/<name> link, pointed at the release and pushed,
+#                 which deploys it
 #
 # It runs when a stable release is published: release.yml drafts it on a
 # v* tag, and the maintainer publishes it after signing stable.json. Nightlies
@@ -19,6 +22,8 @@ name: channels
 #                          pace-remote-bin
 #   HOMEBREW_TAP_DEPLOY_KEY the private half of a deploy key with write
 #                          access to grpace/homebrew-tap alone
+#   SITE_DEPLOY_KEY        the private half of a deploy key with write
+#                          access to grpace/pace-remote-site alone
 #
 # Nothing is fed until the release's stable.json, signed offline with the
 # stable key, verifies with the keys built into the programs (pace-release
@@ -30,7 +35,7 @@ name: channels
 #
 # Each job that holds a secret runs in a GitHub environment of its own,
 # which holds that secret and says which refs may use it: channels-repository,
-# channels-aur and channels-homebrew. A token reaches only the steps that
+# channels-aur, channels-homebrew and channels-site. A token reaches only the steps that
 # run gh, and the actions are pinned to a commit (their tag beside it).
 #
 # Checked with actionlint; runs automatically when a stable release is published.
@@ -277,3 +282,44 @@ jobs:
               commit -m "pace-remote $VERSION"
             git push origin HEAD
           fi
+
+  # The site's download links and version, from the published release. Only
+  # links change: the files stay on GitHub, checked by stable.json like the rest.
+  site:
+    needs: plan
+    runs-on: ubuntu-latest
+    environment: channels-site
+    env:
+      SITE_DEPLOY_KEY: ${{ secrets.SITE_DEPLOY_KEY }}
+      TAG: ${{ needs.plan.outputs.tag }}
+    steps:
+      - id: key
+        run: |
+          if [ -z "$SITE_DEPLOY_KEY" ]; then
+            echo "::notice::SITE_DEPLOY_KEY is not set: remote.greg.tech was not pointed at the release"
+            echo "have=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "have=true" >> "$GITHUB_OUTPUT"
+          fi
+      - if: steps.key.outputs.have == 'true'
+        name: Point the site at the release and push it
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          mkdir -p ~/.ssh && chmod 700 ~/.ssh
+          printf '%s\n' "$SITE_DEPLOY_KEY" > ~/.ssh/site
+          chmod 600 ~/.ssh/site
+          echo "github.com ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIOMqqnkVzrm0SdG6UOoqKLsabgH5C9okWi0dh2l9GKJl" > ~/.ssh/known_hosts
+          export GIT_SSH_COMMAND="ssh -i ~/.ssh/site -o IdentitiesOnly=yes -o StrictHostKeyChecking=yes"
+          git clone git@github.com:grpace/pace-remote-site.git "$RUNNER_TEMP/site"
+          cd "$RUNNER_TEMP/site"
+          python3 -I scripts/sync-release.py "$TAG"
+          git add -A downloads.caddy site
+          if git diff --cached --quiet; then
+            echo "the site already points at $TAG"
+          else
+            git -c user.name="github-actions[bot]" -c user.email="41898282+github-actions[bot]@users.noreply.github.com" \
+              commit -m "chore: point downloads at $TAG"
+            git push origin HEAD:main
+          fi
+          rm -f ~/.ssh/site

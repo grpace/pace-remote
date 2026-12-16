@@ -111,9 +111,9 @@ There are native apps for iPhone and iPad, and for Android phones, tablets and
 foldables. They open computers, use a terminal and files, and can manage the
 fleet. Android's app is an APK on the
 [release page](https://github.com/grpace/pace-remote/releases/latest), and
-Google Play is coming soon ([Android](android.md)). iPhone and iPad are in
-public beta on [TestFlight](https://testflight.apple.com/join/tZ6TfWzc), and
-the full App Store release is coming soon ([iPhone and iPad](apple.md)). A
+Google Play is coming soon ([Android](android.md)). iPhone and iPad get it from
+the [App Store](https://apps.apple.com/app/pace-remote/id6847438042) ([iPhone and
+iPad](apple.md)). A
 phone opens computers and is never opened itself.
 
 ## What Can AI Agents Do?

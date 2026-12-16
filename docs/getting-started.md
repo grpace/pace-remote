@@ -37,7 +37,7 @@ is also one command from a checkout ([packaging](../packaging/README.md)).
 | Any other Linux with glibc 2.35 or newer | `chmod +x pace-remote-*.AppImage`, then run it. **Add to Launcher** on its This Computer page puts it in your menu and adds the `pace` command |
 | Windows 11 | Run `pace-remote-…-windows-x86_64-setup.exe` ([what Windows shows for an unsigned installer](windows.md#install)) |
 | Mac | Open the `.dmg` (`…-macos-arm64.dmg` for Apple silicon; `…-macos-x86_64.dmg` for Intel, not yet run on Intel hardware) and drag Pace Remote to Applications ([macos.md](macos.md#install)) |
-| iPhone and iPad | [Public beta on TestFlight](https://testflight.apple.com/join/tZ6TfWzc); the full App Store release is coming soon ([apple.md](apple.md)) |
+| iPhone and iPad | [App Store](https://apps.apple.com/app/pace-remote/id6847438042) ([apple.md](apple.md)) |
 | Android | Open `pace-remote-…-android.apk` on the phone or tablet; Google Play is coming soon ([android.md](android.md#install)) |
 
 Installing shares nothing. You get two programs: **`pace-remote`**, the

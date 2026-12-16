@@ -48,7 +48,7 @@ whichever version that is.
 | Any other Linux | [AppImage](https://remote.greg.tech/download/appimage) ([ARM64](https://remote.greg.tech/download/appimage-arm)) |
 | Windows 11 | [Installer](https://remote.greg.tech/download/windows) ([not signed yet](docs/windows.md#install)) |
 | macOS 13 and later | [Apple silicon](https://remote.greg.tech/download/mac) or [Intel](https://remote.greg.tech/download/mac-intel) disk image, signed and notarized by Apple (the Intel build is not yet run on Intel hardware), or [Homebrew](docs/macos.md#install) |
-| iPhone, iPad | [Public beta on TestFlight](https://testflight.apple.com/join/tZ6TfWzc); the full App Store release is coming soon |
+| iPhone, iPad | [App Store](https://apps.apple.com/app/pace-remote/id6847438042) ([beta builds on TestFlight](https://testflight.apple.com/join/tZ6TfWzc)) |
 | Android 8.0 and later | [APK](https://remote.greg.tech/download/android), signed with the project's key; Google Play is coming soon |
 
 On the same network your devices find each other at once. To reach your

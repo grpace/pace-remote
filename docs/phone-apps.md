@@ -4,7 +4,7 @@
 
 This page is for contributors who build the iPhone, iPad and Android apps
 from source, change them, or try them against a stand-in fleet. To use the
-apps, install them instead: [iPhone and iPad](apple.md) from TestFlight,
+apps, install them instead: [iPhone and iPad](apple.md) from the App Store,
 [Android](android.md) from the release page.
 
 Both apps are thin native shells over one Rust core, `crates/pace-client`:

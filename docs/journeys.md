@@ -53,7 +53,7 @@ studio is an example computer, laptop an example device.
 ### Install
 
 - **Today:** each package is on the latest release, Android's as an APK,
-  and the iPhone and iPad app is a public TestFlight beta
+  and the iPhone and iPad app is on the App Store
   ([Install](getting-started.md#install)).
   Installing shares nothing. Without an NVIDIA GPU a computer may need
   **Get OpenH264 From Cisco** on This Computer.
@@ -951,8 +951,8 @@ studio is an example computer, laptop an example device.
   the iPhone and Android.
 - **Without the app:** the page says in one line what this is, and shows
   where to get the app for the device it is on (Android's APK, Google
-  Play coming soon; the iPhone and iPad's TestFlight Beta, the full App
-  Store release coming soon; the desktops' downloads), then to come
+  Play coming soon; the iPhone and iPad's App Store listing; the
+  desktops' downloads), then to come
   back to it and choose **Open in Pace Remote**; **Copy Invite Link** for
   another device. Android without the app comes back to the page told so.
 - **In the browser** ([web.md](web.md); `apps/web`, [network/web]): where the

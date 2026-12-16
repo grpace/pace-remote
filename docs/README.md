@@ -29,7 +29,7 @@ engineering.
 | [Linux](linux.md) | Packages and the apt and dnf repositories, GPU encoding, Wayland and wlroots desktops, a server with no desktop, and the system service for the sign-in screen |
 | [Windows](windows.md) | The installer, the firewall, GPU encoding, and the service |
 | [macOS](macos.md) | The disk image, permissions, and the system service |
-| [iPhone and iPad](apple.md) | Installing from TestFlight, touch, iPad and foldable layouts |
+| [iPhone and iPad](apple.md) | Installing from the App Store, touch, iPad and foldable layouts |
 | [Android](android.md) | Installing the APK, touch, tablet and foldable layouts |
 | [Platform Status](platform-status.md) | How far each feature has been taken on each platform, and what has been run on real hardware |
 

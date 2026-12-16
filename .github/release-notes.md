@@ -10,6 +10,6 @@ Every computer you own, from the device you are holding: its screen, a terminal 
 | Windows 11 | `pace-remote-${VERSION}-windows-x86_64-setup.exe` |
 | Mac | `pace-remote-${VERSION}-macos-arm64.dmg` for Apple silicon (`…-macos-x86_64.dmg` for Intel, not yet run on Intel hardware), signed and notarized by Apple: drag it to Applications |
 | Android | `pace-remote-${VERSION}-android.apk`. Google Play is coming soon |
-| iPhone and iPad | **[Join the public beta on TestFlight](https://testflight.apple.com/join/tZ6TfWzc)**. The full App Store release is coming soon |
+| iPhone and iPad | **[Get it on the App Store](https://apps.apple.com/app/pace-remote/id6847438042)** |
 
 Then pair your devices: [Getting Started](https://github.com/grpace/pace-remote/blob/main/docs/getting-started.md).

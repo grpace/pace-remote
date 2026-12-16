@@ -19,14 +19,13 @@ computers and is never opened.
 
 ## Install
 
-1. On the iPhone or iPad, open the
-   [public beta on TestFlight](https://testflight.apple.com/join/tZ6TfWzc).
-   It asks you to install Apple's TestFlight app first, if you have not.
-2. Choose **Accept**, then **Install**, and open Pace Remote.
+Get Pace Remote from the [App Store](https://apps.apple.com/app/pace-remote/id6847438042) on
+the iPhone or iPad. The App Store keeps it up to date, so the app itself
+never says a newer version is out.
 
-The full App Store release is coming soon. TestFlight, and later the App
-Store, keep the app up to date, so the app itself never says a newer
-version is out.
+To try builds before they reach the App Store, join the
+[public beta on TestFlight](https://testflight.apple.com/join/tZ6TfWzc): it asks you to install
+Apple's TestFlight app first, then choose **Accept** and **Install**.
 
 ## What It Needs
 

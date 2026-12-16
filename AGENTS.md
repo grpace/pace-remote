@@ -246,6 +246,8 @@ people are in `CONTRIBUTING.md`.
 - Push by name (`git push origin BRANCH`), never `--all` or `--mirror`: a
   checkout can hold tool refs and other agents' branches that must not
   reach a remote.
+- A checkout may be shared with other agents: stage your own changes by
+  path or hunk and check `git diff --cached` before you commit.
 
 ## 7. Ask First
 
@@ -288,6 +290,12 @@ And keep tests off what is live on the machine you work on:
   so the host never records what the machine plays and the viewer never
   plays it back. A test of sound itself uses a private PipeWire instance
   with null sinks, never the live one.
+- **Other people's processes.** Other agents and people may be running the
+  same programs on the machine. Stop only processes you started, by the PID
+  you recorded (`setsid … & echo $!` records setsid's, not the child's).
+  Never `pkill`, `killall` or kill by name, and never `pgrep -f` or
+  `pkill -f` with a pattern from your own command line: it matches your
+  own shell.
 
 ## 8. Deliberately Missing
 

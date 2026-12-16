@@ -18,7 +18,7 @@
 /guest
   Content-Security-Policy: default-src 'none'; script-src {origin}/guest-assets/ 'wasm-unsafe-eval'; worker-src {origin}/guest-assets/; connect-src 'self' https:; style-src 'self'; font-src 'self'; img-src 'self' blob:; base-uri 'none'; form-action 'none'; frame-ancestors 'none'; require-trusted-types-for 'script'; trusted-types pace-remote
   Referrer-Policy: no-referrer
-  Permissions-Policy: camera=(), microphone=(), geolocation=(), payment=(), usb=(), interest-cohort=(), gamepad=(self), fullscreen=(self), local-network=(self), local-network-access=(self)
+  Permissions-Policy: camera=(), microphone=(), geolocation=(), payment=(), usb=(), gamepad=(self), fullscreen=(self), local-network=(self), local-network-access=(self)
   Cross-Origin-Opener-Policy: same-origin
   Cross-Origin-Embedder-Policy: require-corp
   Cross-Origin-Resource-Policy: same-origin

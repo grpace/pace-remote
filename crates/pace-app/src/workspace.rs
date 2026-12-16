@@ -56,6 +56,7 @@ use std::{
     collections::BTreeMap,
     path::PathBuf,
     sync::{Arc, Mutex},
+    time::{Duration, Instant},
 };
 
 mod body;
@@ -279,8 +280,11 @@ pub struct Workspace {
     /// A tab is in front, not a page.
     pub open: bool,
     /// The display the window is on, as every screen's host was last told
-    /// (`DisplayFacts`).
+    /// (`DisplayFacts`), and when it was last read.
     display_told: Option<DisplayFacts>,
+    display_read: Option<Instant>,
+    /// When the open tab list was last checked against saved settings.
+    tabs_checked: Option<Instant>,
     pub tabs: Vec<Tab>,
     pub selected: usize,
     pub layout: Layout,
@@ -1060,6 +1064,16 @@ impl App {
             self.work.focus_next = false;
             return;
         }
+        // Check for tab changes at 2 Hz instead of cloning tab lists on
+        // every incoming video frame.
+        if self
+            .work
+            .tabs_checked
+            .is_some_and(|at| at.elapsed() < Duration::from_millis(500))
+        {
+            return;
+        }
+        self.work.tabs_checked = Some(Instant::now());
         let now = self.work.remembered();
         if now != self.settings.tabs {
             self.settings.tabs = now;
@@ -1074,23 +1088,30 @@ impl App {
         // scale or refresh rate: every screen's computer hears of it, so the
         // most it sends, a screen it made for this device and a preset that
         // asks for all the display shows follow, as the viewer's window
-        // does.
-        let facts = self.display_facts(ctx);
-        if self.work.display_told != Some(facts) {
-            if self.work.display_told.is_some() {
-                tracing::info!(
-                    "the window is on a display of {:?} at {}% and {} Hz; telling the computers",
-                    facts.display,
-                    facts.scale,
-                    facts.fps
-                );
-                for tab in &mut self.work.tabs {
-                    if let Body::Screen(screen) = &mut tab.body {
-                        screen.follow_display(facts);
+        // does. Polled at 2 Hz instead of every video frame.
+        if self
+            .work
+            .display_read
+            .is_none_or(|at| at.elapsed() >= Duration::from_millis(500))
+        {
+            self.work.display_read = Some(Instant::now());
+            let facts = self.display_facts(ctx);
+            if self.work.display_told != Some(facts) {
+                if self.work.display_told.is_some() {
+                    tracing::info!(
+                        "the window is on a display of {:?} at {}% and {} Hz; telling the computers",
+                        facts.display,
+                        facts.scale,
+                        facts.fps
+                    );
+                    for tab in &mut self.work.tabs {
+                        if let Body::Screen(screen) = &mut tab.body {
+                            screen.follow_display(facts);
+                        }
                     }
                 }
+                self.work.display_told = Some(facts);
             }
-            self.work.display_told = Some(facts);
         }
         // A picture nobody can see is sent nothing (`Screen::poll`): the
         // whole window is minimized.

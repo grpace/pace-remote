@@ -897,7 +897,10 @@ impl AllCapture {
                 return Ok(false);
             }
             // Wait on one output a moment, in turn: duplication has no way
-            // to wait on several at once.
+            // to wait on several at once. When DXGI outputs share the desk
+            // with a GDI fallback (e.g. a rotated monitor), keep the GDI
+            // sleep short so it never stalls the DXGI outputs.
+            let has_dxgi = self.parts.iter().any(|p| matches!(p, Part::Dxgi(_)));
             let n = self.parts.len().max(1);
             self.next = (self.next + 1) % n;
             let ms = (left.as_millis() as u32).clamp(1, ALL_WAIT_MS);
@@ -907,7 +910,14 @@ impl AllCapture {
                         return Ok(true);
                     }
                 }
-                Part::Gdi(_) => std::thread::sleep(left.min(GDI_INTERVAL)),
+                Part::Gdi(_) => {
+                    let cap = if has_dxgi {
+                        Duration::from_millis(ALL_WAIT_MS as u64)
+                    } else {
+                        GDI_INTERVAL
+                    };
+                    std::thread::sleep(left.min(cap));
+                }
             }
         }
     }

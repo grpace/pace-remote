@@ -286,7 +286,9 @@ vec3 yuv_at(ivec2 at) {\n\
 #define PICTURE_AT(x, y) rgb_of(yuv_at(ivec2(int(x), int(y))))\n";
 
     /// Covers the rounded rectangle and tints, premultiplied: one to one,
-    /// bilinear or through the scaler.
+    /// bilinear or through the sharp scaler (luma-only Catmull-Rom + single
+    /// bilinear chroma lookup for 4:2:0; YUV-space Catmull-Rom + single
+    /// matrix conversion for 4:4:4).
     const MAIN: &str = "uniform vec4 rect;\n\
 uniform vec4 tint;\n\
 uniform vec4 corners;\n\
@@ -299,23 +301,90 @@ vec3 bilinear(vec2 uv) {\n\
     if (planes_as == 1 || planes_as == 3) return rgb_of(vec3(y.r, u.rg));\n\
     return rgb_of(vec3(y.r, u.r, TEX(plane2, uv).r));\n\
 }\n\
+vec3 sharp_yuv(vec2 p, vec2 shown) {\n\
+    vec2 k = shown / size;\n\
+    vec2 s = clamp(k, 0.25, 1.0);\n\
+    vec2 c = p / k - 0.5;\n\
+    vec2 reach = 2.0 / s;\n\
+    vec2 first = floor(c - reach) + 1.0;\n\
+    vec2 count = ceil(c + reach) - first;\n\
+    ivec2 edge = ivec2(size) - 1;\n\
+    if (planes_as <= 1) {\n\
+        float sum = 0.0;\n\
+        float total = 0.0;\n\
+        float lo = 1.0;\n\
+        float hi = 0.0;\n\
+        for (int j = 0; j < 16; j++) {\n\
+            if (float(j) >= count.y) break;\n\
+            float ty = first.y + float(j);\n\
+            float dy = (ty - c.y) * s.y;\n\
+            float wy = weight(dy);\n\
+            int y = clamp(int(ty), 0, edge.y);\n\
+            for (int i = 0; i < 16; i++) {\n\
+                if (float(i) >= count.x) break;\n\
+                float tx = first.x + float(i);\n\
+                float dx = (tx - c.x) * s.x;\n\
+                float w = weight(dx) * wy;\n\
+                float v = texelFetch(plane0, ivec2(clamp(int(tx), 0, edge.x), y), 0).r;\n\
+                sum += w * v;\n\
+                total += w;\n\
+                if (abs(dx) < 1.0 && abs(dy) < 1.0) {\n\
+                    lo = min(lo, v);\n\
+                    hi = max(hi, v);\n\
+                }\n\
+            }\n\
+        }\n\
+        float luma = clamp(sum / total, lo, hi);\n\
+        vec2 uv = p / shown;\n\
+        if (planes_as == 1) return rgb_of(vec3(luma, TEX(plane1, uv).rg));\n\
+        return rgb_of(vec3(luma, TEX(plane1, uv).r, TEX(plane2, uv).r));\n\
+    }\n\
+    vec3 sum = vec3(0.0);\n\
+    float total = 0.0;\n\
+    vec3 lo = vec3(1.0);\n\
+    vec3 hi = vec3(0.0);\n\
+    for (int j = 0; j < 16; j++) {\n\
+        if (float(j) >= count.y) break;\n\
+        float ty = first.y + float(j);\n\
+        float dy = (ty - c.y) * s.y;\n\
+        float wy = weight(dy);\n\
+        int y = clamp(int(ty), 0, edge.y);\n\
+        for (int i = 0; i < 16; i++) {\n\
+            if (float(i) >= count.x) break;\n\
+            float tx = first.x + float(i);\n\
+            float dx = (tx - c.x) * s.x;\n\
+            float w = weight(dx) * wy;\n\
+            vec3 here = yuv_at(ivec2(clamp(int(tx), 0, edge.x), y));\n\
+            sum += w * here;\n\
+            total += w;\n\
+            if (abs(dx) < 1.0 && abs(dy) < 1.0) {\n\
+                lo = min(lo, here);\n\
+                hi = max(hi, here);\n\
+            }\n\
+        }\n\
+    }\n\
+    return rgb_of(clamp(sum / total, lo, hi));\n\
+}\n\
 void main() {\n\
     vec2 p = vec2(gl_FragCoord.x - rect.x, rect.y - gl_FragCoord.y);\n\
     vec3 rgb;\n\
     if (drawn_as == 2) {\n\
-        rgb = sharp(p, rect.zw);\n\
+        rgb = sharp_yuv(p, rect.zw);\n\
     } else if (drawn_as == 1) {\n\
         rgb = bilinear(p / rect.zw);\n\
     } else {\n\
         vec2 at = clamp(floor(p * size / rect.zw), vec2(0.0), size - 1.0);\n\
         rgb = PICTURE_AT(at.x, at.y);\n\
     }\n\
-    vec2 mid = rect.zw * 0.5;\n\
-    vec2 side = p.y < mid.y ? corners.xy : corners.zw;\n\
-    float radius = p.x < mid.x ? side.x : side.y;\n\
-    vec2 q = abs(p - mid) - (mid - radius);\n\
-    float d = length(max(q, 0.0)) + min(max(q.x, q.y), 0.0) - radius;\n\
-    float cover = clamp(0.5 - d, 0.0, 1.0);\n\
+    float cover = 1.0;\n\
+    if (dot(corners, vec4(1.0)) > 0.0) {\n\
+        vec2 mid = rect.zw * 0.5;\n\
+        vec2 side = p.y < mid.y ? corners.xy : corners.zw;\n\
+        float radius = p.x < mid.x ? side.x : side.y;\n\
+        vec2 q = abs(p - mid) - (mid - radius);\n\
+        float d = length(max(q, 0.0)) + min(max(q.x, q.y), 0.0) - radius;\n\
+        cover = clamp(0.5 - d, 0.0, 1.0);\n\
+    }\n\
     OUT = vec4(rgb * tint.rgb, tint.a) * cover;\n\
 }\n";
 
@@ -386,22 +455,28 @@ void main() {\n\
         }
     }
 
-    /// A screen's textures, one a plane, and which picture they hold.
+    /// Two sets of plane textures taking turns so an upload never stalls on
+    /// the GPU still reading the last picture.
+    const SLOTS: usize = 2;
+
+    /// A screen's textures, one a plane per slot, and which picture they hold.
     #[derive(Default)]
     pub struct Held {
         gl: Weak<glow::Context>,
-        textures: Vec<glow::Texture>,
+        slots: [Vec<glow::Texture>; SLOTS],
+        shown: usize,
+        next: usize,
         made: Option<(Layout, [usize; 2])>,
         serial: u64,
     }
 
     impl Drop for Held {
         fn drop(&mut self) {
-            if !self.textures.is_empty() {
-                let gl = self.gl.clone();
-                DOOMED
-                    .locked()
-                    .extend(self.textures.drain(..).map(|t| (gl.clone(), t)));
+            let mut doomed = DOOMED.locked();
+            for slot in &mut self.slots {
+                for texture in slot.drain(..) {
+                    doomed.push((self.gl.clone(), texture));
+                }
             }
         }
     }
@@ -415,8 +490,8 @@ void main() {\n\
         }
     }
 
-    /// Puts `planes` into `held`'s textures, made anew for another size or
-    /// layout.
+    /// Puts `planes` into `held`'s next texture slot, made anew for another
+    /// size or layout.
     ///
     /// # Safety
     /// `gl` is current on this thread, and is `held`'s context.
@@ -425,44 +500,49 @@ void main() {\n\
         // are `held`'s, deleted when it is dropped (`sweep`).
         unsafe {
             if held.made != Some((planes.layout, planes.size)) {
-                for texture in held.textures.drain(..) {
-                    gl.delete_texture(texture);
-                }
-                for i in 0..3 {
-                    let Some((_, [w, h], bytes)) = planes.plane(i) else {
-                        break;
-                    };
-                    let Ok(texture) = gl.create_texture() else {
-                        break;
-                    };
-                    let (internal, format) = formats(bytes);
-                    gl.bind_texture(glow::TEXTURE_2D, Some(texture));
-                    for (what, how) in [
-                        (glow::TEXTURE_MIN_FILTER, glow::LINEAR),
-                        (glow::TEXTURE_MAG_FILTER, glow::LINEAR),
-                        (glow::TEXTURE_WRAP_S, glow::CLAMP_TO_EDGE),
-                        (glow::TEXTURE_WRAP_T, glow::CLAMP_TO_EDGE),
-                    ] {
-                        gl.tex_parameter_i32(glow::TEXTURE_2D, what, how as i32);
+                for slot in &mut held.slots {
+                    for texture in slot.drain(..) {
+                        gl.delete_texture(texture);
                     }
-                    gl.tex_image_2d(
-                        glow::TEXTURE_2D,
-                        0,
-                        internal as i32,
-                        w as i32,
-                        h as i32,
-                        0,
-                        format,
-                        glow::UNSIGNED_BYTE,
-                        glow::PixelUnpackData::Slice(None),
-                    );
-                    held.textures.push(texture);
+                    for i in 0..3 {
+                        let Some((_, [w, h], bytes)) = planes.plane(i) else {
+                            break;
+                        };
+                        let Ok(texture) = gl.create_texture() else {
+                            break;
+                        };
+                        let (internal, format) = formats(bytes);
+                        gl.bind_texture(glow::TEXTURE_2D, Some(texture));
+                        for (what, how) in [
+                            (glow::TEXTURE_MIN_FILTER, glow::LINEAR),
+                            (glow::TEXTURE_MAG_FILTER, glow::LINEAR),
+                            (glow::TEXTURE_WRAP_S, glow::CLAMP_TO_EDGE),
+                            (glow::TEXTURE_WRAP_T, glow::CLAMP_TO_EDGE),
+                        ] {
+                            gl.tex_parameter_i32(glow::TEXTURE_2D, what, how as i32);
+                        }
+                        gl.tex_image_2d(
+                            glow::TEXTURE_2D,
+                            0,
+                            internal as i32,
+                            w as i32,
+                            h as i32,
+                            0,
+                            format,
+                            glow::UNSIGNED_BYTE,
+                            glow::PixelUnpackData::Slice(None),
+                        );
+                        slot.push(texture);
+                    }
                 }
+                held.shown = 0;
+                held.next = 0;
                 held.made = Some((planes.layout, planes.size));
                 held.gl = Arc::downgrade(gl);
             }
+            let slot = held.next;
             gl.pixel_store_i32(glow::UNPACK_ALIGNMENT, 1);
-            for (i, texture) in held.textures.iter().enumerate() {
+            for (i, texture) in held.slots[slot].iter().enumerate() {
                 let Some((data, [w, h], bytes)) = planes.plane(i) else {
                     break;
                 };
@@ -479,6 +559,8 @@ void main() {\n\
                     glow::PixelUnpackData::Slice(Some(data)),
                 );
             }
+            held.shown = slot;
+            held.next = (slot + 1) % SLOTS;
             held.serial = planes.serial;
         }
     }
@@ -575,13 +657,16 @@ void main() {\n\
                 let ours = held.gl.upgrade().is_some_and(|c| Arc::ptr_eq(&c, gl));
                 if !ours {
                     // Made on a context that is gone: they went with it.
-                    held.textures.clear();
+                    for slot in &mut held.slots {
+                        slot.clear();
+                    }
                     held.made = None;
                 }
                 if !ours || held.serial != draw.planes.serial {
                     upload(gl, &mut held, &draw.planes);
                 }
-                if held.textures.is_empty() {
+                let textures = &held.slots[held.shown];
+                if textures.is_empty() {
                     return;
                 }
                 let filter = match draw.filter {
@@ -597,7 +682,7 @@ void main() {\n\
                 gl.use_program(Some(program.program));
                 for (i, location) in program.planes.iter().enumerate() {
                     // A plane the layout lacks reads the first: never used.
-                    let texture = held.textures.get(i).unwrap_or(&held.textures[0]);
+                    let texture = textures.get(i).unwrap_or(&textures[0]);
                     gl.active_texture(glow::TEXTURE0 + i as u32);
                     gl.bind_texture(glow::TEXTURE_2D, Some(*texture));
                     gl.uniform_1_i32(location.as_ref(), i as i32);
@@ -690,15 +775,26 @@ mod wgpu_way {
         bilinear: wgpu::Sampler,
     }
 
-    /// A screen's textures, one a plane, which picture they hold, and what
-    /// binds them for its drawing.
+    /// Two sets of textures taking turns so an upload does not stall on the
+    /// GPU still reading the prior frame.
+    const SLOTS: usize = 2;
+
+    #[derive(Default)]
+    struct Slot {
+        textures: Vec<wgpu::Texture>,
+        group: Option<wgpu::BindGroup>,
+    }
+
+    /// A screen's textures, one a plane per slot, which picture they hold,
+    /// and what binds them for its drawing.
     #[derive(Default)]
     pub struct Held {
-        textures: Vec<wgpu::Texture>,
+        slots: [Slot; SLOTS],
+        shown: usize,
+        next: usize,
         made: Option<(Layout, [usize; 2])>,
         serial: u64,
         params: Option<wgpu::Buffer>,
-        group: Option<wgpu::BindGroup>,
     }
 
     /// `picture.wgsl`'s `Params`, in bytes.
@@ -816,27 +912,7 @@ mod wgpu_way {
             held: &mut Held,
         ) {
             let planes = &self.planes;
-            if held.made != Some((planes.layout, planes.size)) || held.group.is_none() {
-                held.textures = (0..3)
-                    .map_while(|i| planes.plane(i))
-                    .map(|(_, [w, h], bytes)| {
-                        device.create_texture(&wgpu::TextureDescriptor {
-                            label: Some("tab picture"),
-                            size: wgpu::Extent3d {
-                                width: w as u32,
-                                height: h as u32,
-                                depth_or_array_layers: 1,
-                            },
-                            mip_level_count: 1,
-                            sample_count: 1,
-                            dimension: wgpu::TextureDimension::D2,
-                            format: format(bytes),
-                            usage: wgpu::TextureUsages::TEXTURE_BINDING
-                                | wgpu::TextureUsages::COPY_DST,
-                            view_formats: &[],
-                        })
-                    })
-                    .collect();
+            if held.made != Some((planes.layout, planes.size)) || held.slots[0].group.is_none() {
                 let params = held.params.get_or_insert_with(|| {
                     device.create_buffer(&wgpu::BufferDescriptor {
                         label: Some("tab picture"),
@@ -845,44 +921,69 @@ mod wgpu_way {
                         mapped_at_creation: false,
                     })
                 });
-                let views: Vec<wgpu::TextureView> = held
-                    .textures
-                    .iter()
-                    .map(|t| t.create_view(&wgpu::TextureViewDescriptor::default()))
-                    .collect();
-                // A plane the layout lacks reads the first: never used.
-                let view = |i: usize| views.get(i).unwrap_or(&views[0]);
-                held.group = (!views.is_empty()).then(|| {
-                    device.create_bind_group(&wgpu::BindGroupDescriptor {
-                        label: Some("tab picture"),
-                        layout: &shared.layout,
-                        entries: &[
-                            wgpu::BindGroupEntry {
-                                binding: 0,
-                                resource: wgpu::BindingResource::TextureView(view(0)),
-                            },
-                            wgpu::BindGroupEntry {
-                                binding: 1,
-                                resource: wgpu::BindingResource::TextureView(view(1)),
-                            },
-                            wgpu::BindGroupEntry {
-                                binding: 2,
-                                resource: wgpu::BindingResource::TextureView(view(2)),
-                            },
-                            wgpu::BindGroupEntry {
-                                binding: 3,
-                                resource: wgpu::BindingResource::Sampler(&shared.bilinear),
-                            },
-                            wgpu::BindGroupEntry {
-                                binding: 4,
-                                resource: params.as_entire_binding(),
-                            },
-                        ],
-                    })
-                });
+                for slot in &mut held.slots {
+                    slot.textures = (0..3)
+                        .map_while(|i| planes.plane(i))
+                        .map(|(_, [w, h], bytes)| {
+                            device.create_texture(&wgpu::TextureDescriptor {
+                                label: Some("tab picture"),
+                                size: wgpu::Extent3d {
+                                    width: w as u32,
+                                    height: h as u32,
+                                    depth_or_array_layers: 1,
+                                },
+                                mip_level_count: 1,
+                                sample_count: 1,
+                                dimension: wgpu::TextureDimension::D2,
+                                format: format(bytes),
+                                usage: wgpu::TextureUsages::TEXTURE_BINDING
+                                    | wgpu::TextureUsages::COPY_DST,
+                                view_formats: &[],
+                            })
+                        })
+                        .collect();
+                    let views: Vec<wgpu::TextureView> = slot
+                        .textures
+                        .iter()
+                        .map(|t| t.create_view(&wgpu::TextureViewDescriptor::default()))
+                        .collect();
+                    // A plane the layout lacks reads the first: never used.
+                    let view = |i: usize| views.get(i).unwrap_or(&views[0]);
+                    slot.group = (!views.is_empty()).then(|| {
+                        device.create_bind_group(&wgpu::BindGroupDescriptor {
+                            label: Some("tab picture"),
+                            layout: &shared.layout,
+                            entries: &[
+                                wgpu::BindGroupEntry {
+                                    binding: 0,
+                                    resource: wgpu::BindingResource::TextureView(view(0)),
+                                },
+                                wgpu::BindGroupEntry {
+                                    binding: 1,
+                                    resource: wgpu::BindingResource::TextureView(view(1)),
+                                },
+                                wgpu::BindGroupEntry {
+                                    binding: 2,
+                                    resource: wgpu::BindingResource::TextureView(view(2)),
+                                },
+                                wgpu::BindGroupEntry {
+                                    binding: 3,
+                                    resource: wgpu::BindingResource::Sampler(&shared.bilinear),
+                                },
+                                wgpu::BindGroupEntry {
+                                    binding: 4,
+                                    resource: params.as_entire_binding(),
+                                },
+                            ],
+                        })
+                    });
+                }
+                held.shown = 0;
+                held.next = 0;
                 held.made = Some((planes.layout, planes.size));
             }
-            for (i, texture) in held.textures.iter().enumerate() {
+            let idx = held.next;
+            for (i, texture) in held.slots[idx].textures.iter().enumerate() {
                 let Some((data, [w, h], bytes)) = planes.plane(i) else {
                     break;
                 };
@@ -906,6 +1007,8 @@ mod wgpu_way {
                     },
                 );
             }
+            held.shown = idx;
+            held.next = (idx + 1) % SLOTS;
             held.serial = planes.serial;
         }
     }
@@ -923,7 +1026,7 @@ mod wgpu_way {
                 .entry::<Shared>()
                 .or_insert_with(|| shared(device, self.format));
             let mut held = self.held.locked();
-            if held.serial != self.planes.serial || held.group.is_none() {
+            if held.serial != self.planes.serial || held.slots[held.shown].group.is_none() {
                 self.upload(device, queue, shared, &mut held);
             }
             if let Some(params) = &held.params {
@@ -942,7 +1045,7 @@ mod wgpu_way {
                 return;
             };
             let held = self.held.locked();
-            let Some(group) = &held.group else {
+            let Some(group) = &held.slots[held.shown].group else {
                 return;
             };
             pass.set_pipeline(&shared.pipeline);
@@ -970,20 +1073,26 @@ mod wgpu_way {
         let rows = pace_viewer::convert::matrix(draw.planes.color);
         let size = draw.planes.size;
         let mut params = [0u8; PARAMS];
-        let floats = |v: [f32; 2]| v.into_iter().map(f32::to_ne_bytes);
-        let mut bytes: Vec<[u8; 4]> = floats([size[0] as f32, size[1] as f32]).collect();
-        bytes.push(layout_number(draw.planes.layout).to_ne_bytes());
-        bytes.push(filter.number().to_ne_bytes());
-        bytes.extend(
-            draw.corners(ppp)
-                .into_iter()
-                .chain(draw.pixels(ppp))
-                .chain(draw.tint())
-                .chain(rows)
-                .map(f32::to_ne_bytes),
-        );
-        for (slot, n) in params.as_chunks_mut::<4>().0.iter_mut().zip(bytes) {
-            *slot = n;
+        let mut offset = 0usize;
+        let mut push = |word: [u8; 4]| {
+            params[offset..offset + 4].copy_from_slice(&word);
+            offset += 4;
+        };
+        push((size[0] as f32).to_ne_bytes());
+        push((size[1] as f32).to_ne_bytes());
+        push(layout_number(draw.planes.layout).to_ne_bytes());
+        push(filter.number().to_ne_bytes());
+        for v in draw.corners(ppp) {
+            push(v.to_ne_bytes());
+        }
+        for v in draw.pixels(ppp) {
+            push(v.to_ne_bytes());
+        }
+        for v in draw.tint() {
+            push(v.to_ne_bytes());
+        }
+        for v in rows {
+            push(v.to_ne_bytes());
         }
         painter.add(egui_wgpu::Callback::new_paint_callback(
             rect,

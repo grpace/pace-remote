@@ -153,11 +153,6 @@ impl View<'_> {
         {
             glass::tag((meta.capture_us as i64 - self.session.clock_offset_us()).max(1) as u64);
         }
-        // The kit's picture ground around a picture of another shape.
-        let [r, g, b, _] = crate::full_screen::GROUND;
-        self.canvas
-            .set_draw_color(sdl3::pixels::Color::RGB(r, g, b));
-        self.canvas.clear();
         let dst = sys::SDL_FRect {
             x: placement.x,
             y: placement.y,
@@ -194,6 +189,21 @@ impl View<'_> {
             (_, _, Some(texture)) => (Some(texture.raw), None, (texture.width, texture.height)),
             _ => (None, None, (0, 0)),
         };
+        // Skip clearing the whole swapchain when an opaque live picture
+        // covers every pixel of the drawable (saves GPU bandwidth and avoids
+        // an extra Metal pass before direct drawing).
+        let covered = (picture.is_some() || self.direct_shown)
+            && placement.x <= 0.0
+            && placement.y <= 0.0
+            && placement.w >= out_w as f32
+            && placement.h >= out_h as f32;
+        if !covered {
+            // The kit's picture ground around a picture of another shape.
+            let [r, g, b, _] = crate::full_screen::GROUND;
+            self.canvas
+                .set_draw_color(sdl3::pixels::Color::RGB(r, g, b));
+            self.canvas.clear();
+        }
         if let Some(picture) = picture {
             // The presenter's picture, scaled on its own device where it
             // is shown at another size; any other through the renderer.

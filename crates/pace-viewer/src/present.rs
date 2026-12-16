@@ -247,17 +247,21 @@ mod d3d11 {
     use sdl3::sys::everything as sys;
     use std::sync::atomic::Ordering;
 
+    const D3D11_SLOTS: usize = 2;
+
     struct D3d11 {
         renderer: *mut sys::SDL_Renderer,
         /// The renderer's `ID3D11Device`.
         device: *mut std::ffi::c_void,
-        /// The renderer's own two-plane texture the pictures are copied
-        /// into, made at the first picture and again when its size or
-        /// colors change. For 4:4:4, SDL's wrapping of `rgb`.
-        texture: *mut sys::SDL_Texture,
-        /// 4:4:4: the RGB texture the video processor writes, which
-        /// `texture` wraps. Dropped after it.
-        rgb: Option<D3d11Rgb>,
+        /// Two textures taking turns so the copy of the next picture does not
+        /// stall on the GPU still reading the last one. For 4:4:4, SDL's
+        /// wrapping of `rgb`.
+        textures: [*mut sys::SDL_Texture; D3D11_SLOTS],
+        /// 4:4:4: the RGB textures the video processor writes, which
+        /// `textures` wrap. Dropped after them.
+        rgb: [Option<D3d11Rgb>; D3D11_SLOTS],
+        shown: usize,
+        next: usize,
         chroma: Chroma,
         size: (usize, usize),
         color: ColorInfo,
@@ -312,8 +316,10 @@ mod d3d11 {
         Ok(Box::new(D3d11 {
             renderer: session.renderer,
             device,
-            texture: std::ptr::null_mut(),
-            rgb: None,
+            textures: [std::ptr::null_mut(); D3D11_SLOTS],
+            rgb: [None, None],
+            shown: 0,
+            next: 0,
             chroma: session.chroma,
             size: (0, 0),
             color: ColorInfo::default(),
@@ -323,65 +329,74 @@ mod d3d11 {
 
     impl D3d11 {
         fn forget_texture(&mut self) {
-            if !self.texture.is_null() {
-                // SAFETY: a texture this struct made, destroyed only here,
-                // before the renderer.
-                unsafe { sys::SDL_DestroyTexture(self.texture) };
-                self.texture = std::ptr::null_mut();
+            for texture in &mut self.textures {
+                if !texture.is_null() {
+                    // SAFETY: a texture this struct made, destroyed only here,
+                    // before the renderer.
+                    unsafe { sys::SDL_DestroyTexture(*texture) };
+                    *texture = std::ptr::null_mut();
+                }
             }
-            // After SDL's texture, which wraps it.
-            self.rgb = None;
+            // After SDL's textures, which wrap them.
+            self.rgb = [None, None];
+            self.shown = 0;
+            self.next = 0;
         }
 
-        /// SDL's texture over a new RGB one the video processor writes.
+        /// SDL's textures over new RGB ones the video processor writes.
         fn make_rgb(&mut self, size: (usize, usize)) -> anyhow::Result<()> {
-            // SAFETY: the renderer's own device, alive while it is.
-            let rgb = unsafe { D3d11Rgb::new(self.device, size) }?;
-            // SAFETY: the renderer is live and `rgb`'s texture is on its
-            // device; SDL takes a reference of its own to it, and the
-            // texture is destroyed before `rgb` (forget_texture). The
-            // property set is made and destroyed here.
-            self.texture = unsafe {
-                let props = sys::SDL_CreateProperties();
-                let set = |name, value: i64| sys::SDL_SetNumberProperty(props, name, value);
-                // Already converted with the stream's own matrix.
-                set(
-                    sys::SDL_PROP_TEXTURE_CREATE_COLORSPACE_NUMBER,
-                    sys::SDL_COLORSPACE_SRGB.0 as i64,
-                );
-                // B8G8R8A8: what the shim makes.
-                set(
-                    sys::SDL_PROP_TEXTURE_CREATE_FORMAT_NUMBER,
-                    sys::SDL_PIXELFORMAT_ARGB8888.0 as i64,
-                );
-                set(
-                    sys::SDL_PROP_TEXTURE_CREATE_ACCESS_NUMBER,
-                    sys::SDL_TEXTUREACCESS_STATIC.0 as i64,
-                );
-                set(sys::SDL_PROP_TEXTURE_CREATE_WIDTH_NUMBER, size.0 as i64);
-                set(sys::SDL_PROP_TEXTURE_CREATE_HEIGHT_NUMBER, size.1 as i64);
-                sys::SDL_SetPointerProperty(
-                    props,
-                    sys::SDL_PROP_TEXTURE_CREATE_D3D11_TEXTURE_POINTER,
-                    rgb.texture(),
-                );
-                let texture = sys::SDL_CreateTextureWithProperties(self.renderer, props);
-                sys::SDL_DestroyProperties(props);
-                texture
-            };
-            ensure!(
-                !self.texture.is_null(),
-                "cannot wrap a {}x{} texture for them: {}",
-                size.0,
-                size.1,
-                sdl3::get_error()
-            );
-            // SAFETY: the texture was just made.
-            unsafe {
-                sys::SDL_SetTextureScaleMode(self.texture, sys::SDL_SCALEMODE_LINEAR);
-                sys::SDL_SetTextureBlendMode(self.texture, sys::SDL_BLENDMODE_NONE);
+            for slot in 0..D3D11_SLOTS {
+                // SAFETY: the renderer's own device, alive while it is.
+                let rgb = unsafe { D3d11Rgb::new(self.device, size) }?;
+                // SAFETY: the renderer is live and `rgb`'s texture is on its
+                // device; SDL takes a reference of its own to it, and the
+                // texture is destroyed before `rgb` (forget_texture). The
+                // property set is made and destroyed here.
+                let texture = unsafe {
+                    let props = sys::SDL_CreateProperties();
+                    let set = |name, value: i64| sys::SDL_SetNumberProperty(props, name, value);
+                    // Already converted with the stream's own matrix.
+                    set(
+                        sys::SDL_PROP_TEXTURE_CREATE_COLORSPACE_NUMBER,
+                        sys::SDL_COLORSPACE_SRGB.0 as i64,
+                    );
+                    // B8G8R8A8: what the shim makes.
+                    set(
+                        sys::SDL_PROP_TEXTURE_CREATE_FORMAT_NUMBER,
+                        sys::SDL_PIXELFORMAT_ARGB8888.0 as i64,
+                    );
+                    set(
+                        sys::SDL_PROP_TEXTURE_CREATE_ACCESS_NUMBER,
+                        sys::SDL_TEXTUREACCESS_STATIC.0 as i64,
+                    );
+                    set(sys::SDL_PROP_TEXTURE_CREATE_WIDTH_NUMBER, size.0 as i64);
+                    set(sys::SDL_PROP_TEXTURE_CREATE_HEIGHT_NUMBER, size.1 as i64);
+                    sys::SDL_SetPointerProperty(
+                        props,
+                        sys::SDL_PROP_TEXTURE_CREATE_D3D11_TEXTURE_POINTER,
+                        rgb.texture(),
+                    );
+                    let texture = sys::SDL_CreateTextureWithProperties(self.renderer, props);
+                    sys::SDL_DestroyProperties(props);
+                    texture
+                };
+                if texture.is_null() {
+                    self.forget_texture();
+                    return Err(anyhow!(
+                        "cannot wrap a {}x{} texture for them: {}",
+                        size.0,
+                        size.1,
+                        sdl3::get_error()
+                    ));
+                }
+                // SAFETY: the texture was just made.
+                unsafe {
+                    sys::SDL_SetTextureScaleMode(texture, sys::SDL_SCALEMODE_LINEAR);
+                    sys::SDL_SetTextureBlendMode(texture, sys::SDL_BLENDMODE_NONE);
+                }
+                self.textures[slot] = texture;
+                self.rgb[slot] = Some(rgb);
             }
-            self.rgb = Some(rgb);
             Ok(())
         }
     }
@@ -400,58 +415,69 @@ mod d3d11 {
                 self.chroma = chroma;
             }
             if self.chroma == Chroma::Yuv444 {
-                if self.texture.is_null() || self.size != size {
+                if self.textures[0].is_null() || self.size != size {
                     self.forget_texture();
                     self.make_rgb(size)?;
                     self.size = size;
                 }
                 self.color = color;
-                let rgb = self.rgb.as_mut().expect("made with the texture");
-                return rgb.convert(&frame, color);
+                let slot = self.next;
+                let rgb = self.rgb[slot].as_mut().expect("made with the texture");
+                rgb.convert(&frame, color)?;
+                self.shown = slot;
+                self.next = (slot + 1) % D3D11_SLOTS;
+                return Ok(());
             }
-            if self.texture.is_null() || self.size != size || self.color != color {
+            if self.textures[0].is_null() || self.size != size || self.color != color {
                 self.forget_texture();
-                // SAFETY: the renderer is live; the property set is made
-                // and destroyed here.
-                self.texture = unsafe {
-                    let props = sys::SDL_CreateProperties();
-                    let set = |name, value: i64| sys::SDL_SetNumberProperty(props, name, value);
-                    set(
-                        sys::SDL_PROP_TEXTURE_CREATE_COLORSPACE_NUMBER,
-                        crate::window::colorspace(color).0 as i64,
-                    );
-                    set(
-                        sys::SDL_PROP_TEXTURE_CREATE_FORMAT_NUMBER,
-                        sys::SDL_PIXELFORMAT_NV12.0 as i64,
-                    );
-                    // Never written from this side: filled by copies on
-                    // the GPU.
-                    set(
-                        sys::SDL_PROP_TEXTURE_CREATE_ACCESS_NUMBER,
-                        sys::SDL_TEXTUREACCESS_STATIC.0 as i64,
-                    );
-                    set(sys::SDL_PROP_TEXTURE_CREATE_WIDTH_NUMBER, size.0 as i64);
-                    set(sys::SDL_PROP_TEXTURE_CREATE_HEIGHT_NUMBER, size.1 as i64);
-                    let texture = sys::SDL_CreateTextureWithProperties(self.renderer, props);
-                    sys::SDL_DestroyProperties(props);
-                    texture
-                };
-                ensure!(
-                    !self.texture.is_null(),
-                    "cannot make a {}x{} texture for them: {}",
-                    size.0,
-                    size.1,
-                    sdl3::get_error()
-                );
-                // SAFETY: the texture was just made.
-                unsafe { sys::SDL_SetTextureScaleMode(self.texture, sys::SDL_SCALEMODE_LINEAR) };
+                for slot in 0..D3D11_SLOTS {
+                    // SAFETY: the renderer is live; the property set is made
+                    // and destroyed here.
+                    let texture = unsafe {
+                        let props = sys::SDL_CreateProperties();
+                        let set = |name, value: i64| sys::SDL_SetNumberProperty(props, name, value);
+                        set(
+                            sys::SDL_PROP_TEXTURE_CREATE_COLORSPACE_NUMBER,
+                            crate::window::colorspace(color).0 as i64,
+                        );
+                        set(
+                            sys::SDL_PROP_TEXTURE_CREATE_FORMAT_NUMBER,
+                            sys::SDL_PIXELFORMAT_NV12.0 as i64,
+                        );
+                        // Never written from this side: filled by copies on
+                        // the GPU.
+                        set(
+                            sys::SDL_PROP_TEXTURE_CREATE_ACCESS_NUMBER,
+                            sys::SDL_TEXTUREACCESS_STATIC.0 as i64,
+                        );
+                        set(sys::SDL_PROP_TEXTURE_CREATE_WIDTH_NUMBER, size.0 as i64);
+                        set(sys::SDL_PROP_TEXTURE_CREATE_HEIGHT_NUMBER, size.1 as i64);
+                        let texture = sys::SDL_CreateTextureWithProperties(self.renderer, props);
+                        sys::SDL_DestroyProperties(props);
+                        texture
+                    };
+                    if texture.is_null() {
+                        self.forget_texture();
+                        return Err(anyhow!(
+                            "cannot make a {}x{} texture for them: {}",
+                            size.0,
+                            size.1,
+                            sdl3::get_error()
+                        ));
+                    }
+                    // SAFETY: the texture was just made.
+                    unsafe { sys::SDL_SetTextureScaleMode(texture, sys::SDL_SCALEMODE_LINEAR) };
+                    self.textures[slot] = texture;
+                }
                 (self.size, self.color) = (size, color);
             }
+            let slot = self.next;
+            let texture = self.textures[slot];
             // SAFETY: the texture is live; SDL returns the Direct3D texture
             // behind it, which lives as long as it does, or NULL.
             let target = unsafe {
                 sys::SDL_GetPointerProperty(
-                    sys::SDL_GetTextureProperties(self.texture),
+                    sys::SDL_GetTextureProperties(texture),
                     sys::SDL_PROP_TEXTURE_D3D11_TEXTURE_POINTER,
                     std::ptr::null_mut(),
                 )
@@ -459,20 +485,23 @@ mod d3d11 {
             ensure!(!target.is_null(), "SDL's texture has no Direct3D texture");
             // SAFETY: `target` is the live `ID3D11Texture2D` of a texture
             // this struct owns.
-            unsafe { decode::d3d11_copy(&frame, target) }
+            unsafe { decode::d3d11_copy(&frame, target) }?;
+            self.shown = slot;
+            self.next = (slot + 1) % D3D11_SLOTS;
+            Ok(())
         }
 
         fn texture(&self) -> Option<(*mut sys::SDL_Texture, (usize, usize))> {
-            (!self.texture.is_null()).then_some((self.texture, self.size))
+            let texture = self.textures[self.shown];
+            (!texture.is_null()).then_some((texture, self.size))
         }
 
         fn draw(&mut self, dst: &sys::SDL_FRect) -> anyhow::Result<()> {
-            if !self.texture.is_null() {
+            let texture = self.textures[self.shown];
+            if !texture.is_null() {
                 // SAFETY: renderer and texture are live and belong
                 // together.
-                unsafe {
-                    sys::SDL_RenderTexture(self.renderer, self.texture, std::ptr::null(), dst)
-                };
+                unsafe { sys::SDL_RenderTexture(self.renderer, texture, std::ptr::null(), dst) };
             }
             Ok(())
         }

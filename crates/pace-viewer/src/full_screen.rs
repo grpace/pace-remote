@@ -151,9 +151,9 @@ pub fn opening_display(video: &sdl3::VideoSubsystem, at: Option<(i32, i32)>) -> 
 }
 
 /// What the host is told of a display: its size in physical pixels, the
-/// most it shows at one stream pixel per screen pixel, and its scale in
-/// percent.
-pub fn display_facts(display: &Display) -> Option<([u32; 2], u32)> {
+/// most it shows at one stream pixel per screen pixel, its scale in
+/// percent, and its refresh rate in Hz (0 when unknown).
+pub fn display_facts(display: &Display) -> Option<([u32; 2], u32, u32)> {
     let mode = display.get_mode().ok()?;
     let density = if mode.pixel_density.is_finite() && mode.pixel_density > 0.0 {
         mode.pixel_density
@@ -179,7 +179,12 @@ pub fn display_facts(display: &Display) -> Option<([u32; 2], u32)> {
         .unwrap_or(1.0)
         * density;
     let percent = (scale * 100.0).round().clamp(100.0, 400.0) as u32;
-    Some(([size(mode.w), size(mode.h)], percent))
+    let fps = if mode.refresh_rate.is_finite() && mode.refresh_rate >= 1.0 {
+        mode.refresh_rate.round().clamp(1.0, 480.0) as u32
+    } else {
+        0
+    };
+    Some(([size(mode.w), size(mode.h)], percent, fps))
 }
 
 /// Moves the window to `display`: centered there, and in full screen

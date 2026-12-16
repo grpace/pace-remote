@@ -165,7 +165,7 @@ impl View<'_> {
             return;
         }
         self.last_log = Instant::now();
-        let r = self.stats.report();
+        let (fps, end_to_end, host, network, decode, present) = self.stats.recent_log();
         let loss = self.session.recovery();
         let host_rate = &self.host_rate;
         let sent = match host_rate.rate {
@@ -185,13 +185,13 @@ impl View<'_> {
         tracing::info!(
             "{:.0} fps, {sent}, end to end p50 {:.1} ms p99 {:.1} ms (host {:.1}, network {:.1}, decode {:.1}, present {:.1}); \
              loss: {} frames rebuilt, {} packets resent, {} given up, {} recovered, {} keyframes asked",
-            r.fps,
-            r.end_to_end_ms.p50,
-            r.end_to_end_ms.p99,
-            r.host_ms.mean,
-            r.network_ms.mean,
-            r.decode_ms.mean,
-            r.present_ms.mean,
+            fps,
+            end_to_end.p50,
+            end_to_end.p99,
+            host.mean,
+            network.mean,
+            decode.mean,
+            present.mean,
             loss.frames_rebuilt,
             loss.packets_resent,
             loss.frames_given_up,

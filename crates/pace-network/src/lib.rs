@@ -259,6 +259,49 @@ fn guest_transport(rate: RateHandle) -> quinn::TransportConfig {
     t
 }
 
+/// Keeps Windows' system timer at 1 ms resolution for the guard's lifetime so
+/// frame-pacing and network-pacing sleeps do not quantize to 15.6 ms. No-op
+/// on other platforms.
+pub struct HighResTimer {
+    #[cfg(windows)]
+    active: bool,
+}
+
+#[cfg(windows)]
+#[link(name = "winmm")]
+unsafe extern "system" {
+    fn timeBeginPeriod(u_period: u32) -> u32;
+    fn timeEndPeriod(u_period: u32) -> u32;
+}
+
+/// Raises the OS sleep-timer resolution to 1 ms where needed (Windows).
+#[must_use]
+pub fn high_res_timer() -> HighResTimer {
+    #[cfg(windows)]
+    {
+        // SAFETY: winmm's timeBeginPeriod(1) is process-scoped and paired
+        // with timeEndPeriod(1) in Drop when it returns TIMERR_NOERROR (0).
+        let active = unsafe { timeBeginPeriod(1) == 0 };
+        HighResTimer { active }
+    }
+    #[cfg(not(windows))]
+    {
+        HighResTimer {}
+    }
+}
+
+#[cfg(windows)]
+impl Drop for HighResTimer {
+    fn drop(&mut self) {
+        if self.active {
+            // SAFETY: pairs with the successful timeBeginPeriod(1) above.
+            unsafe {
+                timeEndPeriod(1);
+            }
+        }
+    }
+}
+
 fn udp_socket(addr: SocketAddr, device: Option<&str>) -> Result<std::net::UdpSocket, NetError> {
     use socket2::{Domain, Protocol, Socket, Type};
     let bind = |addr: SocketAddr| -> io::Result<std::net::UdpSocket> {

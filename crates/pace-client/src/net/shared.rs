@@ -48,12 +48,13 @@ pub struct Here {
 }
 
 /// Where the host's pointer is, as it last said: for a device that is not
-/// the one moving it.
+/// the one moving it. Packed into a single atomic so incoming datagrams and
+/// the render loop never contend on a mutex.
 #[derive(Default)]
 pub struct RemotePointer {
-    /// The last datagram taken: its number, whether the pointer is shown,
-    /// and its place. `None` before the first.
-    last: Mutex<Option<pace_protocol::pointer::PointerAt>>,
+    /// 0 before the first datagram; otherwise bit 63 set, bit 48 = shown,
+    /// bits 32..48 = seq, bits 16..32 = x, bits 0..16 = y.
+    last: AtomicU64,
     /// When it arrived, and when this device last moved the pointer
     /// itself (this device's clock, Unix micros).
     told_us: AtomicU64,
@@ -64,13 +65,47 @@ pub struct RemotePointer {
 }
 
 impl RemotePointer {
-    pub(super) fn told(&self, at: pace_protocol::pointer::PointerAt) {
-        let mut last = self.last.locked();
-        // A datagram that overtook a newer one says nothing new.
-        if last.is_some_and(|was| !at.newer_than(was.seq)) {
-            return;
+    const VALID: u64 = 1 << 63;
+    const SHOWN: u64 = 1 << 48;
+
+    fn pack(at: pace_protocol::pointer::PointerAt) -> u64 {
+        Self::VALID
+            | if at.shown { Self::SHOWN } else { 0 }
+            | ((at.seq as u64) << 32)
+            | ((at.x as u64) << 16)
+            | (at.y as u64)
+    }
+
+    fn unpack(raw: u64) -> Option<pace_protocol::pointer::PointerAt> {
+        if raw & Self::VALID == 0 {
+            return None;
         }
-        *last = Some(at);
+        Some(pace_protocol::pointer::PointerAt {
+            shown: raw & Self::SHOWN != 0,
+            seq: ((raw >> 32) & 0xffff) as u16,
+            x: ((raw >> 16) & 0xffff) as u16,
+            y: (raw & 0xffff) as u16,
+        })
+    }
+
+    pub(super) fn told(&self, at: pace_protocol::pointer::PointerAt) {
+        let next = Self::pack(at);
+        let mut cur = self.last.load(Ordering::Relaxed);
+        loop {
+            // A datagram that overtook a newer one says nothing new.
+            if let Some(was) = Self::unpack(cur)
+                && !at.newer_than(was.seq)
+            {
+                return;
+            }
+            match self
+                .last
+                .compare_exchange_weak(cur, next, Ordering::Relaxed, Ordering::Relaxed)
+            {
+                Ok(_) => break,
+                Err(seen) => cur = seen,
+            }
+        }
         self.told_us.store(now_micros(), Ordering::Relaxed);
     }
 
@@ -91,14 +126,14 @@ impl RemotePointer {
 
     /// A new connection numbers its datagrams from the start.
     pub(super) fn start_over(&self) {
-        *self.last.locked() = None;
+        self.last.store(0, Ordering::Relaxed);
         self.told_us.store(0, Ordering::Relaxed);
     }
 
     /// The last datagram taken, with when it arrived and when this device
     /// last moved the pointer: for a trace, whether or not it is drawn.
     pub fn heard(&self) -> Option<(pace_protocol::pointer::PointerAt, u64, u64)> {
-        let at = (*self.last.locked())?;
+        let at = Self::unpack(self.last.load(Ordering::Relaxed))?;
         Some((
             at,
             self.told_us.load(Ordering::Relaxed),
@@ -122,7 +157,7 @@ impl RemotePointer {
         {
             return None;
         }
-        let at = (*self.last.locked())?;
+        let at = Self::unpack(self.last.load(Ordering::Relaxed))?;
         at.shown
             .then(|| (at.x as f64 / 65535.0, at.y as f64 / 65535.0))
     }

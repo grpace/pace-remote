@@ -106,10 +106,13 @@ impl View<'_> {
                 .and_then(|d| crate::full_screen::display_facts(&d))
             && self.told_display != Some(facts)
         {
-            let ([w, h], scale) = facts;
-            tracing::info!("the window is on a display of {w}x{h} at {scale}%; telling the host");
+            let ([w, h], scale, fps) = facts;
+            tracing::info!(
+                "the window is on a display of {w}x{h} at {scale}% and {fps} Hz; telling the host"
+            );
             self.session.set_display(w, h);
             self.session.set_display_scale(scale);
+            self.session.set_screen_fps(fps);
             self.told_display = Some(facts);
         }
     }

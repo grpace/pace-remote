@@ -127,8 +127,9 @@ impl Frames {
         if let Some(previous) = previous {
             self.give_back(previous.planes);
         }
-        crate::pacing::picture_arrived();
-        self.ctx.request_repaint();
+        if !crate::pacing::picture_arrived() {
+            self.ctx.request_repaint();
+        }
     }
 
     fn give_back(&self, planes: Arc<Planes>) {

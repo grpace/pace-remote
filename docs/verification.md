@@ -303,10 +303,17 @@ into an issue, whatever it says.
   still opens a new duplication and encoder (`retarget` is X11's only),
   as before.
 - A screen in the app's tab drawn through wgpu on Direct3D 12: its planes
-  and `picture.wgsl`, D3D11VA's packed 4:4:4, the present that does not
-  wait for the refresh and the pacing of other drawings, and its delay
-  against the viewer's window. Linted, and the same code ran on Linux
-  through Vulkan.
+  and `picture.wgsl` (including the luma-only 4:2:0 sharp scaler and
+  double-buffered plane textures), D3D11VA's packed 4:4:4, the present that
+  does not wait for the refresh and the pacing of other drawings, and its
+  delay against the viewer's window. Linted and Naga-checked; not yet run on
+  Windows hardware.
+- Windows frame-path optimizations: `timeBeginPeriod(1)` 1 ms timer
+  resolution in the host, viewer and app; double-buffered D3D11 viewer
+  textures and cached scaler SRV; D3D11 encode `Shrink`/`Nv12` targeted
+  state unbinding; `AllCapture` short GDI sleep beside DXGI outputs; and
+  standalone viewer `screen_fps` on a >60 Hz monitor (cross-linted with
+  `cargo xwin`, not yet run on Windows hardware).
 
 - The app on a real PC: the tray menu, When Closing the Window, the UAC
   prompt behind Keep Sharing at the Sign-In and Lock Screen, Admin Unlock,
@@ -409,6 +416,9 @@ it, its administrator's password, a signed build, or hardware it lacks.
   minimized, and the app's tab hidden, against the Mac host and in the
   Mac app and viewer: what `preset`, `view` and `stream_hidden` do there
   (written for every platform, run on Linux stand-ins only).
+- The updated wgpu tab shader (`picture.wgsl`, luma-only 4:2:0 sharp scaler
+  and double-buffered textures) and standalone viewer `screen_fps` on a
+  ProMotion Mac display (Naga-checked and linted; not yet run on macOS).
 - The app's newest pages once each: session endings with Wake, the quiet
   and reconnecting banners, **Pace Remote Ran Into a Bug**, Save to
   Downloads for a recovery code, the Permissions page after the host has

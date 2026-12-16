@@ -1331,15 +1331,16 @@ async fn serve(
     // The session ends when any job ends: the viewer leaving closes the
     // streams, and a failure in one job makes the rest pointless.
     let result = tokio::select! {
+        biased;
+        r = send_video => r.context("sending video").map(|()| None),
+        r = resend_in => r.context("reading resend requests").map(|()| None),
+        r = input_in => r.context("reading input").map(|()| None),
+        r = control_out => r.context("writing control").map(|()| None),
+        r = control_in => r.context("reading control").map(|()| None),
         () = steering => Ok(None),
         () = watchdog => Ok(None),
         () = silence => Ok(None),
         ended = picture.ended() => Ok(Some(ended)),
-        r = send_video => r.context("sending video").map(|()| None),
-        r = control_out => r.context("writing control").map(|()| None),
-        r = control_in => r.context("reading control").map(|()| None),
-        r = resend_in => r.context("reading resend requests").map(|()| None),
-        r = input_in => r.context("reading input").map(|()| None),
         () = no_sharing => Ok(None),
         () = marks_setting => Ok(None),
         _ = conn.closed() => Ok(None),

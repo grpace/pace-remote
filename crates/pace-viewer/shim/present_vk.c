@@ -96,6 +96,10 @@ struct scaler {
     VkPipeline pipeline;
     VkDescriptorPool descriptor_pool;
     VkDescriptorSet set[PICTURES];
+    VkCommandBuffer cmd[PICTURES];
+    VkFence fence[PICTURES];
+    int bound_index[PICTURES];
+    uint64_t bound_gen[PICTURES];
     VkImage image[PICTURES];
     VkDeviceMemory memory[PICTURES];
     VkImageView view[PICTURES];
@@ -110,12 +114,13 @@ struct pace_vk_presenter {
     VkQueue queue;
     uint32_t family;
     VkCommandPool pool;
-    VkCommandBuffer cmd;
-    VkFence fence;
+    VkCommandBuffer cmd[PICTURES];
+    VkFence fence[PICTURES];
     VkImage image[PICTURES];
     VkDeviceMemory memory[PICTURES];
     int width, height;
     int next;
+    uint64_t gen;
     // The decoder's format the pictures were made for: two-plane 4:2:0,
     // or a 4:4:4 one, when the pictures are RGBA and these hold the
     // planes, their views and the shader's views of the pictures.
@@ -148,6 +153,7 @@ struct pace_vk_presenter {
     PFN_vkCmdPipelineBarrier CmdPipelineBarrier;
     PFN_vkCmdCopyImage CmdCopyImage;
     PFN_vkQueueSubmit QueueSubmit;
+    PFN_vkQueueWaitIdle QueueWaitIdle;
     PFN_vkCreateFence CreateFence;
     PFN_vkDestroyFence DestroyFence;
     PFN_vkWaitForFences WaitForFences;
@@ -269,6 +275,7 @@ static void destroy_shown(struct pace_vk_presenter *p) {
         s->view[i] = VK_NULL_HANDLE;
         s->image[i] = VK_NULL_HANDLE;
         s->memory[i] = VK_NULL_HANDLE;
+        s->bound_gen[i] = 0;
     }
     s->width = s->height = 0;
 }
@@ -276,6 +283,9 @@ static void destroy_shown(struct pace_vk_presenter *p) {
 static void destroy_scaler(struct pace_vk_presenter *p) {
     struct scaler *s = &p->scaler;
     destroy_shown(p);
+    for (int i = 0; i < PICTURES; i++) {
+        if (s->fence[i]) p->DestroyFence(p->dev, s->fence[i], NULL);
+    }
     if (s->descriptor_pool) p->DestroyDescriptorPool(p->dev, s->descriptor_pool, NULL);
     if (s->pipeline) p->DestroyPipeline(p->dev, s->pipeline, NULL);
     if (s->pipeline_layout) p->DestroyPipelineLayout(p->dev, s->pipeline_layout, NULL);
@@ -288,11 +298,13 @@ void pace_vk_presenter_free(struct pace_vk_presenter *p) {
     if (!p) return;
     if (p->dev) {
         // Nothing of the presenter's may still be in a draw when it goes.
-        p->DeviceWaitIdle(p->dev);
+        p->QueueWaitIdle(p->queue);
         destroy_pictures(p);
         destroy_shader(p);
         destroy_scaler(p);
-        if (p->fence) p->DestroyFence(p->dev, p->fence, NULL);
+        for (int i = 0; i < PICTURES; i++) {
+            if (p->fence[i]) p->DestroyFence(p->dev, p->fence[i], NULL);
+        }
         if (p->pool) p->DestroyCommandPool(p->dev, p->pool, NULL);
     }
     av_buffer_unref(&p->device_ref);
@@ -348,6 +360,7 @@ struct pace_vk_presenter *pace_vk_presenter_new(AVBufferRef *device, char *err, 
     LOAD(CmdPipelineBarrier);
     LOAD(CmdCopyImage);
     LOAD(QueueSubmit);
+    LOAD(QueueWaitIdle);
     LOAD(CreateFence);
     LOAD(DestroyFence);
     LOAD(WaitForFences);
@@ -400,11 +413,13 @@ struct pace_vk_presenter *pace_vk_presenter_new(AVBufferRef *device, char *err, 
             .sType = VK_STRUCTURE_TYPE_COMMAND_BUFFER_ALLOCATE_INFO,
             .commandPool = p->pool,
             .level = VK_COMMAND_BUFFER_LEVEL_PRIMARY,
-            .commandBufferCount = 1,
+            .commandBufferCount = PICTURES,
         };
-        r = p->AllocateCommandBuffers(p->dev, &alloc, &p->cmd);
+        r = p->AllocateCommandBuffers(p->dev, &alloc, p->cmd);
     }
-    if (r == VK_SUCCESS) r = p->CreateFence(p->dev, &fence, NULL, &p->fence);
+    for (int i = 0; r == VK_SUCCESS && i < PICTURES; i++) {
+        r = p->CreateFence(p->dev, &fence, NULL, &p->fence[i]);
+    }
     if (r != VK_SUCCESS) {
         vk_err(err, errlen, "cannot set up the presenter's copies (Vulkan error %d)", (int)r);
         pace_vk_presenter_free(p);
@@ -572,7 +587,7 @@ static VkFormat plane_format(VkFormat source, int i) {
 // the decoder's into.
 static int make_pictures(struct pace_vk_presenter *p, int width, int height, VkFormat format,
                          char *err, size_t errlen) {
-    p->DeviceWaitIdle(p->dev);
+    p->QueueWaitIdle(p->queue);
     destroy_pictures(p);
     int planes = format == VK_FORMAT_G8_B8R8_2PLANE_444_UNORM   ? 2
                  : format == VK_FORMAT_G8_B8_R8_3PLANE_444_UNORM ? 3
@@ -644,6 +659,7 @@ static int make_pictures(struct pace_vk_presenter *p, int width, int height, VkF
     p->source = format;
     p->planes = planes;
     p->next = 0;
+    p->gen++;
     return 1;
 }
 
@@ -665,8 +681,8 @@ static VkImageMemoryBarrier barrier(VkImage image, VkImageLayout from, VkImageLa
 
 // Records the copy of a 4:2:0 picture into `dst`, a picture of the same
 // format, left ready to sample.
-static void record_copy(struct pace_vk_presenter *p, AVVkFrame *picture, VkImage dst, int width,
-                        int height) {
+static void record_copy(struct pace_vk_presenter *p, VkCommandBuffer cmd, AVVkFrame *picture,
+                        VkImage dst, int width, int height) {
     VkImageMemoryBarrier before[2] = {
         barrier(picture->img[0], picture->layout[0], VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL, 0,
                 VK_ACCESS_TRANSFER_READ_BIT),
@@ -674,8 +690,10 @@ static void record_copy(struct pace_vk_presenter *p, AVVkFrame *picture, VkImage
         barrier(dst, VK_IMAGE_LAYOUT_UNDEFINED, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, 0,
                 VK_ACCESS_TRANSFER_WRITE_BIT),
     };
-    p->CmdPipelineBarrier(p->cmd, VK_PIPELINE_STAGE_ALL_COMMANDS_BIT, VK_PIPELINE_STAGE_TRANSFER_BIT,
-                          0, 0, NULL, 0, NULL, 2, before);
+    p->CmdPipelineBarrier(cmd,
+                          VK_PIPELINE_STAGE_TRANSFER_BIT | VK_PIPELINE_STAGE_FRAGMENT_SHADER_BIT |
+                              VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT,
+                          VK_PIPELINE_STAGE_TRANSFER_BIT, 0, 0, NULL, 0, NULL, 2, before);
     VkImageCopy planes[2] = {
         {
             .srcSubresource = {VK_IMAGE_ASPECT_PLANE_0_BIT, 0, 0, 1},
@@ -688,29 +706,31 @@ static void record_copy(struct pace_vk_presenter *p, AVVkFrame *picture, VkImage
             .extent = {(uint32_t)(width + 1) / 2, (uint32_t)(height + 1) / 2, 1},
         },
     };
-    p->CmdCopyImage(p->cmd, picture->img[0], VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL, dst,
+    p->CmdCopyImage(cmd, picture->img[0], VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL, dst,
                     VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, 2, planes);
     VkImageMemoryBarrier after =
         barrier(dst, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL,
                 VK_ACCESS_TRANSFER_WRITE_BIT, VK_ACCESS_SHADER_READ_BIT);
-    p->CmdPipelineBarrier(p->cmd, VK_PIPELINE_STAGE_TRANSFER_BIT,
-                          VK_PIPELINE_STAGE_FRAGMENT_SHADER_BIT, 0, 0, NULL, 0, NULL, 1, &after);
+    p->CmdPipelineBarrier(cmd, VK_PIPELINE_STAGE_TRANSFER_BIT,
+                          VK_PIPELINE_STAGE_FRAGMENT_SHADER_BIT |
+                              VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT,
+                          0, 0, NULL, 0, NULL, 1, &after);
 }
 
 // Records a 4:4:4 picture's planes copied into the presenter's, then the
 // shader writing them as RGBA into picture `index`, left ready to sample.
-static void record_convert(struct pace_vk_presenter *p, AVVkFrame *picture, int index, int width,
-                           int height, const float matrix[12]) {
+static void record_convert(struct pace_vk_presenter *p, VkCommandBuffer cmd, AVVkFrame *picture,
+                           int index, int width, int height, const float matrix[12]) {
     VkImageMemoryBarrier before[4];
     before[0] = barrier(picture->img[0], picture->layout[0], VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL, 0,
                         VK_ACCESS_TRANSFER_READ_BIT);
     for (int i = 0; i < p->planes; i++)
         before[1 + i] = barrier(p->plane[i], VK_IMAGE_LAYOUT_UNDEFINED,
                                 VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, 0, VK_ACCESS_TRANSFER_WRITE_BIT);
-    // Earlier work on the presenter's planes (the last shader's reads) is
-    // finished by then: every submission is waited for.
-    p->CmdPipelineBarrier(p->cmd, VK_PIPELINE_STAGE_ALL_COMMANDS_BIT, VK_PIPELINE_STAGE_TRANSFER_BIT,
-                          0, 0, NULL, 0, NULL, (uint32_t)(1 + p->planes), before);
+    // Waits for the previous frame's compute read of `plane[i]` on this queue.
+    p->CmdPipelineBarrier(cmd, VK_PIPELINE_STAGE_TRANSFER_BIT | VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT,
+                          VK_PIPELINE_STAGE_TRANSFER_BIT, 0, 0, NULL, 0, NULL,
+                          (uint32_t)(1 + p->planes), before);
     static const VkImageAspectFlagBits aspects[3] = {
         VK_IMAGE_ASPECT_PLANE_0_BIT, VK_IMAGE_ASPECT_PLANE_1_BIT, VK_IMAGE_ASPECT_PLANE_2_BIT};
     for (int i = 0; i < p->planes; i++) {
@@ -719,7 +739,7 @@ static void record_convert(struct pace_vk_presenter *p, AVVkFrame *picture, int 
             .dstSubresource = {VK_IMAGE_ASPECT_COLOR_BIT, 0, 0, 1},
             .extent = {(uint32_t)width, (uint32_t)height, 1},
         };
-        p->CmdCopyImage(p->cmd, picture->img[0], VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL, p->plane[i],
+        p->CmdCopyImage(cmd, picture->img[0], VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL, p->plane[i],
                         VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, 1, &plane);
     }
     VkImageMemoryBarrier ready[4];
@@ -731,23 +751,27 @@ static void record_convert(struct pace_vk_presenter *p, AVVkFrame *picture, int 
     // from it (an earlier submission on this queue) is done.
     ready[p->planes] = barrier(p->image[index], VK_IMAGE_LAYOUT_UNDEFINED, VK_IMAGE_LAYOUT_GENERAL,
                                0, VK_ACCESS_SHADER_WRITE_BIT);
-    p->CmdPipelineBarrier(p->cmd, VK_PIPELINE_STAGE_ALL_COMMANDS_BIT,
+    p->CmdPipelineBarrier(cmd,
+                          VK_PIPELINE_STAGE_TRANSFER_BIT | VK_PIPELINE_STAGE_FRAGMENT_SHADER_BIT |
+                              VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT,
                           VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT, 0, 0, NULL, 0, NULL,
                           (uint32_t)(p->planes + 1), ready);
     struct shader_params params = {.paired = p->planes == 2};
     memcpy(params.matrix, matrix, sizeof params.matrix);
-    p->CmdBindPipeline(p->cmd, VK_PIPELINE_BIND_POINT_COMPUTE, p->pipeline);
-    p->CmdBindDescriptorSets(p->cmd, VK_PIPELINE_BIND_POINT_COMPUTE, p->pipeline_layout, 0, 1,
+    p->CmdBindPipeline(cmd, VK_PIPELINE_BIND_POINT_COMPUTE, p->pipeline);
+    p->CmdBindDescriptorSets(cmd, VK_PIPELINE_BIND_POINT_COMPUTE, p->pipeline_layout, 0, 1,
                              &p->set[index], 0, NULL);
-    p->CmdPushConstants(p->cmd, p->pipeline_layout, VK_SHADER_STAGE_COMPUTE_BIT, 0, sizeof params,
+    p->CmdPushConstants(cmd, p->pipeline_layout, VK_SHADER_STAGE_COMPUTE_BIT, 0, sizeof params,
                         &params);
     // 16x16 a group (the shader's workgroup size).
-    p->CmdDispatch(p->cmd, (uint32_t)(width + 15) / 16, (uint32_t)(height + 15) / 16, 1);
+    p->CmdDispatch(cmd, (uint32_t)(width + 15) / 16, (uint32_t)(height + 15) / 16, 1);
     VkImageMemoryBarrier after =
         barrier(p->image[index], VK_IMAGE_LAYOUT_GENERAL, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL,
                 VK_ACCESS_SHADER_WRITE_BIT, VK_ACCESS_SHADER_READ_BIT);
-    p->CmdPipelineBarrier(p->cmd, VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT,
-                          VK_PIPELINE_STAGE_FRAGMENT_SHADER_BIT, 0, 0, NULL, 0, NULL, 1, &after);
+    p->CmdPipelineBarrier(cmd, VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT,
+                          VK_PIPELINE_STAGE_FRAGMENT_SHADER_BIT |
+                              VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT,
+                          0, 0, NULL, 0, NULL, 1, &after);
 }
 
 // Copies the picture in `frame` (a Vulkan frame from this presenter's
@@ -818,12 +842,13 @@ int pace_vk_presenter_take(struct pace_vk_presenter *p, AVFrame *frame, const fl
     *rgba = full;
     int index = p->next;
     VkImage dst = p->image[index];
+    VkCommandBuffer cmd = p->cmd[index];
 
     VkCommandBufferBeginInfo begin = {
         .sType = VK_STRUCTURE_TYPE_COMMAND_BUFFER_BEGIN_INFO,
         .flags = VK_COMMAND_BUFFER_USAGE_ONE_TIME_SUBMIT_BIT,
     };
-    VkResult r = p->BeginCommandBuffer(p->cmd, &begin);
+    VkResult r = p->BeginCommandBuffer(cmd, &begin);
     if (r != VK_SUCCESS) {
         vk_err(err, errlen, "cannot record the copy (Vulkan error %d)", (int)r);
         return -1;
@@ -833,10 +858,10 @@ int pace_vk_presenter_take(struct pace_vk_presenter *p, AVFrame *frame, const fl
     // read and changed under its lock, as libavutil asks.
     vk->lock_frame(frames, picture);
     if (full)
-        record_convert(p, picture, index, width, height, matrix);
+        record_convert(p, cmd, picture, index, width, height, matrix);
     else
-        record_copy(p, picture, dst, width, height);
-    r = p->EndCommandBuffer(p->cmd);
+        record_copy(p, cmd, picture, dst, width, height);
+    r = p->EndCommandBuffer(cmd);
 
     // After the decode that fills the picture (its semaphore at its present
     // value), and before whatever the decoder does with it next (the value
@@ -858,11 +883,11 @@ int pace_vk_presenter_take(struct pace_vk_presenter *p, AVFrame *frame, const fl
         .pWaitSemaphores = &picture->sem[0],
         .pWaitDstStageMask = &wait_stage,
         .commandBufferCount = 1,
-        .pCommandBuffers = &p->cmd,
+        .pCommandBuffers = &cmd,
         .signalSemaphoreCount = 1,
         .pSignalSemaphores = &picture->sem[0],
     };
-    if (r == VK_SUCCESS) r = p->QueueSubmit(p->queue, 1, &submit, p->fence);
+    if (r == VK_SUCCESS) r = p->QueueSubmit(p->queue, 1, &submit, p->fence[index]);
     if (r == VK_SUCCESS) {
         picture->layout[0] = VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL;
         picture->access[0] = VK_ACCESS_TRANSFER_READ_BIT;
@@ -873,9 +898,11 @@ int pace_vk_presenter_take(struct pace_vk_presenter *p, AVFrame *frame, const fl
         vk_err(err, errlen, "cannot submit the copy (Vulkan error %d)", (int)r);
         return -1;
     }
-    // The decode and the copy, done: a second is far longer than either.
-    r = p->WaitForFences(p->dev, 1, &p->fence, VK_TRUE, 1000000000ull);
-    p->ResetFences(p->dev, 1, &p->fence);
+    // Wait for decode and copy to finish before SDL draws and presents:
+    // presenting while the graphics queue is still blocked on the decoder's
+    // timeline semaphore lets Xwayland flip a stale swapchain image first.
+    r = p->WaitForFences(p->dev, 1, &p->fence[index], VK_TRUE, 1000000000ull);
+    p->ResetFences(p->dev, 1, &p->fence[index]);
     if (r != VK_SUCCESS) {
         vk_err(err, errlen, "the copy did not finish (Vulkan error %d)", (int)r);
         return -1;
@@ -961,6 +988,19 @@ static int make_scaler(struct pace_vk_presenter *p, char *err, size_t errlen) {
         };
         r = p->AllocateDescriptorSets(p->dev, &alloc, s->set);
     }
+    if (r == VK_SUCCESS) {
+        VkCommandBufferAllocateInfo alloc = {
+            .sType = VK_STRUCTURE_TYPE_COMMAND_BUFFER_ALLOCATE_INFO,
+            .commandPool = p->pool,
+            .level = VK_COMMAND_BUFFER_LEVEL_PRIMARY,
+            .commandBufferCount = PICTURES,
+        };
+        r = p->AllocateCommandBuffers(p->dev, &alloc, s->cmd);
+    }
+    VkFenceCreateInfo fence = {.sType = VK_STRUCTURE_TYPE_FENCE_CREATE_INFO};
+    for (int i = 0; r == VK_SUCCESS && i < PICTURES; i++) {
+        r = p->CreateFence(p->dev, &fence, NULL, &s->fence[i]);
+    }
     if (r != VK_SUCCESS) {
         vk_err(err, errlen, "cannot set up the scaler (Vulkan error %d)", (int)r);
         destroy_scaler(p);
@@ -992,7 +1032,7 @@ int pace_vk_presenter_scale(struct pace_vk_presenter *p, int index, int width, i
     }
     if (!make_scaler(p, err, errlen)) return -1;
     if (out_w != s->width || out_h != s->height) {
-        p->DeviceWaitIdle(p->dev);
+        p->QueueWaitIdle(p->queue);
         destroy_shown(p);
         for (int i = 0; i < PICTURES; i++) {
             if (!make_image(p, out_w, out_h, VK_FORMAT_R8G8B8A8_UNORM,
@@ -1010,72 +1050,75 @@ int pace_vk_presenter_scale(struct pace_vk_presenter *p, int index, int width, i
     for (int i = 0; i < PICTURES; i++) images[i] = (uint64_t)s->image[i];
     int yuv = p->planes == 0;
     int out = s->next;
-    // Nothing reads this set now: every submission, the renderer's too, is
-    // waited for before the next is recorded.
-    VkDescriptorImageInfo bound[3] = {
-        {.imageView = yuv ? p->luma_view[index] : p->view[index],
-         .imageLayout = VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL},
-        {.imageView = yuv ? p->chroma_view[index] : p->view[index],
-         .imageLayout = VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL},
-        {.imageView = s->view[out], .imageLayout = VK_IMAGE_LAYOUT_GENERAL},
-    };
-    VkWriteDescriptorSet writes[3];
-    for (uint32_t b = 0; b < 3; b++)
-        writes[b] = (VkWriteDescriptorSet){
-            .sType = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET,
-            .dstSet = s->set[out],
-            .dstBinding = b,
-            .descriptorCount = 1,
-            .descriptorType =
-                b < 2 ? VK_DESCRIPTOR_TYPE_SAMPLED_IMAGE : VK_DESCRIPTOR_TYPE_STORAGE_IMAGE,
-            .pImageInfo = &bound[b],
+    if (s->bound_gen[out] != p->gen || s->bound_index[out] != index) {
+        VkDescriptorImageInfo bound[3] = {
+            {.imageView = yuv ? p->luma_view[index] : p->view[index],
+             .imageLayout = VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL},
+            {.imageView = yuv ? p->chroma_view[index] : p->view[index],
+             .imageLayout = VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL},
+            {.imageView = s->view[out], .imageLayout = VK_IMAGE_LAYOUT_GENERAL},
         };
-    p->UpdateDescriptorSets(p->dev, 3, writes, 0, NULL);
+        VkWriteDescriptorSet writes[3];
+        for (uint32_t b = 0; b < 3; b++)
+            writes[b] = (VkWriteDescriptorSet){
+                .sType = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET,
+                .dstSet = s->set[out],
+                .dstBinding = b,
+                .descriptorCount = 1,
+                .descriptorType =
+                    b < 2 ? VK_DESCRIPTOR_TYPE_SAMPLED_IMAGE : VK_DESCRIPTOR_TYPE_STORAGE_IMAGE,
+                .pImageInfo = &bound[b],
+            };
+        p->UpdateDescriptorSets(p->dev, 3, writes, 0, NULL);
+        s->bound_index[out] = index;
+        s->bound_gen[out] = p->gen;
+    }
 
+    VkCommandBuffer cmd = s->cmd[out];
     VkCommandBufferBeginInfo begin = {
         .sType = VK_STRUCTURE_TYPE_COMMAND_BUFFER_BEGIN_INFO,
         .flags = VK_COMMAND_BUFFER_USAGE_ONE_TIME_SUBMIT_BIT,
     };
-    VkResult r = p->BeginCommandBuffer(p->cmd, &begin);
+    VkResult r = p->BeginCommandBuffer(cmd, &begin);
     if (r != VK_SUCCESS) {
         vk_err(err, errlen, "cannot record the scaling (Vulkan error %d)", (int)r);
         return -1;
     }
-    // What the picture held is not needed, and the renderer's last draw
+    // What the picture held is not needed, once the renderer's last draw
     // from it (an earlier submission on this queue) is done.
     VkImageMemoryBarrier before = barrier(s->image[out], VK_IMAGE_LAYOUT_UNDEFINED,
                                           VK_IMAGE_LAYOUT_GENERAL, 0, VK_ACCESS_SHADER_WRITE_BIT);
-    p->CmdPipelineBarrier(p->cmd, VK_PIPELINE_STAGE_ALL_COMMANDS_BIT,
+    p->CmdPipelineBarrier(cmd, VK_PIPELINE_STAGE_FRAGMENT_SHADER_BIT,
                           VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT, 0, 0, NULL, 0, NULL, 1, &before);
     struct scale_params params = {
         .size = {(float)width, (float)height},
         .yuv = (uint32_t)yuv,
     };
     memcpy(params.matrix, matrix, sizeof params.matrix);
-    p->CmdBindPipeline(p->cmd, VK_PIPELINE_BIND_POINT_COMPUTE, s->pipeline);
-    p->CmdBindDescriptorSets(p->cmd, VK_PIPELINE_BIND_POINT_COMPUTE, s->pipeline_layout, 0, 1,
+    p->CmdBindPipeline(cmd, VK_PIPELINE_BIND_POINT_COMPUTE, s->pipeline);
+    p->CmdBindDescriptorSets(cmd, VK_PIPELINE_BIND_POINT_COMPUTE, s->pipeline_layout, 0, 1,
                              &s->set[out], 0, NULL);
-    p->CmdPushConstants(p->cmd, s->pipeline_layout, VK_SHADER_STAGE_COMPUTE_BIT, 0, sizeof params,
+    p->CmdPushConstants(cmd, s->pipeline_layout, VK_SHADER_STAGE_COMPUTE_BIT, 0, sizeof params,
                         &params);
-    p->CmdDispatch(p->cmd, (uint32_t)(out_w + 15) / 16, (uint32_t)(out_h + 15) / 16, 1);
+    p->CmdDispatch(cmd, (uint32_t)(out_w + 15) / 16, (uint32_t)(out_h + 15) / 16, 1);
     VkImageMemoryBarrier after =
         barrier(s->image[out], VK_IMAGE_LAYOUT_GENERAL, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL,
                 VK_ACCESS_SHADER_WRITE_BIT, VK_ACCESS_SHADER_READ_BIT);
-    p->CmdPipelineBarrier(p->cmd, VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT,
+    p->CmdPipelineBarrier(cmd, VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT,
                           VK_PIPELINE_STAGE_FRAGMENT_SHADER_BIT, 0, 0, NULL, 0, NULL, 1, &after);
-    r = p->EndCommandBuffer(p->cmd);
+    r = p->EndCommandBuffer(cmd);
     VkSubmitInfo submit = {
         .sType = VK_STRUCTURE_TYPE_SUBMIT_INFO,
         .commandBufferCount = 1,
-        .pCommandBuffers = &p->cmd,
+        .pCommandBuffers = &cmd,
     };
-    if (r == VK_SUCCESS) r = p->QueueSubmit(p->queue, 1, &submit, p->fence);
+    if (r == VK_SUCCESS) r = p->QueueSubmit(p->queue, 1, &submit, s->fence[out]);
     if (r != VK_SUCCESS) {
         vk_err(err, errlen, "cannot submit the scaling (Vulkan error %d)", (int)r);
         return -1;
     }
-    r = p->WaitForFences(p->dev, 1, &p->fence, VK_TRUE, 1000000000ull);
-    p->ResetFences(p->dev, 1, &p->fence);
+    r = p->WaitForFences(p->dev, 1, &s->fence[out], VK_TRUE, 1000000000ull);
+    p->ResetFences(p->dev, 1, &s->fence[out]);
     if (r != VK_SUCCESS) {
         vk_err(err, errlen, "the scaling did not finish (Vulkan error %d)", (int)r);
         return -1;

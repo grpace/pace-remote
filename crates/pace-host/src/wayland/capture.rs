@@ -1805,7 +1805,12 @@ impl ScreenCapture for WaylandCapture {
     fn wait_for_change(&mut self, deadline: Instant) -> anyhow::Result<bool> {
         loop {
             let left = deadline.saturating_duration_since(Instant::now());
-            let changed = self.pump(left.as_millis().clamp(0, 1000) as i32)?;
+            let ms = if left.is_zero() {
+                0
+            } else {
+                left.as_millis().clamp(1, 1000) as i32
+            };
+            let changed = self.pump(ms)?;
             let paused = self.feeds.iter().filter(|f| f.paused).count();
             if paused > self.paused_seen && self.one.asked().is_some() {
                 self.reopen_own();

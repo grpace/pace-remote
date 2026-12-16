@@ -45,6 +45,10 @@ static WAKER: Mutex<Option<EventLoopProxy<eframe::UserEvent>>> = Mutex::new(None
 /// egui's own wake waits behind the drawing winit holds.
 static WAYLAND: AtomicBool = AtomicBool::new(false);
 
+/// The window has drawn at least once, so `Pacer::wake` has a `last` time
+/// and can drive redraws directly when `picture_arrived` wakes the loop.
+static STARTED: AtomicBool = AtomicBool::new(false);
+
 /// The event loop the window's drawings are paced on, and whether its
 /// windows are Wayland ones.
 pub fn set_waker(proxy: EventLoopProxy<eframe::UserEvent>, wayland: bool) {
@@ -52,22 +56,30 @@ pub fn set_waker(proxy: EventLoopProxy<eframe::UserEvent>, wayland: bool) {
     WAYLAND.store(wayland, Ordering::Relaxed);
 }
 
-/// A screen has a new picture to draw. From the frame thread.
-pub fn picture_arrived() {
+/// A screen has a new picture to draw. From the frame thread. Returns true
+/// when this already woke the event loop and `Pacer::wake` will trigger the
+/// redraw (so the caller need not send a second repaint event).
+pub fn picture_arrived() -> bool {
     // Sequentially consistent, with `Pacer::hold`: either it sees this
     // picture, or this sees the drawing held.
     PICTURES.fetch_add(1, Ordering::SeqCst);
-    if (HELD.load(Ordering::SeqCst) || WAYLAND.load(Ordering::Relaxed))
+    let held = HELD.load(Ordering::SeqCst);
+    let wayland = WAYLAND.load(Ordering::Relaxed);
+    if (held || wayland)
         && let Some(proxy) = WAKER.locked().as_ref()
     {
         // eframe takes it for a repaint it already made and does nothing;
         // the loop wakes, and `Pacer::wake` asks for the drawing.
-        let _ = proxy.send_event(eframe::UserEvent::RequestRepaint {
-            viewport_id: eframe::egui::ViewportId::ROOT,
-            when: Instant::now(),
-            cumulative_pass_nr: 0,
-        });
+        let sent = proxy
+            .send_event(eframe::UserEvent::RequestRepaint {
+                viewport_id: eframe::egui::ViewportId::ROOT,
+                when: Instant::now(),
+                cumulative_pass_nr: 0,
+            })
+            .is_ok();
+        return sent && STARTED.load(Ordering::Relaxed) && (held || (wayland && !vsync()));
     }
+    false
 }
 
 /// Holds back drawings that bring no new picture to one a refresh.
@@ -140,6 +152,7 @@ impl Pacer {
     /// The window drew, with the pictures counted before it.
     pub fn drew(&mut self, pictures: u64) {
         self.last = Some((Instant::now(), pictures));
+        STARTED.store(true, Ordering::Relaxed);
         self.held = false;
         HELD.store(false, Ordering::Relaxed);
     }

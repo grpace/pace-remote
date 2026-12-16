@@ -113,6 +113,7 @@ fn main() {
 
 #[cfg(any(target_os = "linux", windows, target_os = "macos"))]
 fn main() {
+    let _timer = pace_network::high_res_timer();
     #[cfg(target_os = "macos")]
     system::install::become_account_if_asked();
     #[cfg(target_os = "macos")]

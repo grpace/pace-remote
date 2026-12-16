@@ -98,6 +98,7 @@ fn run() -> anyhow::Result<()> {
         )
         .with_writer(move || lines.clone())
         .init();
+    let _timer = pace_network::high_res_timer();
     // Set before anything starts SDL (a tab's sound, the controllers): it
     // would take Ctrl+C and the system's request to stop, which this app
     // never reads from it, and the app could then only be killed.

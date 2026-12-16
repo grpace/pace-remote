@@ -184,7 +184,12 @@ impl<'a> View<'a> {
             due: None,
             sized: (0, 0),
             redraw: false,
-            stats: Stats::new(),
+            stats: Stats::with_history(
+                args.stats_json.is_some()
+                    || args.duration.is_some()
+                    || args.beacon
+                    || args.click_every_ms.is_some(),
+            ),
             watching_glass,
             on_glass: Vec::new(),
             redials: 0,
@@ -260,6 +265,7 @@ impl<'a> View<'a> {
             last_banner: None,
             motion_drawn: Instant::now(),
             full: crate::full_screen::FullScreen::new(args.data_dir.clone()),
+            no_picture_read: Instant::now(),
             told_display,
             display_moved: false,
             docked: false,

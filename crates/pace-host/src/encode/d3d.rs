@@ -776,21 +776,24 @@ impl Shrink {
         };
         let whole = Exclusive::enter(multithread);
         // SAFETY: live interfaces of one device; the slices are locals
-        // that outlive each call. The state set here is everything the
-        // draw depends on, and it is cleared after, so nothing the capture
-        // does on this context is affected; the device's lock is held
-        // throughout, so nothing another thread does comes in between.
+        // that outlive each call. Set only the pipeline slots this draw
+        // uses and unbind our SRV/RTV after so capture and encoders see no
+        // hazard, without wiping the entire context state twice a frame.
         unsafe {
-            context.ClearState();
+            context.IASetInputLayout(None);
             context.IASetPrimitiveTopology(D3D_PRIMITIVE_TOPOLOGY_TRIANGLELIST);
             context.VSSetShader(&self.corner, None);
             context.PSSetShader(&self.shader, None);
             context.PSSetShaderResources(0, Some(&[Some(self.source.clone())]));
             context.PSSetConstantBuffers(0, Some(&[Some(self.sizes.clone())]));
+            context.OMSetBlendState(None, None, u32::MAX);
+            context.OMSetDepthStencilState(None, 0);
             context.OMSetRenderTargets(Some(&[Some(self.target.clone())]), None);
+            context.RSSetState(None);
             context.RSSetViewports(Some(&[viewport]));
             context.Draw(3, 0);
-            context.ClearState();
+            context.OMSetRenderTargets(Some(&[None]), None);
+            context.PSSetShaderResources(0, Some(&[None]));
         }
         drop(whole);
         // SAFETY: a live context; the draw is whole already.
@@ -979,12 +982,11 @@ impl Nv12 {
                 }
             };
         let whole = Exclusive::enter(self.multithread.as_ref());
-        // SAFETY: live interfaces of one device. The state set here is
-        // everything the two draws depend on, and it is cleared after, so
-        // nothing the capture does on this context is affected; the
-        // device's lock is held until they are.
+        // SAFETY: live interfaces of one device. Set only the pipeline
+        // slots these two draws use and unbind SRV/RTV after so capture
+        // and encoders see no hazard, without wiping the whole context.
         unsafe {
-            self.context.ClearState();
+            self.context.IASetInputLayout(None);
             self.context
                 .IASetPrimitiveTopology(D3D_PRIMITIVE_TOPOLOGY_TRIANGLELIST);
             self.context.VSSetShader(&self.corner, None);
@@ -992,13 +994,19 @@ impl Nv12 {
                 .PSSetShaderResources(0, Some(&[Some(self.source.clone())]));
             self.context
                 .PSSetSamplers(0, Some(&[Some(self.sampler.clone())]));
+            self.context.OMSetBlendState(None, None, u32::MAX);
+            self.context.OMSetDepthStencilState(None, 0);
+            self.context.RSSetState(None);
         }
         pass(&target.luma, &self.luma, self.width, self.height);
         if let Some(chroma) = &target.chroma {
             pass(chroma, &self.chroma, self.width / 2, self.height / 2);
         }
         // SAFETY: as above.
-        unsafe { self.context.ClearState() };
+        unsafe {
+            self.context.OMSetRenderTargets(Some(&[None]), None);
+            self.context.PSSetShaderResources(0, Some(&[None]));
+        }
         drop(whole);
         // Flushing hands the draws to the GPU now, ahead of whatever the
         // encoder's own threads submit to read the result.

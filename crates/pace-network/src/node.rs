@@ -939,10 +939,7 @@ impl RelaySocket {
 
 impl quinn::AsyncUdpSocket for RelaySocket {
     fn create_io_poller(self: Arc<Self>) -> Pin<Box<dyn quinn::UdpPoller>> {
-        Box::pin(Writable {
-            socket: self,
-            waiting: None,
-        })
+        Box::pin(Writable { socket: self })
     }
 
     fn try_send(&self, transmit: &quinn::udp::Transmit) -> io::Result<()> {
@@ -974,36 +971,69 @@ impl quinn::AsyncUdpSocket for RelaySocket {
         bufs: &mut [io::IoSliceMut<'_>],
         meta: &mut [quinn::udp::RecvMeta],
     ) -> Poll<io::Result<usize>> {
-        let Some(buf) = bufs.first_mut() else {
+        let limit = bufs.len().min(meta.len());
+        if limit == 0 {
             return Poll::Ready(Ok(0));
-        };
+        }
+        let mut count = 0usize;
         loop {
-            ready!(self.io.poll_recv_ready(cx))?;
-            let size = match self.io.try_recv(buf) {
+            if count == 0 {
+                ready!(self.io.poll_recv_ready(cx))?;
+            }
+            let mut head = [std::mem::MaybeUninit::new(0u8); HEADER];
+            let got = self.io.try_io(tokio::io::Interest::READABLE, || {
+                // SAFETY: `bufs[count]` is an initialized mutable byte slice;
+                // viewing it as `MaybeUninit<u8>` for `recv_vectored` only
+                // writes initialized bytes into it.
+                let payload = unsafe {
+                    std::slice::from_raw_parts_mut(
+                        bufs[count].as_mut_ptr().cast::<std::mem::MaybeUninit<u8>>(),
+                        bufs[count].len(),
+                    )
+                };
+                let mut iov = [
+                    socket2::MaybeUninitSlice::new(&mut head),
+                    socket2::MaybeUninitSlice::new(payload),
+                ];
+                socket2::SockRef::from(&self.io)
+                    .recv_vectored(&mut iov)
+                    .map(|(size, _)| size)
+            });
+            let size = match got {
                 Ok(size) => size,
+                Err(e) if e.kind() == io::ErrorKind::WouldBlock && count > 0 => {
+                    return Poll::Ready(Ok(count));
+                }
                 // Not ready after all, or the node's end refused once
                 // (it is restarting): wait for the next datagram.
+                Err(_) if count > 0 => return Poll::Ready(Ok(count)),
                 Err(_) => continue,
             };
-            if size < HEADER || buf[..8] != self.token {
+            if size < HEADER {
+                continue;
+            }
+            // SAFETY: `recv_vectored` wrote at least `HEADER` bytes into `head`.
+            let head: [u8; HEADER] = unsafe { std::mem::transmute(head) };
+            if head[..8] != self.token {
                 continue;
             }
             let mut ip = [0u8; 16];
-            ip.copy_from_slice(&buf[8..24]);
+            ip.copy_from_slice(&head[8..24]);
             let ip = std::net::Ipv6Addr::from(ip);
             let ip = ip.to_ipv4_mapped().map_or(IpAddr::V6(ip), IpAddr::V4);
-            let port = u16::from_be_bytes([buf[24], buf[25]]);
-            // The datagram moves to the front, where QUIC reads it.
-            buf.copy_within(HEADER..size, 0);
+            let port = u16::from_be_bytes([head[24], head[25]]);
             let len = size - HEADER;
-            meta[0] = quinn::udp::RecvMeta {
+            meta[count] = quinn::udp::RecvMeta {
                 addr: SocketAddr::new(ip, port),
                 len,
                 stride: len,
                 ecn: None,
                 dst_ip: Some(self.local.ip()),
             };
-            return Poll::Ready(Ok(1));
+            count += 1;
+            if count == limit {
+                return Poll::Ready(Ok(count));
+            }
         }
     }
 
@@ -1019,7 +1049,6 @@ impl quinn::AsyncUdpSocket for RelaySocket {
 /// Waits for the relay's socket to take another datagram.
 struct Writable {
     socket: Arc<RelaySocket>,
-    waiting: Option<Pin<Box<dyn Future<Output = io::Result<()>> + Send + Sync>>>,
 }
 
 impl std::fmt::Debug for Writable {
@@ -1029,15 +1058,8 @@ impl std::fmt::Debug for Writable {
 }
 
 impl quinn::UdpPoller for Writable {
-    fn poll_writable(mut self: Pin<&mut Self>, cx: &mut Context) -> Poll<io::Result<()>> {
-        let this = &mut *self;
-        let waiting = this.waiting.get_or_insert_with(|| {
-            let socket = this.socket.clone();
-            Box::pin(async move { socket.io.writable().await })
-        });
-        let done = ready!(waiting.as_mut().poll(cx));
-        this.waiting = None;
-        Poll::Ready(done)
+    fn poll_writable(self: Pin<&mut Self>, cx: &mut Context) -> Poll<io::Result<()>> {
+        self.socket.io.poll_send_ready(cx)
     }
 }
 

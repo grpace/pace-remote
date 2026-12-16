@@ -44,10 +44,10 @@ fn rgb_of(yuv: vec3<f32>) -> vec3<f32> {
     return clamp(rgb, vec3<f32>(0.0), vec3<f32>(1.0));
 }
 
-// The stream pixel at `at`, made RGB.
-fn pixel(at: vec2<i32>) -> vec3<f32> {
+// The stream pixel's YUV at `at`.
+fn yuv_at(at: vec2<i32>) -> vec3<f32> {
     if params.planes_as == 4u {
-        return rgb_of(textureLoad(plane0, at, 0).bgr);
+        return textureLoad(plane0, at, 0).bgr;
     }
     var c = at;
     if params.planes_as <= 1u {
@@ -55,9 +55,14 @@ fn pixel(at: vec2<i32>) -> vec3<f32> {
     }
     let y = textureLoad(plane0, at, 0).r;
     if params.planes_as == 1u || params.planes_as == 3u {
-        return rgb_of(vec3<f32>(y, textureLoad(plane1, c, 0).rg));
+        return vec3<f32>(y, textureLoad(plane1, c, 0).rg);
     }
-    return rgb_of(vec3<f32>(y, textureLoad(plane1, c, 0).r, textureLoad(plane2, c, 0).r));
+    return vec3<f32>(y, textureLoad(plane1, c, 0).r, textureLoad(plane2, c, 0).r);
+}
+
+// The stream pixel at `at`, made RGB.
+fn pixel(at: vec2<i32>) -> vec3<f32> {
+    return rgb_of(yuv_at(at));
 }
 
 // The picture at `uv` (0 to 1 across it), filtered bilinearly.
@@ -87,6 +92,10 @@ fn weight(x: f32) -> f32 {
 }
 
 // The sharp scaler at `p`, a pixel's center from the rectangle's top left.
+// For 4:2:0, filters luma alone and samples half-resolution chroma once
+// bilinearly (matching scale.wgsl and picture.metal), running YUV->RGB once
+// per output pixel instead of per tap. For 4:4:4, filters YUV linearly and
+// converts to RGB once at the end.
 fn sharp(p: vec2<f32>) -> vec3<f32> {
     let k = params.rect.zw / params.size;
     let s = clamp(k, vec2<f32>(0.25), vec2<f32>(1.0));
@@ -95,6 +104,37 @@ fn sharp(p: vec2<f32>) -> vec3<f32> {
     let first = vec2<i32>(floor(c - reach)) + 1;
     let last = vec2<i32>(ceil(c + reach)) - 1;
     let edge = vec2<i32>(params.size) - 1;
+    if params.planes_as <= 1u {
+        var sum = 0.0;
+        var total = 0.0;
+        var lo = 1.0;
+        var hi = 0.0;
+        for (var j = first.y; j <= last.y; j++) {
+            let dy = (f32(j) - c.y) * s.y;
+            let wy = weight(dy);
+            let y = clamp(j, 0, edge.y);
+            for (var i = first.x; i <= last.x; i++) {
+                let dx = (f32(i) - c.x) * s.x;
+                let w = weight(dx) * wy;
+                let v = textureLoad(plane0, vec2<i32>(clamp(i, 0, edge.x), y), 0).r;
+                sum += w * v;
+                total += w;
+                if abs(dx) < 1.0 && abs(dy) < 1.0 {
+                    lo = min(lo, v);
+                    hi = max(hi, v);
+                }
+            }
+        }
+        let luma = clamp(sum / total, lo, hi);
+        let uv = p / params.rect.zw;
+        if params.planes_as == 1u {
+            let chroma = textureSampleLevel(plane1, bilinear, uv, 0.0).rg;
+            return rgb_of(vec3<f32>(luma, chroma));
+        }
+        let u = textureSampleLevel(plane1, bilinear, uv, 0.0).r;
+        let v = textureSampleLevel(plane2, bilinear, uv, 0.0).r;
+        return rgb_of(vec3<f32>(luma, u, v));
+    }
     var sum = vec3<f32>(0.0);
     var total = 0.0;
     var lo = vec3<f32>(1.0);
@@ -106,7 +146,7 @@ fn sharp(p: vec2<f32>) -> vec3<f32> {
         for (var i = first.x; i <= last.x; i++) {
             let dx = (f32(i) - c.x) * s.x;
             let w = weight(dx) * wy;
-            let v = pixel(vec2<i32>(clamp(i, 0, edge.x), y));
+            let v = yuv_at(vec2<i32>(clamp(i, 0, edge.x), y));
             sum += w * v;
             total += w;
             if abs(dx) < 1.0 && abs(dy) < 1.0 {
@@ -115,7 +155,7 @@ fn sharp(p: vec2<f32>) -> vec3<f32> {
             }
         }
     }
-    return clamp(sum / total, lo, hi);
+    return rgb_of(clamp(sum / total, lo, hi));
 }
 
 @fragment
@@ -130,12 +170,15 @@ fn fs(@builtin(position) at: vec4<f32>) -> @location(0) vec4<f32> {
         let edge = vec2<i32>(params.size) - 1;
         rgb = pixel(clamp(vec2<i32>(floor(p * params.size / params.rect.zw)), vec2<i32>(0), edge));
     }
-    // How much of this pixel the rounded rectangle covers.
-    let mid = params.rect.zw * 0.5;
-    let side = select(params.corners.zw, params.corners.xy, p.y < mid.y);
-    let radius = select(side.y, side.x, p.x < mid.x);
-    let q = abs(p - mid) - (mid - radius);
-    let d = length(max(q, vec2<f32>(0.0))) + min(max(q.x, q.y), 0.0) - radius;
-    let cover = clamp(0.5 - d, 0.0, 1.0);
+    var cover = 1.0;
+    if dot(params.corners, vec4<f32>(1.0)) > 0.0 {
+        // How much of this pixel the rounded rectangle covers.
+        let mid = params.rect.zw * 0.5;
+        let side = select(params.corners.zw, params.corners.xy, p.y < mid.y);
+        let radius = select(side.y, side.x, p.x < mid.x);
+        let q = abs(p - mid) - (mid - radius);
+        let d = length(max(q, vec2<f32>(0.0))) + min(max(q.x, q.y), 0.0) - radius;
+        cover = clamp(0.5 - d, 0.0, 1.0);
+    }
     return vec4<f32>(rgb * params.tint.rgb, params.tint.a) * cover;
 }

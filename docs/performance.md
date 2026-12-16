@@ -471,6 +471,49 @@ p99 41 (27 to 46) against 81 (32 to 144), both within what the load moves
 them by. No `scripts/versus.sh` comparison was run for this: nothing on
 the path a frame takes changed.
 
+### Frame-Path and Client Receive Trim
+
+Measured on the same development machine (Intel i5-12600K, NVIDIA RTX 3070,
+2026-12-15) against the build before (`4176a51b`), three alternating rounds
+per row:
+
+| Scenario | Build | Load | Screen to screen p50 | p95 | p99 | Worst | Pictures a second | Gap p99 | Late | Host CPU % | Client CPU % |
+|---|---|---|---|---|---|---|---|---|---|---|---|
+| Motion, 1080p60, H.264, GPU Vulkan decode (`--encoder software`, `--client-display gpu`) | Before | 5.0 to 8.7 | 14.3 (14.2 to 15.4) | 19.2 (17.8 to 20.8) | 62.9 (45.6 to 65.2) | 125.7 (80.2 to 129.4) | 60.6 (60.5 to 61.3) | 20.85 (20.52 to 27.75) | 1 (0 to 43) | 72.9 (71.0 to 78.5) | 6.4 (5.7 to 6.6) |
+| | Now | 5.7 to 10.7 | 13.9 (13.6 to 14.1) | 18.3 (17.2 to 18.4) | 62.2 (61.3 to 63.6) | 66.3 (65.6 to 67.5) | 61.2 (61.2 to 61.3) | 20.69 (19.96 to 20.69) | 0 (0 to 0) | 75.3 (68.7 to 82.1) | 6.5 (6.1 to 7.1) |
+| Motion, 1080p60, H.264, NVENC host, CPU decode on Xvnc | Before | 3.2 to 5.0 | 16.0 (15.7 to 16.2) | 18.6 (18.4 to 18.7) | 19.9 (19.8 to 20.1) | 22.7 (21.1 to 23.7) | 60.0 | 19.92 (19.50 to 19.94) | 0 | 7.9 (7.5 to 8.4) | 176.5 (173.5 to 179.9) |
+| | Now | 3.6 to 4.0 | 15.9 (15.3 to 16.4) | 18.3 (18.2 to 19.4) | 19.5 (19.2 to 21.6) | 24.3 (21.1 to 26.8) | 60.0 | 19.47 (19.37 to 19.96) | 1 (0 to 1) | 8.4 (7.9 to 9.4) | 169.0 (164.7 to 170.2) |
+| | Sunshine + Moonlight | 3.7 to 5.9 | 16.4 (16.2 to 16.6) | 20.0 (20.0 to 21.1) | 22.1 (21.5 to 23.1) | 23.5 (23.2 to 32.3) | 60.0 | 20.88 (20.20 to 21.17) | 0 (0 to 1) | 18.7 (17.9 to 18.8) | 171.0 (170.7 to 173.9) |
+| Motion, 1080p120, H.264, NVENC host, CPU decode on Xvnc | Before | 5.6 to 6.3 | 14.2 (13.6 to 16.7) | 18.5 (16.9 to 23.0) | 20.8 (19.8 to 28.4) | 28.7 (23.4 to 33.4) | 120.0 (119.9 to 120.0) | 12.07 (11.82 to 12.57) | 9 (8 to 16) | 14.5 (13.8 to 20.9) | 406.9 (327.8 to 432.9) |
+| | Now | 3.8 to 7.2 | 16.2 (14.0 to 16.6) | 19.2 (17.6 to 20.9) | 21.5 (19.8 to 24.7) | 25.9 (24.3 to 29.9) | 120.0 | 11.81 (11.40 to 12.10) | 6 (6 to 8) | 19.3 (15.2 to 19.7) | 315.6 (312.4 to 375.7) |
+| | Sunshine + Moonlight (1 of 3 completed) | 6.3 | 18.9 | 26.5 | 29.5 | 31.9 | 120.0 | 11.41 | 7 | 42.2 | 442.7 |
+
+What changed: the client receive loop (`pace-client`) no longer scans recovery
+timers or resets the Tokio timer wheel on every datagram, uses a lock-free
+atomic for the remote pointer, and skips redundant zero-fills in the
+reassembler; the viewer reuses a padded `AVPacket` buffer, skips redundant
+swapchain clears when an opaque picture covers the window, bounds its periodic
+two-second stats log to a recent window, reports the display's real refresh
+rate (`screen_fps`) for high-refresh presets, and tightens Vulkan presenter
+barriers and scaler descriptor updates (dropping the GPU presenter's fence wait
+entirely was tried and reverted: presenting before decode+copy finishes lets
+Xwayland flip a stale swapchain image first); the desktop app's tab sharp
+scaler filters luma alone for 4:2:0 and runs YUV-to-RGB once per output pixel
+on OpenGL and wgpu, double-buffers tab textures, and skips per-frame fleet
+matching, display queries, and tab-list clones; the built-in Tailscale relay
+socket batches vectored receives and drops its `WouldBlock` heap allocation;
+and Windows sets a 1 ms timer resolution (`timeBeginPeriod(1)`), caches the
+D3D11 scaler SRV, double-buffers D3D11 direct textures, avoids double
+`ClearState` wipes in encode shaders, and caps GDI sleep alongside DXGI
+monitors.
+
+On loopback (`scripts/measure.sh --motion --full-resolution --fps 60`, software
+encoder as GPU memory on the machine was mostly occupied, three pairs at load
+9.4 to 12.8): capture to presented p50 11.77 ms (11.63 to 11.95) against 11.80
+(11.57 to 12.02) before, p99 17.84 ms (17.49 to 18.20) against 17.98 (16.79 to
+19.71). NVENC + GPU Vulkan decode together on the same card could not run in
+this pass because other work occupied ~7.5 of 8 GiB VRAM.
+
 ### Software Encoder
 
 <a id="software-encoder"></a>OpenH264 2.6.0 (Cisco's binary) on the same

@@ -1449,6 +1449,7 @@ int pace_nvenc_dmabuf_copy(struct pace_nvenc *e, int fd, uint32_t fourcc, uint64
     struct imported *im = NULL;
     for (int i = 0; i < e->n_imports && !im; i++)
         if (e->imports[i].fd == fd && e->imports[i].ino == st.st_ino) im = &e->imports[i];
+    int fresh = !im;
     if (!im) {
         if (e->n_imports == (int)(sizeof e->imports / sizeof e->imports[0])) drop_imports(e);
         im = &e->imports[e->n_imports];
@@ -1506,14 +1507,17 @@ int pace_nvenc_dmabuf_copy(struct pace_nvenc *e, int fd, uint32_t fourcc, uint64
 
     // Into the staging texture on the GPU, which the encode reads, or from
     // there into the frame: mapping the texture for CUDA waits for
-    // OpenGL's copy.
-    egl.GetError();
+    // OpenGL's copy. Only query glGetError when a buffer is freshly imported
+    // so steady-state frames avoid forcing an OpenGL pipeline sync.
+    if (fresh) egl.GetError();
     egl.CopyImageSubData(im->texture, GL_TEXTURE_2D, 0, x, y, 0, e->staging, GL_TEXTURE_2D, 0, x,
                          y, 0, w, h, 1);
-    unsigned gl_error = egl.GetError();
-    if (gl_error) {
-        set_err(err, errlen, "OpenGL would not copy the DMA-BUF (error %#x)", gl_error);
-        goto fail;
+    if (fresh) {
+        unsigned gl_error = egl.GetError();
+        if (gl_error) {
+            set_err(err, errlen, "OpenGL would not copy the DMA-BUF (error %#x)", gl_error);
+            goto fail;
+        }
     }
     if (e->staged_input) {
         CUcontext popped;

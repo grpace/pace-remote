@@ -41,6 +41,8 @@
 struct pace_dec {
     AVCodecContext *ctx;
     AVPacket *pkt;
+    AVBufferRef *pkt_buf;        // reusable padded packet buffer
+    size_t pkt_cap;
     AVFrame *frame;
     AVFrame *downloaded;         // a hardware frame copied to system memory
     AVBufferRef *device;         // NULL for software decoding
@@ -97,6 +99,9 @@ AVBufferRef *pace_dev_open(const char *device, char *err, size_t errlen) {
         AVDictionary *opts = NULL;
         av_dict_set(&opts, "instance_extensions",
                     "VK_KHR_surface+VK_KHR_xlib_surface+VK_KHR_xcb_surface+VK_KHR_wayland_surface"
+#ifdef _WIN32
+                    "+VK_KHR_win32_surface"
+#endif
                     "+VK_KHR_get_physical_device_properties2",
                     0);
         // SDL's Vulkan renderer samples two-plane pictures through the
@@ -125,6 +130,7 @@ void pace_dec_close(struct pace_dec *d) {
     av_frame_free(&d->frame);
     av_frame_free(&d->downloaded);
     av_packet_free(&d->pkt);
+    av_buffer_unref(&d->pkt_buf);
     avcodec_free_context(&d->ctx);
     av_buffer_unref(&d->device);
     av_free(d);
@@ -359,13 +365,28 @@ int pace_dec_decode(struct pace_dec *d, const uint8_t *data, size_t len,
         set_err(err, errlen, "a frame too large to decode", 0);
         return -1;
     }
-    int rc = av_new_packet(d->pkt, (int)len);
-    if (rc < 0) {
-        set_err(err, errlen, "out of memory", rc);
+    size_t need = len + AV_INPUT_BUFFER_PADDING_SIZE;
+    if (!d->pkt_buf || d->pkt_cap < need || !av_buffer_is_writable(d->pkt_buf)) {
+        av_buffer_unref(&d->pkt_buf);
+        size_t cap = need < 65536 ? 65536 : need;
+        d->pkt_buf = av_buffer_alloc(cap);
+        if (!d->pkt_buf) {
+            d->pkt_cap = 0;
+            set_err(err, errlen, "out of memory", AVERROR(ENOMEM));
+            return -1;
+        }
+        d->pkt_cap = cap;
+    }
+    memcpy(d->pkt_buf->data, data, len);
+    memset(d->pkt_buf->data + len, 0, AV_INPUT_BUFFER_PADDING_SIZE);
+    d->pkt->buf = av_buffer_ref(d->pkt_buf);
+    if (!d->pkt->buf) {
+        set_err(err, errlen, "out of memory", AVERROR(ENOMEM));
         return -1;
     }
-    memcpy(d->pkt->data, data, len);
-    rc = avcodec_send_packet(d->ctx, d->pkt);
+    d->pkt->data = d->pkt_buf->data;
+    d->pkt->size = (int)len;
+    int rc = avcodec_send_packet(d->ctx, d->pkt);
     av_packet_unref(d->pkt);
     if (rc < 0) {
         set_err(err, errlen, "the decoder rejected a frame", rc);

@@ -940,9 +940,16 @@ async fn stream(
         let mut format = Format::new(codec, chroma);
         let mut steps = Some(steps);
         async move {
-            let timing = |conn: &quinn::Connection| Timing {
-                rtt: conn.rtt(),
-                frame_interval,
+            let timing = |conn: &quinn::Connection| {
+                let fps = shared.agreed_fps.load(Ordering::Relaxed);
+                Timing {
+                    rtt: conn.rtt(),
+                    frame_interval: if fps > 0 {
+                        Duration::from_secs_f64(1.0 / fps as f64)
+                    } else {
+                        frame_interval
+                    },
+                }
             };
             let mut reassembler = Reassembler::new(timing(&conn));
             reassembler.set_h264_recovery(h264_recovery);
@@ -959,8 +966,11 @@ async fn stream(
             let mut silent_tick = tokio::time::interval(pace_network::SILENT_REPORT_EVERY);
             silent_tick.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
             let mut timing_set = Instant::now();
+            let mut timing_warm = false;
             let mut last_request: Option<Instant> = None;
-            // Recovery's next timer. Re-armed only when the deadline moves.
+            let mut last_stats = reassembler.stats();
+            // Recovery's next timer. Re-armed only when the deadline moves
+            // earlier or after it fires, avoiding per-packet timer-wheel churn.
             let timer = tokio::time::sleep(Duration::ZERO);
             tokio::pin!(timer);
             let mut armed: Option<Instant> = None;
@@ -971,7 +981,9 @@ async fn stream(
             let mut heard_told = heard_at;
             loop {
                 let mut need_key = false;
-                tokio::select! {
+                let mut timer_due = false;
+                let now = tokio::select! {
+                    biased;
                     datagram = conn.read_datagram() => {
                         let datagram = datagram?;
                         let arrived = Instant::now();
@@ -1003,16 +1015,43 @@ async fn stream(
                             reports.on_datagram(&datagram, now_micros());
                             reassembler.push(&datagram, arrived);
                         }
+                        arrived
+                    }
+                    () = &mut timer, if armed.is_some() => {
+                        armed = None;
+                        timer_due = true;
+                        Instant::now()
+                    }
+                    Some(ask) = decoder_asks.recv() => {
+                        let now = Instant::now();
+                        match ask {
+                            Ask::Keyframe => need_key = true,
+                            Ask::Ready(id) => {
+                                let _ = ctl_tx.try_send(Control::UpcomingReady { id });
+                            }
+                            // The frame thread dropped what waited for a
+                            // decoder too far behind: a frame that skips it is
+                            // asked for, as for a loss.
+                            Ask::SkipFrom(meta, of) => {
+                                if of.same(&decoded) {
+                                    reassembler.not_taken(&meta, now);
+                                    timer_due = true;
+                                }
+                            }
+                        }
+                        now
                     }
                     _ = report_tick.tick() => {
+                        let now = Instant::now();
                         if let Some((stream, frame)) = decoded.newest() {
                             reports.decoded(stream, frame);
                         }
-                        let (finished, behind_ms) = shared.backlog.locked().report(Instant::now());
+                        let (finished, behind_ms) = shared.backlog.locked().report(now);
                         reports.decoder(finished, behind_ms);
                         if let Some(report) = reports.take(now_micros()) {
                             let _ = conn.send_datagram(report.encode());
                         }
+                        now
                     }
                     _ = silent_tick.tick(), if rate.link_silent() => {
                         if let Some((stream, frame)) = decoded.newest() {
@@ -1021,29 +1060,25 @@ async fn stream(
                         if let Some(report) = reports.take_empty(now_micros()) {
                             let _ = conn.send_datagram(report.encode());
                         }
+                        Instant::now()
                     }
-                    Some(ask) = decoder_asks.recv() => match ask {
-                        Ask::Keyframe => need_key = true,
-                        Ask::Ready(id) => {
-                            let _ = ctl_tx.try_send(Control::UpcomingReady { id });
-                        }
-                        // The frame thread dropped what waited for a
-                        // decoder too far behind: a frame that skips it is
-                        // asked for, as for a loss.
-                        Ask::SkipFrom(meta, of) => {
-                            if of.same(&decoded) {
-                                reassembler.not_taken(&meta, Instant::now());
-                            }
-                        }
-                    },
-                    () = &mut timer, if armed.is_some() => armed = None,
-                }
-                let now = Instant::now();
-                if now - timing_set >= TIMING_REFRESH {
+                };
+                let refresh = if timing_warm {
+                    TIMING_REFRESH
+                } else {
+                    Duration::from_millis(50)
+                };
+                if now - timing_set >= refresh {
                     timing_set = now;
+                    timing_warm = true;
                     reassembler.set_timing(timing(&conn));
                 }
-                while let Some(out) = reassembler.poll(now) {
+                let check_timers = timer_due || armed.is_some_and(|at| now >= at);
+                while let Some(out) = if check_timers {
+                    reassembler.poll(now)
+                } else {
+                    reassembler.pop()
+                } {
                     match out {
                         Assembled::Frame(frame) => {
                             // The host changed format: it starts at a
@@ -1130,30 +1165,46 @@ async fn stream(
                     }
                 }
                 let s = reassembler.stats();
-                shared
-                    .frames_rebuilt
-                    .store(s.frames_rebuilt, Ordering::Relaxed);
-                shared
-                    .packets_resent
-                    .store(s.fragments_resent, Ordering::Relaxed);
-                shared
-                    .resend_requests
-                    .store(s.resend_requests, Ordering::Relaxed);
-                shared
-                    .frames_given_up
-                    .store(s.frames_given_up, Ordering::Relaxed);
-                shared.recovered.store(s.recovered, Ordering::Relaxed);
+                if s.frames_rebuilt != last_stats.frames_rebuilt
+                    || s.fragments_resent != last_stats.fragments_resent
+                    || s.resend_requests != last_stats.resend_requests
+                    || s.frames_given_up != last_stats.frames_given_up
+                    || s.recovered != last_stats.recovered
+                {
+                    last_stats = s;
+                    shared
+                        .frames_rebuilt
+                        .store(s.frames_rebuilt, Ordering::Relaxed);
+                    shared
+                        .packets_resent
+                        .store(s.fragments_resent, Ordering::Relaxed);
+                    shared
+                        .resend_requests
+                        .store(s.resend_requests, Ordering::Relaxed);
+                    shared
+                        .frames_given_up
+                        .store(s.frames_given_up, Ordering::Relaxed);
+                    shared.recovered.store(s.recovered, Ordering::Relaxed);
+                }
                 if need_key && last_request.is_none_or(|t| t.elapsed() >= KEYFRAME_REQUEST_GAP) {
-                    last_request = Some(Instant::now());
+                    last_request = Some(now);
                     shared.keyframe_requests.fetch_add(1, Ordering::Relaxed);
                     let _ = ctl_tx.try_send(Control::RequestKeyframe);
                 }
+                // Only mutate the Tokio timer wheel when no timer is armed,
+                // when the deadline moved earlier, or when no deadline remains.
                 let deadline = reassembler.next_deadline();
-                if deadline != armed {
-                    armed = deadline;
-                    if let Some(at) = deadline {
+                match (deadline, armed) {
+                    (None, Some(_)) => armed = None,
+                    (Some(at), None) => {
+                        armed = Some(at);
                         timer.as_mut().reset(at.into());
                     }
+                    (Some(at), Some(cur)) if at < cur => {
+                        armed = Some(at);
+                        timer.as_mut().reset(at.into());
+                    }
+                    _ => {}
                 }
             }
         }
@@ -1525,6 +1576,12 @@ async fn stream(
     };
 
     tokio::select! {
+        biased;
+        r = video_in => r.map(|()| Ending::left()),
+        r = input_out => r.map(|()| Ending::left()),
+        () = gamepads => Ok(Ending::left()),
+        r = control_in => r,
+        r = control_out => r.map(|()| Ending::left()),
         () = sharing => Ok(Ending::left()),
         () = probing => Ok(Ending::new(
             EndKind::Lost,
@@ -1535,11 +1592,6 @@ async fn stream(
             ),
             true,
         )),
-        r = video_in => r.map(|()| Ending::left()),
-        r = control_in => r,
-        r = control_out => r.map(|()| Ending::left()),
-        r = input_out => r.map(|()| Ending::left()),
-        () = gamepads => Ok(Ending::left()),
         () = shared.redial.notified() => {
             // Closed before this side's streams end, so the host reads why
             // the session ended rather than only that its streams did: it

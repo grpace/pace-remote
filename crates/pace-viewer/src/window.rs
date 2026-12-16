@@ -183,7 +183,7 @@ fn fit_offer(
     if args.guest.is_some() {
         return None;
     }
-    let ([w, h], _) = crate::full_screen::display_facts(&window.get_display().ok()?)?;
+    let ([w, h], _, _) = crate::full_screen::display_facts(&window.get_display().ok()?)?;
     let offer = session.full_screen_offer(host_name.to_owned(), w, h)?;
     Notice::owned(vec![offer.text, offer.detail]).map(|n| Notice {
         action: Some((Action::AddScreenHere, offer.button)),
@@ -249,10 +249,9 @@ impl Opening {
     }
 
     /// The display's size in physical pixels, the most this machine shows
-    /// there at one stream pixel per screen pixel, and its scale in
-    /// percent: how many physical pixels make one of the points the system
-    /// lays text out in. `None` when the display cannot be asked.
-    pub fn facts(&self) -> Option<([u32; 2], u32)> {
+    /// there at one stream pixel per screen pixel, its scale in percent,
+    /// and its refresh rate in Hz. `None` when the display cannot be asked.
+    pub fn facts(&self) -> Option<([u32; 2], u32, u32)> {
         self.display
             .as_ref()
             .and_then(crate::full_screen::display_facts)
@@ -704,10 +703,12 @@ struct View<'a> {
     motion_drawn: Instant,
 
     full: crate::full_screen::FullScreen,
+    /// When `session.no_picture` was last polled while live and pictured.
+    no_picture_read: Instant,
     /// The display the host was last told of, in `Hello` or since: the
     /// window moving to another is told, so a screen made for this device
     /// and the most the host sends follow it.
-    told_display: Option<([u32; 2], u32)>,
+    told_display: Option<([u32; 2], u32, u32)>,
     display_moved: bool,
     /// Back to Pace Remote was chosen: the app takes the session.
     docked: bool,

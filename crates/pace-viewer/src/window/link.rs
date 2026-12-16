@@ -445,20 +445,28 @@ impl View<'_> {
         }
         // A link that is up with no picture: the host said why, or nothing
         // has come since it connected, or it sends black because the
-        // screen this device chose is not there.
-        let no_picture = (matches!(self.link, Link::Up) && !self.quiet)
-            .then(|| self.session.no_picture(self.host_name.clone()))
-            .flatten();
-        if no_picture != self.blank {
-            let began = self.blank.is_none();
-            self.blank = no_picture;
-            self.redraw = true;
-            if began && self.blank.is_some() {
-                tracing::info!(
-                    "no picture from {}; input is paused until one comes",
-                    self.host_name
-                );
-                self.held.release_all(self.session);
+        // screen this device chose is not there. While a live picture is
+        // already showing, poll at 4 Hz instead of on every input wake.
+        let check_blank = !self.pictured
+            || self.blank.is_some()
+            || self.host_no_picture.is_some()
+            || self.no_picture_read.elapsed() >= Duration::from_millis(250);
+        if check_blank {
+            self.no_picture_read = Instant::now();
+            let no_picture = (matches!(self.link, Link::Up) && !self.quiet)
+                .then(|| self.session.no_picture(self.host_name.clone()))
+                .flatten();
+            if no_picture != self.blank {
+                let began = self.blank.is_none();
+                self.blank = no_picture;
+                self.redraw = true;
+                if began && self.blank.is_some() {
+                    tracing::info!(
+                        "no picture from {}; input is paused until one comes",
+                        self.host_name
+                    );
+                    self.held.release_all(self.session);
+                }
             }
         }
 

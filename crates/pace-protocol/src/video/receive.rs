@@ -249,11 +249,16 @@ impl Spare {
         v
     }
 
-    /// `len` bytes, all zero: the last shard's padding must be.
+    /// `len` bytes, reusing any existing initialized capacity without
+    /// zeroing the whole buffer; the last data shard's trailing padding is
+    /// zeroed when it arrives (`Reassembler::push`).
     pub(super) fn bytes(&mut self, len: usize) -> Vec<u8> {
         let mut v = self.bytes.pop().unwrap_or_default();
-        v.clear();
-        v.resize(len, 0);
+        if v.len() < len {
+            v.resize(len, 0);
+        } else {
+            v.truncate(len);
+        }
         v
     }
 
@@ -578,7 +583,11 @@ impl Reassembler {
             self.stats.fragments_resent += 1;
         }
         if h.index < p.count {
-            p.data[h.index * p.chunk..][..payload.len()].copy_from_slice(payload);
+            let dst = &mut p.data[h.index * p.chunk..][..p.chunk];
+            dst[..payload.len()].copy_from_slice(payload);
+            if payload.len() < p.chunk {
+                dst[payload.len()..].fill(0);
+            }
             p.data_have += 1;
         } else {
             if p.parity_data.is_empty() {
@@ -607,6 +616,13 @@ impl Reassembler {
         if self.partial.len() > MAX_PARTIAL {
             self.give_up(0, now);
         }
+    }
+
+    /// The next result already queued by [`Reassembler::push`], without
+    /// scanning recovery timers. Call [`Reassembler::poll`] when the armed
+    /// deadline passes.
+    pub fn pop(&mut self) -> Option<Assembled> {
+        self.out.pop_front()
     }
 
     /// The next result, after acting on any timer due at `now`. Call until

@@ -74,30 +74,35 @@ impl App {
             );
         }
         let busy = self.dialog.is_some() || self.question.is_some();
-        // A closed SSH port means SSH is off, or nothing of ours runs
-        // there: the fleet's last check of that computer tells which.
-        let member = self.work.tabs[index].member().to_owned();
-        let checked = self
-            .rows()
-            .into_iter()
-            .find(|r| r.member.name == member)
-            .map(|r| (r.status, r.ssh));
         self.work.files_focused = false;
         match kind {
             Kind::Screen => self.screens_body(ui, rect, busy),
-            Kind::Files => self.files_body(ui, index, rect, busy, checked),
-            Kind::Shell => {
-                let meta = !cfg!(target_os = "macos") || self.settings.option_as_meta;
-                let action = terminal(ui, &mut self.work, index, rect, busy, checked, meta);
-                match action {
-                    Some(Pressed::Reconnect) => self.reconnect_tab(index),
-                    Some(Pressed::Close) => self.close_tab(index, false),
-                    Some(Pressed::TakeSize) => {
-                        if let Body::Shell(s) = &self.work.tabs[index].body {
-                            s.take_size();
+            Kind::Files | Kind::Shell => {
+                // A closed SSH port means SSH is off, or nothing of ours runs
+                // there: the fleet's last check of that computer tells which.
+                let member = self.work.tabs[index].member().to_owned();
+                let checked = self
+                    .rows()
+                    .into_iter()
+                    .find(|r| r.member.name == member)
+                    .map(|r| (r.status, r.ssh));
+                match kind {
+                    Kind::Files => self.files_body(ui, index, rect, busy, checked),
+                    Kind::Shell => {
+                        let meta = !cfg!(target_os = "macos") || self.settings.option_as_meta;
+                        let action = terminal(ui, &mut self.work, index, rect, busy, checked, meta);
+                        match action {
+                            Some(Pressed::Reconnect) => self.reconnect_tab(index),
+                            Some(Pressed::Close) => self.close_tab(index, false),
+                            Some(Pressed::TakeSize) => {
+                                if let Body::Shell(s) = &self.work.tabs[index].body {
+                                    s.take_size();
+                                }
+                            }
+                            None => {}
                         }
                     }
-                    None => {}
+                    Kind::Screen => unreachable!(),
                 }
             }
         }

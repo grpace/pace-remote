@@ -1,10 +1,18 @@
 //! Latency bookkeeping for a session, and its summary.
 
 use serde::Serialize;
+use std::collections::VecDeque;
 use std::time::Instant;
 
+/// How many recent samples the periodic 2-second log summarizes, and the
+/// cap kept by an interactive session that writes no end-of-run report.
+const RECENT_CAP: usize = 256;
+
 #[derive(Default)]
-pub struct Series(Vec<f32>);
+pub struct Series {
+    values: VecDeque<f32>,
+    bounded: bool,
+}
 
 #[derive(Debug, Clone, Copy, Serialize, Default)]
 pub struct Summary {
@@ -17,12 +25,21 @@ pub struct Summary {
 }
 
 impl Series {
-    pub fn add(&mut self, value_ms: f32) {
-        self.0.push(value_ms);
+    fn new(keep_all: bool) -> Self {
+        Self {
+            values: VecDeque::with_capacity(if keep_all { 0 } else { RECENT_CAP }),
+            bounded: !keep_all,
+        }
     }
 
-    pub fn summary(&self) -> Summary {
-        let mut sorted = self.0.clone();
+    pub fn add(&mut self, value_ms: f32) {
+        if self.bounded && self.values.len() == RECENT_CAP {
+            self.values.pop_front();
+        }
+        self.values.push_back(value_ms);
+    }
+
+    fn summarize(mut sorted: Vec<f32>) -> Summary {
         sorted.sort_by(f32::total_cmp);
         let Some(&max) = sorted.last() else {
             return Summary::default();
@@ -36,6 +53,17 @@ impl Series {
             p99: at(0.99),
             max,
         }
+    }
+
+    pub fn summary(&self) -> Summary {
+        Self::summarize(self.values.iter().copied().collect())
+    }
+
+    /// Summary of at most the newest [`RECENT_CAP`] samples, so periodic
+    /// logging stays O(1) even in long sessions.
+    pub fn recent_summary(&self) -> Summary {
+        let skip = self.values.len().saturating_sub(RECENT_CAP);
+        Self::summarize(self.values.iter().skip(skip).copied().collect())
     }
 }
 
@@ -145,18 +173,21 @@ pub struct Report {
 }
 
 impl Stats {
-    pub fn new() -> Self {
+    /// When `keep_all` is false (normal interactive viewing), each series
+    /// holds only a bounded recent window so memory and periodic log
+    /// summaries stay O(1) over multi-hour sessions.
+    pub fn with_history(keep_all: bool) -> Self {
         Self {
             started: None,
-            end_to_end: Series::default(),
-            host: Series::default(),
-            network: Series::default(),
-            decode: Series::default(),
-            present: Series::default(),
-            beacon: Series::default(),
-            click: Series::default(),
-            glass: Series::default(),
-            glass_jitter: Series::default(),
+            end_to_end: Series::new(keep_all),
+            host: Series::new(keep_all),
+            network: Series::new(keep_all),
+            decode: Series::new(keep_all),
+            present: Series::new(keep_all),
+            beacon: Series::new(keep_all),
+            click: Series::new(keep_all),
+            glass: Series::new(keep_all),
+            glass_jitter: Series::new(keep_all),
             never_shown: 0,
             last_glass: None,
             clicks_unanswered: 0,
@@ -211,6 +242,24 @@ impl Stats {
         if let Some(last) = self.last_glass.replace(delay) {
             self.glass_jitter.add((delay - last).abs());
         }
+    }
+
+    /// Periodic O(1) summary for the 2-second log line, avoiding sorting the
+    /// full session history on the UI/present thread.
+    pub fn recent_log(&self) -> (f32, Summary, Summary, Summary, Summary, Summary) {
+        let seconds = self
+            .started
+            .map_or(0.0, |t| t.elapsed().as_secs_f32())
+            .max(0.001);
+        let intervals = self.frames.saturating_sub(1) as f32;
+        (
+            intervals / seconds,
+            self.end_to_end.recent_summary(),
+            self.host.recent_summary(),
+            self.network.recent_summary(),
+            self.decode.recent_summary(),
+            self.present.recent_summary(),
+        )
     }
 
     pub fn report(&self) -> Report {

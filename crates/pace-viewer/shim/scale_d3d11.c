@@ -102,6 +102,10 @@ struct pace_d3d11_scaler {
     ID3D11PixelShader *ps;
     ID3D11Buffer *params;
     ID3D11RasterizerState *raster;
+    // Cached SRV for the last source texture pointer, avoiding per-frame
+    // view creation and release while the window keeps its size.
+    void *cached_tex;
+    ID3D11ShaderResourceView *cached_srv;
 };
 
 static void d3d_err(char *err, size_t errlen, const char *fmt, ...) {
@@ -114,6 +118,7 @@ static void d3d_err(char *err, size_t errlen, const char *fmt, ...) {
 
 void pace_d3d11_scaler_free(struct pace_d3d11_scaler *s) {
     if (!s) return;
+    if (s->cached_srv) ID3D11ShaderResourceView_Release(s->cached_srv);
     if (s->raster) ID3D11RasterizerState_Release(s->raster);
     if (s->params) ID3D11Buffer_Release(s->params);
     if (s->ps) ID3D11PixelShader_Release(s->ps);
@@ -202,21 +207,27 @@ int pace_d3d11_scaler_draw(struct pace_d3d11_scaler *s, void *swapchain_ptr, voi
     ID3D11DeviceContext *ctx = s->context;
     ID3D11Texture2D *back = NULL;
     ID3D11RenderTargetView *target = NULL;
-    ID3D11ShaderResourceView *view = NULL;
     HRESULT hr = IDXGISwapChain_GetBuffer((IDXGISwapChain *)swapchain_ptr, 0,
                                           &pace_IID_ID3D11Texture2D, (void **)&back);
     if (SUCCEEDED(hr))
         hr = ID3D11Device_CreateRenderTargetView(s->device, (ID3D11Resource *)back, NULL, &target);
-    if (SUCCEEDED(hr))
+    if (SUCCEEDED(hr) && (s->cached_tex != texture_ptr || !s->cached_srv)) {
+        if (s->cached_srv) {
+            ID3D11ShaderResourceView_Release(s->cached_srv);
+            s->cached_srv = NULL;
+        }
+        s->cached_tex = NULL;
         hr = ID3D11Device_CreateShaderResourceView(s->device, (ID3D11Resource *)texture_ptr, NULL,
-                                                   &view);
+                                                   &s->cached_srv);
+        if (SUCCEEDED(hr)) s->cached_tex = texture_ptr;
+    }
+    ID3D11ShaderResourceView *view = s->cached_srv;
     D3D11_MAPPED_SUBRESOURCE mapped;
     if (SUCCEEDED(hr))
         hr = ID3D11DeviceContext_Map(ctx, (ID3D11Resource *)s->params, 0, D3D11_MAP_WRITE_DISCARD,
                                      0, &mapped);
     if (FAILED(hr)) {
         d3d_err(err, errlen, "cannot set up the scaler's drawing (0x%08lx)", (unsigned long)hr);
-        if (view) ID3D11ShaderResourceView_Release(view);
         if (target) ID3D11RenderTargetView_Release(target);
         if (back) ID3D11Texture2D_Release(back);
         return 0;
@@ -306,7 +317,6 @@ int pace_d3d11_scaler_draw(struct pace_d3d11_scaler *s, void *swapchain_ptr, voi
     if (old_blend) ID3D11BlendState_Release(old_blend);
     if (old_stencil) ID3D11DepthStencilState_Release(old_stencil);
 
-    ID3D11ShaderResourceView_Release(view);
     ID3D11RenderTargetView_Release(target);
     ID3D11Texture2D_Release(back);
     return 1;

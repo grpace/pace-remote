@@ -438,6 +438,7 @@ fn main() {
 }
 
 fn run() -> anyhow::Result<()> {
+    let _timer = pace_network::high_res_timer();
     #[cfg(target_os = "macos")]
     pace_clipboard::mac::keeper_if_asked();
     let cli = Cli::parse();
@@ -742,11 +743,12 @@ fn connect(
     let display = if args.full_resolution {
         None
     } else {
-        facts.map(|(size, _)| size)
+        facts.map(|(size, _, _)| size)
     };
-    let display_scale = facts.map_or(100, |(_, scale)| scale);
+    let display_scale = facts.map_or(100, |(_, scale, _)| scale);
+    let screen_fps = facts.map_or(0, |(_, _, fps)| fps);
     let screen = display.map(|[w, h]| format!("{w}x{h}"));
-    tracing::debug!("this screen is {screen:?} pixels at {display_scale}%");
+    tracing::debug!("this screen is {screen:?} pixels at {display_scale}% and {screen_fps} Hz");
     let (bridge, events) = Bridge::new(wake::wake);
     let sink = Decoding::new(
         handoff.control.clone(),
@@ -773,7 +775,7 @@ fn connect(
             h264_recovery: false,
             max_fps: args.fps,
             bitrate_kbps: args.bitrate,
-            screen_fps: 0,
+            screen_fps,
             sound: audio.wanted(),
             display_width: display.map_or(0, |d| d[0]),
             display_height: display.map_or(0, |d| d[1]),

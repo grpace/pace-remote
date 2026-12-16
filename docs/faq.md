@@ -6,15 +6,17 @@ each platform.
 
 ## What Is Pace Remote?
 
-A way to use every computer you own from any device you are holding: its
-screen, games, a shell where `ssh` works with no keys to copy, and its
-files. You install it, type one code per device, and each one trusts your
+A free, open source remote desktop for every computer you own, from any
+device you are holding: its screen, games, a shell where `ssh` works with
+no keys to copy, and its files. There is no Pace Remote account and no
+server of ours. You install it, type one code per device, and each one trusts your
 other devices from then on. AI agents on your devices use the same SSH.
 
 ## Do I Need Tailscale?
 
-No. It is the recommended way, because it reaches your computers from
-anywhere and adds a second check: Tailscale tells each computer whose
+No. On one network nothing else is needed. Tailscale, with a free
+Tailscale account, is the recommended way to reach your computers from
+anywhere, and it adds a second check: Tailscale tells each computer whose
 device is calling.
 
 - **With the Tailscale app**, Pace Remote uses it as it is.

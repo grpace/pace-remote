@@ -5,8 +5,9 @@
 <h3 align="center">Every Computer You Own, From Any Device You Are Holding</h3>
 
 <p align="center">
-  Its screen, a terminal on it, its files and its games, from any of your other devices.<br>
-  Free and open source, with no account, no server of ours, and a protocol you can build on.
+  A free, open source remote desktop for the computers you own: each one's screen, a terminal on it,<br>
+  its files and its games, from your phone, your tablet or another computer.<br>
+  No Pace Remote account, no server of ours, and a protocol you can build on.
 </p>
 
 <p align="center">
@@ -35,22 +36,25 @@ pace open studio            # its screen, with sound, clipboard and controllers
 
 ## Install
 
-One file for each device, from the
-[latest release](https://github.com/grpace/pace-remote/releases/latest).
+One file for each device. Each link below downloads it from the
+[latest release](https://github.com/grpace/pace-remote/releases/latest),
+whichever version that is.
 
 | Your device | Get it |
 |---|---|
-| Fedora 45 | `.rpm` (x86_64, aarch64), or the [dnf repository](docs/linux.md#install) |
-| Debian 13, Ubuntu 26.04 | `.deb` (amd64, arm64), or the [apt repository](docs/linux.md#install) |
-| Any other Linux | AppImage (x86_64, aarch64) |
-| Windows 11 | Installer ([not signed yet](docs/windows.md#install)) |
-| macOS 13 and later | Disk image, signed and notarized by Apple, or [Homebrew](docs/macos.md#install). Apple silicon; an Intel build is on the release page too, not yet run on Intel hardware |
+| Fedora 45 | [`.rpm`](https://remote.greg.tech/download/fedora) ([ARM64](https://remote.greg.tech/download/fedora-arm)), or the [dnf repository](docs/linux.md#install) |
+| Ubuntu 26.04 | [`.deb`](https://remote.greg.tech/download/ubuntu) ([ARM64](https://remote.greg.tech/download/ubuntu-arm)), or the [apt repository](docs/linux.md#install) |
+| Debian 13 | [`.deb`](https://remote.greg.tech/download/debian) ([ARM64](https://remote.greg.tech/download/debian-arm)), or the [apt repository](docs/linux.md#install) |
+| Any other Linux | [AppImage](https://remote.greg.tech/download/appimage) ([ARM64](https://remote.greg.tech/download/appimage-arm)) |
+| Windows 11 | [Installer](https://remote.greg.tech/download/windows) ([not signed yet](docs/windows.md#install)) |
+| macOS 13 and later | [Apple silicon](https://remote.greg.tech/download/mac) or [Intel](https://remote.greg.tech/download/mac-intel) disk image, signed and notarized by Apple (the Intel build is not yet run on Intel hardware), or [Homebrew](docs/macos.md#install) |
 | iPhone, iPad | [Public beta on TestFlight](https://testflight.apple.com/join/tZ6TfWzc); the full App Store release is coming soon |
-| Android 8.0 and later | APK, signed with the project's key; Google Play is coming soon |
+| Android 8.0 and later | [APK](https://remote.greg.tech/download/android), signed with the project's key; Google Play is coming soon |
 
-[Tailscale](https://tailscale.com) is the recommended way to reach your
-computers from anywhere, through its app or the one built into Pace
-Remote. Without it, turn on **Local Network** for devices on the same
+On the same network your devices find each other at once. To reach your
+computers from anywhere, [Tailscale](https://tailscale.com) is the
+recommended way: a free Tailscale account, through its app or the one built
+into Pace Remote, signed in to once. Without it, turn on **Local Network** for devices on the same
 network, or **Open to the Internet** for a port you forward yourself.
 
 ## Screens, Terminals and Files

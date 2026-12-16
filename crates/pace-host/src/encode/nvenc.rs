@@ -280,6 +280,14 @@ impl Nvenc {
             )
         };
         if raw.is_null() {
+            #[cfg(target_os = "linux")]
+            if let Some((loaded, installed)) = crate::encode::nvidia_driver_mismatch() {
+                anyhow::bail!(
+                    "the NVIDIA driver was updated to {installed}, but {loaded} is still \
+                     loaded: restart the computer to encode on the GPU ({})",
+                    message(&err)
+                );
+            }
             anyhow::bail!("{}", message(&err));
         }
         let scaling = match config.scaled_from() {

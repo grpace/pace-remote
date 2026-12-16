@@ -5,7 +5,7 @@
 //! wrong with no names or addresses, to paste elsewhere.
 
 use crate::{
-    encode::{EncoderConfig, Found, HARDWARE_HINT, OpenH264},
+    encode::{EncoderConfig, Found, OpenH264, hardware_hint},
     platform::Screen,
 };
 use serde::Serialize;

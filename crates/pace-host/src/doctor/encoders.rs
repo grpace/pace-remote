@@ -109,11 +109,11 @@ pub(super) fn encoders() -> ([Check; 2], Vec<Found>) {
             },
             fix: Some(if software_ok {
                 format!(
-                    "Pace Remote encodes in software instead, which costs CPU time. \
-                     {HARDWARE_HINT}"
+                    "Pace Remote encodes in software instead, which costs CPU time. {}",
+                    hardware_hint()
                 )
             } else {
-                HARDWARE_HINT.to_owned()
+                hardware_hint()
             }),
         },
     };
@@ -218,7 +218,10 @@ fn software_alternatives(hardware_ok: bool, hevc: bool) -> String {
             }
         )
     } else {
-        format!("A GPU encoder needs no OpenH264 at all: {HARDWARE_HINT}")
+        format!(
+            "A GPU encoder needs no OpenH264 at all: {}",
+            hardware_hint()
+        )
     };
     match crate::codec::other_ways() {
         Some(other) => format!("{other} {gpu}"),

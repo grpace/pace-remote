@@ -405,6 +405,32 @@ fn hardware_candidates(choice: EncoderChoice, _: &Link) -> Vec<Pick> {
     picks
 }
 
+/// The NVIDIA driver loaded in the kernel and the one installed beside it,
+/// when they differ: after an update the new libraries cannot drive the old
+/// module until the computer restarts, and NVENC refuses every session.
+#[cfg(target_os = "linux")]
+pub(crate) fn nvidia_driver_mismatch() -> Option<(String, String)> {
+    let loaded = nvidia_device().driver;
+    if loaded.is_empty() {
+        return None;
+    }
+    let installed = [
+        "/usr/lib64",
+        "/usr/lib/x86_64-linux-gnu",
+        "/usr/lib/aarch64-linux-gnu",
+        "/usr/lib",
+    ]
+    .iter()
+    .find_map(|dir| std::fs::canonicalize(format!("{dir}/libnvidia-encode.so.1")).ok())
+    .and_then(|path| {
+        path.file_name()?
+            .to_str()?
+            .strip_prefix("libnvidia-encode.so.")
+            .map(str::to_owned)
+    })?;
+    (installed != loaded).then_some((loaded, installed))
+}
+
 /// The NVIDIA GPU and its driver's version, as the driver itself says
 /// (`/proc/driver/nvidia`), for reports. Empty where there is none.
 #[cfg(target_os = "linux")]
@@ -614,6 +640,19 @@ fn videotoolbox_formats() -> Vec<Format> {
             formats
         })
         .clone()
+}
+
+/// What to do for a hardware encoder on this computer: a restart, when an
+/// updated NVIDIA driver is not yet loaded, or else [`HARDWARE_HINT`].
+pub fn hardware_hint() -> String {
+    #[cfg(target_os = "linux")]
+    if let Some((loaded, installed)) = nvidia_driver_mismatch() {
+        return format!(
+            "Restart the computer: the NVIDIA driver was updated to {installed}, but \
+             {loaded} is still loaded, and NVENC will not start until the new one is."
+        );
+    }
+    HARDWARE_HINT.to_owned()
 }
 
 /// What to install for a hardware encoder.
@@ -900,8 +939,9 @@ pub fn open(
             "the host has no video encoder it can use. On the host, run `pace share openh264 \
              install`, or choose Get OpenH264 From Cisco in the app under This Computer. Why: \
              {software}. {} A GPU encoder would need no OpenH264, and none here would start \
-             either ({hardware}): {HARDWARE_HINT}",
-            software_hint()
+             either ({hardware}): {}",
+            software_hint(),
+            hardware_hint()
         ),
         None => anyhow::anyhow!("cannot start the hardware encoder: {hardware}"),
     };

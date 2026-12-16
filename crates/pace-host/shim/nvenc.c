@@ -202,6 +202,27 @@ static void set_err(char *err, size_t errlen, const char *fmt, ...) {
     va_end(ap);
 }
 
+// Why a session would not open, by NVENC's status: the session limit of a
+// consumer GPU shows as out of memory or a refused client key, and a driver
+// that cannot drive the GPU (one updated but not yet loaded) as no device.
+static const char *open_failure(NVENCSTATUS st) {
+    switch (st) {
+    case NV_ENC_ERR_OUT_OF_MEMORY:
+    case NV_ENC_ERR_INCOMPATIBLE_CLIENT_KEY:
+        return "consumer GPUs allow a limited number of sessions at once";
+    case NV_ENC_ERR_NO_ENCODE_DEVICE:
+    case NV_ENC_ERR_UNSUPPORTED_DEVICE:
+    case NV_ENC_ERR_INVALID_ENCODERDEVICE:
+    case NV_ENC_ERR_INVALID_DEVICE:
+    case NV_ENC_ERR_DEVICE_NOT_EXIST:
+        return "the driver cannot encode on this GPU";
+    case NV_ENC_ERR_INVALID_VERSION:
+        return "the driver is older than the NVENC API this build needs";
+    default:
+        return "the driver refused it";
+    }
+}
+
 static const char *last_error(struct pace_nvenc *e) {
     if (e->enc && e->fn.nvEncGetLastErrorString) {
         const char *s = e->fn.nvEncGetLastErrorString(e->enc);
@@ -276,10 +297,8 @@ static int start_session(struct pace_nvenc *e, void *device, char *err, size_t e
     if (st != NV_ENC_SUCCESS) {
         // What it made is still destroyed (pace_nvenc_close()), as NVENC
         // asks of a session that failed to open.
-        set_err(err, errlen,
-                "cannot open an NVENC session on this GPU (status %d). Consumer GPUs allow a "
-                "limited number at once",
-                st);
+        set_err(err, errlen, "cannot open an NVENC session (status %d): %s", st,
+                open_failure(st));
         return -1;
     }
     return 0;
@@ -650,10 +669,8 @@ static int start_session(struct pace_nvenc *e, char *err, size_t errlen) {
     if (st != NV_ENC_SUCCESS) {
         // What it made is still destroyed (pace_nvenc_close()), as NVENC
         // asks of a session that failed to open.
-        set_err(err, errlen,
-                "cannot open an NVENC session (status %d). Consumer GPUs allow a "
-                "limited number at once",
-                st);
+        set_err(err, errlen, "cannot open an NVENC session (status %d): %s", st,
+                open_failure(st));
         return -1;
     }
     return 0;

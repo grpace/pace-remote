@@ -1277,3 +1277,8 @@ Each ran on Linux only unless it says otherwise.
   em as every platform sizes it, was looked at in its notices, bar,
   tooltip and reconnecting banner on Linux only; its menus, panels and a
   controller's touch-pad labels were not.
+- **Why NVENC would not open, by its status:** the session limit and a driver
+  that cannot drive the GPU now read differently, and a Linux host whose
+  NVIDIA driver was updated but not yet loaded says to restart. Seen in
+  `pace-host doctor` on a Linux desktop with that mismatch; the Windows
+  wording (same shim) and the message after a restart were not run.

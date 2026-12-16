@@ -180,7 +180,7 @@ A cell grades the feature's main path, with the same grades as above.
 | One file to install and remove | Lab | Lab | Built | n/a: TestFlight installs it | Built |
 | The same files for another processor: ARM (aarch64) on Linux, Intel on a Mac | Lab: the ARM `.deb`, `.rpm` and AppImage, installed, run and removed under emulation | Planned: ARM | Built: Intel, not yet run on Intel hardware | n/a | ARM64 and x86-64 in one APK |
 | A signature the system trusts | Not needed; the apt and dnf repositories are signed | Planned | A Developer ID, notarized by Apple | Apple's, through TestFlight | The project's own key |
-| A published release | 0.1.2, also through apt and dnf repositories; the AUR is Planned | 0.1.2 | 0.1.2, also through Homebrew | 0.1.0, a public beta on TestFlight | 0.1.2, as an APK; Google Play is Planned |
+| A published release | 0.1.2, also through apt and dnf repositories; the AUR is Planned | 0.1.2 | 0.1.2, also through Homebrew | 0.1.2, a public beta on TestFlight | 0.1.2, as an APK; Google Play is Planned |
 
 [Architecture](architecture.md#12-built-and-planned) has the full list of
 what is built and planned.

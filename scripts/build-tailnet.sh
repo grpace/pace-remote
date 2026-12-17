@@ -83,6 +83,17 @@ case "$what" in
     go mod edit -go="$go_latest"
     go mod tidy
     echo "Tailscale $ts_pinned -> $ts_latest, Go $go_pinned -> $go_latest"
+    # THIRD_PARTY_NOTICES.md lists the Go modules too. Its script keeps the
+    # committed list where it can't read them (a Go older than go.mod asks
+    # for, under GOTOOLCHAIN=local), which would leave the old versions.
+    if command -v cargo-about >/dev/null 2>&1 || [ -x "$HOME/.cargo/bin/cargo-about" ]; then
+      notices_log="$("$root/scripts/notices.sh" 2>&1 >/dev/null)" || die "scripts/notices.sh failed: $notices_log"
+      if grep -q "Go Modules kept as committed" <<<"$notices_log"; then
+        die "THIRD_PARTY_NOTICES.md kept the old Go modules: install Go $go_latest (go.dev/dl) as this machine's go, then run scripts/notices.sh"
+      fi
+    else
+      echo "Run scripts/notices.sh with Go $go_latest installed: the notices list the Go modules." >&2
+    fi
     what=desktop
     ;;
 esac

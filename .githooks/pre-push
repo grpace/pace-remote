@@ -20,15 +20,24 @@ fi
 # git names what is pushed on stdin: local ref, local hash, remote ref,
 # remote hash. A push that only deletes (a local hash of all zeros), or
 # sends nothing, has no tree to check.
-sends=0
-while read -r _ local_hash _; do
+sends=0 version_tag=0
+while read -r _ local_hash remote_ref _; do
   case "$local_hash" in
-    *[!0]*) sends=1 ;;
+    *[!0]*) sends=1
+      case "$remote_ref" in refs/tags/v*) version_tag=1 ;; esac ;;
   esac
 done
 [ "$sends" = 1 ] || exit 0
 
 top="$(git rev-parse --show-toplevel)"
+# A version tag starts the release builds, which carry the built-in
+# Tailscale: it must be the newest Tailscale and Go before anything is built.
+if [ "$version_tag" = 1 ] && ! "$top/scripts/build-tailnet.sh" check </dev/null >&2; then
+  echo >&2
+  echo "pre-push: a version tag waits for the built-in Tailscale to be current," >&2
+  echo "so nothing was pushed. Run scripts/build-tailnet.sh update, test, commit, and tag again." >&2
+  exit 1
+fi
 if ! "$top/scripts/ci.sh" --quick </dev/null >&2; then
   echo >&2
   echo "pre-push: the quick checks failed, so nothing was pushed." >&2

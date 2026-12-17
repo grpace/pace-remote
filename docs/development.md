@@ -614,6 +614,13 @@ It needs Go at the version `go/tailnet/go.mod` names, unpacked anywhere on
 build that skips it runs as before, with the Tailscale app only, and the
 build scripts say so; a release build (`PACE_CHANNEL` set) stops instead.
 
+**Every new version starts with the newest Tailscale and Go.**
+`scripts/build-tailnet.sh check` compares what `go.mod` pins with the
+newest `tailscale.com` and Go, and `scripts/build-tailnet.sh update` moves
+to them and builds the node. Pushing a `v*` tag runs the check
+(`.githooks/pre-push`) and refuses the push while either is behind, since
+the tag starts the release builds.
+
 **Never try it against your own tailnet.** A test signs in to a control
 server of its own: [headscale](https://headscale.net) (BSD-3-Clause) on
 loopback, with a throwaway user and key. Under `PACE_STANDIN_ONLY` the

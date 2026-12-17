@@ -120,7 +120,7 @@ people are in `CONTRIBUTING.md`.
 | Lint (must be clean) | `cargo clippy --all-targets -- -D warnings` |
 | Format | `cargo fmt` |
 | Headers without root | `scripts/fetch-dev-deps.sh` |
-| The built-in Tailscale node (needs Go; the programs run without it, with the Tailscale app only) | `scripts/build-tailnet.sh [desktop\|windows\|android\|ios]` |
+| The built-in Tailscale node (needs Go; the programs run without it, with the Tailscale app only) | `scripts/build-tailnet.sh [desktop\|windows\|android\|ios]`; `check` and `update` before every new version |
 | Measure latency | `scripts/measure.sh` (see `docs/performance.md`) |
 | Compare with Sunshine and Moonlight, same instrument and path | `scripts/versus.sh` (see `docs/performance.md`) |
 | Time capture and encode alone | `pace doctor bench --display :55 [--encoder nvenc\|software]` |

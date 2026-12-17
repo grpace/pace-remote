@@ -14,6 +14,14 @@
 #                                        android and ios need, at the versions
 #                                        go/tailnet/go.mod pins, into GOBIN
 #                                        (default ~/go/bin)
+#   scripts/build-tailnet.sh check       whether a newer Tailscale (tailscale.com)
+#                                        or Go is out than go/tailnet/go.mod pins;
+#                                        exits 1 when one is. Run before every
+#                                        new version; pushing a v* tag runs it
+#                                        (.githooks/pre-push)
+#   scripts/build-tailnet.sh update      moves go/tailnet/go.mod to the newest
+#                                        Tailscale and Go, then builds the
+#                                        desktop node to show it still builds
 #   --out FILE                           somewhere else
 #
 # Needs Go (the version go/tailnet/go.mod names) on PATH or in ~/.local/bin.
@@ -29,7 +37,7 @@ PATH="$HOME/.local/bin:$HOME/go/bin:$PATH"
 what="desktop" out=""
 while [ $# -gt 0 ]; do
   case "$1" in
-    desktop | windows | android | ios | tools) what="$1" ;;
+    desktop | windows | android | ios | tools | check | update) what="$1" ;;
     --out) out="$2"; shift ;;
     -h | --help) usage; exit 0 ;;
     *) usage >&2; exit 2 ;;
@@ -43,6 +51,41 @@ gobin="${gobin:-$(go env GOPATH)/bin}"
 PATH="$gobin:$PATH"
 
 cd "$root/go/tailnet"
+
+# The pinned and the newest of Tailscale's module and of Go (stable releases).
+latest_versions() {
+  ts_pinned="$(go list -mod=mod -m -f '{{.Version}}' tailscale.com)"
+  ts_latest="$(go list -mod=mod -m -u -f '{{if .Update}}{{.Update.Version}}{{else}}{{.Version}}{{end}}' tailscale.com)"
+  go_pinned="$(awk '$1 == "go" { print $2; exit }' go.mod)"
+  go_latest="$(curl -fsS 'https://go.dev/dl/?mode=json' \
+    | python3 -c 'import json, sys; print(json.load(sys.stdin)[0]["version"].removeprefix("go"))')" \
+    || die "could not ask go.dev for the newest Go"
+}
+case "$what" in
+  check)
+    latest_versions
+    behind=0
+    echo "Tailscale: $ts_pinned pinned, $ts_latest newest"
+    echo "Go: $go_pinned pinned, $go_latest newest"
+    [ "$ts_pinned" = "$ts_latest" ] || behind=1
+    [ "$go_pinned" = "$go_latest" ] || behind=1
+    if [ "$behind" = 1 ]; then
+      echo "The built-in Tailscale is behind: run scripts/build-tailnet.sh update, then test it." >&2
+      exit 1
+    fi
+    exit 0
+    ;;
+  update)
+    latest_versions
+    go get "tailscale.com@$ts_latest"
+    # GOTOOLCHAIN (auto) fetches this Go wherever the module is built, and the
+    # release workflow reads it from go.mod.
+    go mod edit -go="$go_latest"
+    go mod tidy
+    echo "Tailscale $ts_pinned -> $ts_latest, Go $go_pinned -> $go_latest"
+    what=desktop
+    ;;
+esac
 # Tailscale's peer API (Taildrop and the like) is left out: Pace Remote uses
 # none of it, and it would listen on a real TCP port of the computer. The node
 # refuses to start in a build that has it (node/node.go).

@@ -121,7 +121,12 @@ impl EncoderConfig {
 
 /// How long the hardware encoder may work on a frame: NVENC's presets, of
 /// which P1 is the fastest and each one after it spends more GPU time for
-/// a little fewer bits. Other encoders have no such choice and ignore it.
+/// a little fewer bits. The other hardware encoders follow P1 to P3 with
+/// the nearest setting of their own (AMF's quality preset, Media
+/// Foundation's quality against speed, VA-API's quality level,
+/// VideoToolbox's speed hint) where the encoder takes one; `Auto` leaves
+/// each of them as it is without the choice. The software encoder ignores
+/// it.
 #[derive(
     Debug,
     Clone,

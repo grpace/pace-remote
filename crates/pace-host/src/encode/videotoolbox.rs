@@ -193,9 +193,12 @@ impl VideoToolbox {
             )?)),
             None => None,
         };
+        // Speed over quality only where the person chose it: left to
+        // itself (Auto) the encoder keeps its own default, as before, which
+        // for H.264 and HEVC in hardware is quality (VTCompressionProperties.h).
         let speed_priority = match config.preset {
-            super::PresetChoice::Auto | super::PresetChoice::P1 => 1,
-            super::PresetChoice::P2 => 0,
+            super::PresetChoice::P1 => 1,
+            super::PresetChoice::Auto | super::PresetChoice::P2 => 0,
             super::PresetChoice::P3 => -1,
         };
         let mut err = [0 as c_char; ERR_LEN];

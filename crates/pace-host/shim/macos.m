@@ -765,10 +765,11 @@ struct pace_vt *pace_vt_open(int codec, uint32_t width, uint32_t height, uint32_
                 return NULL;
             }
         }
-        // Keep the media engine and its BGRA->YUV / scaling pixel transfer at
-        // real-time priority without power-saving throttling (both return noErr
-        // under EnableLowLatencyRateControl on Apple Silicon; non-fatal if an
-        // older or software encoder refuses them).
+        // Power efficiency off, said outright (with RealTime on, an encoder
+        // may already act as though it were: VTCompressionProperties.h), and
+        // the conversion from BGRA marked as part of real-time work, so it is
+        // given precedence over work that is not. An encoder that refuses
+        // either goes on as it did before.
         if (VTSessionSetProperty(vt, kVTCompressionPropertyKey_MaximizePowerEfficiency,
                                  kCFBooleanFalse) != noErr)
             e->refused |= 1u << 0;
@@ -778,10 +779,10 @@ struct pace_vt *pace_vt_open(int codec, uint32_t width, uint32_t height, uint32_
         if (VTSessionSetProperty(vt, kVTCompressionPropertyKey_PixelTransferProperties,
                                  (__bridge CFDictionaryRef)transfer) != noErr)
             e->refused |= 1u << 1;
-        // Best-effort speed hint for encoders that accept it (Apple Silicon's
-        // EnableLowLatencyRateControl returns kVTPropertyNotSupportedErr
-        // (-12900) and uses its own low-latency profile; Intel/future encoders
-        // may honor it).
+        // The person's choice of speed (P1) or quality (P3), for an encoder
+        // that takes the hint; left alone otherwise. Apple silicon's encoder
+        // with low-latency rate control refuses it (-12900) and keeps its
+        // own low-latency profile.
         if (@available(macOS 11.0, *)) {
             if (speed_priority != 0) {
                 CFBooleanRef v = speed_priority > 0 ? kCFBooleanTrue : kCFBooleanFalse;

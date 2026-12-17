@@ -633,6 +633,14 @@ final class StreamView: UIView, UIPointerInteractionDelegate, UIGestureRecognize
     /// The rate the screen is asked for changed: the preset changed, or
     /// the computer sends at another rate.
     func setPanelFps(_ fps: Int) {
+        var fps = fps
+        #if DEBUG
+            // `-PacePanelFps 30` holds the screen at that rate whatever
+            // the computer sends, to see a slow stream on a fast screen
+            // where the simulator's screen is 60 Hz.
+            let forced = UserDefaults.standard.integer(forKey: "PacePanelFps")
+            if forced > 0 { fps = forced }
+        #endif
         guard fps > 0, fps != panelFps else { return }
         panelFps = fps
         if window != nil { refresh.hold(fps: fps) }
@@ -646,10 +654,47 @@ final class StreamView: UIView, UIPointerInteractionDelegate, UIGestureRecognize
                 self?.drawPointer(at: target)
             }
             refresh.hold(fps: panelFps)
+            #if DEBUG
+                startSteerTest()
+            #endif
         } else {
             refresh.release()
         }
     }
+
+    #if DEBUG
+        private var steerTest: DispatchSourceTimer?
+
+        /// `-PaceSteerTest YES` steers the pointer in circles as a finger
+        /// would, samples every 8.3 ms as an iPhone's touches come, three
+        /// seconds of steering then one still, for a rig whose simulator
+        /// takes no synthetic touches. `-PaceTouchTrace YES` beside it
+        /// records each frame's drawn pointer.
+        private func startSteerTest() {
+            guard steerTest == nil, UserDefaults.standard.bool(forKey: "PaceSteerTest") else { return }
+            let timer = DispatchSource.makeTimerSource(queue: .main)
+            let start = CACurrentMediaTime() + 3
+            var last: CFTimeInterval = 0
+            timer.schedule(deadline: .now() + 3, repeating: .microseconds(8333), leeway: .microseconds(500))
+            timer.setEventHandler { [weak self] in
+                MainActor.assumeIsolated {
+                    guard let self, self.mode == .trackpad, self.pictureSize.width > 0 else { return }
+                    let now = CACurrentMediaTime()
+                    let t = now - start
+                    defer { last = now }
+                    guard last > 0, t.truncatingRemainder(dividingBy: 4) < 3 else { return }
+                    // Around a circle 120 points across, once a second.
+                    let dt = now - last
+                    let a = 2 * Double.pi * t
+                    let speed = 2 * Double.pi * 60
+                    self.perform(.pointerBy(
+                        dx: -sin(a) * speed * dt, dy: cos(a) * speed * dt, sinceMs: last * 1000, atMs: now * 1000))
+                }
+            }
+            timer.resume()
+            steerTest = timer
+        }
+    #endif
 
     override func layoutSubviews() {
         super.layoutSubviews()
@@ -1072,6 +1117,7 @@ final class StreamView: UIView, UIPointerInteractionDelegate, UIGestureRecognize
             sinceMs: since, atMs: at)
         pointer = CGPoint(x: p.x, y: p.y)
         steeredAt = CACurrentMediaTime()
+        refresh.steered()
         TouchTrace.log(
             "move",
             "dx=\(TouchTrace.f(delta.x)) dy=\(TouchTrace.f(delta.y)) "
@@ -1303,11 +1349,29 @@ final class StreamView: UIView, UIPointerInteractionDelegate, UIGestureRecognize
 /// shared core says for the frame's time (`StreamView.drawPointer`), and
 /// tells the decoder of each refresh, for pictures paced to it
 /// (`VideoDecoder.refresh`).
+///
+/// While a finger steers the pointer the screen runs at its fastest,
+/// whatever the computer sends: the pointer is drawn here, at each
+/// refresh, so a 60 frame stream on a 120 Hz screen would otherwise move
+/// it in steps twice as long. Half a second after the last step, once the
+/// drawn pointer has caught up with the finger, it goes back to the
+/// stream's rate.
 final class RefreshRate {
     private var link: CADisplayLink?
     /// Called at each display frame with its tick's time and the time it
     /// will be on the glass.
     var onFrame: ((CFTimeInterval, CFTimeInterval) -> Void)?
+    /// The stream's rate, as `hold` was last asked.
+    private var fps = 60
+    /// Until when the screen runs at its fastest for a steering finger, 0
+    /// while none steers.
+    private var steeringUntil: CFTimeInterval = 0
+    private static let steerHold: CFTimeInterval = 0.5
+    #if DEBUG
+        /// `-PaceNoSteerBoost YES` keeps the stream's rate while steering,
+        /// to compare.
+        private static let noBoost = UserDefaults.standard.bool(forKey: "PaceNoSteerBoost")
+    #endif
 
     /// The link holds its target strongly, so the target is this small
     /// object of its own rather than a view.
@@ -1317,7 +1381,12 @@ final class RefreshRate {
             // The link runs on the main run loop.
             MainActor.assumeIsolated {
                 if TouchTrace.on { TouchTrace.frame(link) }
-                owner?.onFrame?(link.timestamp, link.targetTimestamp)
+                guard let owner else { return }
+                if owner.steeringUntil > 0, link.timestamp > owner.steeringUntil {
+                    owner.steeringUntil = 0
+                    owner.ask()
+                }
+                owner.onFrame?(link.timestamp, link.targetTimestamp)
             }
         }
     }
@@ -1325,24 +1394,47 @@ final class RefreshRate {
     /// Asks for `fps`, up to what the screen shows: from now on, or at
     /// once on a link already running.
     func hold(fps: Int) {
-        let rate = Float(min(max(fps, 30), UIScreen.main.maximumFramesPerSecond))
-        let range = CAFrameRateRange(minimum: min(rate, 60), maximum: rate, preferred: rate)
-        if let link {
-            link.preferredFrameRateRange = range
-        } else {
+        self.fps = fps
+        if link == nil {
             let tick = Tick()
             tick.owner = self
             let link = CADisplayLink(target: tick, selector: #selector(Tick.tick(_:)))
-            link.preferredFrameRateRange = range
             link.add(to: .main, forMode: .common)
             self.link = link
         }
-        NSLog("%@", "picture: the screen is asked for \(Int(rate)) Hz")
+        ask()
+        NSLog("%@", "picture: the screen is asked for \(Int(rate(fps))) Hz")
+    }
+
+    /// A finger steered the pointer: the screen at its fastest until it
+    /// has been still for `steerHold`.
+    func steered() {
+        guard link != nil else { return }
+        #if DEBUG
+            if Self.noBoost { return }
+        #endif
+        let was = steeringUntil > 0
+        steeringUntil = CACurrentMediaTime() + Self.steerHold
+        if !was { ask() }
+    }
+
+    private func rate(_ fps: Int) -> Float {
+        Float(min(max(fps, 30), UIScreen.main.maximumFramesPerSecond))
+    }
+
+    private func ask() {
+        let top = Float(UIScreen.main.maximumFramesPerSecond)
+        let range =
+            steeringUntil > 0
+            ? CAFrameRateRange(minimum: top, maximum: top, preferred: top)
+            : CAFrameRateRange(minimum: min(rate(fps), 60), maximum: rate(fps), preferred: rate(fps))
+        link?.preferredFrameRateRange = range
     }
 
     func release() {
         link?.invalidate()
         link = nil
+        steeringUntil = 0
     }
 
     deinit { link?.invalidate() }

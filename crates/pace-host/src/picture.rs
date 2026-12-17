@@ -589,6 +589,10 @@ impl Picture {
             let settings = settings.clone();
             tokio::task::spawn_blocking(move || frames::open(&settings, first)).await??
         };
+        // An encoder on the CPU: this picture is held to the size one
+        // keeps up with, for every device that views it.
+        let mut settings = settings;
+        settings.most_pixels = opened.most_pixels;
         let (area, pieces) = (opened.capture.area(), opened.capture.pieces());
         // Closed to guests until the screen is known to be the desktop.
         let blind = gate::new();
@@ -918,12 +922,7 @@ impl Picture {
             }
         }
         // The size grows at once for a larger screen.
-        let fit = fit_of(
-            &viewers,
-            made.source,
-            self.settings.max_fps,
-            self.shows_made(),
-        );
+        let fit = fit_of(&viewers, made.source, &self.settings, self.shows_made());
         if fit != planning.fit {
             planning.fit = fit;
             self.new_fit.store(pack_fit(fit), Ordering::Relaxed);
@@ -1566,7 +1565,7 @@ impl Picture {
         let fit = fit_of(
             &viewers,
             self.made().source,
-            self.settings.max_fps,
+            &self.settings,
             self.shows_made(),
         );
         // A screen made for a viewer follows the one that asked for it,
@@ -1600,7 +1599,7 @@ impl Picture {
         let fit = fit_of(
             &viewers,
             self.made().source,
-            self.settings.max_fps,
+            &self.settings,
             self.shows_made(),
         );
         if fit != planning.fit {
@@ -1631,7 +1630,7 @@ impl Picture {
             let fit = fit_of(
                 &viewers,
                 self.made().source,
-                self.settings.max_fps,
+                &self.settings,
                 self.shows_made(),
             );
             if fit != planning.fit {
@@ -1765,7 +1764,7 @@ impl Picture {
             let fit = fit_of(
                 &viewers,
                 self.made().source,
-                self.settings.max_fps,
+                &self.settings,
                 self.shows_made(),
             );
             if fit != planning.fit {

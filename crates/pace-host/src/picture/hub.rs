@@ -317,9 +317,10 @@ impl Hub {
 pub(super) fn fit_of(
     viewers: &[Arc<Viewer>],
     source: (u32, u32),
-    max_fps: u32,
+    settings: &StreamSettings,
     made: bool,
 ) -> Option<(u32, u32)> {
+    let (max_fps, most) = (settings.max_fps, settings.most_pixels);
     let mut best: Option<((u32, u32), u64)> = None;
     // The owner's devices decide the size; a guest's screen counts only
     // while none of them is viewing.
@@ -329,7 +330,7 @@ pub(super) fn fit_of(
         let turned = made && (source.1 > source.0) != (h > w);
         let screen = if turned { (h, w) } else { (w, h) };
         let fps = v.max_fps().clamp(1, max_fps);
-        let limit = frames::size_limit(source, Some(screen), fps)?;
+        let limit = frames::size_limit(source, Some(screen), fps, most)?;
         // The most of the source's shape the limit holds, whatever size a
         // capture that scales itself is now.
         let fitted = crate::platform::fit_within(frames::largest(source), limit);

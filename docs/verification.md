@@ -840,6 +840,28 @@ only ([packaging](../packaging/README.md#other-processors)).
 <a id="fuzzing"></a><a id="measuring"></a>Numbers so far are from one
 machine, a shaped link (`pace-relay`) and an X server's framebuffer.
 
+- **The rate steer under loss** (`rate::LossTest`, `CUT_MOST`): run as
+  simulated paths in its tests and through `pace-relay` with OpenH264
+  (25% loss, 5% loss, a link stepping from 20 to 5 Mb/s). Not on a real
+  lossy radio, a cellular link that drops what it will not carry, a GPU's
+  encoder, or beside Sunshine and Moonlight (`scripts/versus.sh`); and
+  [performance.md](performance.md) has no table for it yet.
+- **An encoder that can't keep up** (`rate::host`): run with OpenH264 on
+  Linux, the host on four slow cores beside four busy loops. Not with a
+  GPU's encoder beside a game on any system, nor on a Windows or a Mac
+  host. To check: the host's log says "this computer's encoder is
+  behind", and `PACE_RATE_TRACE=FILE` shows `busy=` and `host=` each tick.
+- **A screen slower than the stream** (`frames::Cadence`): run on X11 with
+  a 60 frames a second picture under a 120 frames a second stream. Not
+  with a capture that is handed its pictures (PipeWire, Desktop
+  Duplication, ScreenCaptureKit, the console's framebuffers), nor a real
+  60 Hz monitor viewed from a 120 Hz device. To check:
+  `PACE_FRAME_TRACE=FILE` lists each frame with whether the screen changed.
+- **An encoder on the processor held to a 1080p picture**
+  (`encode::software_pixels`) and told its bitrate for 60 frames a second:
+  run on Linux only.
+- **"Lower Quality" for the computer's own encoder** (`rate.encoder`): its
+  words come from `pace-client`, and no app was looked at showing them.
 - **A decoder that can't keep up, on the stream path:** the before and
   after `scripts/measure.sh` run on NVENC, and `scripts/versus.sh` beside
   Sunshine and Moonlight

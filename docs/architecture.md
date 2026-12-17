@@ -412,6 +412,30 @@ owns one number, the target for everything the session sends, between `min-bitra
   Last, the picture shrinks to 75%, then 50%. Each step waits a second to go down and three to
   come up; a session that starts at a rate measured for its path (the start probe's, or its last
   session's) starts on the step that rate affords.
+- **An encoder that can't keep up** (`rate::host`). The capture thread times each frame of a
+  changing screen, from the grab to the cut into datagrams, and each viewer's steering reads
+  it ten times a second. A frame that takes 95% of its slot or more for a second of motion
+  means this computer makes fewer frames than it is asked, each late by the one before: the
+  ladder then asks for 0.85 of the frames a second it does make, with at most 0.2 bits a
+  pixel, and the viewer is told the picture is lower for the computer's encoder, not for its
+  connection (`rate.encoder`, [protocol.md, 5.2](protocol.md#52-session-messages)). By frame
+  rate alone, whatever the viewer would give up first: a frame fewer is that much less work
+  for any encoder, a smaller picture took OpenH264 as long, and a new frame rate needs no
+  keyframe. When frames show room for 1.3 times the limit it is raised, at most half again
+  every five seconds, waiting twice as long each time a raise fails. This is every encoder's,
+  on every system: a GPU's beside a game that takes the GPU, as much as OpenH264 beside one
+  that takes the processor.
+- **The bitrate is for the frames really made.** An encoder gives each frame the bitrate's
+  share of one slot, so it is told the frame rate frames come at (`Encoder::set_rate`): the
+  one the links call for, or fewer when the computer makes fewer, or when the screen's own
+  pictures come less often than the stream's slots (a 60 Hz monitor or a 60 frames a second
+  game under a stream of 120). There the capture also keeps the screen's pace: it waits for
+  the next picture when one is due rather than encode the last one again in the slot between
+  (`frames::Cadence`), which was half the encoder's work. OpenH264's own rate control counts
+  on 60 frames a second at most, so above that it is told proportionally less.
+- **An encoder on the processor** is opened for a 1080p picture's pixels at most (a 720p one's
+  on four processors or fewer), at whatever frame rate the viewer asks: a 4K frame takes
+  OpenH264 28 to 37 ms on an i5-12600K (`encode::software_pixels`).
 - **Pacing.** A token bucket at the target keeps a keyframe from filling the path's queue, and
   keeps what QUIC holds unsent to about 30 ms. QUIC's own window follows the target.
 

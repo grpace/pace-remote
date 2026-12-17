@@ -61,6 +61,7 @@ fn stream_settings(
             as_themselves: s.bool("gamepads-as-themselves"),
         },
         last: crate::display::last::LastScreen::in_folder(&base.data_dir),
+        most_pixels: None,
     }
 }
 

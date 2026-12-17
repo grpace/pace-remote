@@ -42,6 +42,9 @@ pub struct OpenedPicture {
     pub band: Band,
     /// Whether the picture is scaled before it is encoded.
     pub scaled: bool,
+    /// The most pixels the picture has because its encoder runs on the
+    /// CPU.
+    pub most_pixels: Option<u64>,
 }
 
 /// Opens the screen and the first encoder that starts, best format first.
@@ -116,43 +119,17 @@ pub fn open(settings: &StreamSettings, first: First) -> anyhow::Result<OpenedPic
     let screen = display
         .map(|d| facing(&capture, within(d, view, made)))
         .map(|[w, h]| (w, h));
-    let fit = size_limit((capture.width(), capture.height()), screen, fps);
+    let fit = size_limit((capture.width(), capture.height()), screen, fps, None);
     if fit != screen
         && let Some((w, h)) = fit
     {
         tracing::info!("held to {w}x{h} for {fps} frames a second");
     }
-    let mut scaled = false;
-    if let Some((w, h)) = fit
-        && capture.fit_within((w, h))?
-    {
-        scaled = true;
-        tracing::info!(
-            "scaled to {}x{} to fit {w}x{h}",
-            capture.width(),
-            capture.height()
-        );
-    }
-    // A capture that scales on the CPU (every monitor as one picture,
-    // fitted to the viewer's screen) changes its memory at a resize, which
-    // is safe now, before the encoder opens.
-    if capture.resized() {
-        capture.resize()?;
-    }
-    // A capture that cannot scale itself (Linux, Windows) is scaled by the
-    // encoder, on the GPU where it has one.
-    let source = (capture.width(), capture.height());
-    let sent = fitted(source, fit);
-    if let (true, Some((w, h))) = (sent != source, fit) {
-        scaled = true;
-        tracing::info!(
-            "scaled from {}x{} to {}x{} before encoding, to fit {w}x{h}",
-            source.0,
-            source.1,
-            sent.0,
-            sent.1
-        );
-    }
+    let Fitted {
+        source,
+        mut sent,
+        mut scaled,
+    } = fit_capture(&mut capture, fit)?;
     // What can be encoded depends on where the picture is: a GPU's encoder
     // reads it where the capture keeps it, when it can. Asking may start
     // an encode session the first time, so it happens here, off the async
@@ -189,7 +166,7 @@ pub fn open(settings: &StreamSettings, first: First) -> anyhow::Result<OpenedPic
         return Err(anyhow::Error::new(NoCommonFormat(why)));
     }
     let (width, height) = sent;
-    let opened = open_encoder(choice, &candidates, &link, |format| EncoderConfig {
+    let mut opened = open_encoder(choice, &candidates, &link, |format| EncoderConfig {
         width,
         height,
         fps,
@@ -199,6 +176,46 @@ pub fn open(settings: &StreamSettings, first: First) -> anyhow::Result<OpenedPic
         source: (sent != source).then_some(source),
         h264_baseline: offer.h264_baseline,
     })?;
+    // The first encoder that started runs on the CPU: the picture is held
+    // to the size such an encoder keeps up with (`encode::software_pixels`),
+    // and opened again at that when what was asked is larger. Known only
+    // now: a GPU's encoder that is listed may still not have started.
+    let most_pixels = encode::software_pixels(&opened.pick);
+    let mut band = band;
+    if let Some(most) = most_pixels.filter(|&most| sent.0 as u64 * sent.1 as u64 > most) {
+        let asked = sent;
+        let fit = size_limit((capture.width(), capture.height()), screen, fps, Some(most));
+        let again = fit_capture(&mut capture, fit)?;
+        let config = EncoderConfig {
+            width: again.sent.0,
+            height: again.sent.1,
+            fps,
+            bitrate_kbps,
+            format: opened.encoder.format(),
+            preset,
+            source: (again.sent != again.source).then_some(again.source),
+            h264_baseline: offer.h264_baseline,
+        };
+        let (encoder, _) =
+            select::open_one(&opened.pick, config, &capture.link(), select::Mode::Session)?;
+        opened.encoder = encoder;
+        sent = again.sent;
+        scaled |= again.scaled;
+        band = policy::first_band(
+            known_kbps.filter(|_| !metered),
+            metered,
+            sent.0 as u64 * sent.1 as u64,
+            fps,
+        );
+        tracing::info!(
+            "held to {}x{}, where {}x{} was asked: this computer encodes on its processor, \
+             which keeps up with no larger a picture",
+            sent.0,
+            sent.1,
+            asked.0,
+            asked.1
+        );
+    }
     capture.set_direct(opened.encoder.direct())?;
     let format = opened.encoder.format();
     let why = policy::why(&ends, format, band, known_kbps);
@@ -247,6 +264,58 @@ pub fn open(settings: &StreamSettings, first: First) -> anyhow::Result<OpenedPic
         sent,
         ends,
         band,
+        scaled,
+        most_pixels,
+    })
+}
+
+/// The capture fitted within a limit, and what its encoder is to make of
+/// it.
+struct Fitted {
+    /// The capture's own size.
+    source: (u32, u32),
+    /// The size the encoder makes.
+    sent: (u32, u32),
+    /// Whether the picture is scaled on the way, by either.
+    scaled: bool,
+}
+
+/// Fits `capture` within `fit`: a capture that scales itself does, and
+/// one that cannot (Linux, Windows) is scaled by its encoder, on the GPU
+/// where it has one.
+fn fit_capture(capture: &mut Capture, fit: Option<(u32, u32)>) -> anyhow::Result<Fitted> {
+    let mut scaled = false;
+    if let Some((w, h)) = fit
+        && capture.fit_within((w, h))?
+    {
+        scaled = true;
+        tracing::info!(
+            "scaled to {}x{} to fit {w}x{h}",
+            capture.width(),
+            capture.height()
+        );
+    }
+    // A capture that scales on the CPU (every monitor as one picture,
+    // fitted to the viewer's screen) changes its memory at a resize, which
+    // is safe now, before the encoder opens.
+    if capture.resized() {
+        capture.resize()?;
+    }
+    let source = (capture.width(), capture.height());
+    let sent = fitted(source, fit);
+    if let (true, Some((w, h))) = (sent != source, fit) {
+        scaled = true;
+        tracing::info!(
+            "scaled from {}x{} to {}x{} before encoding, to fit {w}x{h}",
+            source.0,
+            source.1,
+            sent.0,
+            sent.1
+        );
+    }
+    Ok(Fitted {
+        source,
+        sent,
         scaled,
     })
 }
@@ -682,25 +751,29 @@ pub const SMOOTH_FPS: u32 = 60;
 /// What a picture of `source`'s shape is fitted within for a viewer whose
 /// screen is `screen` (`None`: any size) and that is sent `fps` frames a
 /// second: that screen, or, above [`SMOOTH_FPS`], a box of the same shape
-/// no larger than [`SMOOTH_PIXELS`]. Decided here, for every viewer. Only
+/// no larger than [`SMOOTH_PIXELS`], or than `most` pixels where the
+/// encoder runs on the CPU (`encode::software_pixels`). Decided here, for
+/// every viewer. Only
 /// the source's shape counts: a capture that scales itself may be smaller
 /// already, and is fitted again from its own size.
 pub(crate) fn size_limit(
     source: (u32, u32),
     screen: Option<(u32, u32)>,
     fps: u32,
+    most: Option<u64>,
 ) -> Option<(u32, u32)> {
-    if fps <= SMOOTH_FPS {
+    let smooth = (fps > SMOOTH_FPS).then_some(SMOOTH_PIXELS);
+    let Some(pixels) = smooth.into_iter().chain(most).min() else {
         return screen;
-    }
+    };
     let fitted = fitted(largest(source), screen);
-    if fitted.0 as u64 * fitted.1 as u64 <= SMOOTH_PIXELS {
+    if fitted.0 as u64 * fitted.1 as u64 <= pixels {
         return screen;
     }
     // The source's shape at that many pixels: 1920x1080 for 16:9.
     let shape = source.0.max(1) as f64 / source.1.max(1) as f64;
-    let width = (SMOOTH_PIXELS as f64 * shape).sqrt().round() as u32;
-    let height = (SMOOTH_PIXELS as f64 / shape).sqrt().round() as u32;
+    let width = (pixels as f64 * shape).sqrt().round() as u32;
+    let height = (pixels as f64 / shape).sqrt().round() as u32;
     Some((width.min(fitted.0), height.min(fitted.1)))
 }
 

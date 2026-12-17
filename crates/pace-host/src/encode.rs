@@ -365,6 +365,26 @@ pub mod vendor {
     pub const INTEL: u32 = 0x8086;
 }
 
+/// The most pixels an encoder on the CPU is opened for. A GPU's encoder
+/// takes a viewer's whole screen; OpenH264 does not, on any computer
+/// measured. On an i5-12600K with full-screen motion, capture to
+/// bitstream: a 4K frame takes 28 ms on every core and 37 on four slow
+/// ones, where a frame has 16.7 ms at 60 a second; a 1080p frame takes 5.0
+/// ms on every core and 8.2 to 9.3 on two to four slow ones; a 720p frame
+/// 1.7 to 3.7. So the size has a ceiling, known before the first frame: a
+/// 1080p picture's pixels, or a 720p one's on four processors or fewer.
+/// The frame rate has none: what the computer makes of the rate asked,
+/// beside whatever else it is doing, is measured as it goes
+/// (`crate::rate::host`). `None` for a GPU's encoder.
+pub fn software_pixels(pick: &Pick) -> Option<u64> {
+    (!pick.kind.hardware()).then(|| {
+        match std::thread::available_parallelism().map_or(1, |n| n.get()) {
+            ..=4 => 1280 * 720,
+            _ => 1920 * 1080,
+        }
+    })
+}
+
 /// The candidates for `choice` on this computer, in the order they are
 /// tried: GPU encoders, then software.
 pub fn candidates(choice: EncoderChoice, link: &Link) -> Vec<Pick> {

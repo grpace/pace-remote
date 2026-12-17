@@ -88,6 +88,10 @@ pub struct StreamSettings {
     pub gamepads: crate::gamepad::GamepadArgs,
     /// What the owner's devices last chose of the screens.
     pub last: crate::display::last::LastScreen,
+    /// The most pixels the picture has because its encoder runs on the
+    /// CPU (`encode::software_pixels`): set by the picture, for itself,
+    /// once its encoder has turned out to be one. `None` for a GPU's.
+    pub most_pixels: Option<u64>,
 }
 
 impl StreamSettings {

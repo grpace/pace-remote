@@ -691,6 +691,7 @@ class SessionModel(
 
     private fun makePresenter() {
         decoder.preferBilinear = session?.prefersBilinear() == true
+        decoder.smooth = session?.smoothPresents() == true
         if (presenterTried || Scaler.chosen != Scaler.SHARP) return
         presenterTried = true
         decoder.presenter = Presenter.create()
@@ -1161,6 +1162,8 @@ class SessionModel(
         val stats = session?.stats() ?: return
         // The panel follows the rate the computer sends.
         stats.panelFps.toFloat().takeIf { it > 0f && it != decoder.frameRate }?.let { decoder.frameRate = it }
+        // Balanced paces its pictures only above 60 frames a second.
+        session?.smoothPresents()?.let { decoder.smooth = it }
         // Nothing heard for a few seconds: the core's banner. What the
         // preview held as it began is not known to have arrived, and what
         // was typed into it meanwhile was dropped: it empties both times,
@@ -1386,6 +1389,7 @@ class SessionModel(
     fun choosePreset(info: PresetInfo) {
         session?.setPicturePreset(info.preset)
         decoder.preferBilinear = session?.prefersBilinear() == true
+        decoder.smooth = session?.smoothPresents() == true
         presetShown++
         tell(info.name, info.says)
     }

@@ -201,6 +201,7 @@ Debug builds read these launch arguments:
 | `-PaceNoTailnet YES` | Behaves as if Tailscale were off |
 | `-PaceGuestAs Sam` | Opens a `paceremote://guest/…` link at once as a guest named Sam, without the Join as a Guest form, for a rig that cannot type |
 | `-PaceMeteredPath YES` | Stands in for a metered path |
+| `-PaceSmoothPresent YES` or `NO` | Paces pictures to the display's refresh, or not, whatever the preset, to compare |
 | `-PaceAudioIOBuffer 0.01` | Asks for another sound buffer, to compare |
 | `-PaceSoundTap tap.raw` | Keeps a copy of every sample the sound hands the device in the app's temporary folder, for `scripts/sound-quality.py` ([performance](performance.md#sound)); it is copied before muting, so a muted app is measured too |
 | `-PaceScaler linear` | Leaves the picture at another size to the compositor's bilinear scaling, as before the sharp filter, for pictures to compare (read in every build) |
@@ -430,7 +431,9 @@ studio,server` (open those screens at once), `PaceFoldPose true` (a
 stand-in fold; `PaceFoldCrease` gives its height), `--ei PaceScreenCorner
 44` (a stand-in for the display's rounded corner, which an emulator does not
 report), `PaceScaler linear` (the system's bilinear scaling instead of the
-sharp filter, for pictures to compare), `--ez PaceAllowShots true` (a
+sharp filter, for pictures to compare), `--ez PaceSmoothPresent true`
+(pictures paced to the display's refresh, or `false` not, whatever the
+preset), `--ez PaceAllowShots true` (a
 secret on screen does not block screenshots, for pictures of the layout),
 `PaceSoundTap tap.raw` (a copy of every sample the sound hands the device,
 in the app's cache folder, for `scripts/sound-quality.py`:

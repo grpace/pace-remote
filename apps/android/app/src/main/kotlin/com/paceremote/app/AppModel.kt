@@ -837,6 +837,12 @@ object Launch {
         intent?.getStringExtra("PaceSoundTap")?.takeIf { it.isNotEmpty() }?.let {
             android.system.Os.setenv("PACE_SOUND_TAP", java.io.File(context.cacheDir, it).path, true)
         }
+        // `--ez PaceSmoothPresent true|false`: pictures paced to the
+        // refresh, or not, whatever the preset, to compare.
+        intent?.takeIf { it.hasExtra("PaceSmoothPresent") }?.let {
+            val on = it.getBooleanExtra("PaceSmoothPresent", false)
+            android.system.Os.setenv("PACE_SMOOTH_PRESENT", if (on) "1" else "0", true)
+        }
         // `--es PaceScaler linear`: the system's bilinear scaling, as before
         // the sharp filter, for pictures to compare. Sessions opened after.
         intent?.getStringExtra("PaceScaler")?.let {

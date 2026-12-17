@@ -398,6 +398,14 @@ class Presenter private constructor() {
         handler.post(drawNew)
     }
 
+    /**
+     * When the picture handed over last is due on the glass
+     * (`System.nanoTime()`), or 0 for at once: set by the decoder just
+     * before it releases the picture here ([Pacing]).
+     */
+    @Volatile
+    var presentAtNs = 0L
+
     private val drawNew = Runnable {
         drawQueued = false
         val count = pending
@@ -470,6 +478,8 @@ class Presenter private constructor() {
         val query = if (timer && fresh) beginQuery() else -1
         GLES30.glDrawArrays(GLES30.GL_TRIANGLES, 0, 3)
         if (query >= 0) GLES30.glEndQuery(TIME_ELAPSED)
+        val at = presentAtNs
+        if (fresh && at > System.nanoTime()) EGLExt.eglPresentationTimeANDROID(display, window, at)
         if (!EGL14.eglSwapBuffers(display, window)) {
             Log.w("pace", "present: swap failed (0x${Integer.toHexString(EGL14.eglGetError())})")
             return

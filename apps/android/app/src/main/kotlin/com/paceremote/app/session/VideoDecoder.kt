@@ -30,7 +30,8 @@ import java.util.concurrent.TimeUnit
  * HEVC as the host sent them (Annex B), with the parameter sets in front
  * of every keyframe and also apart, to start a decoder with; AV1 as OBUs,
  * with its `av1C` record as the codec-specific data. Each picture is
- * released the moment it is decoded: straight onto the view's `Surface`
+ * released the moment it is decoded (or, for a preset that favors motion,
+ * with its turn on the display's refresh, [Pacing]): straight onto the view's `Surface`
  * (a `SurfaceView`, which the system composes with no copy through the
  * app) when it is shown at one stream pixel on one screen pixel, or when
  * the scaler is linear; onto the [presenter]'s when it is shown at another
@@ -86,6 +87,14 @@ class VideoDecoder {
      */
     @Volatile
     var preferBilinear: Boolean = false
+
+    /** When each picture is shown: at once, or paced to the refresh. */
+    private val pacing = Pacing()
+
+    /** Pictures paced to the display's refresh: for the presets that favor motion (`Session.smoothPresents`). */
+    var smooth: Boolean
+        get() = pacing.on
+        set(value) = pacing.set(value)
 
     /**
      * Guards the decoder, the surface and what the stream needs next.
@@ -328,6 +337,8 @@ class VideoDecoder {
         }
         presenter?.close()
         presenter = null
+        // The refresh is no longer listened to.
+        pacing.set(false)
         thread.quitSafely()
     }
 
@@ -811,7 +822,7 @@ class VideoDecoder {
                 return
             }
             fresh = false
-            val shown = runCatching { codec.releaseOutputBuffer(index, true) }.isSuccess
+            val shown = pacing.release(codec, index)
             val known = shownAt(info.presentationTimeUs)
             // The first picture at a new size says the size, and whether
             // the host made this picture smaller: the frame it came from,
@@ -860,6 +871,7 @@ class VideoDecoder {
 
         private fun give(index: Int, through: Presenter) {
             through.taken()
+            through.presentAtNs = pacing.dueNs()
             if (runCatching { mine.releaseOutputBuffer(index, true) }.isSuccess) {
                 shownOne = true
                 showed = true

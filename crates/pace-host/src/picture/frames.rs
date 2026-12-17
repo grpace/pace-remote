@@ -265,6 +265,19 @@ struct Applied {
     scale: u32,
 }
 
+impl Applied {
+    /// Whether the bitrate `wanted` is far enough from the one the encoder
+    /// was last told to tell it again: a thirty-second of it. Near a
+    /// path's limit the target moves a little at every tick, and each
+    /// telling reconfigures the encoder (NVENC, VideoToolbox, AMF and
+    /// Media Foundation alike; OpenH264 starts its rate accounting again):
+    /// ten a second on a 5 Mb/s link, 338 of 426 in 45 seconds for a
+    /// change too small to show.
+    fn rate_moved(&self, wanted: u32) -> bool {
+        wanted.abs_diff(self.kbps) * 32 > self.kbps
+    }
+}
+
 /// Whether the main rung's next frame has someone to go to.
 #[derive(PartialEq, Eq)]
 enum Room {
@@ -1434,7 +1447,7 @@ fn capture_frames(
         // each frame took three slots, it gave each a slot's share, and the
         // stream sent a third of its bitrate.
         let over = busy.spread(wanted.fps, spread, cadence.fps());
-        if (wanted.kbps, wanted.fps) != (applied.kbps, applied.fps) || over != spread {
+        if applied.rate_moved(wanted.kbps) || wanted.fps != applied.fps || over != spread {
             if wanted.fps != applied.fps {
                 interval = Duration::from_secs_f64(1.0 / wanted.fps as f64);
                 capture.pace(wanted.fps);
@@ -1473,7 +1486,7 @@ fn capture_frames(
         // is there to take its frames.
         if let Some(low) = low.as_mut() {
             let wanted = picture.wanted(LOW);
-            if (wanted.kbps, wanted.fps) != (low.applied.kbps, low.applied.fps) {
+            if low.applied.rate_moved(wanted.kbps) || wanted.fps != low.applied.fps {
                 low.interval = Duration::from_secs_f64(1.0 / wanted.fps as f64);
                 if let Err(e) = low.encoder.set_rate(wanted.kbps, wanted.fps, plan.fps) {
                     tracing::warn!("the second encoder kept its bitrate: {e:#}");

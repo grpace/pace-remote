@@ -126,7 +126,7 @@ package_appimage() {
   # Asked for by name (--test-keys), so the refusal every other package
   # gets is turned off here.
   if [ "$test_keys" = 1 ]; then
-    # shellcheck disable=SC2317 # replaces the function of that name for the rest of the build
+    # shellcheck disable=SC2317,SC2329 # programs_into calls this override in test builds
     refuse_test_keys() { :; }
   fi
   programs_into "$(built_in "$work/target")" "$bin"

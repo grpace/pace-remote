@@ -466,11 +466,17 @@ LUA
     "${on_host_cpus[@]}" chroot "$hypr_tree" Hyprland --i-am-really-stupid) >"$lab/run/hyprland.log" 2>&1 &
   kwin_pid_host=$!
   pids+=($!)
+  local instance socket
+  hypr_sig=""
   for _ in $(seq 100); do
-    hypr_sig="$(ls "$hypr_rt/hypr" 2>/dev/null | head -1 || true)"
-    [ -n "$hypr_sig" ] && [ -S "$hypr_rt/hypr/$hypr_sig/.socket.sock" ] && break
+    for instance in "$hypr_rt"/hypr/*; do
+      [ -S "$instance/.socket.sock" ] || continue
+      hypr_sig="${instance##*/}"
+      break 2
+    done
     sleep 0.1
   done
+  [ -n "$hypr_sig" ] || die "Hyprland did not open its control socket"
   sleep 1
   # What this project's host asks Hyprland with, first on the host's PATH.
   cat >"$lab/run/hyprctl" <<SH
@@ -483,7 +489,13 @@ SH
   "$lab/run/hyprctl" eval 'hl.monitor({ output = "WAYLAND-1", disabled = true })' >>"$lab/run/hyprctl.log" 2>&1 || true
   sleep 0.5
   "$lab/run/hyprctl" -j monitors all >"$out/monitors.json" 2>&1 || true
-  hypr_wl="$(cd "$hypr_rt" && ls -d wayland-? | grep -v wayland-0 | head -1 || true)"
+  hypr_wl=""
+  for socket in "$hypr_rt"/wayland-[1-9]*; do
+    [ -S "$socket" ] || continue
+    hypr_wl="${socket##*/}"
+    break
+  done
+  [ -n "$hypr_wl" ] || die "Hyprland did not open a Wayland socket"
   XDG_RUNTIME_DIR="$hypr_rt" WAYLAND_DISPLAY="$hypr_wl" "${on_host_cpus[@]}" Xwayland ":$1" -geometry "$size" -fullscreen -nolisten tcp \
     >"$lab/run/xwayland$1.log" 2>&1 &
   xserver_pid_host=$!

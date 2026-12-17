@@ -103,7 +103,9 @@ within a round.
 - **The worst frame at 5% loss.** 79 and 122 ms against 40 and 54 ms in
   two runs on a 20 Mb/s link, with the median and p95 ahead. On a 5 Mb/s
   link the worst frame is level (135 against 138 ms) and p99 ahead (109
-  against 125).
+  against 125). That is the default preset, which asks for a lost frame
+  again; the Games preset now asks for the present instead
+  ([finding 20](#findings)), not yet run beside Moonlight.
 - **The tail on a clean 5 Mb/s link**, where both clients decode on the
   CPU: 99% of pictures within 63 ms against 58. Drawn in software it is
   level at a light load and ahead under a heavy one.
@@ -1248,35 +1250,51 @@ design that follows from each is in
     frame of a clean link 4 to 6 ms later, so it was not kept. Not run on
     a real relay or a phone's radio.
 
+20. **For a game, the present beats the frame that was lost.** A frame
+    parity cannot rebuild is asked for again, and the frames after it
+    wait: one round trip when the resend comes, two when it or its
+    request is lost too. At a 40 ms round trip with 5% loss (`pace-relay`,
+    `rate=20000 delay=20 loss=5`, full-screen motion, 30 s) the worst
+    frame of a run took 107 and 111 ms to cross the path and was shown
+    141 and 133 ms after its capture. With the Games preset the viewer
+    asks for a recovery frame beside its first and only round of resends
+    wherever a resend takes more than two frames to come: the worst frame
+    crossed in 57 ms both times and was shown after 107 and 110, which is
+    where 1% of that path's frames are without any loss beyond parity (90
+    to 98 ms). Five and six recovery frames in 30 s, no keyframe. Two runs
+    of each in turn, OpenH264, load 8 to 18; the Work preset keeps its two
+    rounds. Not run beside Sunshine and Moonlight, whose comparison runs
+    the default preset.
+
 **Viewer**
 
-20. **Readback was most of the viewer.** The GPU decodes a frame in well
+21. **Readback was most of the viewer.** The GPU decodes a frame in well
     under 2 ms, then 2 to 3 ms went to copying the picture back and
     again for display. Drawn straight from the GPU that decoded it, the
     decode stage is 0.3 ms and the viewer's CPU fell from 25% of a core
     to 11%.
-21. **The window sleeps between pictures.** It used to look for input
+22. **The window sleeps between pictures.** It used to look for input
     and pictures a thousand times a second; now a picture or the
     session's word wakes it.
-22. **A viewer drawn in software must not filter.** Mesa's llvmpipe
+23. **A viewer drawn in software must not filter.** Mesa's llvmpipe
     spent 83 to 89% of the viewer's CPU in its fragment shader; a
     picture shown pixel for pixel is now drawn without filtering, at
     half the CPU.
-23. **A picture at another size goes through a sharp filter** for 0.06
+24. **A picture at another size goes through a sharp filter** for 0.06
     to 0.24 ms a picture on an RTX 3070 and 0.3 to 1.1 ms on an M1 Pro.
     On a processor drawing in a GPU's place it would cost about 15 ms,
     so a window drawn in software keeps bilinear filtering.
-24. **OpenH264's decoder holds back every picture that is not
+25. **OpenH264's decoder holds back every picture that is not
     Baseline.** A viewer whose only H.264 decoder it is (Fedora's
     `ffmpeg-free`) asks for Constrained Baseline and shows each picture
     at once.
-25. **The Mac viewer decodes in a VideoToolbox session of its own:**
+26. **The Mac viewer decodes in a VideoToolbox session of its own:**
     2.5 to 3.0 ms at the median where FFmpeg's wrapper took 5.5 to 6.6.
-26. **A controller connected costs nothing on a still screen.** The
+27. **A controller connected costs nothing on a still screen.** The
     desktop app drew its whole window every 8 ms while one was
     connected; on Linux and Windows a thread of its own reads them now.
 
-27. **A decoder that can't keep up is no network's fault.** A phone
+28. **A decoder that can't keep up is no network's fault.** A phone
     decoding 1.2 pictures a second asked for 0.8 keyframes a second and
     showed a picture 4.5 s old, while the host sent 60 frames a second;
     measured from the viewer's own reports and sent what it shows, it
@@ -1285,23 +1303,23 @@ design that follows from each is in
 
 **Sound and files**
 
-28. **Sound is only as clean as its capture.** A host that let 2% of
+29. **Sound is only as clean as its capture.** A host that let 2% of
     the sound go, a little at a time, made the viewer conceal two or
     three frames a second: a crackle no buffer could hide
     ([Sound](#sound)). With none lost, what the buffer hands the device
     has no click over a clean link, a Wi-Fi-like one or a lossy one.
-29. **A file transfer does not touch the stream on loopback:** 2.5 GB
+30. **A file transfer does not touch the stream on loopback:** 2.5 GB
     went at about 650 MB/s with no packet lost or resent. On a real link
     it shares QUIC's window with the video, which that run does not
     show.
 
 **Measuring**
 
-30. **CPU clock state changes the result.** This machine idles its
+31. **CPU clock state changes the result.** This machine idles its
     cores near 1.1 GHz, so work done once a frame runs at that speed:
     a desktop frame takes OpenH264 4.5 ms in a session against 1 ms
     back to back.
-31. **Load moves everything.** Runs of one build an hour apart differ
+32. **Load moves everything.** Runs of one build an hour apart differ
     by one to three milliseconds, so builds and products are only
     compared within alternating runs, with the load average beside
     them.

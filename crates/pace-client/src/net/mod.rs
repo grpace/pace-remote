@@ -953,6 +953,7 @@ async fn stream(
             };
             let mut reassembler = Reassembler::new(timing(&conn));
             reassembler.set_h264_recovery(h264_recovery);
+            reassembler.set_present_first(shared.present_first());
             // What arrives, reported to the host's rate controller, as it
             // was from `Hello` on.
             let mut reports = reports;
@@ -1072,6 +1073,8 @@ async fn stream(
                     timing_set = now;
                     timing_warm = true;
                     reassembler.set_timing(timing(&conn));
+                    // The preset may have changed since.
+                    reassembler.set_present_first(shared.present_first());
                 }
                 let check_timers = timer_due || armed.is_some_and(|at| now >= at);
                 while let Some(out) = if check_timers {

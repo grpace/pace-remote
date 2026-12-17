@@ -321,6 +321,16 @@ impl Shared {
         self.preset.locked().unwrap_or_default()
     }
 
+    /// Whether the preset in use would rather have the present than every
+    /// frame: one that gives up the picture's size before its frame rate
+    /// (Games, Smooth Motion, and Balanced on a screen that shows more
+    /// than 60 frames a second). What a loss is answered by then
+    /// (`pace_protocol::video::Reassembler::set_present_first`).
+    pub fn present_first(&self) -> bool {
+        let (fps, kbps, screen) = *self.device_ask.locked();
+        self.preset_now().ask(fps, kbps, screen).gives_up == pace_protocol::control::GivesUp::Size
+    }
+
     /// Tells the connected host what the preset in use asks, mid-session
     /// (`Control::Preset`), with the link's word beside it when the preset
     /// saves data. The session goes on; while it is reconnecting, the next

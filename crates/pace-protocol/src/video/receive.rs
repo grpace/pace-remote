@@ -81,8 +81,10 @@ impl Timing {
 
     /// From noticing a loss to giving up on the frame: the reorder window,
     /// then [`RESEND_ROUNDS`] requests that each get a resend timeout to be
-    /// answered. Frames after it are held this long at most, plus the frame
-    /// interval it can take to notice a loss when nothing follows the frame.
+    /// answered (one, while the present comes first:
+    /// [`Reassembler::set_present_first`]). Frames after it are held this
+    /// long at most, plus the frame interval it can take to notice a loss
+    /// when nothing follows the frame.
     /// Each step counts from when it actually ran, so a timer that fires
     /// late never costs a request round.
     pub fn give_up_after(&self) -> Duration {
@@ -102,6 +104,17 @@ impl Timing {
 /// Frames lost whole, at a loss's first resend round, from which a viewer
 /// also asks for a recovery frame at once (flagged resending).
 pub const HEDGE_LOST_WHOLE: usize = 2;
+
+/// Rounds of resend requests for one frame while the present comes first
+/// ([`Reassembler::set_present_first`]): a recovery frame was asked for
+/// beside the first, so a second round would only hold the picture a
+/// round trip longer for a frame the answer skips.
+pub const PRESENT_FIRST_ROUNDS: u8 = 1;
+
+/// A resend that takes more than this many frame intervals to come puts
+/// the present first, for a viewer that asked for it: sooner than that,
+/// the frame sent again is whole before the picture is seen to stop.
+pub const PRESENT_FIRST_FRAMES: u32 = 2;
 
 /// The shortest wait between two copies of a recovery request.
 pub const RECOVER_AGAIN_LEAST: Duration = Duration::from_millis(10);
@@ -346,6 +359,9 @@ pub struct Reassembler {
     /// `frame_num` skips the frames it lacks
     /// ([`Reassembler::set_h264_recovery`]).
     pub(super) h264_recovery: bool,
+    /// The viewer would rather see the present than every frame
+    /// ([`Reassembler::set_present_first`]).
+    present_first: bool,
     /// The followed stream's codec, as its latest datagram said.
     pub(super) codec: Option<Codec>,
     pub(super) timing: Timing,
@@ -367,6 +383,7 @@ impl Reassembler {
             waiting: Waiting::Keyframe,
             hedged: None,
             h264_recovery: false,
+            present_first: false,
             codec: None,
             timing,
             decoder: None,
@@ -404,6 +421,42 @@ impl Reassembler {
     /// nothing. HEVC and AV1 recovery frames are taken either way.
     pub fn set_h264_recovery(&mut self, takes: bool) {
         self.h264_recovery = takes;
+    }
+
+    /// Whether this viewer would rather see the present than every frame:
+    /// a game, where a picture shown late is worth less than the next one
+    /// (a picture preset that gives up the picture's size before its
+    /// frame rate). Off, which is the default, a frame that parity cannot
+    /// rebuild is asked for again in [`RESEND_ROUNDS`] rounds, and frames
+    /// after it are held up to [`Timing::give_up_after`]: nothing is
+    /// skipped, and what is shown after a loss is up to two round trips
+    /// old. On, and only where a resend takes longer than
+    /// [`PRESENT_FIRST_FRAMES`] frames to come, the first round also asks
+    /// for a recovery frame (flagged resending), from any loss, and is the
+    /// only round: a host that can make one sends it in place of the
+    /// resends, and the next picture shown is the present, about a round
+    /// trip and a frame after the loss. A host that cannot goes on
+    /// resending, and one round that fails ends in a keyframe. On a short
+    /// path nothing changes: a resend is back before the next frame or
+    /// two, and skips nothing.
+    pub fn set_present_first(&mut self, present_first: bool) {
+        self.present_first = present_first;
+    }
+
+    /// Whether a loss is answered now by asking for the present
+    /// ([`Reassembler::set_present_first`]): asked for, a resend is slow
+    /// to come, and this decoder takes the stream's recovery frames.
+    fn present_first_now(&self) -> bool {
+        self.present_first
+            && self.timing.resend_timeout() > self.timing.frame_interval * PRESENT_FIRST_FRAMES
+            && self.takes_recovery_frames()
+    }
+
+    /// Whether this decoder takes a recovery frame of the stream's codec
+    /// in place of the frames it lacks.
+    fn takes_recovery_frames(&self) -> bool {
+        self.codec
+            .is_none_or(|codec| codec != Codec::H264 || self.h264_recovery)
     }
 
     /// Whether a frame starts the chain again in place of every frame
@@ -676,6 +729,12 @@ impl Reassembler {
             .iter()
             .filter(|p| !p.known && !p.complete)
             .count();
+        let present_first = self.present_first_now();
+        let rounds = if present_first {
+            PRESENT_FIRST_ROUNDS
+        } else {
+            RESEND_ROUNDS
+        };
         let mut hedge = false;
         let mut failed = None;
         // Where this round's requests begin: a recovery request it makes
@@ -715,7 +774,7 @@ impl Reassembler {
                     continue;
                 }
             }
-            if p.rounds >= RESEND_ROUNDS {
+            if p.rounds >= rounds {
                 failed = Some(at);
                 break;
             }
@@ -742,7 +801,7 @@ impl Reassembler {
                     p.asked[i as usize] = true;
                 }
             }
-            hedge |= p.rounds == 0 && lost_whole >= HEDGE_LOST_WHOLE;
+            hedge |= p.rounds == 0 && (present_first || lost_whole >= HEDGE_LOST_WHOLE);
             p.asked_at = Some(now);
             p.rounds += 1;
             self.stats.resend_requests += 1;
@@ -758,9 +817,7 @@ impl Reassembler {
         // learns so first and sends nothing the answer skips.
         if hedge
             && self.waiting == Waiting::No
-            && self
-                .codec
-                .is_none_or(|codec| codec != Codec::H264 || self.h264_recovery)
+            && self.takes_recovery_frames()
             && let Some(next) = self.next
             && self.hedged != Some(next)
         {

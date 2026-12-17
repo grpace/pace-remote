@@ -2104,6 +2104,20 @@ of a viewer, but a host is built for a viewer that behaves like this.
   will answer it learns so before it starts resending. Sending again
   every frame of an outage over a link that is catching up takes longer
   than one frame that skips them.
+- **The present first.** A viewer whose person would rather see the
+  present than every frame (a game: here, a picture preset that gives up
+  the picture's size before its frame rate) does more where a resend
+  takes more than two frame intervals to come (a round trip and its
+  reorder window): its first request round for any loss, not only for
+  frames lost whole, sends the recovery request flagged *resending*
+  ahead of its resend requests, and that round is its only one. A host
+  that can make a recovery frame then sends the present in place of the
+  frames asked for, about a round trip and a frame after the loss, and
+  nothing is shown late; a host that cannot goes on resending, and a
+  round that brings nothing ends as giving up does (below), in a
+  keyframe. On a shorter path, and for a decoder that takes no recovery
+  frame of the stream's codec, nothing changes: a resend is back before
+  the picture is seen to stop.
 - **Still arriving.** When a request's time is up and pieces of the
   frame arrived since it was made, while its sending may not be over (no
   later frame and not its last fragment arrived), the frame is still

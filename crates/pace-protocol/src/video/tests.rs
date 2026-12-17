@@ -578,6 +578,95 @@ fn one_frame_lost_whole_is_only_sent_again() {
     assert!(!out.iter().any(|a| matches!(a, Assembled::Recover(_))));
 }
 
+/// A viewer that would rather see the present (a game): where a resend
+/// takes more than two frames to come, the first loss parity cannot
+/// mend asks for a recovery frame beside its one round of resends, and a
+/// round that brings nothing ends in a plain request, not in another
+/// round.
+#[test]
+fn a_viewer_that_wants_the_present_asks_for_it_at_the_first_round_of_any_loss() {
+    let t = timing();
+    let mut r = reassembler();
+    r.set_present_first(true);
+    let now = Instant::now();
+    feed(&mut r, &packets(0, true, 300, 0), now);
+    let one = packets(1, false, 300, 0);
+    feed(&mut r, &one[..1], now);
+    assert_eq!(
+        frames(&feed(&mut r, &packets(2, false, 300, 0), now)),
+        Vec::<u32>::new()
+    );
+    let first = now + t.reorder_window();
+    let out = drain(&mut r, first);
+    let early = Assembled::Recover(RecoveryRequest {
+        stream: 0,
+        from: 1,
+        resending: true,
+    });
+    assert_eq!(out.first(), Some(&early), "asked first");
+    assert_eq!(requests(&out).len(), 1, "and frame 1 asked for again");
+    // No second round: the frame is given up on, and the request goes
+    // plain, which a host with no recovery frame answers with a keyframe.
+    let over = first + t.resend_timeout();
+    assert!(drain(&mut r, over - Duration::from_micros(1)).is_empty());
+    assert_eq!(drain(&mut r, over), vec![recover(1)]);
+    assert_eq!(r.stats().frames_given_up, 1);
+    // The answer: the present, with frames 1 and 2 skipped.
+    let out = feed(&mut r, &recovery_packets(3, 1, 300), over);
+    assert_eq!(frames(&out), vec![3]);
+    assert_eq!(r.stats().recovered, 1);
+    assert_eq!(r.next_deadline(), None);
+}
+
+/// The answer that comes before the round is over ends the wait there:
+/// nothing is given up on, and nothing more is asked.
+#[test]
+fn the_present_arriving_in_time_ends_the_wait_with_nothing_given_up() {
+    let t = timing();
+    let mut r = reassembler();
+    r.set_present_first(true);
+    let now = Instant::now();
+    feed(&mut r, &packets(0, true, 300, 0), now);
+    feed(&mut r, &packets(1, false, 300, 0)[..1], now);
+    feed(&mut r, &packets(2, false, 300, 0), now);
+    let first = now + t.reorder_window();
+    assert_eq!(drain(&mut r, first).len(), 2);
+    let out = feed(&mut r, &recovery_packets(3, 1, 300), first + t.rtt);
+    assert_eq!(frames(&out), vec![3]);
+    assert_eq!(r.stats().frames_given_up, 0);
+    assert_eq!(r.next_deadline(), None);
+}
+
+/// On a short path a resend is back within a frame or two and skips
+/// nothing, so the present is not asked for; nor by a decoder that takes
+/// no recovery frame of the stream's codec, which a keyframe would have
+/// to answer. Both keep their two rounds.
+#[test]
+fn the_present_is_not_asked_for_where_a_resend_is_quick_or_no_recovery_frame_is_taken() {
+    let short = Timing {
+        rtt: Duration::from_millis(20),
+        frame_interval: Duration::from_millis(16),
+    };
+    let mut near = Reassembler::new(short);
+    near.set_h264_recovery(true);
+    let mut plain = Reassembler::new(timing());
+    for (r, t) in [(&mut near, short), (&mut plain, timing())] {
+        r.set_present_first(true);
+        let now = Instant::now();
+        feed(r, &packets(0, true, 300, 0), now);
+        feed(r, &packets(1, false, 300, 0)[..1], now);
+        feed(r, &packets(2, false, 300, 0), now);
+        let first = now + t.reorder_window();
+        let out = drain(r, first);
+        assert_eq!(requests(&out).len(), 1);
+        assert!(!out.iter().any(|a| matches!(a, Assembled::Recover(_))));
+        // The second round, not a give-up.
+        let out = drain(r, first + t.resend_timeout());
+        assert_eq!(requests(&out).len(), 1);
+        assert_eq!(r.stats().frames_given_up, 0);
+    }
+}
+
 /// A recovery frame that arrives whole while a frame before it is
 /// still missing pieces ends the wait at once, as a keyframe would,
 /// when it skips every frame from the missing one on.

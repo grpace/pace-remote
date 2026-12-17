@@ -326,7 +326,14 @@ The viewer shows the newest complete frame at once, with no jitter buffer.
    only some decoders take: each viewer decodes a probe stream with a loss in it, says in
    `hello` whether its decoder took it, and a viewer whose decoder did not is answered with
    a keyframe. A viewer that lost several frames whole, as in an outage, asks at its first
-   resend round too, ahead of the resends. From the request until the answer is queued, the
+   resend round too, ahead of the resends. So does a viewer whose picture preset puts
+   motion first (Games, Smooth Motion, Balanced on a screen that shows 120), for any loss
+   parity cannot mend, where a resend would take more than two frames to come, and that
+   round is its only one (`Reassembler::set_present_first`): a frame sent again a round
+   trip later is a picture shown late, and a second round another round trip, where the
+   recovery frame is the present. At a 40 ms round trip with 5% loss the worst frame took
+   57 ms to cross against 107 to 111
+   ([performance.md](performance.md#findings), finding 20). From the request until the answer is queued, the
    host sends that viewer nothing the answer skips: what waits for it is dropped, the frame
    being sent stops, and skipped frames are not sent again. One recovery frame answers every
    viewer that asked ([protocol.md, 7.5](protocol.md#75-receiving-hold-back-give-up-and-recovery)).

@@ -853,6 +853,14 @@ machine, a shaped link (`pace-relay`) and an X server's framebuffer.
   a few milliseconds; nor with a GPU's encoder, three runs a row, or
   beside Sunshine and Moonlight. To check: the host's log says "pacing
   each frame gently", and `PACE_RATE_TRACE=FILE` shows `gentle=` each tick.
+- **The present first after a loss** (`Reassembler::set_present_first`,
+  the Games and Smooth Motion presets, Balanced at 120): run with the
+  desktop viewer and OpenH264's recovery frames through `pace-relay`
+  (`scripts/measure.sh --picture games --relay "rate=20000 delay=20
+  loss=5"`). Not with NVENC's or VideoToolbox's recovery frames, a host
+  that has only keyframes (VA-API, AMF, Media Foundation), the phone
+  apps, or beside Sunshine and Moonlight (`scripts/versus.sh` runs the
+  default preset).
 - **An encoder that can't keep up** (`rate::host`): run with OpenH264 on
   Linux, the host on four slow cores beside four busy loops. Not with a
   GPU's encoder beside a game on any system, nor on a Windows or a Mac

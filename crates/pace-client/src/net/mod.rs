@@ -808,17 +808,8 @@ async fn stream(
             audio,
             gamepads,
             monitors,
-            takes,
             ..
         }) => {
-            // What this host takes of what came after 0.1.0: a host of
-            // 0.1.0 ends a session on a message it does not know.
-            shared.takes_preset.store(
-                takes.contains(&pace_protocol::control::Takes::Preset),
-                Ordering::Relaxed,
-            );
-            shared.display.locked().takes_view =
-                takes.contains(&pace_protocol::control::Takes::View);
             // The host's words: shown nowhere with a line break or escape.
             let name = pace_protocol::text::shown(&name).into_owned();
             let encoder = pace_protocol::text::shown(&encoder).into_owned();
@@ -929,7 +920,7 @@ async fn stream(
     *shared.to_host.locked() = Some(ctl_tx.clone());
     // A preset chosen since `Hello` was said: said now.
     if shared.preset_now() != preset {
-        shared.tell_preset(true);
+        shared.tell_preset();
     }
     shared.mic.connected(conn.clone(), ctl_tx.clone());
     // A session opened behind another, or hidden while it reconnected.

@@ -38,35 +38,6 @@ fn known_codecs<'de, D: serde::Deserializer<'de>>(deserializer: D) -> Result<Vec
         .collect())
 }
 
-/// A viewer-to-host message that came after version 3's first release
-/// (0.1.0), which a host names in `Welcome::takes` when it takes it. A
-/// viewer sends it to no other host: one that does not know it ends the
-/// session (docs/protocol.md, section 13).
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
-#[serde(rename_all = "snake_case")]
-pub enum Takes {
-    /// `Control::Preset`: a picture preset chosen mid-session.
-    Preset,
-    /// `Control::View`: the window or tab the picture is drawn in.
-    View,
-}
-
-impl Takes {
-    /// Every message this build's host takes, for its `Welcome`.
-    pub const ALL: [Self; 2] = [Self::Preset, Self::View];
-}
-
-/// Reads the names of what a host takes, skipping the ones this build does
-/// not know: a message added later must not end the session of a viewer
-/// that has never heard of it.
-fn known_takes<'de, D: serde::Deserializer<'de>>(deserializer: D) -> Result<Vec<Takes>, D::Error> {
-    let names = Vec::<serde_json::Value>::deserialize(deserializer)?;
-    Ok(names
-        .into_iter()
-        .filter_map(|name| serde_json::from_value(name).ok())
-        .collect())
-}
-
 /// How finely color is sampled. 4:2:0 keeps one color sample per 2x2
 /// pixels, which smears colored text; 4:4:4 keeps one per pixel and costs
 /// more bits and a decoder that can take it.
@@ -349,17 +320,6 @@ pub enum Control {
         /// The host's monitors and which the picture shows. The host takes
         /// `ChooseMonitor` from then on.
         monitors: crate::monitor::Monitors,
-        /// The viewer-to-host messages this host takes that came after
-        /// version 3's first release (`Takes`). A viewer sends one only to
-        /// a host that lists it: a host of 0.1.0 leaves the list out, and
-        /// would end the session on a message it does not know. Names this
-        /// viewer does not know are skipped.
-        #[serde(
-            default,
-            skip_serializing_if = "Vec::is_empty",
-            deserialize_with = "known_takes"
-        )]
-        takes: Vec<Takes>,
     },
     /// Viewer to host: a frame was lost, send a keyframe.
     RequestKeyframe,
@@ -394,9 +354,7 @@ pub enum Control {
     /// Viewer to host: the window or tab the picture is drawn in changed
     /// size: the new `Hello::view`, in physical pixels. A host that scales
     /// fits its picture within it from now on, as for `Display`. Sent once
-    /// the size has held still a moment, not at every step of a drag, and
-    /// only to a host whose `Welcome::takes` lists it; another hears the
-    /// size in the next connection's `Hello`, and ignores it there.
+    /// the size has held still a moment, not at every step of a drag.
     View {
         width: u32,
         height: u32,
@@ -444,8 +402,7 @@ pub enum Control {
     /// `Hello::gives_up` from now on. The session goes on: the host steers
     /// this viewer to them, and where the picture's size or frame rate
     /// changes with them, changes its encoder at the next keyframe, as for
-    /// `Display`. Sent only to a host whose `Welcome::takes` lists it; to
-    /// another, the viewer connects again with the new `Hello`.
+    /// `Display`.
     Preset {
         max_fps: u32,
         bitrate_kbps: u32,
@@ -1968,7 +1925,6 @@ mod tests {
                 withheld: None,
                 only_screen: false,
             },
-            takes: vec![Takes::View],
         };
         let bytes = msg.encode();
         let len = Control::body_len(bytes[..4].try_into().unwrap()).unwrap();

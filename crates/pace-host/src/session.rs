@@ -603,9 +603,6 @@ async fn serve(
             // A single monitor, or a Wayland portal's choice, simply leaves
             // nothing to choose. A guest of one monitor hears of no other.
             monitors: picture.monitors_for(viewer, &monitors),
-            // The messages that came after 0.1.0 it takes: a viewer sends
-            // them to no host that leaves them out.
-            takes: pace_protocol::control::Takes::ALL.to_vec(),
         },
     )
     .await?;

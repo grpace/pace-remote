@@ -185,10 +185,6 @@ fn control_messages() -> Vec<Control> {
                 rumble: true,
             }),
             monitors: monitors(),
-            takes: vec![
-                pace_protocol::control::Takes::Preset,
-                pace_protocol::control::Takes::View,
-            ],
         },
         Control::RequestKeyframe,
         Control::Upcoming(pace_protocol::control::Upcoming {

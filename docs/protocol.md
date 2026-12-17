@@ -429,7 +429,7 @@ screen sharing, in a dialog on its screen, first sends `asking_owner`
 | `bitrate_kbps` | u32 | yes | Requested video bitrate in kilobits per second; 0 lets the host choose |
 | `display` | `[u32, u32]` | no | `[width, height]` in physical pixels: the largest picture the viewer shows at one stream pixel per screen pixel. Absent means no limit: the host sends its own size. A viewer whose screen changes size later sends `display` (section 5.2) |
 | `scale` | u32 | no | The viewer's display scale in percent: how many of its physical pixels make one of the points its system lays text out in, times 100 (`200` on a display that doubles everything). A host that makes a screen for this viewer (section 5.6, `"fitted"`) gives it this scale where its system can. Absent means 100 |
-| `view` | `[u32, u32]` | no | `[width, height]` in physical pixels: the largest the viewer draws the picture now, the window or tab it is shown in, where that is smaller than `display`. A host that scales sends no more than fits in it either, so a picture is not made large only to be drawn smaller; a screen it makes for this viewer (`"fitted"`) is still `display`'s size. Absent means all of `display`. A viewer whose window or tab changes size later sends `view` (section 5.2) to a host whose `welcome` lists it in `takes`. A host of 0.1.0 ignores this field, as it does any field it does not know |
+| `view` | `[u32, u32]` | no | `[width, height]` in physical pixels: the largest the viewer draws the picture now, the window or tab it is shown in, where that is smaller than `display`. A host that scales sends no more than fits in it either, so a picture is not made large only to be drawn smaller; a screen it makes for this viewer (`"fitted"`) is still `display`'s size. Absent means all of `display`. A viewer whose window or tab changes size later sends `view` (section 5.2) |
 | `audio` | bool | no | Whether the viewer wants the host's sound. Absent means false |
 | `gamepads` | object | no | `{"rumble": bool}`: the viewer can send game controller events (section 6.1), and plays rumble if `rumble`. Absent means it sends none |
 | `scaled_hevc` | bool | no | Whether HEVC from a host that scales its picture shows on the viewer's decoder. Absent means false. A host that scales may put H.264 first for a viewer that leaves it false (below) |
@@ -461,7 +461,6 @@ screen sharing, in a dialog on its screen, first sends `asking_owner`
 | `os` | string | yes | The host's operating system as Rust names it: `linux`, `windows`, `macos` |
 | `gamepads` | controller answer | no | The answer to `Hello.gamepads`: `{"on": {"slots": u8, "rumble": bool}}`, controller events are welcome in slots below `slots` (4 from this host) and `rumble` messages follow if `rumble`; or `{"off": "<why, for the user>"}`. Absent when the viewer did not offer. A viewer must send no controller event unless it is `on` (section 6.1) |
 | `monitors` | monitor list | yes | The host's monitors and what the picture shows (section 5.6). The host takes `choose_monitor` |
-| `takes` | array of string | no | The viewer-to-host messages this host takes that came after version 3's first release (0.1.0): `"preset"` and `"view"` (section 5.2). A viewer sends either only to a host that lists it; absent means none, as from a host of 0.1.0, which would end the session on a message it does not know (section 13). A viewer skips names it does not know |
 
 A viewer must end the session if `Welcome` names a codec and chroma it
 did not offer. Video datagrams may start as soon as `Welcome` is sent;
@@ -713,12 +712,12 @@ On the control stream of a viewing session.
 | `microphone_state` | Host to viewer | `on` bool, `why` string (optional) | The answer to `microphone`: whether the host now plays what arrives into a microphone of its own, and if not, why (a host with no virtual microphone, one already in use, a guest, a setting) |
 | `asking_owner` | Host to viewer | `reason` string | Between `hello` and `welcome`: the host's owner is being asked, in a dialog on its screen, to allow screen sharing. `reason` says so for a person. The viewer keeps waiting for `welcome` or `bye`. A host sends it at most once a session, and gives up after two minutes with `bye` |
 | `display` | Viewer to host | `width` u32, `height` u32, `scale` u32 (optional) | The viewer's screen changed size mid-session (a phone turned, a tablet moved to an external display): the new `Hello.display`, in physical pixels, and the new `Hello.scale` (absent means 100). A host that scales fits its picture within it, restarting its encoder with a keyframe if the size changes (section 4.3); one that does not keeps its size. A host showing a screen it made for this viewer (`"fitted"`, section 5.6) makes it this size. Sent only when the size or the scale changed |
-| `view` | Viewer to host | `width` u32, `height` u32 | The window or tab the picture is drawn in changed size: the new `Hello.view`, in physical pixels. A host that scales fits its picture within it and `display` both from now on, changing its encoder at the next keyframe if the size changes. Sent only to a host whose `welcome` lists `"view"` in `takes`, once the size has held still a moment (half a second in this viewer), never at each step of a drag, and only when it changed. This host fits within it widened by the steps its picture sizes take (16 pixels across, 8 down), so a window that follows the picture's size and says it back does not shrink the picture a step at a time |
+| `view` | Viewer to host | `width` u32, `height` u32 | The window or tab the picture is drawn in changed size: the new `Hello.view`, in physical pixels. A host that scales fits its picture within it and `display` both from now on, changing its encoder at the next keyframe if the size changes. Sent once the size has held still a moment (half a second in this viewer), never at each step of a drag, and only when it changed. This host fits within it widened by the steps its picture sizes take (16 pixels across, 8 down), so a window that follows the picture's size and says it back does not shrink the picture a step at a time |
 | `privacy` | Viewer to host | `on` bool | Blank the host's own monitors from now on, or show them again (section 5.6, "The privacy screen"). The host answers with `monitors` |
 | `one_screen` | Viewer to host | `on` bool, `sized` bool (absent: false) | One Screen on or off: the host's desktop keeps just the screen shown, and with `sized` switches it to the mode nearest the viewer's shape (section 5.6, "One Screen"). The host answers with `monitors` |
 | `join` | Viewer to host | `how` string: `main` or `beside` | A screen made for this viewer joins the host's desktop this way from now on, at once if there is one (section 5.6, "How a made screen joins the desktop"). The host answers with `monitors` |
 | `metered` | Viewer to host | `metered` bool | The viewer's link started or stopped costing money by the byte (a phone that moved from Wi-Fi to cellular): the new `Hello.metered`. Sent only when it changed |
-| `preset` | Viewer to host | `max_fps` u32, `bitrate_kbps` u32, `gives_up` string (optional) | The person chose another picture preset: the new `Hello.max_fps`, `Hello.bitrate_kbps` and `Hello.gives_up` (absent means `frame_rate`), in force from now on. The session goes on: the host steers this viewer to them as if it had said them in `hello`, and where the picture's size or frame rate changes with them (above 60 frames a second the picture is held to a 1080p-class size), it changes its encoder at the next keyframe, as for `display`. A preset that saves data says so with `metered` beside it. Sent only to a host whose `welcome` lists `"preset"` in `takes`; to another (a host of 0.1.0) the viewer closes the connection as `viewer reconnecting` and connects again at once with the new `hello`, as 0.1.0 did for every preset |
+| `preset` | Viewer to host | `max_fps` u32, `bitrate_kbps` u32, `gives_up` string (optional) | The person chose another picture preset: the new `Hello.max_fps`, `Hello.bitrate_kbps` and `Hello.gives_up` (absent means `frame_rate`), in force from now on. The session goes on: the host steers this viewer to them as if it had said them in `hello`, and where the picture's size or frame rate changes with them (above 60 frames a second the picture is held to a 1080p-class size), it changes its encoder at the next keyframe, as for `display`. A preset that saves data says so with `metered` beside it |
 | `choose_monitor` | Viewer to host | `show` shown | Show this from now on: one monitor, all of them, or a screen made at the viewer's size (section 5.6) |
 | `looking` | Viewer to host | `part` `[u16; 4]` or null | From an agent's session (`Hello.agent`) only, with each screenshot: the part of the picture the agent is looking at, as `[x0, y0, x1, y1]`, each a fraction from 0 to 65535 as pointer positions travel, or null for all of it. The host outlines that part on its own screen. A host ignores it from a person's viewer |
 | `stream_hidden` | Viewer to host | `hidden` bool | The viewer's picture went off its screen (a screen open behind another) or came back. Hidden, it is sent no video and neither holds the capture nor counts in what the encoder is set to; shown again, it starts from a keyframe of the screen as it is then |
@@ -4317,30 +4316,9 @@ names they know:
 - On a sharing stream, an unknown message ends that stream or the
   sharing channel, not the session.
 
-So a new message or a new value of an enumerated field needs a new
-protocol version, or a negotiation that keeps it from reaching a peer
-that predates it (as `codecs_444` keeps 4:4:4 from a viewer that did not
-list it). A new optional field does not.
+So a new message or a new value of an enumerated field needs peers on a matching build (or a new protocol version). A new optional field does not.
 
-**Added since 0.1.0, within version 3:**
-
-- `hello`'s `view`: an optional field, which a host of 0.1.0 ignores.
-- `welcome`'s `takes`: an optional field, which a viewer of 0.1.0
-  ignores. It is the negotiation for the two messages below: a viewer
-  sends each only to a host that lists it, and a viewer reads only the
-  names it knows, so a later message is added to the list the same way.
-- `preset` and `view`, viewer to host, sent only to a host whose `takes`
-  names them. Without it, a new preset reconnects with the new `hello`,
-  as in 0.1.0, and a new window size waits for the next `hello`.
-
-No message added since 0.1.0 goes from host to viewer. So a viewer of
-0.1.0 opens a host of this one, and a viewer of this one opens a host of
-0.1.0, each session working as between two of 0.1.0, with what the newer
-end does on its own (a host keeping its encoder for a monitor of the same
-size, a viewer hiding a picture nobody sees with `stream_hidden`, which
-0.1.0 has) on top.
-
-**What a version promises, from 0.1.0 on:**
+**What a version says:**
 
 - **Within a version**, a change only adds what the rules above let an
   older peer ignore or never receive: an optional field, or a message or

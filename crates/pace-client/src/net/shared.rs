@@ -215,9 +215,6 @@ pub struct Shared {
     /// The most frames a second the host sends, where its `Welcome` said
     /// fewer than were asked; 0 where it did not.
     pub fps_most: std::sync::atomic::AtomicU32,
-    /// The connected host takes `Control::Preset` (`Welcome::takes`). A
-    /// host of 0.1.0 does not, and hears a new preset by a reconnect.
-    pub takes_preset: std::sync::atomic::AtomicBool,
     /// The app's game controllers.
     pub gamepads: crate::gamepad::Hub,
     /// The screen's size as the app last gave it, and the way to tell the
@@ -334,10 +331,8 @@ impl Shared {
     /// Tells the connected host what the preset in use asks, mid-session
     /// (`Control::Preset`), with the link's word beside it when the preset
     /// saves data. The session goes on; while it is reconnecting, the next
-    /// `Hello` says it. A host that does not take `Preset` (one of 0.1.0)
-    /// hears it as 0.1.0 did, by connecting again at once with the new
-    /// `Hello`, when `redial`; otherwise at the next connection.
-    pub fn tell_preset(&self, redial: bool) {
+    /// `Hello` says it.
+    pub fn tell_preset(&self) {
         use std::sync::atomic::Ordering;
         let (fps, kbps, screen) = *self.device_ask.locked();
         let ask = self.preset_now().ask(fps, kbps, screen);
@@ -359,14 +354,6 @@ impl Shared {
         let Some(tx) = self.to_host.locked().clone().filter(|tx| !tx.is_closed()) else {
             return;
         };
-        if !self.takes_preset.load(Ordering::Relaxed) {
-            // Kept for the session's wait if it is not waiting yet (the
-            // preset was chosen as it connected).
-            if redial {
-                self.redial.notify_one();
-            }
-            return;
-        }
         let message = Control::Preset {
             max_fps: ask.max_fps,
             bitrate_kbps: ask.bitrate_kbps,
@@ -736,10 +723,6 @@ pub struct DisplayState {
     /// The view this connection's host was last told (`Hello::view`, or
     /// `Control::View` since).
     pub view_told: Option<[u32; 2]>,
-    /// This connection's host takes `Control::View` (`Welcome::takes`). A
-    /// host of 0.1.0 does not: it hears the view only in the next
-    /// connection's `Hello`, and ignores it there.
-    pub takes_view: bool,
     /// This connection's control queue.
     pub to_host: Option<mpsc::Sender<Control>>,
 }
@@ -758,7 +741,7 @@ impl DisplayState {
         else {
             return;
         };
-        if !self.takes_view || self.view_told == Some(view) || since.elapsed() < VIEW_SETTLES {
+        if self.view_told == Some(view) || since.elapsed() < VIEW_SETTLES {
             return;
         }
         let [width, height] = view;

@@ -883,8 +883,16 @@ machine, a shaped link (`pace-relay`) and an X server's framebuffer.
   `encoder_used` names NVENC, and the numbers stand beside
   [performance.md](performance.md#one-machine-over-loopback)'s table),
   `pace doctor bench --display :55 --encoder nvenc --codec h264` and
-  `--codec hevc`, and `pace doctor bench --encoder nvenc` on the Windows
-  PC.
+  `--codec hevc`. The Windows half has run: on an RTX 3080 (Windows 11,
+  driver 610.88) NVENC H.264, HEVC and HEVC 4:4:4 and Media Foundation
+  H.264 and HEVC opened with no refusal logged, encode times level with
+  the earlier bench (NVENC HEVC 1440p p50 2.6 ms), and a live stream over
+  a tailnet recovered from 5% loss without a keyframe on NVENC and Media
+  Foundation (the desktop was in use, so the viewer was on Linux and
+  measured no timecode; NVIDIA's encoder declines Media Foundation's
+  real-time hint, at debug level, harmlessly). Still to run there: a
+  visible viewer with `--vsync` on a 120 Hz monitor, and NVENC's open
+  failures (session limit, driver) as worded.
 - **Input repeats** (kind 12, `InputSplitter`, `InputMerge`) **and a
   small frame's parity sent 2 ms after it:** one run each through
   `pace-relay` with OpenH264 on a loaded machine

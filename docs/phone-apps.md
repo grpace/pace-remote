@@ -199,6 +199,7 @@ Debug builds read these launch arguments:
 | `-PaceExternalDisplay YES` | Stands in for a plugged-in display |
 | `-PaceInterfaceOrientation landscape`, `-PaceOrientationDelay 20` | Turns the app, after that many seconds if given (read in every build) |
 | `-PaceNoTailnet YES` | Behaves as if Tailscale were off |
+| `paceremote://debug/tailscale?press=sign-in` (a link, opened with `agent-device open com.paceremote.app URL`) | Opens Settings, Tailscale and presses that button two seconds later, for a rig that cannot tap |
 | `-PaceGuestAs Sam` | Opens a `paceremote://guest/…` link at once as a guest named Sam, without the Join as a Guest form, for a rig that cannot type |
 | `-PaceMeteredPath YES` | Stands in for a metered path |
 | `-PaceSmoothPresent YES` or `NO` | Paces pictures to the display's refresh, or not, whatever the preset, to compare |

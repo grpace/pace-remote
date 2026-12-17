@@ -99,6 +99,19 @@ struct WindowRoot: View {
         .onOpenURL { url in
             model.windowTouched(workspace.id)
             page = .fleet
+            #if DEBUG
+                // `paceremote://debug/tailscale?press=sign-in` opens Settings,
+                // Tailscale and presses that button, for a rig that cannot tap.
+                if url.host == "debug", url.path == "/tailscale" {
+                    model.start(.tailscale)
+                    if let press = URLComponents(url: url, resolvingAgainstBaseURL: false)?
+                        .queryItems?.first(where: { $0.name == "press" })?.value
+                    {
+                        DispatchQueue.main.asyncAfter(deadline: .now() + 2) { model.sheet?.press(press) }
+                    }
+                    return
+                }
+            #endif
             // An admin device's join QR scanned from the system Camera app:
             // open the Join a Fleet confirmation sheet pre-filled.
             if let code = pairLinkIn(text: url.absoluteString) {

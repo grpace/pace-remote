@@ -119,7 +119,7 @@ pub use open::{
     Fold, LaptopSplit, OpenItem, OpenKind, OpenSet, OpenView, OpenWords, Opened, PanelKind,
     laptop_split, on_external_says, open_words,
 };
-pub use pacing::{MOST_HELD_FRAMES, Pacer, PresentPacer};
+pub use pacing::{MOST_HELD_FRAMES, Pacer, PresentPacer, pacing_clock_ns};
 pub use phone_video::{RecoveryProbe, recovery_probes};
 pub use picture_state::{PictureCause, PictureState, state_cue_ms};
 pub use preset::{PicturePreset, PresetInfo, picture_presets};

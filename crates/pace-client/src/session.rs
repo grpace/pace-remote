@@ -1470,8 +1470,15 @@ impl Session {
     /// for the presets that favor motion, the ones that give up the
     /// picture's size first (Games, Smooth Motion, and Balanced above 60
     /// frames a second). Asked again when the preset changes.
+    /// `PACE_SMOOTH_PRESENT=0` or `1` says so instead of the preset, to
+    /// compare the two (the phones' debug builds set it from a launch
+    /// argument).
     pub fn smooth_presents(&self) -> bool {
-        self.shared.present_first()
+        match std::env::var("PACE_SMOOTH_PRESENT").as_deref() {
+            Ok("0") => false,
+            Ok("1") => true,
+            _ => self.shared.present_first(),
+        }
     }
 
     /// Chooses the picture preset for this computer: remembered for it,

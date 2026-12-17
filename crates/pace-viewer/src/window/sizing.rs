@@ -228,15 +228,9 @@ impl View<'_> {
 
     /// Whether pictures wait for their refresh (`pace_client::Pacer`): only
     /// in a window that waits for the display's refresh, with a known
-    /// refresh, and a preset that favors motion. `PACE_SMOOTH_PRESENT=0`
-    /// or `1` says so instead of the preset, to compare the two.
+    /// refresh, and a preset that favors motion.
     fn pace(&mut self) {
-        let wanted = match std::env::var("PACE_SMOOTH_PRESENT").as_deref() {
-            Ok("0") => false,
-            Ok("1") => true,
-            _ => self.session.smooth_presents(),
-        };
-        let paced = self.args.vsync && self.refresh_ns > 0 && wanted;
+        let paced = self.args.vsync && self.refresh_ns > 0 && self.session.smooth_presents();
         if paced != self.paced {
             self.paced = paced;
             tracing::info!(

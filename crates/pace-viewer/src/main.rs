@@ -362,12 +362,7 @@ pub struct Decoded {
     pub due_ns: i64,
 }
 
-/// The pacer's clock: nanoseconds since the viewer's first use of it.
-pub fn pacing_ns() -> i64 {
-    static START: std::sync::LazyLock<std::time::Instant> =
-        std::sync::LazyLock::new(std::time::Instant::now);
-    START.elapsed().as_nanos() as i64
-}
+pub use pace_client::pacing_clock_ns as pacing_ns;
 
 /// The most decoded pictures waiting for their refresh: one showing soon,
 /// one behind it, and the newest. Past that the oldest is dropped.

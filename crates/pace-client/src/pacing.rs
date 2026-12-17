@@ -13,7 +13,8 @@
 //!   arrivals are matched to an even clock, and the hold is about twice
 //!   their mean distance from it, so a clean link (loopback, a cable) is
 //!   held about nothing and a Wi-Fi link half a frame to a frame and a
-//!   half. Never more than [`MOST_HELD_FRAMES`]: a picture that would wait
+//!   half, and never more than 25 ms. A picture never waits more than
+//!   [`MOST_HELD_FRAMES`] frames (34 ms at most): one that would wait
 //!   longer replaces the one before it instead, so a burst after a stall
 //!   costs frames, never latency.
 //! - **Which refresh** comes from the display's own clock where the
@@ -24,6 +25,8 @@
 //!   picture to each refresh.
 //! - **A late picture** is shown at once, and a picture that need not wait
 //!   is too: with the pacer on, a clean link presents exactly as without.
+//!   So is every picture while they come faster than the refresh the
+//!   platform paces to (a display link held at 30 while 40 come).
 //!
 //! It is on for the presets that favor motion (Games, Smooth Motion, and
 //! Balanced above 60 frames a second: those that give up the picture's
@@ -46,6 +49,11 @@ use pace_network::lock::Locked;
 pub const MOST_HELD_FRAMES: f64 = 2.0;
 /// The most the hold aims at, in frames, however bad the jitter.
 const MOST_HOLD_FRAMES: f64 = 1.5;
+/// Nor, at a low frame rate, more than this long: a 30 frames a second
+/// stream on a bad link would otherwise wait 50 ms.
+const MOST_HOLD_NS: f64 = 25_000_000.0;
+/// Nor does a picture wait longer than this.
+const MOST_HELD_NS: f64 = 34_000_000.0;
 /// How far each arrival moves the even clock toward it: slow enough that
 /// jitter does not move it, fast enough to follow the host's own clock.
 const CLOCK_FOLLOWS: f64 = 1.0 / 16.0;
@@ -65,6 +73,13 @@ const GAP_FRAMES: f64 = 3.0;
 /// How many of the latest times between pictures the interval is the
 /// median of.
 const GAPS: usize = 31;
+
+/// A clock for the pacer on a desktop: nanoseconds since its first use.
+pub fn pacing_clock_ns() -> i64 {
+    static START: std::sync::LazyLock<std::time::Instant> =
+        std::sync::LazyLock::new(std::time::Instant::now);
+    START.elapsed().as_nanos() as i64
+}
 
 /// The display's refresh, as the platform last said it.
 #[derive(Debug, Clone, Copy)]
@@ -179,7 +194,7 @@ impl Pacer {
         let frame = self.frame();
         let hold = (HOLD_PER_JITTER * self.jitter - JITTER_FLOOR_NS).max(0.0);
         if frame > 0.0 {
-            hold.min(MOST_HOLD_FRAMES * frame)
+            hold.min(MOST_HOLD_FRAMES * frame).min(MOST_HOLD_NS)
         } else {
             0.0
         }
@@ -229,6 +244,15 @@ impl Pacer {
             return now;
         }
         let interval = self.frame();
+        if self.refresh.is_some_and(|r| interval < 0.9 * r.period) {
+            // Pictures come faster than the refresh that paces them (a
+            // display link held at 30 while 40 come): each is shown at
+            // once, the newest winning, as a picture held for a refresh
+            // would only be dropped.
+            self.even = a;
+            self.last_due = Some(a);
+            return now;
+        }
         // Where an even clock says this picture would have come, and how
         // far it is from that.
         let mut expected = self.even + interval;
@@ -242,7 +266,7 @@ impl Pacer {
         self.even = expected + CLOCK_FOLLOWS * off;
         self.jitter += (off.abs() - self.jitter) * JITTER_FOLLOWS;
         let hold = self.hold();
-        let most = a + MOST_HELD_FRAMES * interval;
+        let most = a + (MOST_HELD_FRAMES * interval).min(MOST_HELD_NS);
         // Due a hold after the even clock, never before it came, never
         // later than the most a picture waits.
         let mut due = (self.even + hold).clamp(a, most);
@@ -270,7 +294,14 @@ impl Pacer {
         let next = refresh.nearest(last + step * refresh.period);
         let near = (next - own).abs() <= 1.5 * refresh.period;
         if near && next >= a && next <= most {
-            next
+            return next;
+        }
+        // Never on the last picture's refresh while the next one is in
+        // reach: the last would never be seen. The frame rate changed (the
+        // host stepped down or up), and the interval has yet to follow.
+        let after_last = refresh.nearest(last) + refresh.period;
+        if own < after_last && after_last <= most {
+            after_last
         } else {
             own
         }

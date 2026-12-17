@@ -149,6 +149,14 @@ const STALL: Duration = Duration::from_millis(500);
 /// producing nothing: in its log and to each viewer.
 const NO_PICTURE: Duration = Duration::from_secs(3);
 
+/// Delay before sending the parity fragment of a tiny (1- or 2-data-packet)
+/// frame. Without it, QUIC packs data and parity into one 1200-byte UDP
+/// packet, so losing that packet kills both and leaves FEC useless on small
+/// frames; 2 ms also separates them across short burst drops while adding
+/// 0 ms to clean frames (which complete on data alone) and staying below
+/// `TRAIN_MIN_DATAGRAMS` (4) so bandwidth estimates never see the gap.
+const SMALL_PARITY_GAP: Duration = Duration::from_millis(2);
+
 /// A connection let in to view, whichever way it came: a device's of the
 /// fleet or a guest's app, or a guest's browser (`pace_network::web`).
 pub struct Viewing {
@@ -736,12 +744,44 @@ async fn serve(
             // recovery frame skipping from the first frame the outage may
             // have taken (`Viewer::stale_after_quiet`).
             let mut quiet = QuietWatch::default();
+            // Deferred single parity packet for a tiny (1- or 2-data-packet)
+            // frame so QUIC sends it in its own UDP packet 2 ms later.
+            let mut deferred: Option<(Instant, pace_protocol::video::FrameMeta, Bytes)> = None;
             loop {
+                let deferred_due = deferred.as_ref().map(|(at, _, _)| *at);
                 let cut = tokio::select! {
                     biased;
                     Some(req) = resend_rx.recv() => {
                         window.resent +=
                             resend(conn, picture, viewer, &req, &mut pacer, &mut again).await?;
+                        continue;
+                    }
+                    () = async {
+                        match deferred_due {
+                            Some(at) => tokio::time::sleep_until(at.into()).await,
+                            None => std::future::pending().await,
+                        }
+                    } => {
+                        if let Some((_, meta, packet)) = deferred.take() {
+                            let down = || link.down(conn.rtt());
+                            let stale = || viewer.recovering.stale(&meta);
+                            if pacer.admit(conn, knobs, packet.len(), down, stale).await
+                                == Admitted::Go
+                            {
+                                match conn.send_datagram_wait(packet.clone()).await {
+                                    Ok(()) => {
+                                        link.sent();
+                                        knobs
+                                            .sent_bytes
+                                            .fetch_add(packet.len() as u64, Ordering::Relaxed);
+                                    }
+                                    Err(quinn::SendDatagramError::TooLarge) => {
+                                        viewer.note_datagram_size();
+                                    }
+                                    Err(e) => return Err(e.into()),
+                                }
+                            }
+                        }
                         continue;
                     }
                     cut = viewer.next(picture) => cut,
@@ -758,6 +798,26 @@ async fn serve(
                         continue;
                     }
                 };
+                // Flush any still-pending parity from the previous frame
+                // before sending the new one (different frames, so coalescing
+                // with the next frame's data does not pair data with its own
+                // parity).
+                if let Some((_, meta, packet)) = deferred.take()
+                    && !viewer.recovering.stale(&meta)
+                {
+                    match conn.send_datagram_wait(packet.clone()).await {
+                        Ok(()) => {
+                            link.sent();
+                            knobs
+                                .sent_bytes
+                                .fetch_add(packet.len() as u64, Ordering::Relaxed);
+                        }
+                        Err(quinn::SendDatagramError::TooLarge) => {
+                            viewer.note_datagram_size();
+                        }
+                        Err(e) => return Err(e.into()),
+                    }
+                }
                 let started = Instant::now();
                 // Time the frame spent waiting after it was cut: a backlog
                 // in the host, which the steering task reads.
@@ -768,11 +828,17 @@ async fn serve(
                     Ordering::Relaxed,
                 );
                 // Every data fragment, and this viewer's share of the
-                // parity the frame was cut with.
+                // parity the frame was cut with. For tiny frames (1 or 2
+                // data packets with 1 parity packet), defer the parity
+                // fragment by `SMALL_PARITY_GAP` so QUIC never coalesces it
+                // into the same UDP packet as the data.
                 let parity = knobs.parity.load(Ordering::Relaxed).min(100) as u8;
+                let parity_avail = cut.packets.len().saturating_sub(cut.count);
+                let mine = pace_protocol::video::parity_count(cut.count, parity).min(parity_avail);
+                let defer_parity = cut.count <= 2 && mine == 1;
                 let mut whole = true;
                 quiet.started(cut.meta.frame);
-                for packet in cut.share(parity) {
+                for packet in cut.share(if defer_parity { 0 } else { parity }) {
                     if let Some(from) = quiet.check(&rate) {
                         viewer.stale_after_quiet(picture, from);
                     }
@@ -831,6 +897,13 @@ async fn serve(
                         window.resent +=
                             resend(conn, picture, viewer, &req, &mut pacer, &mut again).await?;
                     }
+                }
+                if whole && defer_parity {
+                    deferred = Some((
+                        Instant::now() + SMALL_PARITY_GAP,
+                        cut.meta,
+                        cut.packets[cut.packets.len() - 1].clone(),
+                    ));
                 }
                 if cut.meta.keyframe {
                     viewer.keys.left(whole.then(|| conn.rtt()));

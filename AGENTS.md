@@ -161,6 +161,8 @@ people are in `CONTRIBUTING.md`.
   - **A test that gets in the way of a change is deleted,** not
     maintained, unless it is one of the must-haves above.
   - `scripts/ci.sh --quick` before a commit; the full run before a merge.
+    A push runs the quick checks itself and stops if one fails
+    (`.githooks/pre-push`).
 - **Every feature on every platform.** Pace Remote is one product on
   Linux, Windows, macOS, the iPhone and iPad, and Android. A feature is built for
   each of them in the same piece of work, in every role the platform has
@@ -297,10 +299,8 @@ And keep tests off what is live on the machine you work on:
   with null sinks, never the live one.
 - **Other people's processes.** Other agents and people may be running the
   same programs on the machine. Stop only processes you started, by the PID
-  you recorded (`setsid … & echo $!` records setsid's, not the child's).
-  Never `pkill`, `killall` or kill by name, and never `pgrep -f` or
-  `pkill -f` with a pattern from your own command line: it matches your
-  own shell.
+  you recorded (`setsid … & echo $!` records setsid's, not the child's),
+  never by name.
 
 ## 8. Deliberately Missing
 

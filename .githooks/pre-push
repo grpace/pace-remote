@@ -1,0 +1,37 @@
+#!/usr/bin/env bash
+# Runs the quick checks (scripts/ci.sh --quick) before a push, and refuses
+# the push when one fails. The push hangs on this script's exit code, so a
+# pipeline cannot hide a failure the way `scripts/ci.sh --quick | tail &&
+# git push` does: there `tail` succeeds whatever the checks said.
+#
+# git runs it where a hook calls it: scripts/install-hooks.sh installs one
+# that does, and so does a core.hooksPath of `.githooks`.
+#
+# To push without the checks, on purpose (they were just run on this very
+# tree, or the push is of something they do not cover):
+#   PACE_SKIP_CI=1 git push origin BRANCH
+set -euo pipefail
+
+if [ -n "${PACE_SKIP_CI:-}" ]; then
+  echo "pre-push: PACE_SKIP_CI is set, the quick checks were not run." >&2
+  exit 0
+fi
+
+# git names what is pushed on stdin: local ref, local hash, remote ref,
+# remote hash. A push that only deletes (a local hash of all zeros), or
+# sends nothing, has no tree to check.
+sends=0
+while read -r _ local_hash _; do
+  case "$local_hash" in
+    *[!0]*) sends=1 ;;
+  esac
+done
+[ "$sends" = 1 ] || exit 0
+
+top="$(git rev-parse --show-toplevel)"
+if ! "$top/scripts/ci.sh" --quick </dev/null >&2; then
+  echo >&2
+  echo "pre-push: the quick checks failed, so nothing was pushed." >&2
+  echo "Fix what they name, or push on purpose with PACE_SKIP_CI=1." >&2
+  exit 1
+fi

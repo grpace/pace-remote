@@ -784,9 +784,10 @@ itself in that comment. The smoke stream
 needs what `scripts/measure.sh` needs (below); set `PACE_MEASURE_DISPLAY`
 and `PACE_MEASURE_PORT` to keep it off displays and ports in use.
 
-To run the quick checks before every push, install the git hook. It is
-opt-in, refuses to replace a pre-push hook it did not write, and is skipped
-for one push with `git push --no-verify`:
+To run the quick checks before every push, install the git hook, which
+runs the repository's `.githooks/pre-push`. It is opt-in, refuses to
+replace a pre-push hook it did not write, and is skipped for one push with
+`PACE_SKIP_CI=1 git push`:
 
 ```sh
 scripts/install-hooks.sh                # install

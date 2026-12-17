@@ -356,13 +356,32 @@ pub struct Decoded {
     pub bytes: usize,
     pub received_us: u64,
     pub decoded_us: u64,
+    /// When to show it (`pace_client::Pacer`), in nanoseconds of
+    /// [`pacing_ns`]: when it was decoded, unless pictures are paced to
+    /// the display's refresh.
+    pub due_ns: i64,
 }
 
+/// The pacer's clock: nanoseconds since the viewer's first use of it.
+pub fn pacing_ns() -> i64 {
+    static START: std::sync::LazyLock<std::time::Instant> =
+        std::sync::LazyLock::new(std::time::Instant::now);
+    START.elapsed().as_nanos() as i64
+}
+
+/// The most decoded pictures waiting for their refresh: one showing soon,
+/// one behind it, and the newest. Past that the oldest is dropped.
+const MOST_WAITING: usize = 3;
+
 /// Hand-off from the decode thread to the UI thread. Only the newest
-/// picture is kept: showing an old frame late helps nobody.
+/// picture is kept, unless pictures are paced to the display's refresh
+/// (`--vsync` with a preset that favors motion): then those not yet due
+/// wait their turn, a frame or two at most (`pace_client::Pacer`).
 #[derive(Default)]
 pub struct Handoff {
-    pub latest: Mutex<Option<Decoded>>,
+    pub latest: Mutex<std::collections::VecDeque<Decoded>>,
+    /// When each picture is due.
+    pub pacer: Mutex<pace_client::Pacer>,
     pub ready: Condvar,
     /// Buffers to reuse, so steady state allocates nothing per frame.
     pub spare: Mutex<Vec<Decoded>>,
@@ -372,6 +391,38 @@ pub struct Handoff {
 }
 
 impl Handoff {
+    /// The newest picture due by `by_ns`, if one came: older ones due too
+    /// are never shown, and go back.
+    pub fn take_due(&self, by_ns: i64) -> Option<Decoded> {
+        let mut waiting = self.latest.locked();
+        let due = waiting.iter().take_while(|d| d.due_ns <= by_ns).count();
+        let mut taken: Vec<Decoded> = waiting.drain(..due).collect();
+        drop(waiting);
+        let newest = taken.pop();
+        self.recycle(taken);
+        newest
+    }
+
+    /// When the next picture waiting is due, if one waits.
+    pub fn next_due_ns(&self) -> Option<i64> {
+        self.latest.locked().front().map(|d| d.due_ns)
+    }
+
+    /// Pictures never shown, replaced by newer ones: they go back to their
+    /// decoder now, not when their buffers are next used.
+    fn recycle(&self, pictures: Vec<Decoded>) {
+        if pictures.is_empty() {
+            return;
+        }
+        self.superseded
+            .fetch_add(pictures.len() as u64, Ordering::Relaxed);
+        let mut spare = self.spare.locked();
+        for mut picture in pictures {
+            picture.gpu = None;
+            spare.push(picture);
+        }
+    }
+
     /// Leaves `swap` for the decode thread, and asks the host for the
     /// keyframe it waits for.
     pub fn ask(&self, swap: Swap) {
@@ -428,15 +479,14 @@ impl Handoff {
         out.bytes = fresh.bytes;
         out.received_us = fresh.received_us;
         out.decoded_us = now_micros();
+        out.due_ns = self.pacer.locked().arrived(pacing_ns());
 
-        let previous = self.latest.locked().replace(out);
-        if let Some(mut previous) = previous {
-            self.superseded.fetch_add(1, Ordering::Relaxed);
-            // A picture never shown goes back to its decoder now, not
-            // when its buffers are next used.
-            previous.gpu = None;
-            self.spare.locked().push(previous);
-        }
+        let mut waiting = self.latest.locked();
+        waiting.push_back(out);
+        let over = waiting.len().saturating_sub(MOST_WAITING);
+        let dropped: Vec<Decoded> = waiting.drain(..over).collect();
+        drop(waiting);
+        self.recycle(dropped);
         self.ready.notify_one();
         wake::wake();
     }

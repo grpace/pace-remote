@@ -4,6 +4,7 @@
 //! how each moves in and out.
 
 use super::*;
+use pace_network::lock::Locked;
 
 /// What dims a frozen picture under a banner: black at about half, as the
 /// app's tab draws its picture at a gray of 110.
@@ -327,6 +328,13 @@ impl View<'_> {
             self.text_cache.clear();
         }
         self.canvas.present();
+        if self.paced {
+            // The swap waited for the refresh: this is one.
+            self.handoff
+                .pacer
+                .locked()
+                .vsync(crate::pacing_ns(), self.refresh_ns);
+        }
         // A drawing that took no drawable (a hidden window) leaves no
         // tag for a later one to carry.
         if self.watching_glass {

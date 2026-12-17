@@ -269,6 +269,9 @@ impl<'a> View<'a> {
             no_picture_read: Instant::now(),
             told_display,
             display_moved: false,
+            refresh_ns: display.as_ref().map_or(1_000_000_000 / 60, refresh_ns),
+            paced: false,
+            last_presented_us: None,
             docked: false,
             sharing,
             drag_out: pace_viewer::drag::DragOut::default(),
@@ -362,4 +365,15 @@ impl<'a> View<'a> {
 /// For the Statistics panel: the codec and chroma the stream uses.
 pub(super) fn stream_words(stream: &Started) -> String {
     format!("{} {}", stream.codec.label(), stream.chroma.label())
+}
+
+/// How often `display` refreshes, in nanoseconds. A display that does
+/// not say is taken for 60 Hz, as SDL takes it when it waits for the
+/// refresh itself.
+pub(super) fn refresh_ns(display: &sdl3::video::Display) -> i64 {
+    let fps = crate::full_screen::display_facts(display)
+        .map(|(_, _, fps)| fps)
+        .filter(|&fps| fps > 0)
+        .unwrap_or(60);
+    1_000_000_000 / i64::from(fps)
 }

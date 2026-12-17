@@ -710,6 +710,14 @@ struct View<'a> {
     /// and the most the host sends follow it.
     told_display: Option<([u32; 2], u32, u32)>,
     display_moved: bool,
+    /// The window's display refreshes every this many nanoseconds; 0 when
+    /// it does not say.
+    refresh_ns: i64,
+    /// Pictures are paced to the refresh (`pace_client::Pacer`): the
+    /// window waits for it (`--vsync`) and the preset favors motion.
+    paced: bool,
+    /// When the last new picture was presented, for the time between them.
+    last_presented_us: Option<u64>,
     /// Back to Pace Remote was chosen: the app takes the session.
     docked: bool,
     sharing: crate::share::Sharing,
@@ -862,6 +870,12 @@ impl View<'_> {
             .and_then(|&s| at_second(s))
         {
             by(at);
+        }
+        // A picture waiting for its refresh is drawn half a refresh ahead
+        // of it.
+        if let Some(due) = self.handoff.next_due_ns() {
+            let wait = due - self.pace_lead_ns() - crate::pacing_ns();
+            by(now + Duration::from_nanos(wait.max(0) as u64));
         }
         if self.redraw { now } else { next }
     }

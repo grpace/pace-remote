@@ -3,6 +3,7 @@
 //! window is on, and the pointer hidden over a full-screen picture.
 
 use super::*;
+use pace_network::lock::Locked;
 
 impl View<'_> {
     /// The start of a pass: the sizes it works with.
@@ -96,6 +97,12 @@ impl View<'_> {
     /// the host hears of its size, so a screen made for this device and
     /// the most it sends follow the window.
     pub(super) fn follow_display(&mut self) {
+        if self.display_moved
+            && let Ok(display) = self.canvas.window().get_display()
+        {
+            self.refresh_ns = super::setup::refresh_ns(&display);
+        }
+        self.pace();
         if std::mem::take(&mut self.display_moved)
             && !self.args.full_resolution
             && let Some(facts) = self
@@ -217,5 +224,40 @@ impl View<'_> {
             }
         }
         self.video_size = size;
+    }
+
+    /// Whether pictures wait for their refresh (`pace_client::Pacer`): only
+    /// in a window that waits for the display's refresh, with a known
+    /// refresh, and a preset that favors motion. `PACE_SMOOTH_PRESENT=0`
+    /// or `1` says so instead of the preset, to compare the two.
+    fn pace(&mut self) {
+        let wanted = match std::env::var("PACE_SMOOTH_PRESENT").as_deref() {
+            Ok("0") => false,
+            Ok("1") => true,
+            _ => self.session.smooth_presents(),
+        };
+        let paced = self.args.vsync && self.refresh_ns > 0 && wanted;
+        if paced != self.paced {
+            self.paced = paced;
+            tracing::info!(
+                "pictures {}",
+                if paced {
+                    "wait for their turn at the display's refresh"
+                } else {
+                    "are shown as soon as they are decoded"
+                }
+            );
+        }
+        let mut pacer = self.handoff.pacer.locked();
+        pacer.set_on(paced);
+        if !paced {
+            pacer.no_vsync();
+        }
+    }
+
+    /// How long before its refresh a picture is drawn: half a refresh
+    /// when paced, as the swap then waits for the refresh it is due at.
+    pub(super) fn pace_lead_ns(&self) -> i64 {
+        if self.paced { self.refresh_ns / 2 } else { 0 }
     }
 }

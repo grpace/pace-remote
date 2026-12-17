@@ -77,6 +77,7 @@ impl View<'_> {
         };
         let stats = &mut self.stats;
         let presented_us = now_micros();
+        let previous_us = self.last_presented_us.replace(presented_us);
         let offset = session.clock_offset_us();
         session.frame_shown(frame.meta.map_or(0, |m| m.capture_us));
         self.recent.frame(
@@ -129,6 +130,11 @@ impl View<'_> {
             stats
                 .present
                 .add(ms(presented_us as i64 - frame.decoded_us as i64));
+            if let Some(last) = previous_us {
+                stats
+                    .present_interval
+                    .add(ms(presented_us as i64 - last as i64));
+            }
 
             if self.args.beacon
                 && let Some(reading) = read_beacon(&frame)

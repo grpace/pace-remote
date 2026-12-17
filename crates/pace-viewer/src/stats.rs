@@ -96,6 +96,9 @@ pub struct Stats {
     pub decode: Series,
     /// Decoded to on screen: wait for the UI thread, upload, draw, present.
     pub present: Series,
+    /// From one new picture presented to the next: even at the display's
+    /// refresh when pictures come evenly and are paced.
+    pub present_interval: Series,
     /// Drawn on the host's screen to presented on the viewer, read from the
     /// beacon. Includes the wait for the next capture.
     pub beacon: Series,
@@ -161,6 +164,7 @@ pub struct Report {
     pub network_ms: Summary,
     pub decode_ms: Summary,
     pub present_ms: Summary,
+    pub present_interval_ms: Summary,
     pub beacon_ms: Summary,
     pub click_to_display_ms: Summary,
     pub glass_ms: Summary,
@@ -184,6 +188,7 @@ impl Stats {
             network: Series::new(keep_all),
             decode: Series::new(keep_all),
             present: Series::new(keep_all),
+            present_interval: Series::new(keep_all),
             beacon: Series::new(keep_all),
             click: Series::new(keep_all),
             glass: Series::new(keep_all),
@@ -286,6 +291,7 @@ impl Stats {
             network_ms: self.network.summary(),
             decode_ms: self.decode.summary(),
             present_ms: self.present.summary(),
+            present_interval_ms: self.present_interval.summary(),
             beacon_ms: self.beacon.summary(),
             click_to_display_ms: self.click.summary(),
             glass_ms: self.glass.summary(),

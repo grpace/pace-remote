@@ -6,19 +6,23 @@ use super::*;
 use pace_network::lock::Locked;
 
 impl View<'_> {
-    /// The newest picture, if one came since the last pass: its arrival
-    /// woke the loop.
+    /// The newest picture due, if one came since the last pass: its
+    /// arrival woke the loop, or its turn came (`next_due`).
     pub(super) fn take_frame(&self) -> Option<Decoded> {
-        let mut latest = self.handoff.latest.locked();
-        if self.spin && latest.is_none() {
-            latest = self
-                .handoff
-                .ready
-                .wait_timeout(latest, Duration::from_millis(1))
-                .unwrap_or_else(std::sync::PoisonError::into_inner)
-                .0;
+        let latest = self.handoff.latest.locked();
+        if self.spin && latest.is_empty() {
+            drop(
+                self.handoff
+                    .ready
+                    .wait_timeout(latest, Duration::from_millis(1))
+                    .unwrap_or_else(std::sync::PoisonError::into_inner)
+                    .0,
+            );
+        } else {
+            drop(latest);
         }
-        latest.take()
+        self.handoff
+            .take_due(crate::pacing_ns() + self.pace_lead_ns())
     }
 
     /// Makes `frame` the picture to draw: held on the GPU, or uploaded.

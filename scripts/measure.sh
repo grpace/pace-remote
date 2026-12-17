@@ -16,7 +16,7 @@
 #                      [--viewer-stop SECONDS:LENGTH]
 #                      [--viewers N] [--watcher-relay SETTINGS]
 #                      [--full-resolution] [--redial-at SECONDS,...]
-#                      [--picture PRESET]
+#                      [--picture PRESET] [--vsync]
 #
 # --beacon-hz  how often the screen changes. 240 keeps it changing all the
 #              time; 2 leaves it idle between changes, which shows how soon
@@ -100,6 +100,11 @@
 #              (balanced, work, games, sharp-text, smooth-motion,
 #              save-data), as from its Session Bar. Games asks for the
 #              present after a loss where Work asks for every frame.
+# --vsync      have the measured viewer wait for the display's refresh, as
+#              its --vsync does; with a preset that favors motion its
+#              pictures are then paced to the refresh (PACE_SMOOTH_PRESENT=0
+#              turns that off, to compare). The report's
+#              present_interval_ms is the time between pictures shown.
 # --trace-dir  keep the logs and traces here: the host's rate controller
 #              each tick (rate.trace), each frame the host's encoder made
 #              (frames.trace: its size, quantizer and how long the capture
@@ -140,7 +145,7 @@ help_asked "$@"
 
 fps=60 seconds=15 hz=240 motion=0 motion_size=1920x1080 text=0 bitrate=20000 loss=0 burst=1 fec=15 decoder=auto encoder=auto codec=auto chroma=auto out=""
 relay="" relay_steps="" send_file="" trace_dir="" click_every=333 motion_at=""
-host_restart="" viewer_stop="" viewers=1 watcher_relay="" full=() redial=() picture=()
+host_restart="" viewer_stop="" viewers=1 watcher_relay="" full=() redial=() picture=() vsync=()
 while [ $# -gt 0 ]; do
   case "$1" in
     --fps) fps="$2"; shift 2 ;;
@@ -169,6 +174,7 @@ while [ $# -gt 0 ]; do
     --viewers) viewers="$2"; shift 2 ;;
     --watcher-relay) watcher_relay="$2"; shift 2 ;;
     --full-resolution) full=(--full-resolution); shift ;;
+    --vsync) vsync=(--vsync); shift ;;
     --redial-at) redial=(--simulate-redial-at "$2"); shift 2 ;;
     --picture) picture=(--picture "$2"); shift 2 ;;
     *) echo "unknown option: $1" >&2; exit 2 ;;
@@ -371,7 +377,7 @@ env -u WAYLAND_DISPLAY -u DISPLAY SDL_VIDEODRIVER=offscreen "${sound_out[@]}" \
   RUST_LOG="${RUST_LOG:-warn,pace_client::net=info}" PACE_VIEW_TRACE="$work/view.trace" \
   "$bin/pace-viewer" --data-dir "$work/viewer" --fleet-dir "$work/fleet" connect "$connect_to" "${files[@]}" \
   --fps "$fps" --beacon --click-every-ms "$click_every" --duration "$seconds" \
-  --window "$window" "${full[@]}" "${redial[@]}" "${picture[@]}" \
+  --window "$window" "${full[@]}" "${redial[@]}" "${picture[@]}" "${vsync[@]}" \
   --simulate-loss "$loss" --simulate-burst "$burst" --decoder "$decoder" \
   --stats-json "$work/report.json" 2>"$work/viewer.log" &
 viewer_pid=$!

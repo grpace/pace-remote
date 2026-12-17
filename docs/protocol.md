@@ -2311,9 +2311,13 @@ four bytes each: straight (not premultiplied) red, green, blue, alpha.
 `hot_x`, `hot_y` is the pixel that sits on the pointer's position. The
 shape follows the host's pointer on whichever monitor it is, shown or
 not (section 5.6). A
-host must not send a side over 256 pixels. A viewer must ignore a shape
-whose sides are not 1 to 256, whose hot spot is outside it, or whose
-`rgba` is not exactly `4 × width × height` bytes. The pointer's position
+host must not send a side over 256 pixels, and sends one image with one
+hot spot: the hot spot belongs to the image, not to where the pointer is.
+A viewer must ignore a shape whose sides are not 1 to 256 or whose `rgba`
+is not exactly `4 × width × height` bytes, moves a hot spot outside the
+image to its nearest edge, and draws an image whose pixels equal the
+previous shape's with the previous hot spot (`SteadyCursor` in
+`pace-protocol`). The pointer's position
 travels separately (section 6.3).
 
 ### 7.8 Receiver Reports

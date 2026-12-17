@@ -75,8 +75,9 @@ const COMPARE: Duration = Duration::from_millis(100);
 
 /// Where the service last put the pointer, in the shown screen's pixels,
 /// packed as two 32-bit halves; `i64::MIN` before it has. The pointer's
-/// image has no hot spot of its own on real hardware: it is the
-/// difference between this and where the image is drawn.
+/// image has no hot spot of its own on real hardware: it is learned from
+/// this and where the image is drawn while both stand still
+/// ([`super::hot_spot`]).
 static PLACED: AtomicI64 = AtomicI64::new(i64::MIN);
 
 /// Notes where the pointer was put.
@@ -1331,6 +1332,11 @@ impl Drop for OwnerDesktop {
     }
 }
 
+/// The hot spots learned for the pointer's images, kept for the life of
+/// the service so a shape seen in one session is known in the next.
+static HOT_SPOTS: std::sync::LazyLock<std::sync::Mutex<super::hot_spot::HotSpots>> =
+    std::sync::LazyLock::new(Default::default);
+
 /// The pointer's image, read from the screen's pointer plane.
 pub struct ConsolePointer {
     owner: u32,
@@ -1401,17 +1407,37 @@ impl ConsolePointer {
                 }
             }
             // Where the image sits relative to the pointer: the driver
-            // says so in a virtual machine; on real hardware it is the
-            // difference between where the pointer was put and where the
-            // image is drawn.
-            let hot = plane
-                .hotspot
-                .map(|at| {
+            // says so in a virtual machine; on real hardware it is learned
+            // per image while the pointer stands still, and the top left
+            // until then.
+            let hot = match plane.hotspot {
+                Some(at) => {
                     super::arrange::turned(turn, super::arrange::turned_size(turn, (w, h)), at)
-                })
-                .or_else(|| placed().map(|(x, y)| (x - plane_x, y - plane_y)));
-            let (hot_x, hot_y) = hot.unwrap_or((0, 0));
-            // Where it is, in the layout the viewer is told of.
+                }
+                None => {
+                    let image = super::hot_spot::image_hash((w, h), &rgba);
+                    let mut spots = HOT_SPOTS.lock().unwrap_or_else(|e| e.into_inner());
+                    let placed = placed();
+                    match spots.hot(image, (w, h), (plane_x, plane_y), placed, Instant::now()) {
+                        Some(hot) => hot,
+                        None => {
+                            // Not yet: the image waits, and the pointer is
+                            // where it was put.
+                            let area = monitor.area();
+                            let (x, y) = placed.unwrap_or((plane_x, plane_y));
+                            crate::platform::told::say(Some(crate::platform::PointerAt::Desktop(
+                                area.x + x,
+                                area.y + y,
+                            )));
+                            return Ok(None);
+                        }
+                    }
+                }
+            };
+            let hot_x = hot.0.clamp(0, w as i32 - 1);
+            let hot_y = hot.1.clamp(0, h as i32 - 1);
+            // Where it is, in the layout the viewer is told of: the image
+            // drawn at this less its hot spot lands where the card draws it.
             let area = monitor.area();
             crate::platform::told::say(Some(crate::platform::PointerAt::Desktop(
                 area.x + plane_x + hot_x,
@@ -1422,8 +1448,8 @@ impl ConsolePointer {
                 Control::Cursor {
                     width: w as u16,
                     height: h as u16,
-                    hot_x: hot_x.clamp(0, w as i32 - 1) as u16,
-                    hot_y: hot_y.clamp(0, h as i32 - 1) as u16,
+                    hot_x: hot_x as u16,
+                    hot_y: hot_y as u16,
                     rgba,
                 },
             )));

@@ -234,6 +234,8 @@ pub struct Guest {
     /// The pointer's last shape, as its pixels: taken by the page as bytes
     /// (`Guest::cursorImage`), not written into JSON.
     cursor: Vec<u8>,
+    /// Keeps a resent image's hot spot where it was.
+    steady: control::SteadyCursor,
 }
 
 #[wasm_bindgen]
@@ -244,6 +246,7 @@ impl Guest {
         Ok(Self {
             session: Session::new(seat, now_us as u64),
             cursor: Vec::new(),
+            steady: control::SteadyCursor::default(),
             computer,
         })
     }
@@ -552,13 +555,7 @@ impl Guest {
             } => {
                 // Sizes come from the network: checked before anything is
                 // drawn by them.
-                let sides = 1..=control::MAX_CURSOR_SIDE;
-                let sane = sides.contains(&width)
-                    && sides.contains(&height)
-                    && hot_x < width
-                    && hot_y < height
-                    && rgba.len() == usize::from(width) * usize::from(height) * 4;
-                if sane {
+                if let Some((hot_x, hot_y)) = self.steady.hot(width, height, hot_x, hot_y, &rgba) {
                     self.cursor = rgba;
                     Told::Cursor {
                         width,

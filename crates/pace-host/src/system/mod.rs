@@ -45,6 +45,8 @@ pub mod gpu;
 pub mod guarded;
 #[cfg(unix)]
 pub mod helper;
+#[cfg(target_os = "linux")]
+mod hot_spot;
 #[cfg(unix)]
 pub mod install;
 pub mod jobs;

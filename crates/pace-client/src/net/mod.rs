@@ -17,7 +17,7 @@ use pace_network::{
 };
 use pace_protocol::{
     VERSION,
-    control::{Chroma, Codec, Control, Format, MAX_CURSOR_SIDE, Purpose},
+    control::{Chroma, Codec, Control, Format, Purpose, SteadyCursor},
     input::InputSplitter,
     now_micros,
     video::{Assembled, Reassembler, Timing},
@@ -1239,6 +1239,7 @@ async fn stream(
             let mut showing: Option<pace_protocol::control::HostScreen> = None;
             // Whether the host last said it cannot read its screen.
             let mut unread = false;
+            let mut steady = SteadyCursor::default();
             loop {
                 let message = recv_control(&mut ctl_recv).await?;
                 shared.last_heard_us.store(now_micros(), Ordering::Relaxed);
@@ -1305,15 +1306,10 @@ async fn stream(
                         hot_y,
                         rgba,
                     }) => {
-                        // Sizes come from the network: check them before
+                        // Sizes come from the network: checked before
                         // anything indexes the pixels.
-                        let pixels = width as usize * height as usize * 4;
-                        let sane = (1..=MAX_CURSOR_SIDE).contains(&width)
-                            && (1..=MAX_CURSOR_SIDE).contains(&height)
-                            && hot_x < width
-                            && hot_y < height
-                            && rgba.len() == pixels;
-                        if sane {
+                        if let Some((hot_x, hot_y)) = steady.hot(width, height, hot_x, hot_y, &rgba)
+                        {
                             listener.cursor(CursorImage {
                                 width,
                                 height,

@@ -144,6 +144,10 @@ pub struct Welcomed {
 /// How often the recovery timing follows the connection's round-trip time.
 const TIMING_REFRESH: Duration = Duration::from_millis(250);
 
+/// The input stream's priority among this device's streams: above the
+/// control stream's 0.
+const INPUT_PRIORITY: i32 = 10;
+
 /// A silence from the host at least this long is noted in the log (at
 /// debug) when it ends: an outage, and how soon the picture came back.
 const SILENCE_NOTED: Duration = Duration::from_millis(60);
@@ -896,6 +900,12 @@ async fn stream(
     while input.try_recv().is_ok() {}
 
     let mut input_stream = conn.open_uni().await?;
+    // Ahead of everything else this device sends on a stream: a key or a
+    // click never waits behind a control message, as it never waits
+    // behind the sharing channel, which is lowered
+    // (`pace_network::share::PRIORITY`). Datagrams (reports, resend
+    // requests) leave ahead of any stream as it is.
+    let _ = input_stream.set_priority(INPUT_PRIORITY);
     let (ctl_tx, mut ctl_rx) = mpsc::channel::<Control>(16);
     // From here a new size goes straight to the host; one given since
     // `Hello` goes now.

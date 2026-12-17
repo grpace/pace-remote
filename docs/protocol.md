@@ -2786,13 +2786,14 @@ them to the same rules, and writes only inside a folder of its own.
 | File | No protocol limit. *Non-normative:* this host refuses a file over its `file-drop-limit` setting (4 GiB by default) or one that would leave its Downloads volume with under 1 GiB free, with `file_refused` saying which, before reading any of it |
 
 *Non-normative:* every sharing stream's sending half has priority −10 in
-this implementation, below control and input at 0, and quinn writes
-datagrams into each packet ahead of stream data, so a large file waits
-behind frames and keys. QUIC priorities are local scheduling; nothing
-about them is on the wire. Priority cannot reach a queue in the network,
-so the viewers also meter a file upload by the round trip it causes
-(`pace_network::share::UploadBrake`), and keys sent during one are not stuck
-behind it on a slow uplink.
+this implementation, below control at 0 and a viewer's input stream at
+10, and quinn writes datagrams into each packet ahead of stream data, so
+a large file waits behind frames and keys. QUIC priorities are local
+scheduling; nothing about them is on the wire. Priority cannot reach a
+queue in the network, so the viewers also meter a file upload by the
+round trip it causes (`pace_network::share::UploadBrake`): faster while
+the round trip is within 15 ms of its floor, slower past that, so keys
+sent during one wait about that long behind it at most.
 
 ## 10. The Fleet
 

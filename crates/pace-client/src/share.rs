@@ -748,9 +748,12 @@ async fn send_one(
                     "the file got shorter while it was being sent",
                 ));
             }
-            for slice in buf[..n].chunks(share::UploadBrake::SLICE) {
+            let mut rest = &buf[..n];
+            while !rest.is_empty() {
+                let (slice, more) = rest.split_at(brake.slice().min(rest.len()));
                 brake.admit(conn, slice.len()).await;
                 send.write_all(slice).await?;
+                rest = more;
             }
             left -= n as u64;
             report.sent = base + (size - left);

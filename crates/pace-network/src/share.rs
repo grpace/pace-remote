@@ -494,7 +494,14 @@ fn invalid(e: impl std::error::Error + Send + Sync + 'static) -> io::Error {
 /// file (measured: clicks took 335 ms instead of 100 on a 2 Mb/s link).
 /// So the upload is metered by the queue it causes, as LEDBAT meters a
 /// background transfer: the round trip over its floor. It speeds up while
-/// that stays small and slows down when it grows.
+/// that stays under [`UploadBrake::QUEUE`] and slows down above it, by as
+/// much as it is off, so it settles where the queue is about that long.
+///
+/// Until 2026-12-16 it held its rate with a queue of 30 to 60 ms and
+/// slowed only past that, and half again faster every tenth of a second
+/// under 15 ms: over a 20 Mb/s uplink with a 40 ms round trip a click
+/// showed in 135 ms at the median, and one in ten took 245, where it took
+/// 66 and 80 with no upload.
 pub struct UploadBrake {
     /// Bytes a second allowed now.
     rate: f64,
@@ -516,9 +523,27 @@ impl Default for UploadBrake {
 }
 
 impl UploadBrake {
-    /// The most written in one go, so a write never puts more in the
-    /// uplink's queue than the brake has allowed.
+    /// The most written in one go.
     pub const SLICE: usize = 16 << 10;
+
+    /// The queue an upload may hold in front of this device's input, as
+    /// the round trip over its floor: what a key or a click then waits,
+    /// at most. The round trip also carries the video's own queue on the
+    /// way down, which its host keeps under this, so an upload beside a
+    /// busy picture is only slower.
+    const QUEUE: std::time::Duration = std::time::Duration::from_millis(15);
+
+    /// How much the rate moves in a tenth of a second when the queue is
+    /// as far off as it gets: a quarter, so an upload doubles in a third
+    /// of a second while nothing queues.
+    const STEP: f64 = 0.25;
+
+    /// How much to write in one go now: what 5 ms at the rate comes to,
+    /// a packet at least, so that on a slow uplink a write is never many
+    /// milliseconds of queue by itself (16 KiB is 64 ms at 2 Mb/s).
+    pub fn slice(&self) -> usize {
+        ((self.rate * 0.005) as usize).clamp(1200, Self::SLICE)
+    }
 
     /// Waits until `bytes` may be written.
     pub async fn admit(&mut self, conn: &quinn::Connection, bytes: usize) {
@@ -528,23 +553,20 @@ impl UploadBrake {
             self.checked = now;
             let path = conn.stats().path;
             let queue = path.rtt.saturating_sub(path.min_rtt);
-            // The round trip also carries the video's own queue on the way
-            // down, usually a few tens of milliseconds while the host's
-            // controller probes; only more than that is taken as the upload's.
-            self.rate = match queue.as_millis() {
-                0..15 => self.rate * 1.5,
-                15..30 => self.rate * 1.1,
-                30..60 => self.rate,
-                _ => self.rate * 0.7,
-            }
-            .clamp(16e3, 4e9);
+            self.rate = Self::steer(self.rate, queue);
         }
-        let burst = (self.rate * 0.02).max(64e3);
+        let burst = (self.rate * 0.02).max(Self::SLICE as f64);
         self.tokens = (self.tokens + self.rate * (now - self.last).as_secs_f64()).min(burst);
         self.last = now;
         self.tokens -= bytes as f64;
         if self.tokens < 0.0 {
             tokio::time::sleep(Duration::from_secs_f64(-self.tokens / self.rate)).await;
         }
+    }
+
+    /// The rate for the next tenth of a second, given the queue now.
+    fn steer(rate: f64, queue: std::time::Duration) -> f64 {
+        let off = 1.0 - queue.as_secs_f64() / Self::QUEUE.as_secs_f64();
+        (rate * (1.0 + Self::STEP * off.clamp(-1.0, 1.0))).clamp(16e3, 4e9)
     }
 }

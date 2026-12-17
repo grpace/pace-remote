@@ -861,6 +861,11 @@ machine, a shaped link (`pace-relay`) and an X server's framebuffer.
   that has only keyframes (VA-API, AMF, Media Foundation), the phone
   apps, or beside Sunshine and Moonlight (`scripts/versus.sh` runs the
   default preset).
+- **An upload held to 15 ms of queue** (`share::UploadBrake`): run from
+  the desktop viewer through `pace-relay` at 20 Mb/s, clean and with 5%
+  loss. Not on a slow uplink (2 Mb/s, where a write is now a packet or
+  two at a time), a real Wi-Fi or cellular uplink, or from the phone
+  apps.
 - **An encoder that can't keep up** (`rate::host`): run with OpenH264 on
   Linux, the host on four slow cores beside four busy loops. Not with a
   GPU's encoder beside a game on any system, nor on a Windows or a Mac

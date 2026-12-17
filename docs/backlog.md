@@ -489,6 +489,33 @@ for a page that holds still, and `--scene typing` for one typed into.
   encodes in software.
 - Surround sound.
 - A bare-UDP media path, if measurements ever ask for it.
+- <a id="input-redundancy"></a>**Keys and buttons that survive a lost
+  packet.** A key, a mouse button or the wheel travels on the input
+  stream, so one lost uplink packet holds it, and everything typed after
+  it, until QUIC sends it again: a round trip, its variance and the 25 ms
+  the host may hold an acknowledgment (a click took 146 ms for one in ten
+  at 5% loss and a 40 ms round trip, where 80 without loss). A
+  controller's buttons and relative motion already heal from the next
+  datagram ([protocol.md, 6.2](protocol.md#62-input-datagrams)). The
+  same for the stream: a datagram of a new kind carrying the stream's
+  last bytes with their offset, whole events, sent with each key or
+  button and twice more within 25 ms, to a host that lists it in
+  `welcome`'s `takes`; the host takes whichever copy reaches it first by
+  offset and skips those bytes when the stream brings them. Asking the
+  host for a shorter acknowledgment delay (QUIC's ACK frequency
+  extension, which quinn has) would take 20 ms off the same wait for
+  less work, and nothing off its round trip; it was left out because a
+  browser guest's QUIC answers that extension by its own draft.
+- **The Wi-Fi video class for the stream's packets (DSCP).** Marking the
+  socket does nothing today: quinn-udp sets the whole TOS byte of every
+  packet it sends to the ECN bits alone, Windows ignores the socket
+  option without a QoS policy, and a tailnet's outer packets carry no
+  mark either way. It would need quinn-udp to keep a DSCP beside its ECN
+  bits, and would reach only a computer opened on its local network.
+- The Games preset's answer to a loss
+  ([performance.md](performance.md#findings), finding 20) beside
+  Sunshine and Moonlight: `scripts/versus.sh` cannot choose a preset yet
+  (`pace-viewer connect --picture`, a testing flag, can).
 
 ### Devices, Installing and the Terminal
 

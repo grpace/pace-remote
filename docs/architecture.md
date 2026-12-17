@@ -186,8 +186,13 @@ control stream or near the video:
   (see "Loss, Pacing and Rate Control"); and the viewer meters an upload
   by the queue it causes, as LEDBAT meters a background transfer
   (`pace_network::share::UploadBrake`): it speeds up while the round trip
-  stays within 30 ms of its floor, holds up to 60 ms, and slows down past
-  that, so keys and clicks are not stuck behind a file.
+  is within 15 ms of its floor and slows down past that, by as much as it
+  is off, so it settles where a key or a click waits about that long
+  behind the file and no longer. (It held its rate up to 60 ms until
+  2026-12-16, and over a 20 Mb/s uplink one click in ten then took 227 ms
+  to show where it takes 96; [performance.md](performance.md#findings),
+  finding 21.) The input stream itself is first among this device's
+  streams, ahead of control.
 - **Clipboard: announced, then fetched.** When one side's clipboard
   changes it sends a small offer on the channel (kinds and sizes: UTF-8
   text and PNG, each up to 32 MiB; what a copy held over that, or an

@@ -13,13 +13,13 @@
 //!
 //! The limit is in the parser itself, where it keeps the bytes: this
 //! repository builds `vte` from a copy with that one change
-//! (`third_party/vte`). It was a filter in front of the parser first, a
-//! second state machine that had to agree with the parser's about when a
-//! command starts. It did not: after an escape the parser stays in its
-//! escape state through a zero byte and a hundred and sixty other bytes,
-//! the filter went back to plain text, and `ESC`, a zero byte and `]`
-//! began a command the filter never saw. Two machines that must agree on
-//! every byte drift; one cannot.
+//! (`third_party/vte`). A filter in front of the parser would be a
+//! second state machine that has to agree with the parser's about when a
+//! command starts, and one tried did not: after an escape the parser
+//! stays in its escape state through a zero byte and a hundred and sixty
+//! other bytes, the filter goes back to plain text, and `ESC`, a zero
+//! byte and `]` begin a command the filter never sees. Two machines that
+//! must agree on every byte drift; one cannot.
 //!
 //! What is here is the number, for the documents and the tests, and the
 //! test that holds the parser to it from every state it has.
@@ -122,7 +122,7 @@ mod tests {
             "{commands} {at_the_limit}"
         );
 
-        // The road around the filter that used to stand in front.
+        // The road around a filter standing in front of the parser.
         let mut parser = vte::Parser::new();
         let mut handed = Handed::default();
         parser.advance(&mut handed, b"\x1b\x00]");

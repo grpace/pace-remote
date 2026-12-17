@@ -1006,9 +1006,9 @@ private struct SessionBar: View {
     /// The open bar and its row of buttons are each drawn in more than one
     /// place (as they fit, and scrolling), and their full types nested in
     /// one another that many times over. Unerased, the body of a debug build
-    /// needed more than an iPhone's 1 MB main-thread stack and crashed on
-    /// unfolding the bar (seen on an iPhone Air, 2026-12-08; a simulator
-    /// has 8 MB and never showed it). Erased, each place holds a box.
+    /// needs more than an iPhone's 1 MB main-thread stack and crashes on
+    /// unfolding the bar (seen on an iPhone Air; a simulator has 8 MB and
+    /// never shows it). Erased, each place holds a box.
     private var panel: AnyView { AnyView(panelContent) }
 
     /// The panel taller than its room, scrolling, with the sign of more a

@@ -4,10 +4,10 @@
 //!
 //! A state, not news: it needs nothing of the person and lasts as long as
 //! its cause, so no app says it in a notice over the picture. (On an
-//! iPhone, 2026-12-10, a card across the top third of the picture said
-//! the connection was slow, over the browser being typed in, beside a pill
-//! reading 31 ms: the link carried 10 Mb/s of a 20 Mb/s picture.) Each app
-//! draws a mark beside the Session Bar's Meter (on the folded pill of a
+//! iPhone, a card across the top third of the picture saying the
+//! connection is slow covers the browser being typed in, beside a pill
+//! reading 31 ms, while the link carries 10 Mb/s of a 20 Mb/s picture.)
+//! Each app draws a mark beside the Session Bar's Meter (on the folded pill of a
 //! phone or a tablet too) and, on a desktop, where the bar goes away, a
 //! chip at the picture's top right corner. As the state begins, its label
 //! shows beside the mark for [`state_cue_ms`]; its words show on a tap

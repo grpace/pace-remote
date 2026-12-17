@@ -422,11 +422,9 @@ async fn connect(
 ) -> anyhow::Result<(pace_network::Session, Fingerprint)> {
     // Under this device's own key, whatever the fleet has made of it: a
     // computer hears the recovery purpose from any key, one it removed
-    // included, and the code is the whole check. (A device the fleet
-    // removed asked under a key made for the asking for a while, since a
-    // computer turned a removed key away before it read what the key had
-    // come for. That worked only for a device that already knew it had
-    // been removed; the computer now reads the purpose first.)
+    // included, and the code is the whole check. (A key made for the
+    // asking would only serve a device that already knows it has been
+    // removed; the computer reads the purpose before it judges the key.)
     let viewer = paths.viewer()?;
     let session = tokio::time::timeout(
         Duration::from_secs(6),

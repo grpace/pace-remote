@@ -102,8 +102,8 @@ const PACKET_SIZE: u16 = 1200;
 /// frees itself for another device within half a minute. A host that
 /// restarted does not keep a viewer waiting this long: it resets the old
 /// connection the moment the viewer's next packet arrives
-/// (`stable_reset_key`). Until 2026-11-19 it was 15 seconds, and a
-/// 20-second outage cost a whole reconnect.
+/// (`stable_reset_key`). At 15 seconds, a 20-second outage costs a whole
+/// reconnect.
 pub const IDLE_TIMEOUT: Duration = Duration::from_secs(30);
 
 const SOCKET_BUFFER: usize = 8 << 20;
@@ -352,8 +352,8 @@ fn udp_socket(addr: SocketAddr, device: Option<&str>) -> Result<std::net::UdpSoc
 /// default marks them with a key made at random per endpoint, and drops a
 /// packet without the mark without a word). The viewer then learns at its
 /// next packet that the session is gone and reconnects, instead of waiting
-/// out the idle timeout. Until 2026-11-19 both were quinn's defaults. The
-/// reset key is secret as the device key is, and each token is bound to a
+/// out the idle timeout. The reset key is secret as the device key is,
+/// and each token is bound to a
 /// connection ID chosen at random, so a token says nothing about another
 /// connection; RFC 9000, section 10.3.2, describes this static-key
 /// construction. A reset is never larger than the packet that caused it,

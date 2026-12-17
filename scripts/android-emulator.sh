@@ -224,9 +224,9 @@ EOF
 }
 
 # The path piece by piece, so an app that reaches nothing can be told
-# from an emulator whose network stopped (seen once, 2026-12-08: the app
-# reached no stand-in host and no website for a while, then both came
-# back with nothing changed here).
+# from an emulator whose network stopped (it happens: the app reaches no
+# stand-in host and no website for a while, then both come back with
+# nothing changed here).
 check() {
   [ -f "$state/serial" ] || die "Nothing started here: $0 up AVD"
   local serial base host ip port answer bad=0

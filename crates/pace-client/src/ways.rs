@@ -123,9 +123,9 @@ pub(crate) async fn candidates(
     // program that began looking just now gives the answers a moment: up
     // to 1.2 s when it has nowhere else to try, and beside a place it has
     // already, a glance of 0.3 s, which a host on the same network
-    // answers well within. Until 2026-12-15 that was 1.2 s as well, and a
-    // viewer opened from the app, a process of its own, waited it at
-    // every open before connecting at all.
+    // answers well within. A viewer opened from the app is a process of
+    // its own, so a longer wait there would be paid at every open, before
+    // connecting at all.
     let looking = pace_network::lan::look();
     let most = match (out.is_empty(), looking) {
         (true, _) => 12,

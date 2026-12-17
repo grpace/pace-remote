@@ -787,11 +787,11 @@ fn trace_file() -> Option<std::io::BufWriter<std::fs::File>> {
 ///
 /// A path can be fast and still hold little: a tunnel's relay, a phone's
 /// radio or a router with a short queue takes a few dozen packets and
-/// drops the rest. Until 2026-12-16 a path that was not the limit was
-/// handed two frames' worth at once, 64 KiB at least (some fifty-five
-/// datagrams back to back), whatever it lost: through a 50 Mb/s path
-/// that holds 32 packets, a 20 Mb/s stream lost a tenth of its datagrams
-/// with a queue of a millisecond, which no cut of the rate mends.
+/// drops the rest. Handed two frames' worth at once, 64 KiB at least
+/// (some fifty-five datagrams back to back), whatever it loses, a
+/// 50 Mb/s path that holds 32 packets drops a tenth of a 20 Mb/s
+/// stream's datagrams with a queue of a millisecond (measured), which no
+/// cut of the rate mends.
 pub struct Pacer {
     tokens: f64,
     last: Instant,

@@ -152,10 +152,10 @@ fn wanted(items: &[ClipItem]) -> Vec<ClipItem> {
 
 /// The one clipboard fetch a session has in progress.
 ///
-/// Every offer a peer sends is a few bytes, and each used to start a
-/// fetch of its own that nothing ended: a peer that offered again and
-/// again, and then answered each fetch with a size and no content, held
-/// a task, a stream and that size in memory for every offer it had made.
+/// Every offer a peer sends is a few bytes. Were each to start a fetch
+/// of its own that nothing ended, a peer that offered again and again,
+/// and then answered each fetch with a size and no content, would hold a
+/// task, a stream and that size in memory for every offer it had made.
 /// Here a newer offer ends the fetch of the older one, which was not
 /// going to be used anyway, and each fetch has a time limit
 /// ([`fetch_time`]).
@@ -497,11 +497,11 @@ fn invalid(e: impl std::error::Error + Send + Sync + 'static) -> io::Error {
 /// that stays under [`UploadBrake::QUEUE`] and slows down above it, by as
 /// much as it is off, so it settles where the queue is about that long.
 ///
-/// Until 2026-12-16 it held its rate with a queue of 30 to 60 ms and
-/// slowed only past that, and half again faster every tenth of a second
-/// under 15 ms: over a 20 Mb/s uplink with a 40 ms round trip a click
-/// showed in 135 ms at the median, and one in ten took 245, where it took
-/// 66 and 80 with no upload.
+/// A looser meter is felt: holding the rate with a queue of 30 to 60 ms,
+/// slowing only past that, and going half again faster every tenth of a
+/// second under 15 ms, a click over a 20 Mb/s uplink with a 40 ms round
+/// trip shows in 135 ms at the median, and one in ten takes 245, where
+/// they take 66 and 80 with no upload (measured).
 pub struct UploadBrake {
     /// Bytes a second allowed now.
     rate: f64,

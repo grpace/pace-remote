@@ -10,8 +10,8 @@ import Foundation
 enum MainStack {
     /// What the main thread may use here: half a device's 1 MB, so a body
     /// fails here long before it nears a device's limit. The app's deepest
-    /// screens used under 300 KB on 2026-12-08 (the Session Bar unfolded);
-    /// the bar that crashed used 1.5 MB.
+    /// screens use under 300 KB (measured with the Session Bar unfolded);
+    /// a bar whose body crashes a device uses 1.5 MB.
     static let simulatorLimit = 512 * 1024
 
     /// Puts an unreadable page at the limit, below which the main thread

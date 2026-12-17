@@ -2,9 +2,9 @@
 //! for every app (protocol section 7.8, `finished` and `behind_ms`).
 //!
 //! A decoder slower than the frames that arrive (software decoding on a
-//! busy laptop, an old or throttled phone) used to fall seconds behind
-//! with nothing said, and its apps asked for keyframes that made it
-//! worse. Here, instead:
+//! busy laptop, an old or throttled phone) falls seconds behind with
+//! nothing said if left alone, and asking for keyframes makes it worse.
+//! Here, instead:
 //!
 //! - **It is measured** ([`Backlog`]): each frame handed toward the
 //!   decoder is noted, and each picture it finishes ends the wait of

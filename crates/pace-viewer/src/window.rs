@@ -200,8 +200,8 @@ pub fn shown_name(info: &StreamInfo) -> &str {
 /// SDL, started once for the viewer's whole run, and the display its
 /// window opens on: the app's window's (`--at`), or the pointer's. Started
 /// before the session, so what the host is told of this display and the
-/// window both come from the same start (until 2026-11-24 SDL was started
-/// and stopped twice just to ask, then a third time for the window).
+/// window both come from the same start, and SDL is not started and
+/// stopped again just to ask.
 pub struct Opening {
     // Dropped in this order: the video before SDL itself.
     video: sdl3::VideoSubsystem,

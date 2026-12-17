@@ -682,7 +682,7 @@ impl InputInjector for ConsoleInput {
 mod tests {
     use super::*;
 
-    /// The keys that type the text of the 2026-12-13 report on a US
+    /// The keys that type a report's text (names, an address) on a US
     /// keyboard: every key that goes down comes up, Shift is down for a
     /// capital or a symbol and for nothing else, a doubled letter is
     /// pressed twice, and a modifier the viewer holds is let go for each

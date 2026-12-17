@@ -1388,7 +1388,7 @@ async fn a_removed_device_recovers_with_the_code_and_only_with_it() {
 
 /// A host that learns in a fleet exchange that the fleet removed it
 /// serves nothing more on that connection: the exchange that delivers
-/// the removal used to go on and return a viewing session.
+/// the removal must not go on and return a viewing session.
 #[tokio::test]
 async fn a_host_that_learns_it_was_removed_serves_nothing_on_that_connection() {
     use pace_network::{
@@ -1478,12 +1478,12 @@ async fn a_host_that_learns_it_was_removed_serves_nothing_on_that_connection() {
 
 /// A caller that sends one packet and never answers holds up nobody.
 ///
-/// A QUIC handshake used to be awaited where the host waits for its next
-/// session, which is the same `select!` that serves its settings, its
-/// stop request and everything else: one Initial from a caller that then
-/// went quiet held the whole listener until QUIC gave up on it, about
-/// three quarters of a minute, and one packet every so often kept a host
-/// unreachable. Reaching the port was the whole of what it took.
+/// A QUIC handshake awaited where the host waits for its next session,
+/// which is the same `select!` that serves its settings, its stop request
+/// and everything else, would let one Initial from a caller that then
+/// goes quiet hold the whole listener until QUIC gives up on it, about
+/// three quarters of a minute, and one packet every so often keep a host
+/// unreachable. Reaching the port would be the whole of what it takes.
 ///
 /// The stalled Initial here is a real one, taken from a client's first
 /// packet and sent again from a socket that answers nothing.

@@ -488,11 +488,11 @@ struct Settled {
 /// holds, is said.
 ///
 /// Every entry a witness or this device holds is settled, whatever the
-/// host sent. The host's answer used to decide where the comparison
-/// began ("no older than the oldest it sent"), so a log replaced by one
-/// with more lines, or an answer of a single entry with a number past
-/// all the others, left every copy unread and unmentioned. And of what
-/// the host sends, only the lines its key signed are its word: a program
+/// host sent. The host's answer does not decide where the comparison
+/// begins ("no older than the oldest it sent"): then a log replaced by
+/// one with more lines, or an answer of a single entry with a number past
+/// all the others, would leave every copy unread and unmentioned. And of
+/// what the host sends, only the lines its key signed are its word: a program
 /// running as the host's user can write the file, and a line it wrote is
 /// nobody's entry.
 fn settle(host: &str, about: &About, seen: &BTreeMap<u64, Seen>) -> (Vec<Settled>, Vec<String>) {

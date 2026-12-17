@@ -64,10 +64,11 @@ impl Drop for LoginSlot {
 /// Connections that have not logged in yet, at once: in all, and from
 /// one address. Opening TCP to the port is all it takes to be one, which
 /// another user of a shared tailnet can do, or a device the fleet
-/// removed, or a machine in it for AI agents only; each used to get a
-/// task and an open file for as long as it cared to hold the socket, and
-/// a host out of files serves no screen and writes no audit log. Past
-/// these a connection is closed as it is accepted, with nothing read.
+/// removed, or a machine in it for AI agents only; without a limit each
+/// gets a task and an open file for as long as it cares to hold the
+/// socket, and a host out of files serves no screen and writes no audit
+/// log. Past these a connection is closed as it is accepted, with nothing
+/// read.
 ///
 /// A device that restores a dozen terminal tabs at once is that many
 /// connections for a fraction of a second each, so one address has room

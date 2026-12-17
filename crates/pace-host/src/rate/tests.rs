@@ -792,8 +792,8 @@ fn loss_the_rate_does_not_answer_costs_a_second() {
 #[test]
 fn no_cut_takes_more_than_half_from_a_screen_that_sent_little() {
     // The same stream, and a queue that lasts: a radio that holds
-    // everything for a second. The second cut used to go to 0.85 of what
-    // the viewer had just received, which is what it was sent: 20 Mb/s to
+    // everything for a second. A second cut to 0.85 of what the viewer
+    // had just received, which is what it was sent, would take 20 Mb/s to
     // 425 kb/s in one step, then the smallest picture for a minute.
     let (mut c, mut t) = busy_session();
     let mut moves = Moves::default();

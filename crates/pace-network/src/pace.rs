@@ -280,9 +280,8 @@ fn window_for(kbps: u32, burst: u64, srtt: Duration) -> u64 {
 
 /// The smallest window while the application leads: a few packets, so a
 /// small frame is never held back by the formula. Above about 800 kb/s the
-/// formula gives more. Sixteen packets until 2026-11-19, which at
-/// 300 kb/s let half a second of video into flight if the controller's
-/// estimate was wrong.
+/// formula gives more. Sixteen packets would, at 300 kb/s, let half a
+/// second of video into flight when the controller's estimate is wrong.
 const MIN_WINDOW: u64 = 6 * 1200;
 /// Room above a round trip's worth, for a frame's burst and the ACKs QUIC
 /// delays on purpose: time at the rate, so it shrinks with it.

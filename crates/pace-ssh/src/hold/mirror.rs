@@ -465,11 +465,11 @@ mod tests {
 
     /// What a shell prints cannot grow the host. A file that starts an
     /// operating system command and never ends it (`cat` of it in a kept
-    /// shell is enough) used to be kept whole by the parser, megabyte
-    /// after megabyte, until the host was stopped with every session and
-    /// kept shell it held. Sent the ordinary way, and the way that got
-    /// around the filter that once stood in front of the parser: an
-    /// escape, a zero byte, and only then the `]`.
+    /// shell is enough) is kept whole by the published parser, megabyte
+    /// after megabyte, until the host is stopped with every session and
+    /// kept shell it holds. Sent the ordinary way, and a way that gets
+    /// around a filter standing in front of the parser: an escape, a zero
+    /// byte, and only then the `]`.
     #[test]
     fn a_command_without_end_does_not_grow_the_mirror() {
         for start in [&b"\x1b]0;"[..], &b"\x1b\x00]0;"[..]] {

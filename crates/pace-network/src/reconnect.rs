@@ -57,7 +57,7 @@ const SLEEP_SIGN: Duration = Duration::from_secs(5);
 /// answer (the host refused, or closed at once): the first at once, since
 /// the attempt is itself the cheapest way to learn whether the link is
 /// back, then longer, up to ten seconds, so a host that is failing is not
-/// hammered. Until 2026-11-19 the first waited 250 ms.
+/// hammered.
 fn backoff(n: u32) -> Duration {
     match n {
         0 | 1 => Duration::ZERO,

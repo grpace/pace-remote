@@ -605,6 +605,7 @@ class SessionModel(
         // On a display plugged into the device the picture is drawn there.
         view.onSurface = { if (!projected) show(it, view.spot) }
         view.onPointer = { if (projected) ExternalDisplay.movePointer(it.x, it.y) }
+        view.onSteering = { on -> decoder.steerRate = if (on) Settings.screenRate(context).toFloat() else 0f }
         view.onMouseLock = { mouseLockChanged(it) }
         view.onControllerTouch = { controllers.capturedTouch(it) }
         view.projecting = projected

@@ -52,6 +52,9 @@ import kotlin.math.roundToInt
 /** How long after a mouse's back button changes its Back key may still come. */
 private const val BACK_KEY_MS = 400L
 
+/** How long the panel stays at its fastest after the pointer's last step: the drawn pointer has caught up by then. */
+private const val STEER_HOLD_MS = 500L
+
 /**
  * The remote desktop and the touches on it.
  *
@@ -349,6 +352,14 @@ class StreamView(context: Context) : FrameLayout(context) {
     /** When this device last steered the pointer: the view follows a pointer it steers, not one someone else moves. */
     private var steeredAt = 0L
 
+    /**
+     * A finger started steering the pointer (true), or has been still for
+     * [STEER_HOLD_MS] (false): the panel runs at its fastest meanwhile
+     * (`VideoDecoder.steerRate`), so the pointer drawn each frame glides.
+     */
+    var onSteering: ((Boolean) -> Unit)? = null
+    private var steering = false
+
     /** The pointer moved: for a display plugged into the device, which draws it there. */
     var onPointer: ((PointF) -> Unit)? = null
 
@@ -356,6 +367,7 @@ class StreamView(context: Context) : FrameLayout(context) {
     private val frames = object : Choreographer.FrameCallback {
         override fun doFrame(frameTimeNanos: Long) {
             if (!isAttachedToWindow) return
+            if (steering && SystemClock.uptimeMillis() - steeredAt > STEER_HOLD_MS) steer(false)
             // The frame's time is on the clock touches' times are on.
             drawPointer(frameTimeNanos / 1_000_000.0)
             Choreographer.getInstance().postFrameCallback(this)
@@ -1173,6 +1185,12 @@ class StreamView(context: Context) : FrameLayout(context) {
         )
         pointer = PointF(p.x.toFloat(), p.y.toFloat())
         steeredAt = SystemClock.uptimeMillis()
+        if (!steering) steer(true)
+    }
+
+    private fun steer(on: Boolean) {
+        steering = on
+        onSteering?.invoke(on)
     }
 
     /**
@@ -1541,6 +1559,7 @@ class StreamView(context: Context) : FrameLayout(context) {
     override fun onDetachedFromWindow() {
         super.onDetachedFromWindow()
         Choreographer.getInstance().removeFrameCallback(frames)
+        if (steering) steer(false)
         feed.stop()
         deckFeed?.stop()
         guardBack(false)

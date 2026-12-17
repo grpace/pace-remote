@@ -78,7 +78,7 @@ class VideoDecoder {
             field = value
             value?.onPresented = Presenter.Presented { presented(it) }
             value?.onFree = Runnable { handler.post(flushHeld) }
-            value?.frameRate = frameRate
+            value?.frameRate = panelRate
         }
 
     /**
@@ -228,20 +228,41 @@ class VideoDecoder {
     var frameRate = 0f
         set(value) {
             field = value
-            presenter?.frameRate = value
-            synchronized(lock) { surface?.let { applyFrameRate(it) } }
+            askPanel()
         }
 
+    /**
+     * The screen's fastest rate while a finger steers the pointer, 0 while
+     * none does: the pointer is drawn on this device at each refresh, so a
+     * 60 frame stream on a 120 Hz screen would otherwise move it in steps
+     * twice as long (`StreamView.onSteering`).
+     */
+    var steerRate = 0f
+        set(value) {
+            if (field == value) return
+            field = value
+            askPanel()
+        }
+
+    /** What the panel is asked for: the faster of the two. */
+    private val panelRate get() = maxOf(frameRate, steerRate)
+
+    private fun askPanel() {
+        presenter?.frameRate = panelRate
+        synchronized(lock) { surface?.let { applyFrameRate(it) } }
+    }
+
     private fun applyFrameRate(surface: Surface) {
-        if (frameRate <= 0f || Build.VERSION.SDK_INT < Build.VERSION_CODES.R || !surface.isValid) return
+        val rate = panelRate
+        if (rate <= 0f || Build.VERSION.SDK_INT < Build.VERSION_CODES.R || !surface.isValid) return
         runCatching {
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-                surface.setFrameRate(frameRate, Surface.FRAME_RATE_COMPATIBILITY_FIXED_SOURCE, Surface.CHANGE_FRAME_RATE_ONLY_IF_SEAMLESS)
+                surface.setFrameRate(rate, Surface.FRAME_RATE_COMPATIBILITY_FIXED_SOURCE, Surface.CHANGE_FRAME_RATE_ONLY_IF_SEAMLESS)
             } else {
-                surface.setFrameRate(frameRate, Surface.FRAME_RATE_COMPATIBILITY_FIXED_SOURCE)
+                surface.setFrameRate(rate, Surface.FRAME_RATE_COMPATIBILITY_FIXED_SOURCE)
             }
-            Log.i("pace", "panel: asked for $frameRate fps")
-        }.onFailure { Log.w("pace", "panel: the system refused $frameRate fps: $it") }
+            Log.i("pace", "panel: asked for $rate fps")
+        }.onFailure { Log.w("pace", "panel: the system refused $rate fps: $it") }
     }
 
     /** The size the host announced, to start the decoder with. */

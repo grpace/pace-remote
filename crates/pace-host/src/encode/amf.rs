@@ -38,12 +38,14 @@ unsafe extern "C" {
         fps: c_int,
         bitrate_kbps: c_int,
         level: c_int,
+        preset: c_int,
         h264_baseline: c_int,
         err: *mut c_char,
         errlen: usize,
     ) -> *mut RawAmf;
     fn pace_amf_version(enc: *const RawAmf) -> u64;
     fn pace_amf_ltr(enc: *const RawAmf) -> c_int;
+    fn pace_amf_refused(enc: *const RawAmf) -> u32;
     fn pace_amf_encode(
         enc: *mut RawAmf,
         slot: c_int,
@@ -130,6 +132,7 @@ impl Amf {
                 fps as c_int,
                 config.bitrate_kbps as c_int,
                 level,
+                config.preset.nvenc() as c_int,
                 config.h264_baseline as c_int,
                 err.as_mut_ptr(),
                 ERR_LEN,
@@ -142,6 +145,13 @@ impl Amf {
         let version = unsafe { pace_amf_version(raw) };
         // SAFETY: a live encoder.
         let slots = unsafe { pace_amf_ltr(raw) }.max(0) as usize;
+        // SAFETY: a live encoder.
+        let refused = unsafe { pace_amf_refused(raw) };
+        if refused != 0 {
+            tracing::warn!(
+                "AMF runtime refused optional latency properties (mask 0x{refused:x}), continuing with defaults"
+            );
+        }
         tracing::debug!(
             "AMF runtime {}.{}.{} on {}",
             version >> 48,

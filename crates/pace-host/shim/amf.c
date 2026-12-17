@@ -50,6 +50,9 @@ struct pace_amf {
     // Long-term references are on: frames can be marked as one and a
     // frame told to refer to them alone (pace_amf_encode), for recovery.
     int ltr;
+    // Bitmask of optional latency properties the runtime refused at open.
+    // Bit 0: low-latency mode; bit 1: pre-analysis off; bit 2: skip-frame off.
+    uint32_t refused;
     uint8_t *out;
     size_t out_cap;
     // The textures the caller converts into take turns (src/encode/d3d.rs,
@@ -149,8 +152,8 @@ static AMF_RESULT set_rate(struct pace_amf *e, int bitrate_kbps) {
 // HEVC's general_level_idc, which are AMF's own numbers; AV1 leaves it to
 // the encoder).
 struct pace_amf *pace_amf_open(void *device, int codec, int width, int height, int fps,
-                                 int bitrate_kbps, int level, int h264_baseline, char *err,
-                                 size_t errlen) {
+                                 int bitrate_kbps, int level, int preset, int h264_baseline,
+                                 char *err, size_t errlen) {
     int hevc = codec == 1, av1 = codec == 2;
     struct pace_amf *e = calloc(1, sizeof *e);
     if (!e) {
@@ -245,9 +248,16 @@ struct pace_amf *pace_amf_open(void *device, int codec, int width, int height, i
                         AMF_VIDEO_ENCODER_AV1_RATE_CONTROL_METHOD_CBR);
         if (r == AMF_OK) r = set_rate(e, bitrate_kbps);
         set_int(c, AMF_VIDEO_ENCODER_AV1_PROFILE, AMF_VIDEO_ENCODER_AV1_PROFILE_MAIN);
-        set_int(c, AMF_VIDEO_ENCODER_AV1_QUALITY_PRESET, AMF_VIDEO_ENCODER_AV1_QUALITY_PRESET_SPEED);
-        set_int(c, AMF_VIDEO_ENCODER_AV1_ENCODING_LATENCY_MODE,
-                AMF_VIDEO_ENCODER_AV1_ENCODING_LATENCY_MODE_LOWEST_LATENCY);
+        set_int(c, AMF_VIDEO_ENCODER_AV1_QUALITY_PRESET,
+                preset == 3   ? AMF_VIDEO_ENCODER_AV1_QUALITY_PRESET_QUALITY
+                : preset == 2 ? AMF_VIDEO_ENCODER_AV1_QUALITY_PRESET_BALANCED
+                              : AMF_VIDEO_ENCODER_AV1_QUALITY_PRESET_SPEED);
+        if (set_int(c, AMF_VIDEO_ENCODER_AV1_ENCODING_LATENCY_MODE,
+                    AMF_VIDEO_ENCODER_AV1_ENCODING_LATENCY_MODE_LOWEST_LATENCY) != AMF_OK)
+            e->refused |= 1u << 0;
+        if (set_bool(c, AMF_VIDEO_ENCODER_AV1_PRE_ANALYSIS_ENABLE, 0) != AMF_OK)
+            e->refused |= 1u << 1;
+        set_bool(c, AMF_VIDEO_ENCODER_AV1_HIGH_MOTION_QUALITY_BOOST, 0);
         set_int(c, AMF_VIDEO_ENCODER_AV1_MAX_NUM_REFRAMES, 1);
         // Keyframes come only when asked, each with its sequence header.
         set_int(c, AMF_VIDEO_ENCODER_AV1_GOP_SIZE, 0);
@@ -255,6 +265,8 @@ struct pace_amf *pace_amf_open(void *device, int codec, int width, int height, i
                 AMF_VIDEO_ENCODER_AV1_HEADER_INSERTION_MODE_KEY_FRAME_ALIGNED);
         set_bool(c, AMF_VIDEO_ENCODER_AV1_ENFORCE_HRD, 1);
         set_bool(c, AMF_VIDEO_ENCODER_AV1_FILLER_DATA, 0);
+        if (set_bool(c, AMF_VIDEO_ENCODER_AV1_RATE_CONTROL_SKIP_FRAME, 0) != AMF_OK)
+            e->refused |= 1u << 2;
         set_int(c, AMF_VIDEO_ENCODER_AV1_INITIAL_VBV_BUFFER_FULLNESS, 64);
         // BT.709, limited range: what the NV12 picture is.
         set_int(c, AMF_VIDEO_ENCODER_AV1_OUTPUT_COLOR_PROFILE,
@@ -281,7 +293,9 @@ struct pace_amf *pace_amf_open(void *device, int codec, int width, int height, i
         set_int(c, AMF_VIDEO_ENCODER_HEVC_TIER, AMF_VIDEO_ENCODER_HEVC_TIER_MAIN);
         set_int(c, AMF_VIDEO_ENCODER_HEVC_PROFILE_LEVEL, level);
         set_int(c, AMF_VIDEO_ENCODER_HEVC_QUALITY_PRESET,
-                AMF_VIDEO_ENCODER_HEVC_QUALITY_PRESET_SPEED);
+                preset == 3   ? AMF_VIDEO_ENCODER_HEVC_QUALITY_PRESET_QUALITY
+                : preset == 2 ? AMF_VIDEO_ENCODER_HEVC_QUALITY_PRESET_BALANCED
+                              : AMF_VIDEO_ENCODER_HEVC_QUALITY_PRESET_SPEED);
         set_int(c, AMF_VIDEO_ENCODER_HEVC_MAX_NUM_REFRAMES, 1);
         // Keyframes come only when asked, each with its parameter sets.
         set_int(c, AMF_VIDEO_ENCODER_HEVC_GOP_SIZE, 0);
@@ -290,8 +304,14 @@ struct pace_amf *pace_amf_open(void *device, int codec, int width, int height, i
                 AMF_VIDEO_ENCODER_HEVC_HEADER_INSERTION_MODE_IDR_ALIGNED);
         set_bool(c, AMF_VIDEO_ENCODER_HEVC_ENFORCE_HRD, 1);
         set_bool(c, AMF_VIDEO_ENCODER_HEVC_FILLER_DATA_ENABLE, 0);
-        set_bool(c, AMF_VIDEO_ENCODER_HEVC_RATE_CONTROL_SKIP_FRAME_ENABLE, 0);
-        set_bool(c, AMF_VIDEO_ENCODER_HEVC_LOWLATENCY_MODE, 1);
+        if (set_bool(c, AMF_VIDEO_ENCODER_HEVC_RATE_CONTROL_SKIP_FRAME_ENABLE, 0) != AMF_OK)
+            e->refused |= 1u << 2;
+        if (set_bool(c, AMF_VIDEO_ENCODER_HEVC_LOWLATENCY_MODE, 1) != AMF_OK)
+            e->refused |= 1u << 0;
+        if (set_bool(c, AMF_VIDEO_ENCODER_HEVC_PRE_ANALYSIS_ENABLE, 0) != AMF_OK)
+            e->refused |= 1u << 1;
+        set_bool(c, AMF_VIDEO_ENCODER_HEVC_ENABLE_VBAQ, 0);
+        set_bool(c, AMF_VIDEO_ENCODER_HEVC_HIGH_MOTION_QUALITY_BOOST_ENABLE, 0);
         set_int(c, AMF_VIDEO_ENCODER_HEVC_INITIAL_VBV_BUFFER_FULLNESS, 64);
         // BT.709, limited range: what the NV12 picture is.
         set_int(c, AMF_VIDEO_ENCODER_HEVC_NOMINAL_RANGE,
@@ -318,15 +338,24 @@ struct pace_amf *pace_amf_open(void *device, int codec, int width, int height, i
                 h264_baseline ? AMF_VIDEO_ENCODER_PROFILE_CONSTRAINED_BASELINE
                               : AMF_VIDEO_ENCODER_PROFILE_HIGH);
         set_int(c, AMF_VIDEO_ENCODER_PROFILE_LEVEL, level);
-        set_int(c, AMF_VIDEO_ENCODER_QUALITY_PRESET, AMF_VIDEO_ENCODER_QUALITY_PRESET_SPEED);
+        set_int(c, AMF_VIDEO_ENCODER_QUALITY_PRESET,
+                preset == 3   ? AMF_VIDEO_ENCODER_QUALITY_PRESET_QUALITY
+                : preset == 2 ? AMF_VIDEO_ENCODER_QUALITY_PRESET_BALANCED
+                              : AMF_VIDEO_ENCODER_QUALITY_PRESET_SPEED);
         set_int(c, AMF_VIDEO_ENCODER_MAX_NUM_REFRAMES, 1);
         set_int(c, AMF_VIDEO_ENCODER_B_PIC_PATTERN, 0);
         set_int(c, AMF_VIDEO_ENCODER_IDR_PERIOD, 0);
         set_int(c, AMF_VIDEO_ENCODER_HEADER_INSERTION_SPACING, 0);
         set_bool(c, AMF_VIDEO_ENCODER_ENFORCE_HRD, 1);
         set_bool(c, AMF_VIDEO_ENCODER_FILLER_DATA_ENABLE, 0);
-        set_bool(c, AMF_VIDEO_ENCODER_RATE_CONTROL_SKIP_FRAME_ENABLE, 0);
-        set_bool(c, AMF_VIDEO_ENCODER_LOWLATENCY_MODE, 1);
+        if (set_bool(c, AMF_VIDEO_ENCODER_RATE_CONTROL_SKIP_FRAME_ENABLE, 0) != AMF_OK)
+            e->refused |= 1u << 2;
+        if (set_bool(c, AMF_VIDEO_ENCODER_LOWLATENCY_MODE, 1) != AMF_OK)
+            e->refused |= 1u << 0;
+        if (set_bool(c, AMF_VIDEO_ENCODER_PRE_ANALYSIS_ENABLE, 0) != AMF_OK)
+            e->refused |= 1u << 1;
+        set_bool(c, AMF_VIDEO_ENCODER_ENABLE_VBAQ, 0);
+        set_bool(c, AMF_VIDEO_ENCODER_HIGH_MOTION_QUALITY_BOOST_ENABLE, 0);
         set_int(c, AMF_VIDEO_ENCODER_INITIAL_VBV_BUFFER_FULLNESS, 64);
         set_bool(c, AMF_VIDEO_ENCODER_FULL_RANGE_COLOR, 0);
         set_int(c, AMF_VIDEO_ENCODER_OUTPUT_COLOR_PROFILE, AMF_VIDEO_CONVERTER_COLOR_PROFILE_709);
@@ -389,6 +418,9 @@ static void pause_briefly(struct pace_amf *e) {
 // Whether long-term references are on (PACE_AMF_LTR_SLOTS of them), 0 when
 // the runtime refused them.
 int pace_amf_ltr(const struct pace_amf *e) { return e->ltr ? PACE_AMF_LTR_SLOTS : 0; }
+
+// Bitmask of optional latency properties the runtime refused at open.
+uint32_t pace_amf_refused(const struct pace_amf *e) { return e->refused; }
 
 // Encodes `texture` (an ID3D11Texture2D of the device given at open, NV12,
 // the size given at open), which must stay untouched until this returns.

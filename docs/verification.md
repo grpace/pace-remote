@@ -381,9 +381,12 @@ into an issue, whatever it says.
 
 **Hardware it lacks**
 
-- AMD (AMF): it loads, takes the NV12 texture, returns each frame before
-  the next, makes no keyframe unasked, takes a new bitrate; colors; one
-  texture wrapper (`pace-host bench --encoder amf`).
+- AMD (AMF): `pace doctor bench --encoder amf` (H.264, HEVC, AV1; also
+  `--encoder-preset p1` / `p3` to verify quality preset selection, pre-analysis
+  and VBAQ disabled, AV1 skip-frame disabled, and fallback logging if the
+  runtime refuses any property); it loads, takes the NV12 texture, returns each
+  frame before the next, makes no keyframe unasked, takes a new bitrate; colors;
+  one texture wrapper.
 - Intel (Quick Sync): `--encoder mf`, `pace-host bench --encoder qsv`, a
   keyframe for a new viewer, HEVC 4:4:4 on Ice Lake and newer.
 - The viewer on AMD and Intel: D3D11VA, the sharp scaler, 120 frames a

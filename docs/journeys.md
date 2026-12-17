@@ -690,18 +690,18 @@ studio is an example computer, laptop an example device.
   pointer this device draws moves with the finger, never waiting for the
   computer, on the desktop app and viewer too: from the first move of a
   stroke, the pointer drawn is this device's own (`pointer_drawn`). It is
-  drawn once a display frame, along the steered path, read at the frame's
-  time less a lag the core measures (how late touches reach a frame, about
-  20 ms on a 120 Hz iPhone) and averaged over one touch delivery (8 ms), so
-  each frame's step follows the finger's speed rather than how many
-  touches landed in it; a stroke's first step is drawn over the time it
-  took, and the zoomed view follows the drawn pointer, so picture and
-  pointer move together. While a finger steers, the screen runs at its
-  fastest whatever the computer sends (a 60 frame stream on a 120 Hz
-  phone would otherwise draw the pointer in steps twice as long), back to
-  the stream's rate half a second after the finger stops. What is sent to
-  the computer is not delayed. The
-  phones feed the core every sample the system gathered (240 a second on
+  drawn once per display frame along the path of the actual touches.
+  The core measures how old the newest touch is, including refreshes
+  between deliveries, and adjusts the drawing delay gradually. A steady
+  swipe should move evenly even when two refreshes share a sample.
+  The first step starts partway through the movement already received,
+  so a quick flick has less distance to travel after the finger lifts.
+  The cursor stops at the last point sent to the computer. A zoomed view
+  follows the drawn pointer in the same frame. While a finger steers, the
+  screen runs at its fastest even with a slower stream. Half a second
+  after the finger stops, it returns to the stream's rate. Input goes to
+  the computer immediately. The phones feed the core every sample the
+  system gathered (240 a second on
   a 120 Hz iPhone), each at its own time, and a stroke's speed counts from
   its first move. It starts from where the computer last said its pointer
   is, when someone else moved it. On one monitor the pointer is locked to

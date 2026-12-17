@@ -407,6 +407,33 @@ game, and a viewer on another machine.
   apps speak the same protocol and share the controller, but none was
   part of this measurement.
 
+## Trackpad Motion
+
+The cursor is drawn on the viewing device. A smooth video stream can
+still have uneven pointer movement. To isolate that effect, replay the
+touch and display times of a [phone trace](phone-apps.md#checking-trackpad-motion)
+through `TouchGestures` and `trackpad::Path`, with no network or monitor
+edges. A trace records the last location in each delivery.
+
+In a replay of 18 swipes from a 120 Hz iPhone, the median time from
+finger down to the first frame with movement fell from 67 to 59 ms
+between 0.1.5 and the 0.1.6 beta. The mean distance between the drawn
+cursor and the last position sent during motion fell from 5.6 to 4.0
+points. Both builds reached the endpoint a median 30 ms after the last
+sample and emitted identical input actions.
+
+For a steady swipe, keep those delivery times and substitute motion at
+250 points per second. Split at gaps over 19 ms and skip the first
+140 ms of each stretch so the finger is up to speed. Of 1,568 frame
+intervals, 39 in 0.1.5 and 5 in the beta moved over 25% faster or slower
+than expected. The tradeoff in that steady motion was about 1 ms more
+delay behind the newest sample. These are calculated frames. A phone
+beside its host is still needed to judge what reaches the screen.
+
+A separate six-second software loopback smoke run presented 330 frames
+at load 14.67 and 332 at load 21.63 respectively. It checks the stream
+and does not measure the local pointer.
+
 ## Between Real Machines
 
 Every figure here crossed a real network between two computers: a Linux

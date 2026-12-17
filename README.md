@@ -20,9 +20,13 @@
 </p>
 
 <p align="center">
-  <sub>Version 0.1.5 · Linux, Windows, macOS, iPhone, iPad and Android · Apache-2.0</sub>
+  <sub>Version 0.1.6 (beta) · Linux, Windows, macOS, iPhone, iPad and Android · Apache-2.0</sub>
 </p>
 <picture><source media="(prefers-color-scheme: dark)" srcset="docs/images/app/hero-dark.png"><img alt="The Pace Remote app with studio's screen filling the window: a desktop with a browser on a trip plan, a file manager full of photos and a text editor, the Session Bar open over them. Two more computers' screens, a terminal and a file list wait in the row of tabs" src="docs/images/app/hero-light.png"></picture>
+
+**In the 0.1.6 beta** · Trackpad mode evens out cursor movement when a
+phone delivers touches in bursts. Short swipes leave less movement to
+finish after you lift your finger.
 
 **New in 0.1.5** · Trackpad mode on a phone or tablet moves the pointer at
 the screen's full refresh. A keyboard's Windows key is the Windows key on a

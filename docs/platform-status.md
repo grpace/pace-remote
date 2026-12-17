@@ -1,7 +1,7 @@
 # Platform Status
 
 How far each feature of Pace Remote has been taken on each platform, as of
-version 0.1.5. The [README](../README.md#what-works-today) has the short
+version 0.1.6 (beta). The [README](../README.md#what-works-today) has the short
 version; this page has every feature.
 
 ## For Humans

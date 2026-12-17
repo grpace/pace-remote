@@ -1,8 +1,6 @@
 ## What's New in ${VERSION}
 
-- **Trackpad mode** on iPhone, iPad and Android draws the pointer at the screen's full refresh while your finger moves (120 Hz on a ProMotion iPhone), however few frames the computer sends.
-- A hardware keyboard's **Windows key** (⌘ on an Apple keyboard) is the Windows key on a Linux or Windows computer, so it opens the start menu. Command Key (Meta Key on Android) in Settings can still make it Ctrl.
-- Signing in to the **built-in Tailscale** can no longer hang: it connects or says why within half a minute. The built-in Tailscale is now 1.106.7.
+- **Trackpad mode** draws the cursor more evenly when touch samples arrive in bursts. On short swipes it catches up sooner when you lift your finger. Pointer Speed and the movements sent to the computer stay the same.
 
 ## Install
 

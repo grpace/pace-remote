@@ -144,7 +144,9 @@ build needs an Apple developer account
 - Trackpad mode's drawn pointer on a real 120 Hz iPhone (the simulator
   runs at 60 Hz with synthetic strokes): the per-frame resampling
   (`trackpad.rs`), the sample-by-sample feed of coalesced touches, the
-  stroke start eased in; re-record with `-PaceTouchTrace YES` and compare
+  first step, steady diagonal swipes, reversals and the distance still
+  traveled after lift. Compare the phone and Linux display side by side
+  at fit and zoom. Re-record with `-PaceTouchTrace YES` and compare
   `scripts/touch-trace.py`'s "On the picture" and "Stroke starts" with
   a simulator's trace. On the real desk of three monitors (system
   service, KDE): the pointer locked to one monitor shown with no

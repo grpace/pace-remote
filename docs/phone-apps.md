@@ -183,6 +183,16 @@ iPhone gives it, so a view too deep for a device crashes in the simulator
 first, in its `body`
 ([development.md](development.md#when-something-panics)).
 
+### Checking Trackpad Motion
+
+Compare the phone with the computer it controls. Try a steady sweep,
+a quick flick and a stop over a small target. Repeat with the picture
+zoomed in. Check that the pointer stops at the same place on both
+screens. Use `-PaceTouchTrace YES` to separate touch delivery from the
+position drawn on each refresh. The circle from `-PaceSteerTest YES`
+exercises the drawing path only. Use a finger to check how a tap
+becomes movement.
+
 ### Trying the Flows
 
 Debug builds read these launch arguments:

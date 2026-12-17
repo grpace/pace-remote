@@ -19,6 +19,15 @@ import VideoToolbox
 /// (`SharpPicture`), and then not to the display layer as well. When a
 /// burst comes faster than the screen shows, the pictures waiting are
 /// dropped for the newest.
+///
+/// For a preset that favors motion (`smooth`), a picture that comes early
+/// is given the time of its turn on the display's refresh (`PresentPacer`,
+/// the shared core's, which the display link tells of each refresh,
+/// `refresh(at:period:)`): the display layer shows it then (a sample timed
+/// on the host's clock, which the layer's timebase follows), as does the
+/// sharp filter (`present(_:atTime:)`), so Wi-Fi's jitter does not put two
+/// pictures on one refresh and none on the next. Nothing waits on the main
+/// thread. A picture that is not early is shown at once, as without it.
 final class VideoDecoder: @unchecked Sendable {
     /// Where pictures go. Set on the main thread before frames arrive.
     private var layer: AVSampleBufferDisplayLayer?
@@ -138,6 +147,58 @@ final class VideoDecoder: @unchecked Sendable {
     /// The decoded pictures' format, made again only when they change.
     private var imageFormat: CMVideoFormatDescription?
     private var meter = DecodeMeter()
+
+    /// When each picture is shown. Its times are `CACurrentMediaTime()`'s
+    /// (the host's clock), in nanoseconds, as the display link's are.
+    private let pacer = PresentPacer(on: false)
+    /// The display link's last refresh on the glass and its period, 0
+    /// before one: pictures are paced only while it ticks. Under `out`.
+    private var lastRefresh: CFTimeInterval = 0
+    private var refreshPeriod: CFTimeInterval = 0
+    /// `smooth`, as the decoder's thread reads it. Under `out`.
+    private var paced = false
+    /// The display link's period last logged. Main thread.
+    private var pacedPeriod: CFTimeInterval = 0
+    /// Follows the host's clock, so a sample timed on it shows at its time.
+    private lazy var hostTimebase: CMTimebase? = {
+        var timebase: CMTimebase?
+        CMTimebaseCreateWithSourceClock(
+            allocator: nil, sourceClock: CMClockGetHostTimeClock(), timebaseOut: &timebase)
+        guard let timebase else { return nil }
+        CMTimebaseSetTime(timebase, time: CMClockGetTime(CMClockGetHostTimeClock()))
+        CMTimebaseSetRate(timebase, rate: 1)
+        return timebase
+    }()
+
+    /// Pictures paced to the display's refresh: the presets that favor
+    /// motion (`Session.smoothPresents`). Main thread.
+    var smooth = false {
+        didSet {
+            guard smooth != oldValue else { return }
+            pacer.setOn(on: smooth)
+            out.lock()
+            paced = smooth
+            out.unlock()
+        }
+    }
+
+    private static func nanos(_ t: CFTimeInterval) -> Int64 { Int64(t * 1e9) }
+
+    /// The display link says the next refresh is on the glass at
+    /// `target`, and one comes every `period`. Main thread.
+    func refresh(at target: CFTimeInterval, period: CFTimeInterval) {
+        out.lock()
+        lastRefresh = target
+        refreshPeriod = period
+        let on = paced
+        out.unlock()
+        guard on, period > 0 else { return }
+        pacer.vsync(atNs: Self.nanos(target), periodNs: Self.nanos(period))
+        if abs(period - pacedPeriod) > 0.001 {
+            pacedPeriod = period
+            NSLog("%@", String(format: "decode: pictures paced to a refresh every %.1f ms", period * 1000))
+        }
+    }
 
     /// What this device decodes in hardware, best first. AV1 is on the
     /// A17 Pro, M3 and later.
@@ -529,13 +590,24 @@ final class VideoDecoder: @unchecked Sendable {
             onKeyframeNeeded?()
             return
         }
-        show(image, reduced: frame.reduced, started: frame.started)
+        // Paced only while the display link ticks: a picture on another
+        // display, or in a view out of its window, is shown at once. A
+        // picture due at a refresh is handed over for half a refresh
+        // before it, so the system shows it at that one and no other.
+        var at: CFTimeInterval = 0
+        let now = CACurrentMediaTime()
+        if paced, now - lastRefresh < 0.1 {
+            let due = Double(pacer.arrived(nowNs: Self.nanos(now))) / 1e9
+            if due - refreshPeriod / 2 > now { at = due - refreshPeriod / 2 }
+        }
+        show(image, reduced: frame.reduced, started: frame.started, at: at)
         out.unlock()
         onShown?(frame.captureUs)
     }
 
     /// Puts a decoded picture on its one surface. Under `out`.
-    private func show(_ image: CVImageBuffer, reduced: Bool, started: UInt64) {
+    /// `at` is when to show it on the host's clock, 0 for at once.
+    private func show(_ image: CVImageBuffer, reduced: Bool, started: UInt64, at: CFTimeInterval = 0) {
         let size = CGSize(
             width: CVPixelBufferGetWidth(image), height: CVPixelBufferGetHeight(image))
         if size != pictureSize {
@@ -550,8 +622,8 @@ final class VideoDecoder: @unchecked Sendable {
         guard let layer else { return }
         // Drawn through the sharp filter over the display layer, which is
         // then not given it as well: one surface does the work.
-        if let sharp, sharp.show(image) {
-            meter.shown(started: started, sharp: true)
+        if let sharp, sharp.show(image, at: at) {
+            meter.shown(started: started, sharp: true, at: at)
             return
         }
         let renderer = layer.sampleBufferRenderer
@@ -563,28 +635,31 @@ final class VideoDecoder: @unchecked Sendable {
             renderer.flush(removingDisplayedImage: false, completionHandler: nil)
             meter.flushed()
         }
-        enqueue(image, on: layer)
-        meter.shown(started: started, sharp: false)
+        enqueue(image, on: layer, at: at)
+        meter.shown(started: started, sharp: false, at: at)
     }
 
-    /// `image` on `layer`, at once. Under `out`.
-    private func enqueue(_ image: CVImageBuffer, on layer: AVSampleBufferDisplayLayer) {
+    /// `image` on `layer`, at once, or at `at` on the host's clock. Under
+    /// `out`.
+    private func enqueue(_ image: CVImageBuffer, on layer: AVSampleBufferDisplayLayer, at: CFTimeInterval = 0) {
         if imageFormat.map({ !CMVideoFormatDescriptionMatchesImageBuffer($0, imageBuffer: image) }) ?? true {
             imageFormat = nil
             CMVideoFormatDescriptionCreateForImageBuffer(
                 allocator: nil, imageBuffer: image, formatDescriptionOut: &imageFormat)
         }
         guard let imageFormat else { return }
+        if at > 0, layer.controlTimebase == nil, let hostTimebase { layer.controlTimebase = hostTimebase }
         var timing = CMSampleTimingInfo(
             duration: .invalid,
-            presentationTimeStamp: CMClockGetTime(CMClockGetHostTimeClock()),
+            presentationTimeStamp: at > 0
+                ? CMTime(seconds: at, preferredTimescale: 1_000_000_000) : CMClockGetTime(CMClockGetHostTimeClock()),
             decodeTimeStamp: .invalid)
         var sample: CMSampleBuffer?
         CMSampleBufferCreateReadyWithImageBuffer(
             allocator: nil, imageBuffer: image, formatDescription: imageFormat,
             sampleTiming: &timing, sampleBufferOut: &sample)
         guard let sample else { return }
-        if let attachments = CMSampleBufferGetSampleAttachmentsArray(sample, createIfNecessary: true),
+        if at == 0, let attachments = CMSampleBufferGetSampleAttachmentsArray(sample, createIfNecessary: true),
             CFArrayGetCount(attachments) > 0
         {
             let dict = unsafeBitCast(CFArrayGetValueAtIndex(attachments, 0), to: CFMutableDictionary.self)
@@ -724,6 +799,13 @@ private struct DecodeMeter {
     private var delays = [UInt64](repeating: 0, count: 1024)
     private var sorted = [UInt64](repeating: 0, count: 1024)
     private var count = 0
+    /// The time from one picture's time on the screen to the next's: when
+    /// it was handed over, or the time it was given when paced (what the
+    /// system then holds it to). Even when pictures are paced and come
+    /// evenly.
+    private var gaps = [UInt64](repeating: 0, count: 1024)
+    private var gapCount = 0
+    private var lastShown: UInt64 = 0
     private var shown = 0
     private var sharp = 0
     private var waits = 0
@@ -740,13 +822,20 @@ private struct DecodeMeter {
 
     /// A picture went to its surface: the sharp filter's, or the display
     /// layer's. `started` is when its frame went to the decoder.
-    mutating func shown(started: UInt64, sharp viaSharp: Bool) {
+    mutating func shown(started: UInt64, sharp viaSharp: Bool, at: CFTimeInterval) {
         let now = clock_gettime_nsec_np(CLOCK_UPTIME_RAW)
+        // The host's clock, in which `at` is given.
+        let host = at > 0 ? UInt64(at * 1e9) : UInt64(CACurrentMediaTime() * 1e9)
         if since == 0 { since = now }
         if count < delays.count, started > 0, now >= started {
             delays[count] = now - started
             count += 1
         }
+        if lastShown > 0, host > lastShown, gapCount < gaps.count {
+            gaps[gapCount] = host - lastShown
+            gapCount += 1
+        }
+        lastShown = host
         shown += 1
         if viaSharp { sharp += 1 }
         if now - since >= 5_000_000_000 { report(now) }
@@ -763,15 +852,21 @@ private struct DecodeMeter {
         func at(_ q: Double) -> Double {
             count == 0 ? 0 : Double(sorted[Int(Double(count - 1) * q)]) / 1e6
         }
+        let between = gaps[0..<gapCount].sorted()
+        func gap(_ q: Double) -> Double {
+            between.isEmpty ? 0 : Double(between[Int(Double(between.count - 1) * q)]) / 1e6
+        }
         NSLog(
             "%@",
             String(
                 format: "decode: %d pictures in %.1f s (%d to the display layer, %d only through the sharp filter), "
                     + "decode to shown p50 %.1f ms p95 %.1f ms max %.1f ms; waited for the decoder %d times; "
-                    + "bursts dropped %d times",
-                shown, seconds, shown - sharp, sharp, at(0.5), at(0.95), at(1.0), waits, flushes))
+                    + "bursts dropped %d times; between pictures p50 %.1f ms p99 %.1f ms",
+                shown, seconds, shown - sharp, sharp, at(0.5), at(0.95), at(1.0), waits, flushes, gap(0.5),
+                gap(0.99)))
         since = now
         count = 0
+        gapCount = 0
         shown = 0
         sharp = 0
         waits = 0

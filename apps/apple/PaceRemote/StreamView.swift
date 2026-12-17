@@ -619,6 +619,9 @@ final class StreamView: UIView, UIPointerInteractionDelegate, UIGestureRecognize
     var onOpenedZoomed: (() -> Void)?
     /// The person dragged or pinched the picture.
     var onPersonMoved: (() -> Void)?
+    /// The display refreshes: when the next refresh is on the glass, and
+    /// the time between refreshes (`VideoDecoder.refresh`).
+    var onRefresh: ((CFTimeInterval, CFTimeInterval) -> Void)?
 
     /// Holds a ProMotion screen at the rate the computer sends while the
     /// picture is in a window (`RefreshRate`).
@@ -638,7 +641,10 @@ final class StreamView: UIView, UIPointerInteractionDelegate, UIGestureRecognize
     override func didMoveToWindow() {
         super.didMoveToWindow()
         if window != nil {
-            refresh.onFrame = { [weak self] target in self?.drawPointer(at: target) }
+            refresh.onFrame = { [weak self] now, target in
+                self?.onRefresh?(target, target - now)
+                self?.drawPointer(at: target)
+            }
             refresh.hold(fps: panelFps)
         } else {
             refresh.release()
@@ -1294,11 +1300,14 @@ final class StreamView: UIView, UIPointerInteractionDelegate, UIGestureRecognize
 /// `CADisableMinimumFrameDurationOnPhone` in the app's Info.plist, which
 /// lets an iPhone go above 60) keeps the screen there, so a frame is on
 /// the glass at the next refresh. Its callback draws the pointer where the
-/// shared core says for the frame's time (`StreamView.drawPointer`).
+/// shared core says for the frame's time (`StreamView.drawPointer`), and
+/// tells the decoder of each refresh, for pictures paced to it
+/// (`VideoDecoder.refresh`).
 final class RefreshRate {
     private var link: CADisplayLink?
-    /// Called at each display frame with the time it will be on the glass.
-    var onFrame: ((CFTimeInterval) -> Void)?
+    /// Called at each display frame with its tick's time and the time it
+    /// will be on the glass.
+    var onFrame: ((CFTimeInterval, CFTimeInterval) -> Void)?
 
     /// The link holds its target strongly, so the target is this small
     /// object of its own rather than a view.
@@ -1308,7 +1317,7 @@ final class RefreshRate {
             // The link runs on the main run loop.
             MainActor.assumeIsolated {
                 if TouchTrace.on { TouchTrace.frame(link) }
-                owner?.onFrame?(link.targetTimestamp)
+                owner?.onFrame?(link.timestamp, link.targetTimestamp)
             }
         }
     }

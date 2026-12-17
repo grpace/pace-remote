@@ -540,6 +540,7 @@ final class SessionModel: ObservableObject, Identifiable {
     }
 
     private func syncScalerPreference() {
+        decoder.smooth = session?.smoothPresents() ?? false
         let bilinear = session?.prefersBilinear() ?? false
         if let view = streamView, view.sharp.preferBilinear != bilinear {
             view.sharp.preferBilinear = bilinear
@@ -686,6 +687,7 @@ final class SessionModel: ObservableObject, Identifiable {
             self?.onTouched?()
         }
         view.onEdgeSwipe = { [weak self] way in self?.onEdgeSwipe?(way) }
+        view.onRefresh = { [weak decoder] at, period in decoder?.refresh(at: at, period: period) }
         view.onPointer = { [weak self] at in
             guard let self, self.projected else { return }
             ExternalDisplay.shared.movePointer(to: at)
@@ -693,6 +695,7 @@ final class SessionModel: ObservableObject, Identifiable {
         // Already on a display plugged into the device: the picture
         // stays there, and this view is its trackpad from the start.
         view.sharp.preferBilinear = session?.prefersBilinear() ?? false
+        decoder.smooth = session?.smoothPresents() ?? false
         if projected {
             view.projecting = true
         } else {
@@ -1100,6 +1103,8 @@ final class SessionModel: ObservableObject, Identifiable {
         codecNoteWas = stats.codecNote
         // The screen follows the rate the computer sends.
         streamView?.setPanelFps(Int(stats.panelFps))
+        // Balanced paces its pictures only above 60 frames a second.
+        decoder.smooth = session?.smoothPresents() ?? false
         statsLine = statisticsLine(
             stats: stats, host: shownName, sound: player != nil, encoder: hostEncoder, picture: noPicture == nil)
         // Frames given up on mark ten seconds as troubled.

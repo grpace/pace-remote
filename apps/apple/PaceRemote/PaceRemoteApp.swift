@@ -551,6 +551,12 @@ final class AppModel: ObservableObject {
                 if let tap = UserDefaults.standard.string(forKey: "PaceSoundTap"), !tap.isEmpty {
                     setenv("PACE_SOUND_TAP", FileManager.default.temporaryDirectory.appendingPathComponent(tap).path, 1)
                 }
+                // `-PaceSmoothPresent YES` or `NO` paces pictures to the
+                // refresh, or not, whatever the preset, to compare.
+                if UserDefaults.standard.object(forKey: "PaceSmoothPresent") != nil {
+                    let on = UserDefaults.standard.bool(forKey: "PaceSmoothPresent")
+                    setenv("PACE_SMOOTH_PRESENT", on ? "1" : "0", 1)
+                }
             #endif
             // A knock while the app is out of sight is a notification:
             // an invite's sheet stops saying it itself, and the time iOS

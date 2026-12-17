@@ -55,6 +55,9 @@ final class SharpPicture: @unchecked Sendable {
     /// The newest picture, and when it was handed over (media time).
     private var latest: CVPixelBuffer?
     private var latestAt: CFTimeInterval = 0
+    /// When the newest picture is to be on the glass (host time), 0 for
+    /// at once: paced to the refresh (`VideoDecoder.smooth`).
+    private var latestDue: CFTimeInterval = 0
     /// nil while the display layer shows the picture by itself.
     private var geometry: Geometry?
     /// A draw is on the queue: a picture coming meanwhile waits for it.
@@ -156,9 +159,10 @@ final class SharpPicture: @unchecked Sendable {
     /// A new picture. Called on the decoder's thread; never waits. Returns
     /// whether this layer covers the display layer, which then need not be
     /// given the picture.
-    func show(_ image: CVPixelBuffer) -> Bool {
+    func show(_ image: CVPixelBuffer, at due: CFTimeInterval = 0) -> Bool {
         lock.lock()
         latest = image
+        latestDue = due
         latestAt = CACurrentMediaTime()
         let draw = geometry != nil && !scheduled
         if draw { scheduled = true }
@@ -186,7 +190,7 @@ final class SharpPicture: @unchecked Sendable {
             lock.unlock()
             return
         }
-        let (decodedAt, turn) = (latestAt, self.turn)
+        let (decodedAt, turn, due) = (latestAt, self.turn, latestDue)
         let reveal = revealing
         revealing = false
         lock.unlock()
@@ -221,7 +225,11 @@ final class SharpPicture: @unchecked Sendable {
         #else
             _ = decodedAt
         #endif
-        commands.present(drawable)
+        if due > CACurrentMediaTime() {
+            commands.present(drawable, atTime: due)
+        } else {
+            commands.present(drawable)
+        }
         commands.addCompletedHandler { [weak self] done in
             // The surface's textures are held until the GPU is done with
             // them.

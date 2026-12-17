@@ -690,6 +690,7 @@ class SessionModel(
     private var presenterTried = false
 
     private fun makePresenter() {
+        decoder.preferBilinear = session?.prefersBilinear() == true
         if (presenterTried || Scaler.chosen != Scaler.SHARP) return
         presenterTried = true
         decoder.presenter = Presenter.create()
@@ -1384,6 +1385,7 @@ class SessionModel(
     /** Chooses this computer's picture preset: remembered for it, and in effect at once. */
     fun choosePreset(info: PresetInfo) {
         session?.setPicturePreset(info.preset)
+        decoder.preferBilinear = session?.prefersBilinear() == true
         presetShown++
         tell(info.name, info.says)
     }

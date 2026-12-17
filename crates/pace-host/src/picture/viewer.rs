@@ -126,11 +126,14 @@ pub struct Viewer {
     /// Its own steering's decisions.
     pub knobs: Knobs,
     pub(super) offer: Offer,
-    /// What it asks of the picture now: its `Hello`'s frame rate and
-    /// bitrate, or the `Preset` it sent since. `offer` keeps what `Hello`
-    /// said; its steering keeps what gives way first.
+    /// What it asks of the picture now: its `Hello`'s frame rate, bitrate
+    /// and what gives way first, or the `Preset` it sent since. `offer`
+    /// keeps what `Hello` said.
     pub(super) asked_fps: AtomicU32,
     pub(super) asked_kbps: AtomicU32,
+    /// True when `gives_up` is `GivesUp::Size` (Games, Smooth Motion,
+    /// Balanced >60 fps): stays in 4:2:0 at every rate and refresh.
+    pub(super) asked_gives_up_size: AtomicBool,
     /// Its screen as it last said (`frames::pack_display`), or
     /// [`NO_LIMIT`].
     pub(super) display: AtomicU64,
@@ -446,10 +449,28 @@ impl Viewer {
         self.asked_kbps.load(Ordering::Relaxed)
     }
 
+    /// What it would have the host give up first now.
+    pub(super) fn gives_up(&self) -> pace_protocol::control::GivesUp {
+        if self.asked_gives_up_size.load(Ordering::Relaxed) {
+            pace_protocol::control::GivesUp::Size
+        } else {
+            pace_protocol::control::GivesUp::FrameRate
+        }
+    }
+
     /// Takes what a new picture preset asks (`Control::Preset`).
-    pub(super) fn set_asked(&self, max_fps: u32, bitrate_kbps: u32) {
+    pub(super) fn set_asked(
+        &self,
+        max_fps: u32,
+        bitrate_kbps: u32,
+        gives_up: pace_protocol::control::GivesUp,
+    ) {
         self.asked_fps.store(max_fps, Ordering::Relaxed);
         self.asked_kbps.store(bitrate_kbps, Ordering::Relaxed);
+        self.asked_gives_up_size.store(
+            gives_up == pace_protocol::control::GivesUp::Size,
+            Ordering::Relaxed,
+        );
     }
 
     /// Whether a request to resend `frame` of `stream` is for one this

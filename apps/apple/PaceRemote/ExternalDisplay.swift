@@ -97,6 +97,11 @@ final class ExternalDisplay: ObservableObject {
     }
 
     func setPicture(size: CGSize) { view?.setPicture(size: size) }
+    func setPreferBilinear(_ on: Bool) {
+        guard let view, view.sharp.preferBilinear != on else { return }
+        view.sharp.preferBilinear = on
+        view.setNeedsLayout()
+    }
     func setCursor(_ cursor: CursorImage) { view?.setCursor(cursor) }
     func movePointer(to fraction: CGPoint) { view?.movePointer(to: fraction) }
 }

@@ -334,8 +334,12 @@ impl Shared {
     /// `Hello` says it.
     pub fn tell_preset(&self) {
         use std::sync::atomic::Ordering;
+        let preset = self.preset_now();
+        if let Some(sound) = &self.sound {
+            sound.set_low_latency(preset.low_latency_audio());
+        }
         let (fps, kbps, screen) = *self.device_ask.locked();
-        let ask = self.preset_now().ask(fps, kbps, screen);
+        let ask = preset.ask(fps, kbps, screen);
         {
             let mut m = self.metered.locked();
             m.saves_data = ask.saves_data;

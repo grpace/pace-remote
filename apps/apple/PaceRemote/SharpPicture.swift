@@ -31,6 +31,12 @@ final class SharpPicture: @unchecked Sendable {
     /// Whether the sharp filter was chosen: `-PaceScaler linear` leaves
     /// every size to the compositor's bilinear scaling, as before.
     static let chosen = UserDefaults.standard.string(forKey: "PaceScaler") != "linear"
+    /// True when `-PaceScaler sharp` explicitly forced the sharp filter.
+    static let forced = UserDefaults.standard.string(forKey: "PaceScaler") == "sharp"
+    /// Set by the active picture preset (true for Games): skips the Metal
+    /// sharp pass unless `forced` so `AVSampleBufferDisplayLayer` presents
+    /// directly via hardware overlay.
+    var preferBilinear = false
 
     /// Goes inside the display layer, above its picture.
     let layer = CAMetalLayer()
@@ -87,7 +93,7 @@ final class SharpPicture: @unchecked Sendable {
     /// on the main thread, inside the caller's transaction.
     func place(picture: CGRect, visible: CGRect, pixelsPerPoint s: CGFloat, size: CGSize) {
         var next: Geometry?
-        if Self.chosen, Self.device != nil, size.width > 0, size.height > 0, s > 0, picture.width > 0,
+        if Self.chosen, Self.forced || !preferBilinear, Self.device != nil, size.width > 0, size.height > 0, s > 0, picture.width > 0,
             picture.height > 0
         {
             let shown = CGSize(width: picture.width * s, height: picture.height * s)

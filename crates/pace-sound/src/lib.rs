@@ -64,23 +64,30 @@ use std::{
 
 const MIN_TARGET_US: u64 = 10_000;
 const MAX_TARGET_US: u64 = 150_000;
+/// Tighter ceiling for Games: keeps audio tight to video rather than
+/// lingering at 150 ms after a brief Wi-Fi spike.
+const LOW_LATENCY_MAX_TARGET_US: u64 = 50_000;
 /// How much an underrun the link's spread did not foresee grows the
 /// floor `target` keeps, the session's first time and each time after.
 const FIRST_GROW_US: u64 = 20_000;
 const GROW_US: u64 = 10_000;
+const LOW_LATENCY_FIRST_GROW_US: u64 = 10_000;
+const LOW_LATENCY_GROW_US: u64 = 5_000;
 /// The least the floor shrinks after `CALM` without an underrun; it gives
 /// back an eighth of what it has grown above `MIN_TARGET_US` when that is
 /// more.
 const SHRINK_US: u64 = 2_000;
 const SHRINK_SHARE: u64 = 8;
 const CALM: Duration = Duration::from_secs(10);
+const LOW_LATENCY_CALM: Duration = Duration::from_secs(5);
 /// How long a session's first packets are watched arriving before its
 /// sound plays, and what `target` keeps beyond their travel times' spread.
 const OBSERVE: Duration = Duration::from_millis(100);
 const SPREAD_MARGIN_US: u64 = 5_000;
 /// How long the spread of travel times is remembered: 15 spells of the
-/// time between adaptations.
+/// time between adaptations (5 spells / 10 s in low-latency mode).
 const SPREAD_SPELLS: usize = 15;
+const LOW_LATENCY_SPREAD_SPELLS: usize = 5;
 /// How long after playback starts a device may still be filling its own
 /// buffer.
 const DEVICE_START: Duration = Duration::from_secs(1);
@@ -93,11 +100,13 @@ const MAX_WAITING: usize = 400;
 const DEADBAND_US: i64 = 4_000;
 /// The largest change in playback speed, as a fraction.
 const MAX_SPEED_CHANGE: f64 = 0.005;
+const LOW_LATENCY_MAX_SPEED_CHANGE: f64 = 0.010;
 /// How often the buffer is compared with `target`.
 const ADAPT_EVERY: Duration = Duration::from_secs(2);
 /// Buffered beyond `target` that is cut rather than played faster: a
 /// device that stalls, or a backlog, must not turn into lasting delay.
 const MAX_EXCESS_US: u64 = 60_000;
+const LOW_LATENCY_MAX_EXCESS_US: u64 = 25_000;
 /// Delays kept for the summary.
 const DELAYS_KEPT: usize = 8192;
 
@@ -115,7 +124,7 @@ struct Spread {
 }
 
 impl Spread {
-    fn note(&mut self, travel_us: i64, at: Instant) {
+    fn note(&mut self, travel_us: i64, at: Instant, max_spells: usize) {
         self.first.get_or_insert(at);
         self.last = Some(at);
         match (self.spells.back_mut(), self.spell_start) {
@@ -126,12 +135,18 @@ impl Spread {
                 *most = (*most).max(travel_us);
             }
             _ => {
-                if self.spells.len() == SPREAD_SPELLS {
+                while self.spells.len() >= max_spells {
                     self.spells.pop_front();
                 }
                 self.spells.push_back((travel_us, travel_us));
                 self.spell_start = Some(at);
             }
+        }
+    }
+
+    fn trim(&mut self, max_spells: usize) {
+        while self.spells.len() > max_spells {
+            self.spells.pop_front();
         }
     }
 
@@ -238,6 +253,8 @@ pub struct Jitter {
     arrived: Vec<Arrived>,
     /// A copy of what the device is handed, when measuring.
     tap: Option<tap::Tap>,
+    /// Tighter target cap and faster recovery for Games.
+    low_latency: bool,
 }
 
 impl Jitter {
@@ -275,7 +292,58 @@ impl Jitter {
             last_log: Instant::now(),
             arrived: Vec::new(),
             tap: tap::Tap::from_env(),
+            low_latency: false,
         })
+    }
+
+    /// Switches between normal and low-latency (Games) jitter bounds.
+    pub fn set_low_latency(&mut self, on: bool) {
+        if self.low_latency == on {
+            return;
+        }
+        self.low_latency = on;
+        self.floor_us = self.floor_us.min(self.max_target_us());
+        self.spread.trim(self.spread_spells());
+    }
+
+    fn max_target_us(&self) -> u64 {
+        if self.low_latency {
+            LOW_LATENCY_MAX_TARGET_US
+        } else {
+            MAX_TARGET_US
+        }
+    }
+
+    fn spread_spells(&self) -> usize {
+        if self.low_latency {
+            LOW_LATENCY_SPREAD_SPELLS
+        } else {
+            SPREAD_SPELLS
+        }
+    }
+
+    fn max_excess_us(&self) -> u64 {
+        if self.low_latency {
+            LOW_LATENCY_MAX_EXCESS_US
+        } else {
+            MAX_EXCESS_US
+        }
+    }
+
+    fn max_speed_change(&self) -> f64 {
+        if self.low_latency {
+            LOW_LATENCY_MAX_SPEED_CHANGE
+        } else {
+            MAX_SPEED_CHANGE
+        }
+    }
+
+    fn calm_duration(&self) -> Duration {
+        if self.low_latency {
+            LOW_LATENCY_CALM
+        } else {
+            CALM
+        }
     }
 
     /// Forgets the stream, for a new session.
@@ -307,7 +375,7 @@ impl Jitter {
         self.spread
             .need_us()
             .max(self.floor_us)
-            .clamp(MIN_TARGET_US, MAX_TARGET_US)
+            .clamp(MIN_TARGET_US, self.max_target_us())
     }
 
     /// Files a packet's frame, and the copy of the one before it, for a
@@ -325,7 +393,8 @@ impl Jitter {
         if self.started_at.is_none() || self.next.is_some() {
             let travel = arrived.saturating_duration_since(self.epoch).as_micros() as i64
                 - packet.capture_us as i64;
-            self.spread.note(travel, arrived);
+            let spells = self.spread_spells();
+            self.spread.note(travel, arrived, spells);
         }
         // Sequence numbers wrap; extend them so order is plain. The first
         // one starts high enough that the frame before it has a number.
@@ -403,7 +472,7 @@ impl Jitter {
         if self.next.is_some() {
             let slack_us = self.depth_us().saturating_sub(self.request_us);
             self.window_min_us = self.window_min_us.min(slack_us);
-            if slack_us > self.target_us() + MAX_EXCESS_US {
+            if slack_us > self.target_us() + self.max_excess_us() {
                 self.cut(slack_us - self.target_us());
             }
         }
@@ -502,14 +571,19 @@ impl Jitter {
                 self.unproven = Some(true);
             } else if self.stretch == 0 {
                 self.unproven = Some(false);
-                let grow = if self.grown { GROW_US } else { FIRST_GROW_US };
+                let (first_grow, later_grow) = if self.low_latency {
+                    (LOW_LATENCY_FIRST_GROW_US, LOW_LATENCY_GROW_US)
+                } else {
+                    (FIRST_GROW_US, GROW_US)
+                };
+                let grow = if self.grown { later_grow } else { first_grow };
                 self.provisional_us = if self.grown {
                     0
                 } else {
-                    FIRST_GROW_US - GROW_US
+                    first_grow - later_grow
                 };
                 self.grown = true;
-                self.floor_us = (self.floor_us + grow).min(MAX_TARGET_US);
+                self.floor_us = (self.floor_us + grow).min(self.max_target_us());
                 self.last_underrun = Instant::now();
             }
             self.stretch += 1;
@@ -610,10 +684,11 @@ impl Jitter {
         // far more than any two clocks drift apart.
         let target = self.target_us();
         let excess = least as i64 - target as i64;
+        let max_speed = self.max_speed_change();
         self.resampler.wanted = if excess.abs() < DEADBAND_US {
             1.0
         } else {
-            1.0 + (excess as f64 / 5e6).clamp(-MAX_SPEED_CHANGE, MAX_SPEED_CHANGE)
+            1.0 + (excess as f64 / 5e6).clamp(-max_speed, max_speed)
         };
         tracing::debug!(
             "sound buffer: least {} us, target {} us, speed {}",
@@ -621,7 +696,7 @@ impl Jitter {
             target,
             self.resampler.wanted
         );
-        if self.last_underrun.elapsed() >= CALM && self.floor_us > MIN_TARGET_US {
+        if self.last_underrun.elapsed() >= self.calm_duration() && self.floor_us > MIN_TARGET_US {
             let shrink = ((self.floor_us - MIN_TARGET_US) / SHRINK_SHARE).max(SHRINK_US)
                 + std::mem::take(&mut self.provisional_us);
             self.floor_us = self.floor_us.saturating_sub(shrink).max(MIN_TARGET_US);
@@ -978,5 +1053,28 @@ mod tests {
         assert!(sim.j.next.is_none(), "stopped");
         assert_eq!(sim.j.counts.underruns, 0);
         assert_eq!(sim.j.counts.restarts, 1);
+    }
+
+    /// Low-latency (Games) mode caps the jitter target at 50 ms even after a
+    /// large stall and forgets the spike after 10 s instead of 30 s.
+    #[test]
+    fn low_latency_caps_target_and_recovers_faster() {
+        let mut sim = playing(vec![0]);
+        sim.j.set_low_latency(true);
+        sim.stall(90);
+        for _ in 0..20 {
+            sim.tick(10);
+        }
+        assert_eq!(sim.j.target_us(), LOW_LATENCY_MAX_TARGET_US);
+        // After 12 seconds of calm delivery (> 5 spells of 2 s), the spike
+        // ages out of the spread window.
+        for _ in 0..1200 {
+            sim.tick(10);
+        }
+        assert!(
+            sim.j.target_us() < LOW_LATENCY_MAX_TARGET_US,
+            "target should recover below cap, got {}",
+            sim.j.target_us()
+        );
     }
 }

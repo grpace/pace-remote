@@ -204,6 +204,11 @@ impl View<'_> {
                 .set_draw_color(sdl3::pixels::Color::RGB(r, g, b));
             self.canvas.clear();
         }
+        let prefer_bilinear = self.session.prefers_bilinear();
+        self.scaling.set_prefer_bilinear(prefer_bilinear);
+        if let Some(direct) = self.direct.as_mut() {
+            direct.set_prefer_bilinear(prefer_bilinear);
+        }
         if let Some(picture) = picture {
             // The presenter's picture, scaled on its own device where it
             // is shown at another size; any other through the renderer.

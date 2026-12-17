@@ -410,9 +410,10 @@ impl Picture {
                 planning.scaled,
                 all(&|o| o.scaled_hevc),
             ),
-            motion: viewers
-                .clone()
-                .all(|v| v.max_fps().clamp(1, self.settings.max_fps) > frames::SMOOTH_FPS),
+            motion: viewers.clone().all(|v| {
+                v.max_fps().clamp(1, self.settings.max_fps) > frames::SMOOTH_FPS
+                    || v.gives_up() == GivesUp::Size
+            }),
         }
         // A guest's setting is asked for only where no owner's device
         // shares the picture: a guest never chooses the owner's.
@@ -517,6 +518,7 @@ impl Picture {
             knobs,
             asked_fps: AtomicU32::new(asking.offer.max_fps),
             asked_kbps: AtomicU32::new(asking.offer.bitrate_kbps),
+            asked_gives_up_size: AtomicBool::new(asking.offer.gives_up == GivesUp::Size),
             offer: asking.offer,
             display: AtomicU64::new(
                 asking
@@ -1615,7 +1617,7 @@ impl Picture {
     /// size changes the encoder at the next keyframe, as a new screen size
     /// does; the session goes on.
     pub fn asked(&self, viewer: &Viewer, max_fps: u32, bitrate_kbps: u32, gives_up: GivesUp) {
-        viewer.set_asked(max_fps, bitrate_kbps);
+        viewer.set_asked(max_fps, bitrate_kbps, gives_up);
         let fps = max_fps.clamp(1, self.settings.max_fps);
         let cap = self.settings.cap_for(bitrate_kbps, viewer.guest.is_some());
         viewer.knobs.ask(steer::Asked {

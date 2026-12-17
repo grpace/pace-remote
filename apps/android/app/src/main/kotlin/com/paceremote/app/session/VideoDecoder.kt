@@ -81,6 +81,13 @@ class VideoDecoder {
         }
 
     /**
+     * Set by the active picture preset (true for Games): skips [presenter]
+     * so `MediaCodec` renders directly to the hardware `SurfaceView`.
+     */
+    @Volatile
+    var preferBilinear: Boolean = false
+
+    /**
      * Guards the decoder, the surface and what the stream needs next.
      * Never held while waiting for the decoder: `setSurface` takes it on
      * the main thread.
@@ -620,7 +627,7 @@ class VideoDecoder {
      * which the presenter lets go of first.
      */
     private fun presenterFor(surface: Surface): Presenter? {
-        var through = presenter?.takeIf { spot?.place?.scaled == true }
+        var through = presenter?.takeIf { !preferBilinear && spot?.place?.scaled == true }
         if (through != null && !through.setTarget(surface, spot, now = false)) {
             dropPresenter()
             through = null
@@ -868,7 +875,7 @@ class VideoDecoder {
          */
         private fun route(): Boolean {
             val now = via
-            val want = presenter?.takeIf { spot?.place?.scaled == true }
+            val want = presenter?.takeIf { !preferBilinear && spot?.place?.scaled == true }
             if (want === now) return true
             synchronized(lock) {
                 val run = running

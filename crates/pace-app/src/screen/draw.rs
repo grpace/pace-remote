@@ -229,8 +229,13 @@ impl Screen {
             .gamma_multiply(first);
             let clip = ui.clip_rect();
             ui.set_clip_rect(view.intersect(clip));
-            // One to one, or through the sharp scaler at another size.
-            let filter = super::picture::Filter::of(self.picture, rect, ppp);
+            // One to one, bilinear in Games, or through the sharp scaler at another size.
+            let filter = super::picture::Filter::of(
+                self.picture,
+                rect,
+                ppp,
+                self.session.as_ref().is_some_and(|s| s.prefers_bilinear()),
+            );
             let drawn = super::picture::paint(
                 ui.painter(),
                 ppp,

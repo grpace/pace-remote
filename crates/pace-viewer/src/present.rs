@@ -41,6 +41,10 @@ pub trait Direct {
     /// picture.
     fn draw(&mut self, dst: &sys::SDL_FRect) -> anyhow::Result<()>;
 
+    /// Whether the active preset prefers fast bilinear scaling over the
+    /// sharp filter (unless sharp was forced by CLI/env).
+    fn set_prefer_bilinear(&mut self, _on: bool) {}
+
     /// The picture last taken as a texture the window's renderer draws
     /// like any other, and its size, when this presenter has one: the
     /// window then draws it, through the sharp scaler when it is shown at
@@ -78,6 +82,9 @@ pub struct Session<'a> {
     /// own scaler (`window/scaler.rs`).
     #[cfg_attr(not(target_os = "macos"), allow(dead_code))]
     pub scaler: pace_viewer::scale::Scaler,
+    /// True when the user explicitly forced `--scaler sharp` or `PACE_SCALER=sharp`.
+    #[cfg_attr(not(target_os = "macos"), allow(dead_code))]
+    pub sharp_forced: bool,
 }
 
 /// The renderer's own GPU device as a decoding device: on Windows, its
@@ -149,6 +156,8 @@ mod metal {
         presenter: MetalPresenter,
         color: ColorInfo,
         scaler: Scaler,
+        sharp_forced: bool,
+        prefer_bilinear: bool,
         /// The picture's size in stream pixels.
         size: (usize, usize),
     }
@@ -180,6 +189,8 @@ mod metal {
             presenter,
             color: ColorInfo::default(),
             scaler: session.scaler,
+            sharp_forced: session.sharp_forced,
+            prefer_bilinear: false,
             size: (0, 0),
         }))
     }
@@ -211,7 +222,9 @@ mod metal {
             }
             // One stream pixel on one screen pixel is never resampled,
             // whichever filter was chosen.
-            let sharp = self.scaler == Scaler::Sharp && scale::resampled(self.size, (dst.w, dst.h));
+            let sharp = self.scaler == Scaler::Sharp
+                && (self.sharp_forced || !self.prefer_bilinear)
+                && scale::resampled(self.size, (dst.w, dst.h));
             // SAFETY: `encoder` is the renderer's live pass on its layer's
             // drawable, used before the renderer is called again.
             unsafe {
@@ -219,6 +232,10 @@ mod metal {
                     .draw(encoder, [dst.x, dst.y, dst.w, dst.h], self.color, sharp)
             }
             .map(|_| ())
+        }
+
+        fn set_prefer_bilinear(&mut self, on: bool) {
+            self.prefer_bilinear = on;
         }
 
         fn give_up(&mut self, handoff: &Handoff) {

@@ -17,6 +17,7 @@ pub struct Sound {
     arrived: Inbox,
     jitter: Mutex<Jitter>,
     muted: AtomicBool,
+    low_latency: AtomicBool,
 }
 
 impl Sound {
@@ -25,6 +26,7 @@ impl Sound {
             arrived: Inbox::default(),
             jitter: Mutex::new(Jitter::new()?),
             muted: AtomicBool::new(false),
+            low_latency: AtomicBool::new(false),
         })
     }
 
@@ -52,8 +54,10 @@ impl Sound {
     /// to play as it is. `ahead_us` is how much the device holds ahead of
     /// it, `offset` the host clock less this one.
     pub fn render(&self, buf: &mut [f32], ahead_us: u64, offset: i64) {
+        let low_latency = self.low_latency.load(Ordering::Relaxed);
         match self.jitter.lock() {
             Ok(mut jitter) => {
+                jitter.set_low_latency(low_latency);
                 jitter.take(&self.arrived);
                 jitter.fill(buf, ahead_us, offset);
             }
@@ -62,6 +66,10 @@ impl Sound {
         if self.muted.load(Ordering::Relaxed) {
             buf.fill(0.0);
         }
+    }
+
+    pub fn set_low_latency(&self, on: bool) {
+        self.low_latency.store(on, Ordering::Relaxed);
     }
 
     pub fn set_muted(&self, muted: bool) {

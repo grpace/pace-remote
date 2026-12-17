@@ -534,8 +534,20 @@ final class SessionModel: ObservableObject, Identifiable {
     /// effect at once.
     func setPicturePreset(_ info: PresetInfo) {
         session?.setPicturePreset(preset: info.preset)
+        syncScalerPreference()
         show(SessionNotice(text: info.name, detail: info.says))
         objectWillChange.send()
+    }
+
+    private func syncScalerPreference() {
+        let bilinear = session?.prefersBilinear() ?? false
+        if let view = streamView, view.sharp.preferBilinear != bilinear {
+            view.sharp.preferBilinear = bilinear
+            view.setNeedsLayout()
+        }
+        if projected {
+            ExternalDisplay.shared.setPreferBilinear(bilinear)
+        }
     }
 
     func leave() {
@@ -680,6 +692,7 @@ final class SessionModel: ObservableObject, Identifiable {
         }
         // Already on a display plugged into the device: the picture
         // stays there, and this view is its trackpad from the start.
+        view.sharp.preferBilinear = session?.prefersBilinear() ?? false
         if projected {
             view.projecting = true
         } else {
@@ -729,6 +742,7 @@ final class SessionModel: ObservableObject, Identifiable {
         projected = on
         let external = ExternalDisplay.shared
         if on, let (layer, sharp) = external.claim(for: self) {
+            sharp.preferBilinear = session?.prefersBilinear() ?? false
             decoder.setLayer(layer, sharp: sharp)
             streamView?.projecting = true
             if let size = streamView?.pictureSize, size.width > 0 { external.setPicture(size: size) }

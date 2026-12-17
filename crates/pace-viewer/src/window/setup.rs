@@ -57,6 +57,7 @@ impl<'a> View<'a> {
                 chroma: stream.chroma,
                 decode_threads: args.decode_threads,
                 scaler: args.scaler(),
+                sharp_forced: args.sharp_forced(),
             };
             match present::direct(&session, handoff) {
                 Ok(found) => direct = found,

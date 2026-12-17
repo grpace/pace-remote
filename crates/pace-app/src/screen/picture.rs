@@ -130,19 +130,27 @@ pub enum Filter {
 impl Filter {
     /// How a picture of `size` stream pixels drawn over `rect` at `ppp`
     /// pixels a point is filtered: not at all when it lands one to one,
-    /// else through the scaler unless `PACE_SCALER=linear` turns it off.
-    /// A GPU that draws on the CPU filters bilinearly instead
-    /// (`pace_viewer::scale::too_slow_on`), which the drawing decides.
-    pub fn of(size: [usize; 2], rect: Rect, ppp: f32) -> Self {
+    /// bilinear when `prefer_bilinear` (Games preset) unless
+    /// `PACE_SCALER=sharp` forced it, else through the sharp scaler unless
+    /// `PACE_SCALER=linear` turns it off.
+    pub fn of(size: [usize; 2], rect: Rect, ppp: f32, prefer_bilinear: bool) -> Self {
         use pace_viewer::scale::{Scaler, resampled};
         use std::sync::OnceLock;
-        static CHOICE: OnceLock<Scaler> = OnceLock::new();
+        static CHOICE: OnceLock<(Scaler, bool)> = OnceLock::new();
+        let &(choice, forced_sharp) = CHOICE.get_or_init(|| {
+            (
+                Scaler::from_env(),
+                std::env::var("PACE_SCALER")
+                    .ok()
+                    .is_some_and(|v| v.eq_ignore_ascii_case("sharp")),
+            )
+        });
         if !resampled(
             (size[0], size[1]),
             (rect.width() * ppp, rect.height() * ppp),
         ) {
             Self::Exact
-        } else if *CHOICE.get_or_init(Scaler::from_env) == Scaler::Sharp {
+        } else if choice == Scaler::Sharp && (forced_sharp || !prefer_bilinear) {
             Self::Sharp
         } else {
             Self::Linear

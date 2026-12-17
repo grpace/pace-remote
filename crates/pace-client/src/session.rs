@@ -1460,6 +1460,12 @@ impl Session {
         self.shared.preset_now()
     }
 
+    /// Whether the active picture preset prefers fast bilinear scaling over
+    /// the extra sharp-filter shader pass (true for Games).
+    pub fn prefers_bilinear(&self) -> bool {
+        self.shared.preset_now().prefers_bilinear()
+    }
+
     /// Chooses the picture preset for this computer: remembered for it,
     /// and in effect at once, without connecting again: the host is told
     /// what it asks (`Control::Preset`) and changes its stream at the next

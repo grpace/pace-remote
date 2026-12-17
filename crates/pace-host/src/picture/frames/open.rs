@@ -146,7 +146,7 @@ pub fn open(settings: &StreamSettings, first: First) -> anyhow::Result<OpenedPic
         asked: None,
         chroma: chroma_choice,
         h264_first: encode::h264_first(codec_choice, scaled, offer.scaled_hevc),
-        motion: fps > SMOOTH_FPS,
+        motion: fps > SMOOTH_FPS || offer.gives_up == pace_protocol::control::GivesUp::Size,
     }
     .asking(offer.asked);
     let band = policy::first_band(

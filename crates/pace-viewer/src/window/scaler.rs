@@ -81,6 +81,9 @@ pub(super) struct Scaling {
     software: Option<String>,
     /// The sharp scaler was asked for by name (`ConnectArgs::sharp_forced`).
     forced: bool,
+    /// The active preset prefers fast bilinear scaling (Games), bypassed
+    /// only when `forced` is true.
+    prefer_bilinear: bool,
     native: Native,
     /// The picture at its own size, in RGB, for the scaler to draw from.
     target: *mut sys::SDL_Texture,
@@ -116,6 +119,7 @@ impl Scaling {
             renderer_name,
             software,
             forced,
+            prefer_bilinear: false,
             native: Native::Untried,
             target: std::ptr::null_mut(),
             target_size: (0, 0),
@@ -126,10 +130,17 @@ impl Scaling {
         }
     }
 
+    /// Updates whether the active picture preset prefers bilinear scaling.
+    pub(super) fn set_prefer_bilinear(&mut self, on: bool) {
+        self.prefer_bilinear = on;
+    }
+
     /// Whether a picture of `size` drawn over `dst` goes through the
     /// scaler.
     fn wanted(&self, size: (usize, usize), dst: &sys::SDL_FRect) -> bool {
-        self.choice == Scaler::Sharp && resampled(size, (dst.w, dst.h))
+        self.choice == Scaler::Sharp
+            && (self.forced || !self.prefer_bilinear)
+            && resampled(size, (dst.w, dst.h))
     }
 
     /// Draws the presenter's picture `index`, `size` stream pixels of it,

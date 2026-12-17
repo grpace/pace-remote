@@ -176,6 +176,17 @@ impl PicturePreset {
             saves_data,
         }
     }
+
+    /// Whether viewers prefer fast bilinear presentation (skipping the extra
+    /// sharp-filter shader pass) when scaling the stream.
+    pub fn prefers_bilinear(self) -> bool {
+        matches!(self, Self::Games)
+    }
+
+    /// Whether the audio jitter buffer uses tighter latency bounds.
+    pub fn low_latency_audio(self) -> bool {
+        matches!(self, Self::Games)
+    }
 }
 
 /// Every preset, in the order a menu lists them.

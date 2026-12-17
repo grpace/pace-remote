@@ -918,6 +918,10 @@ async fn stream(
         m.ask_one_screen();
     }
     *shared.to_host.locked() = Some(ctl_tx.clone());
+    // Apply the preset's audio latency bounds from the start of the session.
+    if let Some(sound) = &shared.sound {
+        sound.set_low_latency(shared.preset_now().low_latency_audio());
+    }
     // A preset chosen since `Hello` was said: said now.
     if shared.preset_now() != preset {
         shared.tell_preset();

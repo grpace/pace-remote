@@ -516,6 +516,54 @@ encoder as GPU memory on the machine was mostly occupied, three pairs at load
 19.71). NVENC + GPU Vulkan decode together on the same card could not run in
 this pass because other work occupied ~7.5 of 8 GiB VRAM.
 
+### Input and Small Frames Under Loss
+
+Two changes for a path that loses packets, each checked once, the build
+before against the build after, through `pace-relay` at 20 ms each way
+(a 40 ms round trip) with OpenH264, the viewer clicking on a still
+desktop at 1080p. Another project's work kept eleven of this machine's
+sixteen threads busy (load 16 to 21), which slows the viewer's CPU
+decoder: capture to presented read 42 to 44 ms at the median where a
+quiet machine reads 25, so the pairs say more than the numbers do. The
+builder's own runs, on the machine at load 2 to 9, are beside them.
+
+| Path | Build | Click to display, p50 / p90 / p99 (ms) | Frames rebuilt from parity; given up | Rate |
+|---|---|---|---|---|
+| 5% loss on the way up only, a click every 140 ms | Before | 76.9 / 96.8 / 144.8 | 0; 0 | 57.8 fps |
+| | After | 73.6 / 87.0 / 104.3 | 0; 0 | 58.4 fps |
+| | The builder's: before, after | p99 175.4, 65.1 | | |
+| 5% loss both ways, Games, a click every 250 ms | Before | 80.2 / 171.4 / 817.3, 2 clicks unanswered | 3; 55 | 44.2 fps |
+| | After | 75.5 / 99.3 / 131.5 | 78; 3 | 56.9 fps |
+| | The builder's: before, after | p99 628.2, 80.6 | 2; 56, then 84; 3 | 45.8, 59.1 fps |
+
+- **A click lost on the way up no longer waits for QUIC.** The viewer
+  sends the newest bytes of its input stream again as datagrams, 3 ms and
+  12 ms after them ([protocol](protocol.md#62-input-datagrams)), and the
+  host takes whichever copy comes first. What it costs the way up, by the
+  splitter run on a test clock: a click or a key, two datagrams of about
+  20 bytes; a pointer moving on the stream, 2.0, 3.4 and 22.9 kB/s of
+  repeats at 60, 125 and 1000 positions a second, beside 0.3, 0.6 and
+  5 kB/s of stream. (As first built every repeat carried a quarter
+  second of positions: 9.9, 19.7 and 127 kB/s.)
+- **A small frame's parity fragment leaves 2 ms after its data.** Sent
+  together, QUIC put a frame of one or two fragments and its parity in
+  one UDP packet, and one loss took both: of the frames that lost a
+  fragment, 3 were rebuilt and 55 given up. Apart, 78 and 3. A frame of
+  more fragments is sent as before, and a frame that arrives whole is
+  shown on its data alone, 2 ms before its parity comes.
+
+The worst frame did not move in these runs (139 and 149 ms, both under
+the machine's load; the builder's were 93 and 48). Over loopback with
+no loss, the same two builds were alike: a desktop changing constantly,
+two runs each in turn, 54.6 and 55.7 fps before against 55.7 and 55.4
+after, capture to presented 19.3 and 19.3 ms against 17.7 and 19.4 at
+the median and 51 to 54 ms at p99 for all four. Neither held 60, nor 120
+on full-screen motion (55.8 and 54.5 fps), on a machine with no cores
+left for a CPU encoder and decoder; the builder's runs on the quieter
+machine gave 120.8 and 122.5 fps at 9.1 and 7.3 ms. Three runs a row, a
+GPU's encoder and the same paths beside Sunshine and Moonlight are in
+[verification.md](verification.md#stream-and-protocol).
+
 ### Software Encoder
 
 <a id="software-encoder"></a>OpenH264 2.6.0 (Cisco's binary) on the same
@@ -958,6 +1006,24 @@ with `pace-relay` for the shaped links, on a machine loaded 17 to 30
   too much waits. An empty buffer that conceals instead read 40.7 ms,
   with 7 of 124 bursts never heard.
 
+**Games keeps less sound waiting,** and it has not been measured from
+the sound. In Games the buffer's target stops at 50 ms where it may
+otherwise reach 150, a stall is forgotten after 10 s instead of 30, and
+what waits more than 25 ms past the target is cut (60 otherwise). By the
+buffer's own simulator (`pace-sound`'s tests: a host's 5 ms frames over
+a link that stalls now and then), a minute each:
+
+| Stalls | Target, as before; in Games | Times the sound ran dry, as before; in Games |
+|---|---|---|
+| 30 to 80 ms, about once a second | 82 ms; 48 ms | 3; 11 |
+| 30 to 80 ms, about three a second | 82 ms; 49 ms | 5; 16 |
+| 20 to 45 ms, once and three times a second | 44 and 49 ms; 44 ms | 1 and 3; 1 and 3 |
+
+So on a link that stalls for longer than 50 ms, Games gives about 34 ms
+less delay for three to four times the gaps; on a steadier one it costs
+nothing. Whether that is the right trade is for an ear on a real Wi-Fi
+link ([verification.md](verification.md#stream-and-protocol)).
+
 ## A Guest in a Browser
 
 <a id="a-guest-in-a-browser"></a>One guest at a time watching the stand-in host
@@ -1191,6 +1257,14 @@ design that follows from each is in
     decoder now closes once the stream has held still for a quarter second,
     or at most 30 s later: the worst gap in a run with the change went from
     279 to 403 ms to 28 to 58 ms, as in runs with none.
+
+**Not adopted:** forcing NVENC to split a frame between two encoders
+(`NV_ENC_SPLIT_AUTO_FORCED_MODE`, for HEVC and AV1 from 1080p at 120
+frames a second up). It was written and taken out unmeasured: it does
+nothing on a GPU with one encoder, which is what the development machine
+has, so neither its encode time nor what it costs the picture could be
+read. The driver's own mode stays, which splits the frames it judges
+worth it. Worth a measurement on an RTX 4080 or newer.
 
 **Transport**
 

@@ -154,7 +154,7 @@ pub const KEYS: &[Key] = &[
         name: "encoder-preset",
         kind: Kind::Choice(choices::<PresetChoice>),
         default: || name_of(PresetChoice::default()),
-        help: "NVENC preset: p1 is fastest (auto), p3 spends more GPU time for fewer bits",
+        help: "how long the GPU encoder may work on a frame: p1 is fastest (NVENC's auto), p3 spends more GPU time for fewer bits",
         applies: Applies::NextSession,
     },
     Key {

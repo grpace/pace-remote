@@ -66,9 +66,11 @@ pub(super) enum Command {
         /// its trial, software otherwise (auto), or only the one named.
         #[arg(long, value_enum)]
         encoder: Option<EncoderChoice>,
-        /// How long NVENC may work on a frame: p1 is the fastest (auto);
-        /// p2 and p3 spend more GPU time for fewer bits on still and
-        /// text content.
+        /// How long the GPU encoder may work on a frame: p1 is the
+        /// fastest (NVENC's auto); p2 and p3 spend more GPU time for
+        /// fewer bits on still and text content. The other GPU encoders
+        /// follow p1 to p3 with their nearest setting, and auto leaves
+        /// each at its own.
         #[arg(long, value_enum)]
         encoder_preset: Option<PresetChoice>,
         /// Video codec: the best both ends do in hardware for this link,
@@ -253,7 +255,8 @@ pub(super) enum Command {
         /// encoder found is timed.
         #[arg(long, value_enum)]
         encoder: Option<EncoderChoice>,
-        /// NVENC preset to time.
+        /// The GPU encoder's preset to time: p1 its fastest, p3 its best
+        /// picture.
         #[arg(long, value_enum, default_value_t)]
         encoder_preset: PresetChoice,
         /// Codec to time; auto takes the best the encoder makes.

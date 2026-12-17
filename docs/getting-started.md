@@ -293,7 +293,7 @@ open-to-internet       off      default  listen on every address, for a port you
 codec                  auto     default  video codec
 chroma                 auto     default  chroma sampling to prefer
 encoder                auto     default  video encoder
-encoder-preset         auto     default  NVENC preset: p1 is fastest (auto), p3 spends more GPU time for fewer bits
+encoder-preset         auto     default  how long the GPU encoder may work on a frame: p1 is fastest (NVENC's auto), p3 spends more GPU time for fewer bits
 fps                    120      default  highest frame rate a viewer may ask for (above 60, a 1080p picture)
 bitrate                20000    default  highest video bitrate, kilobits per second
 min-bitrate            300      default  lowest video bitrate on a slow network, kilobits per second

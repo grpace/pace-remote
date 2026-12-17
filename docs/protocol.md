@@ -41,7 +41,8 @@ computer being opened, and a **viewer** is the device opening it.
 protocol of 0.1.0, the first release. Within a version a change only adds
 what an older peer ignores or never receives, and a stable release that
 raises the version still speaks the previous stable release's. Section 13
-says what that does and does not protect.
+says what that does and does not protect, and the one place where this
+version has broken it.
 
 ## 1. Conventions
 
@@ -4350,7 +4351,19 @@ names they know:
 - On a sharing stream, an unknown message ends that stream or the
   sharing channel, not the session.
 
-So a new message or a new value of an enumerated field needs peers on a matching build (or a new protocol version). A new optional field does not.
+So a new message or a new value of an enumerated field needs a new
+protocol version, or a negotiation that keeps it from reaching a peer
+that predates it (as `codecs_444` keeps 4:4:4 from a viewer that did not
+list it). A new optional field does not.
+
+**Broken since 0.1.0, within version 3,** while the stream is being
+reworked and before anyone depends on it: a viewer sends `preset` and
+`view` (section 5.2) to every host, and a host of 0.1.0, which knows
+neither, ends the session on the first of them with close code 11 and
+its version, so the viewer says which of the two to update. A host of
+0.1.1 or later takes both. The kind 12 datagram (section 6.2) breaks
+nothing: a host that predates it drops it, and its input arrives on the
+stream as before.
 
 **What a version says:**
 

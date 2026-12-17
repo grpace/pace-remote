@@ -751,7 +751,11 @@ The platform lists its candidates in order:
 **NVENC's preset is P1, the fastest.** Against P3 it puts a frame on screen 1.2 to
 4.4 ms sooner and keeps NVENC busy half as long, with the same text scores. It costs
 about three VMAF points on full-screen motion at 20 Mb/s, and more bits on a fast link
-([performance](performance.md)). `encoder-preset` chooses another.
+([performance](performance.md)). `encoder-preset` chooses another, and the other
+GPU encoders follow `p1` to `p3` with the nearest setting of their own (AMF's quality
+preset, Media Foundation's quality against speed, VA-API's quality level,
+VideoToolbox's speed hint), none of it measured on their hardware; `auto` leaves each
+of them as it runs without the choice.
 
 **A still picture is sharpened until the encoder says it is sharp.** After the screen
 stops changing, the same picture is encoded again. An encoder that reports its quantizer
@@ -1267,7 +1271,9 @@ decodes on its GPU or media engine (`codecs_hw`).
    the viewer's own order stands: it lists what is cheapest for it to decode first, which on
    the CPU is H.264.
 2. On a link with bits to spare (0.10 bits per pixel and up, 12 Mb/s at 1080p60), 4:4:4 where
-   both ends have it, for sharp colored text.
+   both ends have it, for sharp colored text. Not for a viewer whose preset puts motion first
+   (Games, Smooth Motion, Balanced on a screen that shows more than 60 frames a second): its
+   picture stays in 4:2:0 at every rate.
 3. On any other link, or one losing 5% of its packets, or a metered one: the codec that saves
    the most bits, AV1, then HEVC, then H.264, in 4:2:0.
 4. The owner's `codec` and `chroma` settings narrow all of this and are never overruled: a
@@ -1439,7 +1445,8 @@ The desktop app shows screens in its own window, as tabs or side by side
   the decoder on the session's frame thread, go up to the GPU as they are, and are made RGB by a
   shader of the app's own as egui draws the window (`screen/picture.rs`: OpenGL on Linux, wgpu on
   Windows and macOS): one to one, through the sharp scaler at another size, or bilinear where the
-  GPU draws on the CPU. A tab nobody sees copies and uploads nothing, and its decoder leaves its
+  GPU draws on the CPU and, on every device, in Games, which skips the sharp pass unless it was
+  asked for by name (`PACE_SCALER=sharp`, `--scaler sharp`). A tab nobody sees copies and uploads nothing, and its decoder leaves its
   pictures on the GPU. Where the GPU can't take planes (OpenGL before 3.1, or a shader that would
   not build), each picture is converted to RGBA on the window's thread and egui draws it. A
   hardware decoder's picture is still read back into system memory first, which the viewer's

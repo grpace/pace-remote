@@ -381,17 +381,23 @@ into an issue, whatever it says.
 
 **Hardware it lacks**
 
-- AMD (AMF): `pace doctor bench --encoder amf` (H.264, HEVC, AV1; also
-  `--encoder-preset p1` / `p3` to verify quality preset selection, pre-analysis
-  and VBAQ disabled, AV1 skip-frame disabled, and fallback logging if the
-  runtime refuses any property); it loads, takes the NV12 texture, returns each
-  frame before the next, makes no keyframe unasked, takes a new bitrate; colors;
-  one texture wrapper.
-- Intel (Quick Sync) and Media Foundation: `pace doctor bench --encoder qsv`
-  and `pace doctor bench --encoder mf` (also `--encoder-preset p1` / `p3` to
-  verify `AVEncCommonQualityVsSpeed` 0/33/66, `AVEncCommonLowLatency`,
-  `AVEncCommonRealTime`, `AVEncCommonMaxBitRate`, `AVEncCommonAllowFrameDrops=0`,
-  and closed GOP); a keyframe for a new viewer, HEVC 4:4:4 on Ice Lake and newer.
+- AMD (AMF): `pace doctor bench --encoder amf`, with `--codec h264`,
+  `hevc` and `av1`: it loads, takes the NV12 texture, returns each frame
+  before the next, makes no keyframe unasked, takes a new bitrate; colors;
+  one texture wrapper. The settings stated since (pre-analysis, VBAQ and
+  the high-motion boost off; no frame skipped to hold the rate in AV1) are
+  what its ultra-low-latency usage chooses or what H.264 and HEVC had: no
+  `AMF runtime refused` line in the log at open, and `--encoder-preset p3`
+  against `p1` (AMF's quality preset against its speed one) in the encode
+  time.
+- Intel (Quick Sync) and any GPU's Media Foundation encoder: `pace doctor
+  bench --encoder qsv` and `--encoder mf`; a keyframe for a new viewer,
+  HEVC 4:4:4 on Ice Lake and newer. The settings stated since (low
+  latency by both of its names, real time, no frame dropped to hold the
+  rate, a closed GOP): no `refused low-latency mode` warning at open, each
+  frame back before the next is given, and `--encoder-preset p1` against
+  `p3` (quality against speed 0 and 66; `auto` is 33, as it was) in the
+  encode time.
 - The viewer on AMD and Intel: D3D11VA, the sharp scaler, 120 frames a
   second, HEVC 4:4:4 offered.
 - NVENC AV1 (RTX 40 and newer); recovery from a frame the viewer has
@@ -529,6 +535,9 @@ it, its administrator's password, a signed build, or hardware it lacks.
 - A Mac with no display (a Mac mini) asked to add a screen.
 - A Mac with no Secure Enclave: the keys in the Keychain, a host's a file.
 - An M3 or later: AV1 through VideoToolbox. A Mac older than macOS 27.
+- An Intel Mac: `--encoder-preset p1` and `p3`, the speed hint
+  (`PrioritizeEncodingSpeedOverQuality`) that Apple silicon's encoder
+  refuses, in `pace doctor bench --encoder videotoolbox`'s encode time.
 - A real controller in the app's tabs.
 
 ## A Real Android Phone or Tablet
@@ -809,14 +818,26 @@ computer with such a GPU:
 pace doctor bench --console-test 3840x2160 --encoder vaapi
 ```
 
-- **VA-API speed quality level and multi-ref recovery frames** (H.264 and
-  HEVC, when packed headers and `max_ref_frames >= 2` are supported):
-  `pace doctor bench --display :55 --encoder vaapi` (and
-  `--encoder-preset p1` / `p3` to verify `VA-API: quality level` speed
-  selection and fallback logging), plus a lossy session (`scripts/measure.sh
-  --picture games --relay "rate=20000 delay=20 loss=5"`) to confirm recovery
-  frames refer to earlier DPB references without IDR spikes or decoder errors
-  on Mesa (`radeonsi`) and Intel (`iHD`).
+- **VA-API's frames kept to recover from a loss with** (H.264 and HEVC,
+  where the driver takes this program's headers and predicts from more
+  than one frame; up to 8, or what the level holds): the headers were
+  read back by ffmpeg, no driver has made a frame of such a stream.
+  `RUST_LOG=pace_host=debug pace doctor bench --display :55 --encoder
+  vaapi` says `VA-API: ... with N reference frame(s) kept` and no `the
+  driver refused a frame`; then a session over a lossy link,
+  `scripts/measure.sh --encoder vaapi --codec h264 --picture games
+  --full-resolution --relay "delay=20 loss=5"` and the same with `--codec
+  hevc`: the report's `recovered` above 0 with `keyframe_requests` at 0, a
+  picture that stays whole (a recovery frame that predicts from the wrong
+  picture shows as lasting smears, not as an error), on radeonsi and on
+  Intel's iHD. From a checkout, `PACE_TEST_DUMP_RECOVERY=DIR cargo test -p
+  pace-host --bin pace-host a_recovery_frame_refers_back` writes the
+  stream a viewer that lost frames gets (`gpu-*.lossy`), for `ffmpeg -i`
+  to decode without an error.
+- **VA-API's quality level** (`--encoder-preset p1`, `p2`, `p3`; `auto`
+  sends none, as before): `pace doctor bench --display :55 --encoder vaapi
+  --encoder-preset p1` against `p3` in the encode time, and no `refused
+  quality level` warning.
 - **VA-API on AMD and Intel,** on by default and never run there:
   `vainfo`, `pace doctor`, `pace doctor bench` with a video playing, then
   a session (a bitrate change, the picture after an hour); HEVC on each; a
@@ -854,6 +875,32 @@ only ([packaging](../packaging/README.md#other-processors)).
 <a id="fuzzing"></a><a id="measuring"></a>Numbers so far are from one
 machine, a shaped link (`pace-relay`) and an X server's framebuffer.
 
+- **NVENC's rate control said outright** (no lookahead or AQ,
+  `lowDelayKeyFrameScale` 1, no filler data: what its ultra-low-latency
+  tuning chooses anyway): written while this machine's NVIDIA driver
+  could not be loaded, so nothing with NVENC ran. After a restart:
+  `scripts/measure.sh` and `scripts/measure.sh --motion` (the report's
+  `encoder_used` names NVENC, and the numbers stand beside
+  [performance.md](performance.md#one-machine-over-loopback)'s table),
+  `pace doctor bench --display :55 --encoder nvenc --codec h264` and
+  `--codec hevc`, and `pace doctor bench --encoder nvenc` on the Windows
+  PC.
+- **Input repeats** (kind 12, `InputSplitter`, `InputMerge`) **and a
+  small frame's parity sent 2 ms after it:** one run each through
+  `pace-relay` with OpenH264 on a loaded machine
+  ([performance.md](performance.md#input-and-small-frames-under-loss)).
+  Not three runs, not with a GPU's encoder, not beside Sunshine and
+  Moonlight, not on a real radio; the repeats from a phone, a tablet and
+  a guest's browser (the same code) not at all; what a moving pointer's
+  repeats cost only by the splitter on a test clock.
+- **Games: 4:2:0 at every rate, the plain filter at another size, a
+  tighter sound buffer:** built for every viewer and neither measured nor
+  looked at. A tab and a viewer window in Games at another size than the
+  stream, against Work, on each system; a phone's picture shown without
+  the sharp pass; and the sound by ear on a real Wi-Fi link, where the
+  buffer's simulator gives 11 to 16 underruns a minute against 3 to 5
+  when the link stalls for 30 to 80 ms
+  ([performance.md](performance.md#sound)).
 - **The rate steer under loss** (`rate::LossTest`, `CUT_MOST`): run as
   simulated paths in its tests and through `pace-relay` with OpenH264
   (25% loss, 5% loss, a link stepping from 20 to 5 Mb/s). Not on a real
@@ -1150,6 +1197,12 @@ owner's session, the iOS simulator and the Android emulator.
   made RGB by `picture.wgsl`, the present that does not wait for the
   refresh, and drawings without a new picture held to one a refresh.
   Linted on the Mac; the same code ran on Linux through Vulkan.
+
+- **VideoToolbox's power efficiency off and its pixel transfer marked
+  real-time:** the builder that added them reports both taken on the M1
+  Pro; not run again since, and no encode time before and after.
+  `RUST_LOG=pace_host=debug pace doctor bench --encoder videotoolbox` has
+  no `VideoToolbox refused optional latency properties` line.
 
 - **The look:** full screen by the green button under the notch; motion
   at 120 Hz and with Reduce Motion; the title bar in full screen; the

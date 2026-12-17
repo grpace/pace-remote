@@ -16,7 +16,7 @@
 //! (`crate::picture::rungs`).
 
 use crate::rate::{
-    Controller, Decision, Feedback, Ladder, PathState, Probe, Shape, Spend, Tick,
+    Controller, Decision, Feedback, Ladder, PathState, Probe, Reduced, Shape, Spend, Tick,
     decoder::{DecoderGauge, DecoderReport},
 };
 use pace_network::{Conn, Fingerprint, RateHandle};
@@ -287,17 +287,14 @@ impl Knobs {
         }
     }
 
-    fn publish(&self, d: &Decision, s: &Spend, max_fps: u32) {
+    fn publish(&self, d: &Decision, s: &Spend, reduced: bool) {
         self.encoder_kbps.store(s.encoder_kbps, Ordering::Relaxed);
         self.fps.store(s.fps, Ordering::Relaxed);
         self.scale.store(s.scale as u32, Ordering::Relaxed);
         self.parity.store(s.parity as u32, Ordering::Relaxed);
         self.target_kbps.store(d.target_kbps, Ordering::Relaxed);
         self.limited.store(d.limited, Ordering::Relaxed);
-        self.reduced.store(
-            d.limited || s.fps < max_fps || s.scale < 100,
-            Ordering::Relaxed,
-        );
+        self.reduced.store(reduced, Ordering::Relaxed);
         self.decoder.store(s.decoder, Ordering::Relaxed);
         self.queue_ms
             .store(d.queue_ms.clamp(0.0, 1e6).round() as u32, Ordering::Relaxed);
@@ -409,6 +406,8 @@ pub async fn run(
     // What the last probe task sent, in kbps, once it is done.
     let mut probe_sent: Option<Arc<AtomicU32>> = None;
     let mut metered = plan.metered;
+    // Whether the stream is said to be reduced (`rate::Reduced`).
+    let mut said = Reduced::default();
     // The frame rate agreed, until a new picture preset changes it.
     let mut max_fps = plan.shape.max_fps;
     let mut fixed = Spend {
@@ -599,7 +598,10 @@ pub async fn run(
         } else {
             ladder.within_decoder(fixed)
         };
-        knobs.publish(&d, &s, max_fps);
+        // Said at once, and unsaid only once it has lasted
+        // (`rate::Reduced`).
+        let reduced = said.update(t.t, d.limited || s.fps < max_fps || s.scale < 100);
+        knobs.publish(&d, &s, reduced);
         // An outage says nothing about the path that comes back: what the
         // path carried before it stands.
         knobs

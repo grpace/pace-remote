@@ -659,3 +659,234 @@ fn reports_that_cover_no_interval_are_not_a_rate() {
     }
     assert_eq!(c.received, before);
 }
+
+/// One tick of a stream that sent `sent` kb/s over a path that lost
+/// `loss` of it, with `queue_ms` in front of the viewer (the path's own
+/// delay is 10 ms).
+fn lossy(t: Duration, sent: u32, loss: f64, queue_ms: f64) -> Tick {
+    let packets = (sent as u64 / 96).max(1);
+    let received = (sent as f64 * (1.0 - loss)) as u32;
+    Tick {
+        t,
+        report: Some(Feedback {
+            received_kbps: received,
+            peak_kbps: received,
+            delay_us: Some(((10.0 + queue_ms) * 1000.0) as i64),
+            stalled: false,
+            train_kbps: None,
+            unrated: false,
+        }),
+        rtt: Duration::from_millis(20),
+        min_rtt: Duration::from_millis(20),
+        sent_kbps: sent,
+        sent_packets: packets,
+        lost_packets: (packets as f64 * loss).round() as u64,
+        ..Tick::default()
+    }
+}
+
+/// A session whose screen was busy at its target for three seconds on a
+/// clean path, which proved it and took the target to the cap.
+fn busy_session() -> (Controller, Duration) {
+    let mut c = controller();
+    let mut t = Duration::ZERO;
+    for _ in 0..30 {
+        c.update(&lossy(t, c.target_kbps(), 0.0, 2.0));
+        t += TICK;
+    }
+    assert_eq!(c.target_kbps(), 20_000);
+    (c, t)
+}
+
+/// What a run of ticks did to the target: each fall, each rise, and
+/// each time the stream went from reduced to not or back.
+#[derive(Default)]
+struct Moves {
+    falls: u32,
+    rises: u32,
+    flips: u32,
+    lowest: u32,
+    last: Option<Decision>,
+}
+
+impl Moves {
+    fn note(&mut self, d: Decision) {
+        if let Some(last) = self.last {
+            self.falls += (d.target_kbps < last.target_kbps) as u32;
+            self.rises += (d.target_kbps > last.target_kbps) as u32;
+            self.flips += (d.limited != last.limited) as u32;
+        } else {
+            self.lowest = u32::MAX;
+        }
+        self.lowest = self.lowest.min(d.target_kbps);
+        self.last = Some(d);
+    }
+}
+
+#[test]
+fn loss_on_a_stream_that_sends_little_moves_nothing() {
+    // A game over a link that loses 21 to 33% of what it is sent with 2
+    // to 3 ms of queue, from an encoder that does not make what it is
+    // asked: the session this was written for. Sending a steady 5 Mb/s
+    // whatever the target, a cut for the loss was undone 200 ms later, as
+    // a queue's cut with nothing behind it is, and made again, 198 times
+    // in a minute; sending a quarter of its target, each cut went to 0.85
+    // of what had arrived, and four of them reached the floor. No cut
+    // would have changed what such a stream sent.
+    let streams: [fn(u32) -> u32; 2] = [|_| 5_000, |target| target / 4];
+    for sends in streams {
+        let (mut c, mut t) = busy_session();
+        // Three quiet seconds first, so the stream reads as sending little.
+        for _ in 0..30 {
+            c.update(&lossy(t, sends(c.target_kbps()), 0.0, 2.0));
+            t += TICK;
+        }
+        let mut moves = Moves::default();
+        for i in 0..600 {
+            let loss = [0.21, 0.33, 0.25, 0.18, 0.28][i % 5];
+            let queue = [2.0, 3.0][i % 2];
+            moves.note(c.update(&lossy(t, sends(c.target_kbps()), loss, queue)));
+            t += TICK;
+        }
+        assert_eq!((moves.falls, moves.rises, moves.flips), (0, 0, 0));
+        let d = moves.last.unwrap();
+        assert_eq!(d.target_kbps, 20_000);
+        // Parity is what answers it, as on any path that is not full.
+        let mut ladder = Ladder::new(Shape {
+            pixels: 1920 * 1080,
+            max_fps: 60,
+            parity: 15,
+            audio_kbps: 0,
+            can_scale: true,
+            gives_up: GivesUp::Size,
+        });
+        assert_eq!(ladder.update(t, &d).parity, 50);
+    }
+}
+
+#[test]
+fn loss_the_rate_does_not_answer_costs_a_second() {
+    // A stream that uses its target, on a radio that loses a quarter of
+    // whatever it is sent: one cut, read a second later, and since less
+    // was sent and as much was lost, the target is back where it was and
+    // stays there. Cut again each time it settled, it went to the floor.
+    let (mut c, mut t) = busy_session();
+    let mut moves = Moves::default();
+    let mut back = None;
+    for i in 0..600 {
+        let loss = [0.21, 0.33, 0.25, 0.18, 0.28][i % 5];
+        let d = c.update(&lossy(t, c.target_kbps(), loss, 2.0));
+        if moves.falls > 0 && back.is_none() && d.target_kbps == 20_000 {
+            back = Some(i);
+        }
+        moves.note(d);
+        t += TICK;
+    }
+    assert_eq!(moves.falls, 1, "cut {} times", moves.falls);
+    assert!(moves.lowest >= 9_990, "down to {}", moves.lowest);
+    assert!(back.is_some_and(|i| i <= 25), "back at tick {back:?}");
+    assert_eq!(c.target_kbps(), 20_000);
+    assert!(!c.decision().limited && c.limit_at.is_none());
+}
+
+#[test]
+fn no_cut_takes_more_than_half_from_a_screen_that_sent_little() {
+    // The same stream, and a queue that lasts: a radio that holds
+    // everything for a second. The second cut used to go to 0.85 of what
+    // the viewer had just received, which is what it was sent: 20 Mb/s to
+    // 425 kb/s in one step, then the smallest picture for a minute.
+    let (mut c, mut t) = busy_session();
+    let mut moves = Moves::default();
+    let mut least = 1.0f64;
+    for _ in 0..10 {
+        let before = c.target_kbps();
+        // 500 kb/s is all a still moment of the game sends.
+        moves.note(c.update(&lossy(t, 500, 0.0, 60.0)));
+        least = least.min(c.target_kbps() as f64 / before as f64);
+        t += TICK;
+    }
+    assert!(moves.falls >= 2, "cut {} times", moves.falls);
+    assert!(least >= 0.49, "one cut left {least:.2} of the target");
+    assert!(moves.lowest >= 2_500, "down to {}", moves.lowest);
+    // The queue goes. The screen still sends little, and the target is
+    // back where the path had carried it within two seconds: no limit was
+    // learned from a screen that sent little.
+    let mut back = None;
+    for i in 0..50 {
+        let d = c.update(&lossy(t, 500, 0.0, 2.0));
+        if back.is_none() && d.target_kbps == 20_000 && !d.limited {
+            back = Some(i);
+        }
+        t += TICK;
+    }
+    assert!(back.is_some_and(|i| i <= 20), "back at tick {back:?}");
+    assert_eq!(c.limit_at, None);
+}
+
+#[test]
+fn loss_that_answers_to_the_rate_is_the_paths_limit() {
+    // A link that drops whatever is over 5 Mb/s without queueing it: the
+    // loss is the only sign, it ends when the stream sends less, and what
+    // got through is the limit.
+    let mut path = Path::new(|_| 5_000.0, 20.0, 0.0, 0.0);
+    let mut c = controller();
+    let run = path.run(&mut c, 40.0);
+    let settled: Vec<u32> = run.between(3.0, 40.0).map(|r| r.1).collect();
+    let mean = settled.iter().map(|&k| k as f64).sum::<f64>() / settled.len() as f64;
+    let (lo, hi) = (
+        *settled.iter().min().unwrap(),
+        *settled.iter().max().unwrap(),
+    );
+    assert!((4_000.0..=5_800.0).contains(&mean), "mean {mean}");
+    assert!(lo >= 3_400 && hi <= 7_500, "range {lo} to {hi}");
+    assert!(c.decision().limited, "the stream says it is reduced");
+    assert!(c.limit_at.is_some_and(|l| (4_000.0..6_000.0).contains(&l)));
+}
+
+#[test]
+fn a_cut_for_loss_is_read_once_the_stream_uses_its_target() {
+    // Loss on a screen that sends little says nothing of the rate.
+    let (mut c, mut t) = busy_session();
+    for _ in 0..30 {
+        c.update(&lossy(t, 400, 0.3, 2.0));
+        t += TICK;
+    }
+    assert_eq!(c.target_kbps(), 20_000);
+    // The screen turns busy, and the link drops what is over 5 Mb/s: now
+    // a cut lowers what is sent, the loss answers, and the target follows
+    // the link down.
+    for _ in 0..30 {
+        let sent = c.target_kbps();
+        let loss = (1.0 - 5_000.0 / sent as f64).max(0.0);
+        c.update(&lossy(t, sent, loss, 2.0));
+        t += TICK;
+    }
+    assert!(c.target_kbps() <= 5_000, "{}", c.target_kbps());
+    assert!(c.target_kbps() >= 3_000, "{}", c.target_kbps());
+}
+
+#[test]
+fn reduced_and_full_quality_do_not_alternate_within_two_seconds() {
+    // A cut that is undone 200 ms later, once a second: said once, and
+    // unsaid only after two seconds without one.
+    let mut said = Reduced::default();
+    let mut t = Duration::ZERO;
+    let mut changes = 0;
+    let mut last = false;
+    for i in 0..100 {
+        let now = said.update(t, i % 10 < 2);
+        changes += (now != last) as u32;
+        last = now;
+        t += TICK;
+    }
+    assert!(last, "still said to be reduced");
+    assert_eq!(changes, 1);
+    // One more, then nothing: said for two seconds after it, and no longer.
+    assert!(said.update(t, true));
+    for _ in 0..20 {
+        t += TICK;
+        assert!(said.update(t, false), "at {t:?}");
+    }
+    t += TICK;
+    assert!(!said.update(t, false));
+}

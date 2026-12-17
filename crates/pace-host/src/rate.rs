@@ -105,6 +105,30 @@ const SLOPE_HIGH: f64 = 60.0;
 const QUEUE_RISING_MS: f64 = 15.0;
 /// Loss above this share is the link failing, whatever the delay says.
 const LOSS_HEAVY: f64 = 0.2;
+/// A cut for loss alone (the queue is empty) is a question put to the
+/// path: is the rate what loses the packets? It is asked of a stream that
+/// uses its target, since only then does a cut lower what is sent, and
+/// read `LOSS_JUDGED` later: with the loss under `LOSS_ANSWERED` of what it
+/// was, the rate was the cause (a link that drops what it cannot carry
+/// without queueing it), and what got through is the path's limit.
+/// Otherwise the loss is the radio's own: the target goes back where it
+/// was, and that loss is parity's business, not the rate's, until it is
+/// under `LOSS_CLEAR`. Undone as a queue's cut is (`maybe_undo`), a cut
+/// for loss came back 200 ms later, every 200 ms, for as long as the loss
+/// lasted; cut again each time it was not, a stream on a radio losing a
+/// quarter of its packets went to the floor and stayed.
+const LOSS_JUDGED: Duration = Duration::from_secs(1);
+const LOSS_ANSWERED: f64 = 0.75;
+const LOSS_CLEAR: f64 = 0.1;
+/// The most one cut takes off the target, as the share left, unless the
+/// path itself showed the rate: trains that agree, or a stream that used
+/// its target and was sent `SHOWN_OVER` times what arrived or more. A
+/// screen that sends little received what it was sent, which says what
+/// the path carries at least; cut to 0.85 of that, a game's quiet moment
+/// took a 20 Mb/s target to 425 kb/s in one step. Such a cut teaches no
+/// limit either, so the target is back as soon as the queue is gone.
+const CUT_MOST: f64 = 0.5;
+const SHOWN_OVER: f64 = 1.2;
 /// Without a report for this long, the link is taken to be down: the rate
 /// is held, not lowered, so it is not stuck low when the link returns.
 const OUTAGE: Duration = Duration::from_secs(1);
@@ -312,6 +336,9 @@ pub struct Decision {
     /// The path's rate as the frames' trains show it, kilobits per second,
     /// while they agree; 0 otherwise. For the trace.
     pub path_kbps: u32,
+    /// Heavy loss with no queue behind it: the path is not full, so
+    /// parity follows the loss rather than giving way to the picture.
+    pub for_loss: bool,
 }
 
 /// The lowest delay over the last few seconds, one minimum per second.
@@ -373,6 +400,31 @@ struct Cut {
     sent: f64,
     /// Samples in a row since then that read the queue clear.
     clear: u8,
+}
+
+/// What a cut answers.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Why {
+    /// A queue in front of the viewer that persists.
+    Queue,
+    /// Heavy loss with no queue behind it.
+    Loss,
+}
+
+/// The question a cut for loss alone puts to the path, kept until the
+/// loss is under `LOSS_CLEAR`.
+#[derive(Debug, Clone, Copy)]
+struct LossTest {
+    /// The target before the cut, which it goes back to unless the rate
+    /// turned out to be what lost the packets.
+    target: f64,
+    /// The cut: when, the loss then, and what got through.
+    at: Duration,
+    loss: f64,
+    delivered: f64,
+    /// It has been read (`LOSS_JUDGED`), and the loss answered to it.
+    judged: bool,
+    answered: bool,
 }
 
 /// A probe for the steering task to send: datagrams at `kbps` for `len`.
@@ -457,6 +509,8 @@ pub struct Controller {
     /// `STARTUP_QUIET`.
     sent: f64,
     sent_recent: f64,
+    /// What it sent in each of the last two ticks, unsmoothed (`offered`).
+    sent_last: [f64; 2],
     received: f64,
     /// The last reports' rate, unsmoothed.
     latest_received: f64,
@@ -486,6 +540,8 @@ pub struct Controller {
     episode_cuts: u8,
     /// The last cut, while it may be undone.
     cut: Option<Cut>,
+    /// Heavy loss with an empty queue, and what a cut showed of it.
+    loss_test: Option<LossTest>,
     /// The viewer's link costs money by the byte: no probes.
     metered: bool,
     /// The last train readings: (when, kilobits per second).
@@ -548,6 +604,7 @@ impl Controller {
             loss: 0.0,
             sent: 0.0,
             sent_recent: 0.0,
+            sent_last: [0.0; 2],
             received: 0.0,
             latest_received: 0.0,
             limited: false,
@@ -564,6 +621,7 @@ impl Controller {
             persistent: 0.0,
             episode_cuts: 0,
             cut: None,
+            loss_test: None,
             metered: false,
             trains: VecDeque::with_capacity(TRAIN_KEPT + 1),
             train_now: None,
@@ -660,6 +718,7 @@ impl Controller {
         } else {
             smooth(self.sent_recent, tick.sent_kbps as f64, STARTUP_QUIET)
         };
+        self.sent_last = [self.sent_last[1], tick.sent_kbps as f64];
         // What the encoder makes of its target, while the screen uses it.
         if tick.sent_kbps as f64 > 0.5 * self.target && dt > 0.0 {
             // Never under one: a picture that needs less than its target
@@ -731,6 +790,7 @@ impl Controller {
                 self.proven = Proven::default();
                 self.probing = None;
                 self.cut = None;
+                self.loss_test = None;
                 self.episode_cuts = 0;
                 self.persistent = 0.0;
                 self.trains.clear();
@@ -943,8 +1003,17 @@ impl Controller {
         } else {
             QUEUE_HIGH_MS
         };
-        let path_overused = (building > QUEUE_RISING_MS && (pq > high || slope > SLOPE_HIGH))
-            || self.loss > LOSS_HEAVY;
+        let queue_overused = building > QUEUE_RISING_MS && (pq > high || slope > SLOPE_HIGH);
+        if self.adaptive {
+            self.read_loss_test(tick.t);
+        }
+        // Loss counts against the rate until a cut has shown it is not the
+        // rate's doing.
+        let loss_overused = self.loss > LOSS_HEAVY
+            && self
+                .loss_test
+                .is_none_or(|test| !test.judged || test.answered);
+        let path_overused = queue_overused || loss_overused;
         let overused = path_overused || backlogged;
         let clear = q < QUEUE_LOW_MS && slope < SLOPE_HIGH / 2.0 && backlog_ms < QUEUE_HIGH_MS;
 
@@ -982,11 +1051,26 @@ impl Controller {
                 }
             } else if settled && !draining && !path_overused {
                 self.back_off_for_backlog(tick.t);
-            } else if settled && !draining {
-                self.decrease(tick.t, self.persistent);
-            } else if self.state != PathState::Backing {
+            } else if settled && !draining && queue_overused {
+                self.decrease(tick.t, self.persistent, Why::Queue);
+            } else if settled
+                && !draining
+                && self.busy()
+                && self.loss_test.is_none_or(|test| test.judged)
+            {
+                // Loss alone, heavy, on a stream that uses its target: one
+                // cut, to see whether the rate is what loses the packets
+                // (`LossTest`).
+                self.decrease(tick.t, 0.0, Why::Loss);
+            } else if self.state != PathState::Backing || (settled && !queue_overused) {
                 self.state = PathState::Holding;
             }
+        } else if self.loss_test.is_some_and(|test| !test.judged) {
+            // A cut for loss not yet read: the target stays where it put
+            // it, whatever the loss does meanwhile.
+            self.state = PathState::Holding;
+            self.clear_since = None;
+            self.grown_at = None;
         } else if clear && (self.state != PathState::Backing || settled) {
             self.increase(tick.t, dt);
         } else if self.state != PathState::Startup {
@@ -1020,6 +1104,7 @@ impl Controller {
         self.latest_received = 0.0;
         self.probing = None;
         self.cut = None;
+        self.loss_test = None;
         self.state = PathState::Holding;
     }
 
@@ -1157,17 +1242,47 @@ impl Controller {
         self.clear_since = None;
     }
 
+    /// Reads the cut made for loss once it can be read (`LOSS_JUDGED`),
+    /// and forgets the question once the loss has ended.
+    fn read_loss_test(&mut self, t: Duration) {
+        let Some(test) = &mut self.loss_test else {
+            return;
+        };
+        if !test.judged && t.saturating_sub(test.at) >= LOSS_JUDGED {
+            test.judged = true;
+            test.answered = self.loss < LOSS_ANSWERED * test.loss;
+            if test.answered {
+                // The rate was what lost them: what got through at the
+                // cut is the path's limit, as a queue's cut finds one.
+                let delivered = test.delivered;
+                self.limit_repeated = self
+                    .limit_at
+                    .is_some_and(|l| (delivered / l - 1.0).abs() < SAME_LIMIT);
+                self.limit_at = Some(delivered);
+                self.limited = true;
+            } else {
+                // Less was sent and as much was lost: not the rate's doing.
+                self.target = self.target.max(test.target).clamp(self.floor, self.cap);
+            }
+        }
+        if test.judged && self.loss < LOSS_CLEAR {
+            self.loss_test = None;
+        }
+    }
+
     fn decision(&self) -> Decision {
         Decision {
             target_kbps: self.target.round() as u32,
             state: self.state,
             queue_ms: self.queue_ms as f32,
             loss: self.loss as f32,
-            limited: self.limited && self.target < 0.9 * self.cap,
+            limited: (self.limited || self.loss_test.is_some_and(|test| !test.judged))
+                && self.target < 0.9 * self.cap,
             held: self.held,
             light: self.adaptive && self.reports_seen && self.light(),
             persistent_ms: self.persistent as f32,
             path_kbps: self.path_rate().map_or(0, |r| r as u32),
+            for_loss: self.loss > LOSS_HEAVY && self.persistent <= 0.0,
         }
     }
 
@@ -1176,6 +1291,23 @@ impl Controller {
     /// counts as busy at once.
     fn light(&self) -> bool {
         self.sent.max(self.sent_recent) < 0.5 * self.target
+    }
+
+    /// What the host put to the path while the reports a cut reads were
+    /// made: the less of the last two ticks. A tick and a report do not
+    /// cover the same tenth of a second, so one tick's rate beside one
+    /// report's says little; two running that both sent more than arrived
+    /// say the path held some back.
+    fn offered(&self) -> f64 {
+        self.sent_last[0].min(self.sent_last[1])
+    }
+
+    /// Whether the stream uses its target now, so that what the viewer
+    /// received of it is the path's word: by the smoothed readings
+    /// (`light`), which lag a screen that just went quiet by up to a
+    /// second, and by the last two ticks, which do not.
+    fn busy(&self) -> bool {
+        !self.light() && self.offered() >= 0.5 * self.target
     }
 
     /// Undoes the last cut when the queue has read clear since it, and the
@@ -1311,6 +1443,9 @@ impl Controller {
     /// Frames wait in the host: lower the target by a step.
     fn back_off_for_backlog(&mut self, t: Duration) {
         self.target = (self.target * 0.85).clamp(self.floor, self.cap);
+        if let Some(test) = &mut self.loss_test {
+            test.target = test.target.min(self.target);
+        }
         self.last_decrease = Some(t);
         self.limited = true;
         self.state = PathState::Backing;
@@ -1386,7 +1521,7 @@ impl Controller {
 
     /// Lowers the target to a little under what the path delivers, more
     /// when a long queue has to drain.
-    fn decrease(&mut self, t: Duration, queue_ms: f64) {
+    fn decrease(&mut self, t: Duration, queue_ms: f64, why: Why) {
         // What got through: the viewer's count, or what was sent if it does
         // not report, but never more than the target itself.
         // While a queue builds, what gets through is the path's rate; the
@@ -1418,19 +1553,23 @@ impl Controller {
         // to it took seconds to climb back from. A path that really slowed
         // reads slower at its next train, and the trains then disagree
         // until the old readings age out.
-        if let Some(rate) = self
+        let trains = self
             .path_rate()
-            .filter(|&rate| rate < TRAIN_BINDING * self.target)
-        {
+            .filter(|&rate| rate < TRAIN_BINDING * self.target);
+        if let Some(rate) = trains {
             delivered = delivered.max(rate.min(self.target));
         }
+        // What the path itself showed takes the target wherever it says:
+        // trains that agree, or a stream that used its target and was sent
+        // clearly more than arrived.
+        let light = !self.busy();
+        let shown = trains.is_some() || (!light && self.offered() >= SHOWN_OVER * delivered);
         // A screen that sends well under the target says little about what
         // the path carries: what it received is what it was sent. The path
         // has proven more (probes, a busier screen in the last two
         // minutes), so the first cut follows that. If the queue is still
         // there after it, the stream's own rate is the evidence again: a
         // path that cannot carry even what an idle screen sends.
-        let light = self.light();
         if light
             && self.episode_cuts == 0
             && let Some(p) = self.proven.get()
@@ -1445,33 +1584,66 @@ impl Controller {
         // Under what the path delivers in what is sent, not in the target:
         // a target of 0.85 of it, with parity and headers on top, sent the
         // path's whole rate, and the queue stood until a second cut.
-        let lowered = (beta * delivered / self.spend).min(self.target * 0.95);
-        // The first cut since the queue was last clear may be undone
-        // (`maybe_undo`); a second means the queue outlasted it.
-        self.cut = (self.episode_cuts == 0).then_some(Cut {
-            at: t,
-            target: self.target,
-            lowered: lowered.clamp(self.floor, self.cap),
-            limit_at: self.limit_at,
-            limited: self.limited,
-            state: self.state,
-            last_decrease: self.last_decrease,
-            sent: self.sent,
-            clear: 0,
-        });
-        self.episode_cuts = self.episode_cuts.saturating_add(1);
-        if let Some((at, limit)) = self.released.take()
-            && t.saturating_sub(at) < RELEASE_JUDGED
-            && (delivered / limit - 1.0).abs() < SAME_LIMIT
-        {
-            self.no_release_until = Some(t + RELEASE_DISTRUST);
+        let mut lowered = (beta * delivered / self.spend).min(self.target * 0.95);
+        // What a screen that sent little received takes the target down by
+        // half at most (`CUT_MOST`); if the queue outlasts that, the next
+        // cut goes on from there.
+        if !shown {
+            lowered = lowered.max(CUT_MOST * self.target);
         }
-        self.limit_repeated = self
-            .limit_at
-            .is_some_and(|l| (delivered / l - 1.0).abs() < SAME_LIMIT);
-        self.limit_at = Some(delivered);
-        self.limited = true;
-        self.target = lowered.clamp(self.floor, self.cap);
+        let lowered = lowered.clamp(self.floor, self.cap);
+        match why {
+            Why::Queue => {
+                // The first cut since the queue was last clear may be
+                // undone (`maybe_undo`); a second means the queue
+                // outlasted it.
+                self.cut = (self.episode_cuts == 0).then_some(Cut {
+                    at: t,
+                    target: self.target,
+                    lowered,
+                    limit_at: self.limit_at,
+                    limited: self.limited,
+                    state: self.state,
+                    last_decrease: self.last_decrease,
+                    sent: self.sent,
+                    clear: 0,
+                });
+                self.episode_cuts = self.episode_cuts.saturating_add(1);
+                if let Some((at, limit)) = self.released.take()
+                    && t.saturating_sub(at) < RELEASE_JUDGED
+                    && (delivered / limit - 1.0).abs() < SAME_LIMIT
+                {
+                    self.no_release_until = Some(t + RELEASE_DISTRUST);
+                }
+                // A limit is what the path showed, never what a screen
+                // that sent little happened to send.
+                if shown {
+                    self.limit_repeated = self
+                        .limit_at
+                        .is_some_and(|l| (delivered / l - 1.0).abs() < SAME_LIMIT);
+                    self.limit_at = Some(delivered);
+                    self.limited = true;
+                }
+                // A cut for loss is taken back no higher than this one
+                // left the target.
+                if let Some(test) = &mut self.loss_test {
+                    test.target = test.target.min(lowered);
+                }
+            }
+            // No limit is taken from it until the loss has answered
+            // (`read_loss_test`).
+            Why::Loss => {
+                self.loss_test = Some(LossTest {
+                    target: self.target,
+                    at: t,
+                    loss: self.loss,
+                    delivered,
+                    judged: false,
+                    answered: false,
+                });
+            }
+        }
+        self.target = lowered;
         self.last_decrease = Some(t);
         self.state = PathState::Backing;
     }
@@ -1572,6 +1744,40 @@ impl Controller {
         if self.target >= 0.9 * self.cap {
             self.limited = false;
         }
+    }
+}
+
+/// A stream said to be reduced is said to be at full quality again only
+/// once it has been so this long. A cut that is undone a moment later (a
+/// radio's stall, `maybe_undo`) and a loss that comes and goes each said
+/// "reduced" and "at full quality" in turn, several times a second, to
+/// the log, to the viewer and to the pacer, which sends differently for
+/// each.
+const REDUCED_HOLD: Duration = Duration::from_secs(2);
+
+/// Whether the stream is said to be reduced: at once when it is, and no
+/// longer only after `REDUCED_HOLD` at full quality.
+#[derive(Debug, Default)]
+pub struct Reduced {
+    said: bool,
+    full_since: Option<Duration>,
+}
+
+impl Reduced {
+    /// Takes whether the stream is reduced now, and returns what is said
+    /// of it.
+    pub fn update(&mut self, t: Duration, reduced: bool) -> bool {
+        if reduced {
+            self.said = true;
+            self.full_since = None;
+        } else if self.said {
+            let since = *self.full_since.get_or_insert(t);
+            if t.saturating_sub(since) >= REDUCED_HOLD {
+                self.said = false;
+                self.full_since = None;
+            }
+        }
+        self.said
     }
 }
 
@@ -1808,7 +2014,10 @@ impl Ladder {
         // Parity: more when loss is seen on a path that is not full, less
         // when the path itself is the limit, never above half the data.
         let base = self.shape.parity;
-        let congested = matches!(d.state, PathState::Backing | PathState::Holding);
+        // Heavy loss with no queue behind it is no full path: parity is
+        // what answers it, and halving it there left a stream losing a
+        // quarter of its packets with 7% parity.
+        let congested = matches!(d.state, PathState::Backing | PathState::Holding) && !d.for_loss;
         if d.loss > LOSS_FREE {
             self.loss_free_since = None;
         } else if self.loss_free_since.is_none() {

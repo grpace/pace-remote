@@ -338,7 +338,8 @@ The viewer shows the newest complete frame at once, with no jitter buffer.
 
 **Parity follows the loss.** The rate controller raises it (5 plus three times the loss
 percentage, up to 50) on a path whose queue is empty, which is a lossy radio link, and
-halves it while the path itself is the limit.
+halves it while the path itself is the limit. A target held down for loss alone (below) is
+on a path that is not full, so parity follows the loss there too.
 
 **Rate control is delay-based** (`pace-host`'s `rate` and `steer`, `pace_network`'s `pace`).
 Loss-based controllers fill a cellular link's queue before they back off. The controller
@@ -356,9 +357,23 @@ owns one number, the target for everything the session sends, between `min-bitra
   (below). A
   cut is undone if the queue clears while the screen sent less than the lowered target,
   because then the queue was not this stream's. Nothing is cut while the link is quiet (an
-  outage or a stall beginning): what the viewer received then stopped short. Loss alone
-  lowers nothing unless it passes a fifth of the packets, counted over every packet sent
-  since the last report. A queue under 12 ms lets it climb, the time since its last growth at
+  outage or a stall beginning): what the viewer received then stopped short.
+- **How far one cut goes.** What the viewer received is the path's word only when the stream
+  used its target and was sent clearly more than arrived (1.2 times, in each of the last two
+  ticks), or frames' trains agree. A screen that sent little received what it was sent: its
+  first cut goes to what the path proved in the last two minutes, any later one takes at most
+  half (`CUT_MOST`), and no limit is learned from either, so the target is back as soon as the
+  queue is gone.
+- **Loss alone** lowers nothing unless it passes a fifth of the packets, counted over every
+  packet sent since the last report, on a stream that uses its target. Then one cut asks
+  whether the rate is what loses them (`rate::LossTest`), and it is read a second later: loss
+  fallen to under three quarters of what it was means a link that drops what it cannot carry
+  without queueing it, and what got through is the path's limit. Loss that stayed as it was is
+  the radio's own: the target goes back where it was, and that loss is parity's business until
+  it ends (under a tenth). A cut for loss is never undone as a queue's cut is.
+- **Said once.** A stream said to be reduced is said to be at full quality again only after
+  two seconds of being so (`rate::Reduced`), in the log, to the viewer and to the pacer.
+- A queue under 12 ms lets it climb, the time since its last growth at
   a time, so a late report does not slow it. Without reports for a second it holds the
   target, then relearns the path. A viewer that never reports, or stops reporting while it
   still acknowledges what it is sent, is steered by QUIC's round trip over its 10-second

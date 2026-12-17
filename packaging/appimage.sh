@@ -153,8 +153,7 @@ package_appimage() {
   install -m755 "$root/packaging/linux/AppRun" "$dir/AppRun"
   desktop_into "$dir/usr/share"
   # The host's own entry, by which a desktop's screen-sharing dialog names
-  # Pace Remote: Add to Launcher writes it out naming this file, and the AUR
-  # package installs it as it is.
+  # Pace Remote: Add to Launcher writes it out naming this file.
   install -Dm644 "$root/packaging/linux/com.paceremote.host.desktop" \
     "$dir/usr/share/applications/com.paceremote.host.desktop"
   # What tools that list AppImages read: the entry and the icon at the top.

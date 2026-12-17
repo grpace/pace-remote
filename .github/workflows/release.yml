@@ -20,7 +20,7 @@ name: release
 # Nightly: started by hand while the schedule below is kept off during
 # early releases; builds only if main changed since the last nightly.
 # Stable: when a v* tag is pushed. Publishing that draft (after signing
-# stable.json) starts channels.yml, which feeds apt, dnf, the AUR and
+# stable.json) starts channels.yml, which feeds apt, dnf and
 # Homebrew.
 #
 # Needs the PACE_NIGHTLY_KEY secret (from `pace-release keygen`). The stable key

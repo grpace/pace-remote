@@ -124,7 +124,7 @@ def linux_md(text):
     if re.search(r"^The repository's signing key, `pace-remote\.asc`", text, re.M):
         return sub_once(r"^The repository's signing key, `pace-remote\.asc`.*?\n(?=\n)", para, text,
                         "the repository key paragraph", re.S | re.M)
-    anchor = "yay -S pace-remote-bin\n```\n"
+    anchor = "sudo apt update && sudo apt install pace-remote\n```\n"
     if text.count(anchor) != 1:
         sys.exit("apply-release-keys: cannot find the install commands in docs/linux.md")
     return text.replace(anchor, anchor + "\n" + para)

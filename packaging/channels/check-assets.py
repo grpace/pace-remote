@@ -8,7 +8,7 @@ manifest, once its signature was checked against the keys built into the
 programs. A stable manifest verifies only with the stable key, which
 never enters CI. Each FILE must be named in it, under the release's own
 download address, with the same size and SHA-256; the channels
-(channels.yml) feed only files that pass, so what apt, dnf, the AUR and
+(channels.yml) feed only files that pass, so what apt, dnf and
 Homebrew hand out is what the maintainer signed.
 """
 

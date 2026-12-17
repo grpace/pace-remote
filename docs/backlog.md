@@ -128,10 +128,8 @@ Most noticeable first. Each names the platforms it is for.
 - **Finding a computer before connecting** (every platform) took 1.2 s on
   a stand-in machine with no Tailscale to ask, and is most of a tab's
   start there. Measure it on a real tailnet.
-- **The AUR package** (Linux): `pace-remote-bin` is planned; the
-  workflow that feeds it is written (`channels.yml`) and waits for the
-  AUR account. The Homebrew cask (`grpace/tap`) is live. Each should
-  carry the ARM Linux and Intel Mac files too, which are built
+- **The Homebrew cask** (`grpace/tap`) is live. It should
+  carry the Intel Mac file too, which are built
   (`scripts/package.sh --arch`,
   [packaging](../packaging/README.md#other-processors)).
 - **The last path to `ttf-parser`** (Linux), which RustSec marks

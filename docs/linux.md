@@ -54,9 +54,8 @@ sudo curl -o /etc/apt/sources.list.d/pace-remote.sources https://grpace.github.i
 sudo apt update && sudo apt install pace-remote
 ```
 
-An AUR package for Arch Linux, `pace-remote-bin`, is planned: the
-AppImage's programs unpacked into `/opt/pace-remote`, updated through an
-AUR helper rather than `pace update`. Until then, the AppImage runs on Arch.
+On Arch Linux and any other distribution, use the AppImage; it updates
+itself through `pace update`.
 
 The repository's signing key, `pace-remote.asc`, has the fingerprint
 `2A608E431958E32B852ECA78A88FCFB2B124EB88`; `gpg --show-keys pace-remote.asc`
@@ -223,7 +222,7 @@ whoever is at the computer who is in.
 | KDE Plasma before 6.8 | The same, for a program whose desktop entry names them | The same | The same |
 
 KWin before 6.8 opens these two protocols only to a program whose desktop
-entry lists them. The `.rpm`, `.deb` and AUR package install that entry
+entry lists them. The `.rpm` and `.deb` install that entry
 (`com.paceremote.host.desktop`, hidden from menus). An AppImage has no fixed
 path for an entry to name, so there it uses the portal.
 

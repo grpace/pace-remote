@@ -139,7 +139,7 @@ the message above
 | `packaging/macos/Info.plist`, `entitlements.plist` | The Mac app's description, and what its Developer ID signature asks for |
 | `packaging/macos/keychain-entitlements.plist` | What the app and `pace` ask for instead when a provisioning profile is given: a Keychain group of their own, for the fleet's key |
 | `packaging/macos/Host-Info.plist`, `host-entitlements.plist` | The same for the host's helper app inside it (`Contents/Helpers/Pace Remote Host.app`) |
-| `packaging/channels/` | What feeds the release channels below: `linux-repos.py` (the apt and dnf repository), `aur.sh` (the AUR's `PKGBUILD`), `homebrew.sh` (the cask) |
+| `packaging/channels/` | What feeds the release channels below: `linux-repos.py` (the apt and dnf repository), `homebrew.sh` (the cask) |
 | `.github/workflows/release.yml`, `channels.yml` | The release workflow, and what it starts once a stable release is published |
 
 The desktop entry is `crates/pace-app/assets/pace-remote.desktop`, and every
@@ -417,21 +417,19 @@ verify with the stable key built into the programs (`pace-release verify`), and
 each file a job downloads must be named in it with the same size and SHA-256
 (`packaging/channels/check-assets.py`): sign it with the `.deb` and `.rpm` files
 too, each under its own file name as the platform. Each job needs one secret,
-kept in a GitHub environment of its own (`channels-repository`, `channels-aur`,
+kept in a GitHub environment of its own (`channels-repository`,
 `channels-homebrew`, `channels-site`), and says in its log when it is missing:
 
 | Channel | What the job does | Secret |
 |---|---|---|
 | apt and dnf | Downloads the release's `.deb` and `.rpm`, signs and indexes them with `packaging/channels/linux-repos.py`, and publishes the folder with GitHub Pages, at `https://grpace.github.io/pace-remote`: `apt/` (one suite per system, `debian13`, `ubuntu26.04`), `rpm/fedora/<release>/`, `pace-remote.repo` and the key, `pace-remote.asc` | `REPO_GPG_PRIVATE_KEY`: the repository's signing key, armored, with no passphrase |
-| AUR (planned: the account is not set up yet) | Writes `pace-remote-bin`'s `PKGBUILD` and `.SRCINFO` with `packaging/channels/aur.sh` (the AppImage's programs unpacked into `/opt/pace-remote`) and pushes them | `AUR_SSH_KEY`: the AUR account's private SSH key |
 | Homebrew | Writes `Casks/pace-remote.rb` with `packaging/channels/homebrew.sh` and pushes it to `grpace/homebrew-tap` | `HOMEBREW_TAP_DEPLOY_KEY`: a deploy key that may push to that repository alone |
 | The site | Runs the site's `scripts/sync-release.py` in `grpace/pace-remote-site`, which points its version and each download link (`https://remote.greg.tech/download/<name>`: `windows`, `mac`, `mac-intel`, `fedora`, `ubuntu`, `debian`, `appimage`, `android`, each Linux one with `-arm` too) at the release, and pushes it, which deploys the site | `SITE_DEPLOY_KEY`: a deploy key that may push to that repository alone |
 
 The apt and dnf repository is live, at the address above, and holds the newest
 stable release only. The Homebrew cask is live too, in `grpace/homebrew-tap`,
 and so are the site's download links, which always open the newest stable
-release's file.
-The AUR package is planned: its job is written and waits for its account.
+release's file. Arch Linux and other distributions use the AppImage.
 
 **Every release's repository, as a file.** `release.yml` also makes the
 repository from each run's own `.deb` and `.rpm`, nightly or stable, and keeps
@@ -458,14 +456,12 @@ runs on its own against any folder, to see what it writes:
 
 ```sh
 packaging/channels/linux-repos.py --packages target/package --out target/repo --url URL --key KEYID
-packaging/channels/aur.sh 0.1.0 pace-remote-0.1.0-linux-x86_64.AppImage /tmp/aur
 packaging/channels/homebrew.sh 0.1.0 pace-remote-0.1.0-macos-arm64.dmg /tmp/tap
 ```
 
 What has run: each script against a throwaway folder, with packages of an
 earlier build and a throwaway key. Fedora's dnf and Ubuntu's apt read the
-signed repository and offered the package; `makepkg` built the AUR package in
-Arch, and its `.SRCINFO` matched `makepkg --printsrcinfo`. Then
+signed repository and offered the package. Then
 `linux-repos.py` against freshly built packages with a throwaway Ed25519 key,
 served as `file://` in throwaway containers: Fedora 45 installed the `.rpm`
 with `gpgcheck` and `repo_gpgcheck` on, and Debian 13 the `.deb` through the

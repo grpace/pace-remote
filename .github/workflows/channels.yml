@@ -5,7 +5,6 @@ name: channels
 #
 #   apt and dnf   a signed repository, rebuilt from the release's .deb and
 #                 .rpm and published with GitHub Pages
-#   AUR           pace-remote-bin, its PKGBUILD bumped and pushed
 #   Homebrew      the pace-remote cask in grpace/homebrew-tap, bumped and pushed
 #   The site      remote.greg.tech (grpace/pace-remote-site): its version, and
 #                 each /download/<name> link, pointed at the release and pushed,
@@ -18,8 +17,6 @@ name: channels
 #
 #   REPO_GPG_PRIVATE_KEY   the repository's signing key, armored, without a
 #                          passphrase (gpg --armor --export-secret-keys KEYID)
-#   AUR_SSH_KEY            the private SSH key of the AUR account that owns
-#                          pace-remote-bin
 #   HOMEBREW_TAP_DEPLOY_KEY the private half of a deploy key with write
 #                          access to grpace/homebrew-tap alone
 #   SITE_DEPLOY_KEY        the private half of a deploy key with write
@@ -35,7 +32,7 @@ name: channels
 #
 # Each job that holds a secret runs in a GitHub environment of its own,
 # which holds that secret and says which refs may use it: channels-repository,
-# channels-aur, channels-homebrew and channels-site. A token reaches only the steps that
+# channels-homebrew and channels-site. A token reaches only the steps that
 # run gh, and the actions are pinned to a commit (their tag beside it).
 #
 # Checked with actionlint; runs automatically when a stable release is published.
@@ -173,61 +170,6 @@ jobs:
     steps:
       - id: deploy
         uses: actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346 # v5.0.1
-
-  aur:
-    needs: plan
-    runs-on: ubuntu-latest
-    environment: channels-aur
-    env:
-      AUR_SSH_KEY: ${{ secrets.AUR_SSH_KEY }}
-      TAG: ${{ needs.plan.outputs.tag }}
-      VERSION: ${{ needs.plan.outputs.version }}
-    steps:
-      - id: key
-        run: |
-          if [ -z "$AUR_SSH_KEY" ]; then
-            echo "::notice::AUR_SSH_KEY is not set: pace-remote-bin on the AUR was not updated"
-            echo "have=false" >> "$GITHUB_OUTPUT"
-          else
-            echo "have=true" >> "$GITHUB_OUTPUT"
-          fi
-      - if: steps.key.outputs.have == 'true'
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - if: steps.key.outputs.have == 'true'
-        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
-        with:
-          name: verified-manifest
-          path: ${{ runner.temp }}/verified
-      - if: steps.key.outputs.have == 'true'
-        name: Download and check the AppImage
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          gh release download "$TAG" --pattern "pace-remote-$VERSION-linux-x86_64.AppImage" --dir "$RUNNER_TEMP"
-          python3 packaging/channels/check-assets.py --manifest "$RUNNER_TEMP/verified/manifest.json" \
-            --version "$VERSION" "$RUNNER_TEMP/pace-remote-$VERSION-linux-x86_64.AppImage"
-      - if: steps.key.outputs.have == 'true'
-        name: Bump and push pace-remote-bin
-        run: |
-          mkdir -p ~/.ssh && chmod 700 ~/.ssh
-          printf '%s\n' "$AUR_SSH_KEY" > ~/.ssh/aur
-          chmod 600 ~/.ssh/aur
-          # The AUR's host key, whose fingerprint the AUR publishes on its home
-          # page: SHA256:RFzBCUItH9LZS0cKB5UE6ceAYhBD5C8GeOBip8Z11+4.
-          echo "aur.archlinux.org ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIEuBKrPzbawxA/k2g6NcyV5jmqwJ2s+zpgZGZ7tpLIcN" > ~/.ssh/known_hosts
-          export GIT_SSH_COMMAND="ssh -i ~/.ssh/aur -o IdentitiesOnly=yes -o StrictHostKeyChecking=yes"
-          git clone ssh://aur@aur.archlinux.org/pace-remote-bin.git "$RUNNER_TEMP/aur"
-          packaging/channels/aur.sh "$VERSION" "$RUNNER_TEMP/pace-remote-$VERSION-linux-x86_64.AppImage" "$RUNNER_TEMP/aur"
-          cd "$RUNNER_TEMP/aur"
-          git add PKGBUILD .SRCINFO
-          if git diff --cached --quiet; then
-            echo "pace-remote-bin is already at $VERSION"
-          else
-            git -c user.name="github-actions[bot]" -c user.email="41898282+github-actions[bot]@users.noreply.github.com" \
-              commit -m "Update to $VERSION"
-            git push origin HEAD:master
-          fi
-          rm -f ~/.ssh/aur
 
   homebrew:
     needs: plan

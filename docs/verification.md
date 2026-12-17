@@ -728,8 +728,7 @@ for these checks.
   terminal, and its roll back; a power cut mid-swap.
 - The apt and dnf repository (live): installs from it on Debian 13,
   Ubuntu 26.04 and Fedora 45. The Homebrew cask is live and not yet
-  installed with `brew install` on a Mac; the AUR package is not set up
-  yet ([backlog](backlog.md#next)).
+  installed with `brew install` on a Mac.
 - The APK installed from the release page, a newer one over it, and the
   update notice against a published manifest.
 - The rest of the Mac app as the workflow signed and notarized it

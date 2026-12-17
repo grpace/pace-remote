@@ -522,6 +522,68 @@ impl Busy {
     }
 }
 
+/// The pace of a screen whose pictures come less often than the stream's
+/// slots while it moves: a 60 Hz monitor, or a game at 60 frames a second,
+/// under a stream of 120. Left to the slots, the frame after each picture
+/// was the same picture encoded again: half the encoder's work, and half
+/// the bitrate's frames, spent on what the viewer already had (58.8 of
+/// 117.6 frames a second, 3.4 ms each in OpenH264). The stream keeps the
+/// screen's pace instead: it waits for the next picture when one is due,
+/// and spreads the bitrate over the pictures that come.
+#[derive(Default)]
+struct Cadence {
+    /// Microseconds between pictures, smoothed, and how many running came
+    /// that far apart.
+    us: u32,
+    run: u8,
+}
+
+/// Pictures running that must come at a pace before it is taken for one.
+/// Told a pace slower than its frames really come, the encoder gives each
+/// more than its share and the stream sends more than its target: one
+/// late picture among fast ones did that, on a link that had no room.
+const PACED_AFTER: u8 = 6;
+
+impl Cadence {
+    /// A picture came `after` the one before it, where a slot is `slot`
+    /// long. Nearer than a slot and a quarter, the screen keeps up with
+    /// the stream; further than four, it paused: neither is a pace.
+    fn came(&mut self, after: Duration, slot: Duration) {
+        if after * 4 < slot * 5 || after > slot * 4 {
+            self.still();
+            return;
+        }
+        let us = after.as_micros() as u32;
+        self.us = match self.us {
+            0 => us,
+            was => (was * 3 + us) / 4,
+        };
+        self.run = self.run.saturating_add(1);
+    }
+
+    /// The screen went still, or kept up: no pace until it has one again.
+    fn still(&mut self) {
+        (self.us, self.run) = (0, 0);
+    }
+
+    fn paced(&self) -> bool {
+        self.run >= PACED_AFTER
+    }
+
+    /// Pictures a second, to the nearest, while there is a pace.
+    fn fps(&self) -> Option<u32> {
+        self.paced()
+            .then(|| ((1_000_000 + self.us / 2) / self.us).max(1))
+    }
+
+    /// Until when the next picture is waited for, given when the last
+    /// came: half as long again as they come apart.
+    fn due(&self, last: Option<Instant>) -> Option<Instant> {
+        self.paced()
+            .then_some(last? + Duration::from_micros(self.us as u64 * 3 / 2))
+    }
+}
+
 /// An encoded frame and how long it took to make.
 struct Timed<'a> {
     data: &'a [u8],
@@ -883,9 +945,11 @@ fn capture_frames(
     let mut held_change = false;
     let mut held = Duration::ZERO;
     let mut trace = FrameTrace::open();
-    // What a frame takes this thread, and the frame rate the encoder was
-    // last told its bitrate is for.
+    // What a frame takes this thread, the pace of a screen slower than
+    // the stream, and the frame rate the encoder was last told its bitrate
+    // is for.
     let mut busy = Busy::default();
+    let mut cadence = Cadence::default();
     let mut spread = 0u32;
 
     while !stop.load(Ordering::Relaxed) {
@@ -1013,6 +1077,10 @@ fn capture_frames(
             } else {
                 next_slot
             };
+            // Nor before a slower screen's next picture is due.
+            if let Some(due) = cadence.due(last_came) {
+                sharpen_at = sharpen_at.max(due);
+            }
             sharpen_at.max(Instant::now())
         } else {
             Instant::now() + IDLE_POLL
@@ -1038,6 +1106,9 @@ fn capture_frames(
                 .replace(now)
                 .map(|at| now.saturating_duration_since(at))
         });
+        if let Some(after) = came_after.flatten() {
+            cadence.came(after, interval);
+        }
         let changed = changed | std::mem::take(&mut held_change);
         // Another monitor of the same size, read into the same memory: the
         // encoders go on, from a keyframe of it, with no pause to open new
@@ -1362,7 +1433,7 @@ fn capture_frames(
         // when that is fewer. Told the frame rate it was asked for while
         // each frame took three slots, it gave each a slot's share, and the
         // stream sent a third of its bitrate.
-        let over = busy.spread(wanted.fps, spread, None);
+        let over = busy.spread(wanted.fps, spread, cadence.fps());
         if (wanted.kbps, wanted.fps) != (applied.kbps, applied.fps) || over != spread {
             if wanted.fps != applied.fps {
                 interval = Duration::from_secs_f64(1.0 / wanted.fps as f64);
@@ -1526,6 +1597,9 @@ fn capture_frames(
             }
             last_still = !changed;
             moving = if changed { moving.saturating_add(1) } else { 0 };
+            if !changed {
+                cadence.still();
+            }
         }
         let started = Instant::now();
         let capture_us = now_micros().max(stamped + 1);

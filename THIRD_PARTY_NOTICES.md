@@ -17901,7 +17901,7 @@ OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 
 Used by:
 
-- [tailscale.com v1.106.3](https://pkg.go.dev/tailscale.com@v1.106.3)
+- [tailscale.com v1.106.7](https://pkg.go.dev/tailscale.com@v1.106.7)
 
 ~~~~~~text
 BSD 3-Clause License
@@ -18190,7 +18190,7 @@ SOFTWARE.
 
 Used by:
 
-- [github.com/tailscale/wireguard-go v0.0.0-20261121000637-a8c4fbf26d6c](https://pkg.go.dev/github.com/tailscale/wireguard-go@v0.0.0-20261121000637-a8c4fbf26d6c)
+- [github.com/tailscale/wireguard-go v0.0.0-20261204003109-5d2f71d36889](https://pkg.go.dev/github.com/tailscale/wireguard-go@v0.0.0-20261204003109-5d2f71d36889)
 - [golang.zx2c4.com/wintun v0.0.0-20230126152724-0fa3db229ce2](https://pkg.go.dev/golang.zx2c4.com/wintun@v0.0.0-20230126152724-0fa3db229ce2)
 
 ~~~~~~text

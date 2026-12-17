@@ -1466,6 +1466,14 @@ impl Session {
         self.shared.preset_now().prefers_bilinear()
     }
 
+    /// Whether pictures are paced to the display's refresh (`PresentPacer`):
+    /// for the presets that favor motion, the ones that give up the
+    /// picture's size first (Games, Smooth Motion, and Balanced above 60
+    /// frames a second). Asked again when the preset changes.
+    pub fn smooth_presents(&self) -> bool {
+        self.shared.present_first()
+    }
+
     /// Chooses the picture preset for this computer: remembered for it,
     /// and in effect at once, without connecting again: the host is told
     /// what it asks (`Control::Preset`) and changes its stream at the next

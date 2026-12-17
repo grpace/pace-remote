@@ -52,6 +52,7 @@ pub mod nal;
 pub mod native;
 mod net;
 mod open;
+mod pacing;
 pub mod permissions;
 mod phone_video;
 pub mod picture_state;
@@ -118,6 +119,7 @@ pub use open::{
     Fold, LaptopSplit, OpenItem, OpenKind, OpenSet, OpenView, OpenWords, Opened, PanelKind,
     laptop_split, on_external_says, open_words,
 };
+pub use pacing::{MOST_HELD_FRAMES, Pacer, PresentPacer};
 pub use phone_video::{RecoveryProbe, recovery_probes};
 pub use picture_state::{PictureCause, PictureState, state_cue_ms};
 pub use preset::{PicturePreset, PresetInfo, picture_presets};

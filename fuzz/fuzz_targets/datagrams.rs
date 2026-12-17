@@ -1,8 +1,13 @@
 //! Every datagram but video's whole frames (protocol sections 6.2 to 8):
-//! controller, sensor and motion datagrams, the pointer's position,
-//! receiver reports, resend and recovery requests, and audio. Each that
-//! parses must encode back to its own bytes, and the host and viewer
-//! code that takes them in must not panic on what a peer can send.
+//! controller, sensor and motion datagrams, repeats of the input stream's
+//! tail, the pointer's position, receiver reports, resend and recovery
+//! requests, and audio. Each that parses must encode back to its own
+//! bytes, and the host and viewer code that takes them in must not panic
+//! on what a peer can send.
+//!
+//! A packet whose first byte is 0, which no datagram's is, stands for the
+//! next piece of the input stream, so the repeats meet a stream in the
+//! host's merge of the two (`InputMerge`) as they do in a session.
 #![no_main]
 
 use bytes::BytesMut;
@@ -11,7 +16,10 @@ use pace_protocol::{
     audio::AudioPacket,
     control::Format,
     gamepad::PadMerge,
-    input::{GamepadDatagram, MotionTotal, MotionTotals, SensorsDatagram},
+    input::{
+        GamepadDatagram, InputEvent, InputMerge, InputRepeat, MAX_TEXT, MotionTotal, MotionTotals,
+        SensorsDatagram,
+    },
     pointer::PointerAt,
     report::{ReceiverReport, ReportBuilder},
     video::{FrameMeta, Packetizer, RecoveryRequest, ResendRequest, SendHistory},
@@ -22,6 +30,8 @@ fuzz_target!(|data: &[u8]| {
     let now = Instant::now();
     let mut pad = PadMerge::default();
     let mut motion = MotionTotals::default();
+    let mut input_merge = InputMerge::default();
+    let mut input_events: Vec<InputEvent> = Vec::new();
     let mut builder = ReportBuilder::new();
     // The host's memory of frame 7, as its packetizer cut it, for the
     // resend requests to be answered from.
@@ -77,6 +87,26 @@ fuzz_target!(|data: &[u8]| {
         if let Some(r) = RecoveryRequest::parse(pkt) {
             assert_eq!(RecoveryRequest::parse(&r.encode()), Some(r));
         }
+        // The host's merge of the input stream and its repeats, fed
+        // whatever comes: it holds less than one event however much is
+        // sent, and what it hands out is as many bytes of the stream as
+        // it says, so nothing is counted twice or passed over.
+        let before = (input_merge.delivered(), input_events.len());
+        if let Some(r) = InputRepeat::parse(pkt) {
+            assert_eq!(InputRepeat::parse(&r.encode()), Some(r.clone()));
+            input_merge.push_repeat(&r, &mut input_events);
+        } else if let Some((0, piece)) = pkt.split_first() {
+            // A stream that does not parse closes the session; nothing
+            // is taken after it.
+            let _ = input_merge.push_stream(piece, &mut input_events);
+        }
+        assert!(input_merge.held() < 3 + MAX_TEXT);
+        let mut wire = Vec::new();
+        for event in &input_events[before.1..] {
+            event.encode(&mut wire);
+        }
+        assert_eq!(input_merge.delivered() - before.0, wire.len() as u64);
+        input_events.truncate(64);
         if let Some(a) = AudioPacket::parse(pkt) {
             let mut buf = BytesMut::new();
             let wire = a.encode(&mut buf);

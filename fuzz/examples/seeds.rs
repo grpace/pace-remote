@@ -17,7 +17,7 @@ use pace_protocol::{
     audio::AudioPacket,
     control::{Control, Format},
     gamepad::{GamepadState, PadSensors},
-    input::{GamepadDatagram, InputEvent, MotionTotal, SensorsDatagram},
+    input::{GamepadDatagram, InputEvent, InputRepeat, MotionTotal, SensorsDatagram},
     pointer::PointerAt,
     report::ReceiverReport,
     share::Share,
@@ -409,6 +409,25 @@ fn main() {
         "datagrams",
         "all",
         datagrams(packets.iter().map(|p| &p[..])),
+    );
+    // The input stream in two pieces (a first byte of 0, as the target
+    // reads one) around a repeat of its tail, cut inside an event the
+    // repeat completes.
+    let events = &stream[1..];
+    let repeat = InputRepeat {
+        offset: 5,
+        bytes: Bytes::copy_from_slice(&events[5..22]),
+    }
+    .encode();
+    let piece = |bytes: &[u8]| [&[0u8][..], bytes].concat();
+    seeds.put(
+        "datagrams",
+        "merge",
+        datagrams([
+            &piece(&events[..7])[..],
+            &repeat[..],
+            &piece(&events[7..])[..],
+        ]),
     );
 
     // Video: frames as the host cuts them, whole and with losses.

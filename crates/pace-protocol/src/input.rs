@@ -118,7 +118,7 @@ const T_GAMEPAD_BUTTONS: u8 = 10;
 const T_MOTION_MARK: u8 = 11;
 
 /// Why the input stream could not be read: it ends the session.
-#[derive(Debug, PartialEq, Eq, thiserror::Error)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, thiserror::Error)]
 pub enum InputError {
     #[error("unknown input event type {0}")]
     UnknownType(u8),
@@ -202,139 +202,129 @@ impl InputDecoder {
         self.buf.extend_from_slice(bytes);
     }
 
-    /// Bytes currently buffered, waiting for the rest of an event.
-    pub fn buffered(&self) -> usize {
-        self.buf.len()
-    }
-
-    /// Drops up to `n` buffered bytes from the front (used by `InputMerge`
-    /// when a repeat datagram completes bytes the stream had only partly
-    /// delivered).
-    pub(crate) fn drain_prefix(&mut self, n: usize) {
-        let n = n.min(self.buf.len());
-        self.buf.drain(..n);
-    }
-
     /// Returns the next whole event, `Ok(None)` when more bytes are needed.
     /// An error means the stream is corrupt and must be closed.
     pub fn next_event(&mut self) -> Result<Option<InputEvent>, InputError> {
-        Ok(self.next_event_with_len()?.map(|(event, _)| event))
-    }
-
-    /// Returns the next whole event and how many wire bytes it consumed.
-    pub fn next_event_with_len(&mut self) -> Result<Option<(InputEvent, usize)>, InputError> {
-        let b = &self.buf;
-        let Some(&kind) = b.first() else {
+        let Some((event, used)) = decode_event(&self.buf)? else {
             return Ok(None);
-        };
-        let u16_at = |i: usize| u16::from_le_bytes([b[i], b[i + 1]]);
-        let i16_at = |i: usize| i16::from_le_bytes([b[i], b[i + 1]]);
-        let fixed = match kind {
-            T_POINTER_ABS | T_POINTER_REL | T_WHEEL => 5,
-            T_BUTTON => 3,
-            T_KEY => 4,
-            T_TEXT => 3,
-            T_GAMEPAD_ARRIVED => 5,
-            T_GAMEPAD_LEFT => 2,
-            T_GAMEPAD_STATE => 2 + GamepadState::WIRE_LEN,
-            T_GAMEPAD_BUTTONS => 8,
-            T_MOTION_MARK => 13,
-            other => return Err(InputError::UnknownType(other)),
-        };
-        if b.len() < fixed {
-            return Ok(None);
-        }
-        let (event, used) = match kind {
-            T_POINTER_ABS => (
-                InputEvent::PointerAbs {
-                    x: u16_at(1),
-                    y: u16_at(3),
-                },
-                fixed,
-            ),
-            T_POINTER_REL => (
-                InputEvent::PointerRel {
-                    dx: i16_at(1),
-                    dy: i16_at(3),
-                },
-                fixed,
-            ),
-            T_WHEEL => (
-                InputEvent::Wheel {
-                    dx: i16_at(1),
-                    dy: i16_at(3),
-                },
-                fixed,
-            ),
-            T_BUTTON => (
-                InputEvent::Button {
-                    button: b[1],
-                    down: b[2] != 0,
-                },
-                fixed,
-            ),
-            T_KEY => (
-                InputEvent::Key {
-                    usage: u16_at(1),
-                    down: b[3] != 0,
-                },
-                fixed,
-            ),
-            T_GAMEPAD_ARRIVED => (
-                InputEvent::GamepadArrived {
-                    slot: b[1],
-                    kind: GamepadKind::from_wire(b[2]),
-                    caps: u16_at(3),
-                },
-                fixed,
-            ),
-            T_GAMEPAD_LEFT => (InputEvent::GamepadLeft { slot: b[1] }, fixed),
-            T_GAMEPAD_BUTTONS => (
-                InputEvent::GamepadButtons {
-                    slot: b[1],
-                    edges: u16_at(2),
-                    buttons: u32::from_le_bytes([b[4], b[5], b[6], b[7]]),
-                },
-                fixed,
-            ),
-            T_MOTION_MARK => {
-                let u32_at = |i: usize| u32::from_le_bytes(b[i..i + 4].try_into().unwrap());
-                (
-                    InputEvent::MotionMark {
-                        seq: u32_at(1),
-                        x: u32_at(5) as i32,
-                        y: u32_at(9) as i32,
-                    },
-                    fixed,
-                )
-            }
-            T_GAMEPAD_STATE => {
-                let bytes = b[2..fixed].try_into().expect("the length was checked");
-                (
-                    InputEvent::GamepadState {
-                        slot: b[1],
-                        state: GamepadState::decode(bytes),
-                    },
-                    fixed,
-                )
-            }
-            _ => {
-                let len = u16_at(1) as usize;
-                if len > MAX_TEXT {
-                    return Err(InputError::TextTooLong(len));
-                }
-                if b.len() < fixed + len {
-                    return Ok(None);
-                }
-                let text = std::str::from_utf8(&b[fixed..fixed + len])
-                    .map_err(|_| InputError::BadText)?
-                    .to_owned();
-                (InputEvent::Text(text), fixed + len)
-            }
         };
         self.buf.drain(..used);
-        Ok(Some((event, used)))
+        Ok(Some(event))
     }
+}
+
+/// The whole event `b` starts with and its length on the wire, `Ok(None)`
+/// when `b` ends before the event does.
+fn decode_event(b: &[u8]) -> Result<Option<(InputEvent, usize)>, InputError> {
+    let Some(&kind) = b.first() else {
+        return Ok(None);
+    };
+    let u16_at = |i: usize| u16::from_le_bytes([b[i], b[i + 1]]);
+    let i16_at = |i: usize| i16::from_le_bytes([b[i], b[i + 1]]);
+    let fixed = match kind {
+        T_POINTER_ABS | T_POINTER_REL | T_WHEEL => 5,
+        T_BUTTON => 3,
+        T_KEY => 4,
+        T_TEXT => 3,
+        T_GAMEPAD_ARRIVED => 5,
+        T_GAMEPAD_LEFT => 2,
+        T_GAMEPAD_STATE => 2 + GamepadState::WIRE_LEN,
+        T_GAMEPAD_BUTTONS => 8,
+        T_MOTION_MARK => 13,
+        other => return Err(InputError::UnknownType(other)),
+    };
+    if b.len() < fixed {
+        return Ok(None);
+    }
+    let (event, used) = match kind {
+        T_POINTER_ABS => (
+            InputEvent::PointerAbs {
+                x: u16_at(1),
+                y: u16_at(3),
+            },
+            fixed,
+        ),
+        T_POINTER_REL => (
+            InputEvent::PointerRel {
+                dx: i16_at(1),
+                dy: i16_at(3),
+            },
+            fixed,
+        ),
+        T_WHEEL => (
+            InputEvent::Wheel {
+                dx: i16_at(1),
+                dy: i16_at(3),
+            },
+            fixed,
+        ),
+        T_BUTTON => (
+            InputEvent::Button {
+                button: b[1],
+                down: b[2] != 0,
+            },
+            fixed,
+        ),
+        T_KEY => (
+            InputEvent::Key {
+                usage: u16_at(1),
+                down: b[3] != 0,
+            },
+            fixed,
+        ),
+        T_GAMEPAD_ARRIVED => (
+            InputEvent::GamepadArrived {
+                slot: b[1],
+                kind: GamepadKind::from_wire(b[2]),
+                caps: u16_at(3),
+            },
+            fixed,
+        ),
+        T_GAMEPAD_LEFT => (InputEvent::GamepadLeft { slot: b[1] }, fixed),
+        T_GAMEPAD_BUTTONS => (
+            InputEvent::GamepadButtons {
+                slot: b[1],
+                edges: u16_at(2),
+                buttons: u32::from_le_bytes([b[4], b[5], b[6], b[7]]),
+            },
+            fixed,
+        ),
+        T_MOTION_MARK => {
+            let u32_at = |i: usize| u32::from_le_bytes(b[i..i + 4].try_into().unwrap());
+            (
+                InputEvent::MotionMark {
+                    seq: u32_at(1),
+                    x: u32_at(5) as i32,
+                    y: u32_at(9) as i32,
+                },
+                fixed,
+            )
+        }
+        T_GAMEPAD_STATE => {
+            let bytes = b[2..fixed].try_into().expect("the length was checked");
+            (
+                InputEvent::GamepadState {
+                    slot: b[1],
+                    state: GamepadState::decode(bytes),
+                },
+                fixed,
+            )
+        }
+        _ => {
+            let len = u16_at(1) as usize;
+            if len > MAX_TEXT {
+                return Err(InputError::TextTooLong(len));
+            }
+            if b.len() < fixed + len {
+                return Ok(None);
+            }
+            let text = std::str::from_utf8(&b[fixed..fixed + len])
+                .map_err(|_| InputError::BadText)?
+                .to_owned();
+            (InputEvent::Text(text), fixed + len)
+        }
+    };
+    Ok(Some((event, used)))
 }
 
 /// First byte of a pointer motion total datagram, viewer to host.
@@ -591,6 +581,7 @@ impl InputRepeat {
             return None;
         }
         let offset = u64::from_le_bytes(pkt[4..12].try_into().unwrap());
+        offset.checked_add(len as u64)?;
         Some(Self {
             offset,
             bytes: Bytes::copy_from_slice(&pkt[Self::HEAD_LEN..]),
@@ -833,79 +824,130 @@ impl InputSplitter {
     }
 }
 
-/// Host side of redundant input delivery: merges bytes from the reliable
-/// input stream with [`InputRepeat`] datagrams in exact byte-offset order.
-/// Every event is yielded once and in stream order; whichever path brings
-/// its bytes first wins, and the other copy is skipped.
+/// The host's side of input repeats: the bytes of the reliable input
+/// stream and the [`InputRepeat`] datagrams that carry its tail again
+/// feed one reader, by byte offset. Every event comes out once and in the
+/// stream's order; whichever path brings its bytes first wins, and the
+/// other copy is passed over. One per connection.
+///
+/// Both come from the same viewer, which may send anything: a repeat that
+/// starts past what has been handed out waits for the stream (nothing is
+/// ever taken out of order), one that says otherwise than the stream's own
+/// bytes or does not parse is dropped whole, and nothing here grows with
+/// what is sent: at most one unfinished event is held.
 #[derive(Default)]
 pub struct InputMerge {
+    /// How much of the stream has arrived on the stream itself.
     stream_pos: u64,
+    /// How much of it has been handed out as events, by either path.
     delivered: u64,
-    dec: InputDecoder,
+    /// The stream's bytes from `delivered` on: the start of one event,
+    /// never a whole one. Empty while the repeats are ahead of the stream.
+    buf: Vec<u8>,
+    /// The stream did not parse: the session is over, and nothing more is
+    /// taken.
+    failed: Option<InputError>,
 }
 
 impl InputMerge {
-    /// Feeds bytes from the reliable input stream, appending any newly
-    /// complete events to `out`. An error means the stream itself is
-    /// corrupt and the session must close.
+    /// Takes bytes of the reliable input stream, in order, and appends
+    /// the events they complete to `out`. An error means the stream is
+    /// corrupt and the session must close; it is given again for anything
+    /// pushed after it.
     pub fn push_stream(
         &mut self,
         bytes: &[u8],
         out: &mut Vec<InputEvent>,
     ) -> Result<(), InputError> {
-        let mut slice = bytes;
-        if self.stream_pos < self.delivered {
-            let skip = (self.delivered - self.stream_pos).min(slice.len() as u64) as usize;
-            self.stream_pos += skip as u64;
-            slice = &slice[skip..];
+        if let Some(e) = self.failed {
+            return Err(e);
         }
-        if !slice.is_empty() {
-            self.stream_pos += slice.len() as u64;
-            self.dec.push(slice);
+        // What a repeat has delivered already is passed over.
+        let ahead = self.delivered.saturating_sub(self.stream_pos);
+        let skip = ahead.min(bytes.len() as u64) as usize;
+        self.stream_pos = self.stream_pos.saturating_add(bytes.len() as u64);
+        self.buf.extend_from_slice(&bytes[skip..]);
+        let mut used = 0;
+        let read = loop {
+            match decode_event(&self.buf[used..]) {
+                Ok(Some((event, len))) => {
+                    used += len;
+                    out.push(event);
+                }
+                Ok(None) => break Ok(()),
+                Err(e) => break Err(e),
+            }
+        };
+        self.delivered = self.delivered.saturating_add(used as u64);
+        if let Err(e) = read {
+            self.failed = Some(e);
+            self.buf = Vec::new();
+            return read;
         }
-        while let Some((event, used)) = self.dec.next_event_with_len()? {
-            self.delivered += used as u64;
-            out.push(event);
-        }
-        Ok(())
+        self.buf.drain(..used);
+        read
     }
 
-    /// Feeds an [`InputRepeat`] datagram, appending any newly complete
-    /// events at or ahead of the current stream offset. Gaps, duplicates
-    /// and malformed datagrams are ignored safely without touching the
-    /// stream state.
+    /// Takes an [`InputRepeat`] datagram, in whatever order it came, and
+    /// appends to `out` the events it brings ahead of the stream. A
+    /// repeat of what was handed out already, one that starts past it
+    /// (a gap: the stream will fill it), and one that is wrong in any way
+    /// are dropped whole.
     pub fn push_repeat(&mut self, repeat: &InputRepeat, out: &mut Vec<InputEvent>) {
-        let Some(end) = repeat.offset.checked_add(repeat.bytes.len() as u64) else {
+        if self.failed.is_some() {
+            return;
+        }
+        // The repeat's bytes from the next one to hand out, if it holds it.
+        let Some(fresh) = self
+            .delivered
+            .checked_sub(repeat.offset)
+            .and_then(|from| usize::try_from(from).ok())
+            .and_then(|from| repeat.bytes.get(from..))
+        else {
             return;
         };
-        if repeat.offset > self.delivered || end <= self.delivered {
+        // The stream has brought the start of the next event: a repeat
+        // that begins otherwise is not of this stream.
+        let held = self.buf.len().min(fresh.len());
+        if self.buf[..held] != fresh[..held] {
             return;
         }
-        let start = (self.delivered - repeat.offset) as usize;
-        let fresh = &repeat.bytes[start..];
-        let mut tmp = InputDecoder::default();
-        tmp.push(fresh);
-        let mut events = Vec::new();
-        let mut advanced = 0usize;
+        let first = out.len();
+        let mut used = 0;
         loop {
-            match tmp.next_event_with_len() {
-                Ok(Some((event, used))) => {
-                    advanced += used;
-                    events.push(event);
+            match decode_event(&fresh[used..]) {
+                Ok(Some((event, len))) => {
+                    used += len;
+                    out.push(event);
                 }
                 Ok(None) => break,
-                Err(_) => return,
+                Err(_) => {
+                    out.truncate(first);
+                    return;
+                }
             }
         }
-        if advanced == 0 {
+        // Nothing whole, or no more than the stream holds already (which
+        // is less than one event, so a whole one that starts as it does
+        // is longer): nothing new.
+        let next = self.delivered.checked_add(used as u64);
+        let Some(next) = next.filter(|_| used > self.buf.len()) else {
+            out.truncate(first);
             return;
-        }
-        if self.stream_pos > self.delivered {
-            let buffered = (self.stream_pos - self.delivered) as usize;
-            self.dec.drain_prefix(buffered.min(advanced));
-        }
-        self.delivered += advanced as u64;
-        out.extend(events);
+        };
+        self.buf.clear();
+        self.delivered = next;
+    }
+
+    /// How many bytes of the input stream have been handed out as events.
+    pub fn delivered(&self) -> u64 {
+        self.delivered
+    }
+
+    /// Bytes of an unfinished event held for the stream to complete: less
+    /// than the longest event, whatever was sent.
+    pub fn held(&self) -> usize {
+        self.buf.len()
     }
 }
 
@@ -1421,5 +1463,190 @@ mod tests {
             .push_stream(&stream[after_big as usize..], &mut got)
             .unwrap();
         assert_eq!(got, vec![big, key]);
+    }
+
+    /// What a viewer may send beside the stream that is not its tail: a
+    /// repeat that says otherwise than the stream's own bytes, one whose
+    /// offset wraps, one from far ahead, and anything after the stream
+    /// went wrong. None is taken, none panics, and the stream reads on.
+    #[test]
+    fn a_repeat_that_is_not_the_streams_tail_is_dropped() {
+        const BUTTON: [u8; 3] = [T_BUTTON, 1, 1];
+        // A reader passes over the flags (section 6.2: "Zero. Ignored").
+        let mut flagged = InputRepeat {
+            offset: 0,
+            bytes: Bytes::from_static(&BUTTON),
+        }
+        .encode()
+        .to_vec();
+        flagged[1] = 0x80;
+        assert_eq!(InputRepeat::parse(&flagged).map(|r| r.offset), Some(0));
+        // An offset whose end does not fit is no datagram at all.
+        let wrapping = InputRepeat {
+            offset: u64::MAX,
+            bytes: Bytes::from_static(&BUTTON),
+        };
+        assert_eq!(InputRepeat::parse(&wrapping.encode()), None);
+
+        // The stream has brought 4 of the 6 bytes of a text event.
+        let text = InputEvent::Text("hi!".into());
+        let mut stream = Vec::new();
+        text.encode(&mut stream);
+        let mut merge = InputMerge::default();
+        let mut got = Vec::new();
+        merge.push_stream(&stream[..4], &mut got).unwrap();
+        for forged in [
+            // Another event where the stream's own has begun.
+            InputRepeat {
+                offset: 0,
+                bytes: Bytes::from_static(&BUTTON),
+            },
+            // The same start, and then bytes that are no event.
+            InputRepeat {
+                offset: 0,
+                bytes: Bytes::from([&stream[..], &[0xEE][..]].concat()),
+            },
+            // Built by hand, past what `parse` lets through.
+            wrapping,
+            InputRepeat {
+                offset: u64::MAX - 2,
+                bytes: Bytes::from_static(&BUTTON),
+            },
+            // A gap: it would be out of order.
+            InputRepeat {
+                offset: 6,
+                bytes: Bytes::from_static(&BUTTON),
+            },
+        ] {
+            merge.push_repeat(&forged, &mut got);
+            assert!(got.is_empty(), "{forged:?} was taken");
+            assert_eq!((merge.delivered(), merge.held()), (0, 4));
+        }
+        merge.push_stream(&stream[4..], &mut got).unwrap();
+        assert_eq!(got, [text]);
+
+        // A stream that does not parse ends it all: the error is given
+        // again, nothing is kept of what follows, no repeat is taken.
+        let bad = merge.push_stream(&[0xEE, 1, 2], &mut got);
+        assert_eq!(bad, Err(InputError::UnknownType(0xEE)));
+        assert_eq!(merge.push_stream(&[0; 4096], &mut got), bad);
+        merge.push_repeat(
+            &InputRepeat {
+                offset: 6,
+                bytes: Bytes::from_static(&BUTTON),
+            },
+            &mut got,
+        );
+        assert_eq!((got.len(), merge.held()), (1, 0));
+    }
+
+    /// The same numbers every run.
+    struct Dice(u64);
+
+    impl Dice {
+        fn roll(&mut self, below: u64) -> u64 {
+            self.0 ^= self.0 << 13;
+            self.0 ^= self.0 >> 7;
+            self.0 ^= self.0 << 17;
+            self.0 % below
+        }
+    }
+
+    /// Whatever the network does to the stream's pieces and to the
+    /// repeats (cut anywhere, lost, late, early, twice), the host hands
+    /// out every event the viewer made, once, in the viewer's order.
+    #[test]
+    fn the_merge_hands_out_every_event_once_and_in_order() {
+        for seed in 1..=400u64 {
+            let mut dice = Dice(seed.wrapping_mul(0x9E37_79B9_7F4A_7C15));
+            // The viewer: a run of events through the real splitter, on a
+            // clock of the test's own. Each repeat is kept with how much
+            // of the stream had been written when it left.
+            let mut splitter = InputSplitter::default();
+            let mut stream = Vec::new();
+            let mut repeats: Vec<(usize, Bytes)> = Vec::new();
+            let mut now = Instant::now();
+            for n in 0..1 + dice.roll(80) {
+                now += Duration::from_micros(dice.roll(9_000));
+                while let Some(at) = splitter.next_repeat().filter(|at| *at <= now) {
+                    let written = stream.len();
+                    splitter.repeat(at, &mut |d| {
+                        if d[0] == KIND_INPUT_REPEAT {
+                            repeats.push((written, d));
+                        }
+                    });
+                }
+                let event = match dice.roll(9) {
+                    0 | 1 => InputEvent::PointerAbs {
+                        x: n as u16,
+                        y: seed as u16,
+                    },
+                    2 => InputEvent::PointerRel { dx: 3, dy: -1 },
+                    3 => InputEvent::Button {
+                        button: 1,
+                        down: n % 2 == 0,
+                    },
+                    4 => InputEvent::Key {
+                        usage: 4 + n as u16,
+                        down: true,
+                    },
+                    5 => InputEvent::Wheel { dx: 0, dy: -120 },
+                    6 => InputEvent::GamepadState {
+                        slot: 0,
+                        state: GamepadState {
+                            buttons: n as u32,
+                            ..Default::default()
+                        },
+                    },
+                    // Now and then a paste too large to repeat.
+                    7 => InputEvent::Text("é".repeat(1 + dice.roll(300) as usize)),
+                    _ => InputEvent::MotionMark {
+                        seq: n as u32,
+                        x: 1,
+                        y: 2,
+                    },
+                };
+                splitter.push_at(&event, now, &mut stream, &mut |_| {});
+            }
+            let mut reader = InputDecoder::default();
+            reader.push(&stream);
+            let mut made = Vec::new();
+            while let Some(event) = reader.next_event().unwrap() {
+                made.push(event);
+            }
+
+            // The network: the stream in order, in pieces of any size;
+            // each repeat lost, or arriving near where it left, far from
+            // it, or twice.
+            let mut arrivals: Vec<(usize, Option<Bytes>, &[u8])> = Vec::new();
+            let mut at = 0;
+            while at < stream.len() {
+                let len = (1 + dice.roll(40) as usize).min(stream.len() - at);
+                arrivals.push((2 * at + 1, None, &stream[at..at + len]));
+                at += len;
+            }
+            for (written, repeat) in &repeats {
+                for _ in 0..dice.roll(3) {
+                    let when = match dice.roll(3) {
+                        0 => dice.roll(2 * stream.len() as u64 + 2) as usize,
+                        _ => (2 * written + dice.roll(120) as usize).saturating_sub(100),
+                    };
+                    arrivals.push((when, Some(repeat.clone()), &[]));
+                }
+            }
+            arrivals.sort_by_key(|a| a.0);
+
+            let mut merge = InputMerge::default();
+            let mut got = Vec::new();
+            for (_, repeat, piece) in &arrivals {
+                match repeat {
+                    Some(d) => merge.push_repeat(&InputRepeat::parse(d).unwrap(), &mut got),
+                    None => merge.push_stream(piece, &mut got).unwrap(),
+                }
+                assert!(merge.held() < 3 + MAX_TEXT);
+            }
+            assert_eq!(got, made, "seed {seed}");
+            assert_eq!(merge.delivered(), stream.len() as u64);
+        }
     }
 }

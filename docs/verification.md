@@ -40,6 +40,13 @@ build needs an Apple developer account
 
 **The main paths, once each**
 
+- The built-in Tailscale, signed in earlier, on cellular: Settings,
+  Tailscale, **Sign In With Tailscale** either connects or, within 30
+  seconds, says it is signed in but couldn't reach the control server,
+  with the node's own words. Run in the simulator only, with the control
+  server stopped and with one that takes connections and never answers;
+  a phone's own network (socket reclaiming in the background, cellular
+  interfaces) never.
 - The touch trace (`-PaceTouchTrace YES`) on a ProMotion iPhone: launched with
   devicectl, the file copied back and read by `scripts/touch-trace.py`
   (run in the simulator only).

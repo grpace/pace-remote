@@ -39,7 +39,11 @@ func Start(dir string) error {
 		if n.Healthy() {
 			return nil
 		}
-		n.Close()
+		// Its control port is shut at once; the rest of it (the tailnet
+		// connection) is let go of in the background. That can wait on a
+		// network that stopped answering, and the app calls Start from
+		// the Rust core, which must not wait with it.
+		n.Abandon()
 		delete(running, dir)
 	}
 	// An app has no home folder in its environment, and Tailscale's code

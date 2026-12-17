@@ -695,10 +695,10 @@ mod tests {
         const SHIFT: u16 = layout::LEFT_SHIFT as u16;
         const CTRL: u16 = 29;
         for (text, held) in [
-            ("Golf In Club LLC", &[][..]),
-            ("An Illinois limited liability company", &[]),
-            ("1022 W Belmont Ave, Chicago", &[]),
-            ("!)@@ Apt 3E", &[]),
+            ("Example Supply LLC", &[][..]),
+            ("A small coffee and bookkeeping office", &[]),
+            ("1200 N Example Ave, Springfield", &[]),
+            ("!@)) Unit 4B", &[]),
             ("Ab", &[CTRL]),
         ] {
             let mut down: BTreeSet<u16> = held.iter().copied().collect();

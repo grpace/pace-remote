@@ -737,8 +737,8 @@ its time:
 | Format | `cargo fmt --all --check` |
 | Clippy | `cargo clippy --all-targets -- -D warnings` |
 | Tests (release) | `cargo test --release`, the tests that compare documents with the code among them ([below](#the-docs-step)) |
-| Release ignores test switches | The release programs do not hold the name `PACE_WAKE_TEST`, which they would only if they read it |
 | Docs | `scripts/check-docs.py`: the documentation against itself, the brand kit's tokens and its parity table ([below](#the-docs-step)) |
+| Release ignores test switches | Full run only: the release programs do not hold the name `PACE_WAKE_TEST`, which they would only if they read it |
 | Dependency licenses and sources | `cargo deny --locked check licenses bans sources`, with the policy in `deny.toml` |
 | Security advisories | `cargo deny --locked check advisories`, against RustSec's database (fetched over the network) |
 | Third-party notices | `THIRD_PARTY_NOTICES.md` matches `Cargo.lock` (`scripts/notices.sh --check`) |
@@ -747,6 +747,26 @@ its time:
 | Fuzz targets compile | `scripts/fuzz.sh check`: every target in `fuzz/` still compiles against the parsers, without being built or run ([Fuzzing](fuzzing.md)); skipped, and said so, without a nightly toolchain and cargo-fuzz |
 | Web page for WebAssembly | `scripts/build-web.sh check`: `crates/pace-web` and what it uses of `pace-protocol` lint clean for the browser ([web](web.md)); skipped, and said so, without the `wasm32-unknown-unknown` target |
 | Smoke stream (`--smoke`) | Runs `scripts/measure.sh --seconds 5`; fails if no frame was presented, or if keyframes were requested with no packet loss configured |
+
+**Faster builds.** Two optional tools make every build quicker, most of all
+with several checkouts or worktrees side by side: [sccache](https://github.com/mozilla/sccache)
+caches compiled crates across them, and [mold](https://github.com/rui314/mold)
+links far faster than the default linker. Set them for your own machine
+in `~/.cargo/config.toml`, not in the repository:
+
+```toml
+[build]
+rustc-wrapper = "sccache"
+
+[target.x86_64-unknown-linux-gnu]
+linker = "clang"
+rustflags = ["-C", "link-arg=-fuse-ld=mold"]
+```
+
+(`sudo dnf install sccache mold clang` on Fedora.) Give each worktree its
+own `target/`; a shared one makes builds queue on Cargo's lock. With
+sccache, choose a worktree's folder with `--target-dir`, not
+`CARGO_TARGET_DIR`, which sccache counts in its cache key.
 
 The tools it needs beyond Rust, installed without root:
 

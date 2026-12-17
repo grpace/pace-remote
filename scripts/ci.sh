@@ -5,8 +5,9 @@
 #
 #   scripts/ci.sh            every check below except the smoke stream
 #   scripts/ci.sh --quick    checks 0 to 4 only: test keys, format, clippy,
-#                            tests with the release programs' test
-#                            switches, and the docs (the pre-push hook)
+#                            the tests, and the docs (the pre-push hook);
+#                            the release programs' test switches are
+#                            checked in the full run
 #   scripts/ci.sh --smoke    every check, then a few seconds of the real
 #                            stream through scripts/measure.sh
 #
@@ -246,14 +247,14 @@ step "Clippy" "" \
 step "Tests (release)" \
   "A test named docs_* compares a document with the code: its message names the document and what it lacks." \
   cargo test --release --quiet
-step "Release ignores test switches" \
-  "Gate the switch behind pace-network's test-seams feature (see docs/development.md)." \
-  release_ignores_test_switches
 step "Docs" \
   "Each line above names the file and what to fix. A change to docs alone can fail here; docs/development.md, Local CI, says why." \
   python3 scripts/check-docs.py
 
 if [ "$mode" != quick ]; then
+  step "Release ignores test switches" \
+    "Gate the switch behind pace-network's test-seams feature (see docs/development.md)." \
+    release_ignores_test_switches
   step "Dependency licenses and sources" \
     "The policy and its exceptions are in deny.toml." licenses
   step "Security advisories" \

@@ -44,18 +44,20 @@ use std::{
 };
 use windows::{
     Win32::{
-        Foundation::{E_NOTIMPL, VARIANT_TRUE},
+        Foundation::{E_NOTIMPL, VARIANT_FALSE, VARIANT_TRUE},
         Graphics::Direct3D11::ID3D11Texture2D,
         Media::MediaFoundation::{
-            CODECAPI_AVEncCommonBufferSize, CODECAPI_AVEncCommonMeanBitRate,
-            CODECAPI_AVEncCommonQualityVsSpeed, CODECAPI_AVEncCommonRateControlMode,
-            CODECAPI_AVEncMPVDefaultBPictureCount, CODECAPI_AVEncMPVGOPSize,
-            CODECAPI_AVEncVideoForceKeyFrame, CODECAPI_AVEncVideoLTRBufferControl,
-            CODECAPI_AVEncVideoMarkLTRFrame, CODECAPI_AVEncVideoUseLTRFrame,
-            CODECAPI_AVLowLatencyMode, ICodecAPI, IMF2DBuffer, IMFActivate, IMFAsyncCallback,
-            IMFAsyncCallback_Impl, IMFAsyncResult, IMFAttributes, IMFDXGIDeviceManager,
-            IMFMediaBuffer, IMFMediaEventGenerator, IMFMediaType, IMFSample, IMFShutdown,
-            IMFTransform, MF_E_NOTACCEPTING, MF_E_TRANSFORM_NEED_MORE_INPUT,
+            CODECAPI_AVEncCommonAllowFrameDrops, CODECAPI_AVEncCommonBufferSize,
+            CODECAPI_AVEncCommonLowLatency, CODECAPI_AVEncCommonMaxBitRate,
+            CODECAPI_AVEncCommonMeanBitRate, CODECAPI_AVEncCommonQualityVsSpeed,
+            CODECAPI_AVEncCommonRateControlMode, CODECAPI_AVEncCommonRealTime,
+            CODECAPI_AVEncMPVDefaultBPictureCount, CODECAPI_AVEncMPVGOPOpen,
+            CODECAPI_AVEncMPVGOPSize, CODECAPI_AVEncVideoForceKeyFrame,
+            CODECAPI_AVEncVideoLTRBufferControl, CODECAPI_AVEncVideoMarkLTRFrame,
+            CODECAPI_AVEncVideoUseLTRFrame, CODECAPI_AVLowLatencyMode, ICodecAPI, IMF2DBuffer,
+            IMFActivate, IMFAsyncCallback, IMFAsyncCallback_Impl, IMFAsyncResult, IMFAttributes,
+            IMFDXGIDeviceManager, IMFMediaBuffer, IMFMediaEventGenerator, IMFMediaType, IMFSample,
+            IMFShutdown, IMFTransform, MF_E_NOTACCEPTING, MF_E_TRANSFORM_NEED_MORE_INPUT,
             MF_E_TRANSFORM_STREAM_CHANGE, MF_LOW_LATENCY, MF_MT_AVG_BITRATE, MF_MT_FRAME_RATE,
             MF_MT_FRAME_SIZE, MF_MT_INTERLACE_MODE, MF_MT_MAJOR_TYPE, MF_MT_MPEG_SEQUENCE_HEADER,
             MF_MT_MPEG2_PROFILE, MF_MT_PIXEL_ASPECT_RATIO, MF_MT_SUBTYPE, MF_MT_TRANSFER_FUNCTION,
@@ -265,6 +267,21 @@ fn variant_true() -> VARIANT {
                 vt: VT_BOOL,
                 Anonymous: VARIANT_0_0_0 {
                     boolVal: VARIANT_TRUE,
+                },
+                ..Default::default()
+            }),
+        },
+    }
+}
+
+/// "False" as a variant.
+fn variant_false() -> VARIANT {
+    VARIANT {
+        Anonymous: VARIANT_0 {
+            Anonymous: ManuallyDrop::new(VARIANT_0_0 {
+                vt: VT_BOOL,
+                Anonymous: VARIANT_0_0_0 {
+                    boolVal: VARIANT_FALSE,
                 },
                 ..Default::default()
             }),
@@ -640,21 +657,45 @@ impl MediaFoundation {
                 variant_u32(RATE_CONTROL_CBR),
             );
             set(c, &CODECAPI_AVEncCommonMeanBitRate, variant_u32(bps));
+            set(c, &CODECAPI_AVEncCommonMaxBitRate, variant_u32(bps));
             // A buffer of one frame, in bytes.
             set(
                 c,
                 &CODECAPI_AVEncCommonBufferSize,
                 variant_u32((bps / fps / 8).max(1)),
             );
-            set(c, &CODECAPI_AVLowLatencyMode, variant_true());
+            // Set both low-latency flags: Microsoft/NVIDIA/AMD MFTs read
+            // AVLowLatencyMode while Intel QSV checks AVEncCommonLowLatency.
+            let low_lat = set(c, &CODECAPI_AVLowLatencyMode, variant_true());
+            let common_low_lat = set(c, &CODECAPI_AVEncCommonLowLatency, variant_true());
+            if !low_lat && !common_low_lat {
+                tracing::warn!(
+                    "Media Foundation transform refused low-latency mode, continuing with defaults"
+                );
+            }
+            if !set(c, &CODECAPI_AVEncCommonRealTime, variant_true()) {
+                tracing::debug!("Media Foundation transform refused real-time mode");
+            }
+            // UINT32 per codecapi.h: 0 disables rate-control frame drops.
+            set(c, &CODECAPI_AVEncCommonAllowFrameDrops, variant_u32(0));
             set(c, &CODECAPI_AVEncMPVDefaultBPictureCount, variant_u32(0));
+            set(c, &CODECAPI_AVEncMPVGOPOpen, variant_false());
             // No keyframes but the ones asked for: the longest run of
             // pictures the transform accepts.
             if !set(c, &CODECAPI_AVEncMPVGOPSize, variant_u32(4_000_000)) {
                 set(c, &CODECAPI_AVEncMPVGOPSize, variant_u32(30_000));
             }
-            // Speed over the last of the quality.
-            set(c, &CODECAPI_AVEncCommonQualityVsSpeed, variant_u32(33));
+            // 0 = fastest (lowest latency), 100 = highest quality per codecapi.h.
+            let quality_vs_speed = match config.preset {
+                super::PresetChoice::Auto | super::PresetChoice::P1 => 0,
+                super::PresetChoice::P2 => 33,
+                super::PresetChoice::P3 => 66,
+            };
+            set(
+                c,
+                &CODECAPI_AVEncCommonQualityVsSpeed,
+                variant_u32(quality_vs_speed),
+            );
         }
         // Long-term references, for recovery frames (`ltr`): how many, and
         // in the upper half trust mode 1, the only one Windows defines.
@@ -1131,6 +1172,7 @@ impl MediaFoundation {
             set(api, &CODECAPI_AVEncCommonMeanBitRate, variant_u32(bps)),
             "the transform refused a new bitrate"
         );
+        set(api, &CODECAPI_AVEncCommonMaxBitRate, variant_u32(bps));
         let fps = self.config.fps.max(1);
         set(
             api,

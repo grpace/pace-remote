@@ -387,8 +387,11 @@ into an issue, whatever it says.
   runtime refuses any property); it loads, takes the NV12 texture, returns each
   frame before the next, makes no keyframe unasked, takes a new bitrate; colors;
   one texture wrapper.
-- Intel (Quick Sync): `--encoder mf`, `pace-host bench --encoder qsv`, a
-  keyframe for a new viewer, HEVC 4:4:4 on Ice Lake and newer.
+- Intel (Quick Sync) and Media Foundation: `pace doctor bench --encoder qsv`
+  and `pace doctor bench --encoder mf` (also `--encoder-preset p1` / `p3` to
+  verify `AVEncCommonQualityVsSpeed` 0/33/66, `AVEncCommonLowLatency`,
+  `AVEncCommonRealTime`, `AVEncCommonMaxBitRate`, `AVEncCommonAllowFrameDrops=0`,
+  and closed GOP); a keyframe for a new viewer, HEVC 4:4:4 on Ice Lake and newer.
 - The viewer on AMD and Intel: D3D11VA, the sharp scaler, 120 frames a
   second, HEVC 4:4:4 offered.
 - NVENC AV1 (RTX 40 and newer); recovery from a frame the viewer has

@@ -1531,6 +1531,58 @@ pub struct FleetState {
 /// Largest cursor either side sends or accepts, per side, in pixels.
 pub const MAX_CURSOR_SIDE: u16 = 256;
 
+/// A viewer's rule for the hot spots of the pointer images a host sends
+/// ([`Control::Cursor`]), one for every client. A hot spot is the image's
+/// own, so the same pixels sent again with another one are drawn with the
+/// first (a host that worked it out from a moving pointer sends a new
+/// one with every move), and one outside the image is moved to its edge.
+#[derive(Debug, Default)]
+pub struct SteadyCursor {
+    last: Option<SentCursor>,
+}
+
+/// The image a [`SteadyCursor`] last passed, with the hot spot drawn.
+#[derive(Debug)]
+struct SentCursor {
+    size: (u16, u16),
+    rgba: Vec<u8>,
+    hot: (u16, u16),
+}
+
+impl SteadyCursor {
+    /// The hot spot to draw an image with; `None` when its sizes are not
+    /// ones to draw by.
+    pub fn hot(
+        &mut self,
+        width: u16,
+        height: u16,
+        hot_x: u16,
+        hot_y: u16,
+        rgba: &[u8],
+    ) -> Option<(u16, u16)> {
+        let sides = 1..=MAX_CURSOR_SIDE;
+        if !sides.contains(&width)
+            || !sides.contains(&height)
+            || rgba.len() != usize::from(width) * usize::from(height) * 4
+        {
+            return None;
+        }
+        if let Some(last) = &self.last
+            && last.size == (width, height)
+            && last.rgba == rgba
+        {
+            return Some(last.hot);
+        }
+        let hot = (hot_x.min(width - 1), hot_y.min(height - 1));
+        self.last = Some(SentCursor {
+            size: (width, height),
+            rgba: rgba.to_vec(),
+            hot,
+        });
+        Some(hot)
+    }
+}
+
 /// Binary fields travel as base64 text inside the JSON.
 pub(crate) mod base64_bytes {
     use base64::{Engine, engine::general_purpose::STANDARD};
@@ -2032,6 +2084,20 @@ mod tests {
         // Binary travels as text, not as a JSON array of numbers.
         assert!(String::from_utf8_lossy(&bytes).contains("/wAA/wAAAAA="));
         assert!(Control::decode_body(br#"{"type":"cursor","width":1,"height":1,"hot_x":0,"hot_y":0,"rgba":"not base64!"}"#).is_err());
+    }
+
+    #[test]
+    fn a_resent_cursor_keeps_its_hot_spot_inside_it() {
+        let mut steady = SteadyCursor::default();
+        let (arrow, beam) = (vec![1u8; 4 * 4 * 4], vec![2u8; 4 * 4 * 4]);
+        assert_eq!(steady.hot(4, 4, 1, 2, &arrow), Some((1, 2)));
+        // The same pixels with another hot spot are drawn as before.
+        assert_eq!(steady.hot(4, 4, 3, 0, &arrow), Some((1, 2)));
+        // A new image takes its own, moved inside it.
+        assert_eq!(steady.hot(4, 4, 90, 2, &beam), Some((3, 2)));
+        // Sizes the pixels do not fill are refused.
+        assert_eq!(steady.hot(4, 4, 0, 0, &beam[1..]), None);
+        assert_eq!(steady.hot(0, 4, 0, 0, &[]), None);
     }
 
     #[test]

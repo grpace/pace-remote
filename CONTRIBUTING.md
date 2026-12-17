@@ -73,10 +73,10 @@ release, so:
 - **Performance is measured.** A change to capture, encode, transport,
   decode or present gets a `scripts/measure.sh` run before and after
   (`--encoder software` on a computer with no GPU encoder; say in the pull
-  request which GPU and encoder ran). The
-  stream is judged beside Sunshine and Moonlight with `scripts/versus.sh`,
-  which measures both the same way; a change that claims to make the
-  stream faster shows it there, median and tail. Record a number in
+  request which GPU and encoder ran). One run each way is enough while
+  you work. The careful comparison beside Sunshine and Moonlight
+  (`scripts/versus.sh`, which measures both the same way, median and
+  tail) is for a release or a number going into the docs. Record a number in
   [docs/performance.md](docs/performance.md) when it moved, say on what
   hardware, and say a loss as plainly as a win.
 - **Say how far it got.** "Run" in a pull request or a doc means the real

@@ -174,14 +174,19 @@ people are in `CONTRIBUTING.md`.
   vendor grants); the README's status table then says so in that cell,
   with the reason. A brief for a feature names every platform it must
   reach. The maintainer's rule.
-- **Performance is measured.** A change to capture, encode, transport,
-  decode or present gets a `scripts/measure.sh` run before and after, and
-  the stream is judged beside Sunshine and Moonlight with
-  `scripts/versus.sh`: the same instrument, path and content for both,
-  median and tail over three runs, the load average beside each number.
+- **Performance is measured, quickly.** A change to capture, encode,
+  transport, decode or present gets one `scripts/measure.sh` run before
+  and after on the paths it affects, with the load average beside each
+  number; keep what helps and move on. Repeat runs only when a result is
+  borderline. The careful comparison beside Sunshine and Moonlight
+  (`scripts/versus.sh`: same instrument, path and content, median and tail
+  over three runs) is for a release or a number going into public docs.
   `docs/performance.md` records what moved, and says where the project
-  loses as plainly as where it wins. Outside the stream path, measure once
-  and move on.
+  loses as plainly as where it wins.
+- **Clean up after yourself.** Stop every process you started, remove
+  scratch copies and stand-in fleets (on the Mac too), shut down
+  simulators and emulators you booted, and delete temporary binaries and
+  measurement folders before you finish.
 - **Nothing blocks the frame path.** No allocation per frame where a
   reused buffer works, no logging per frame, no lock held across I/O.
 - **Unsafe code stays small and at the edges**: FFI shims and shared

@@ -95,17 +95,26 @@ serves the Android app.
   is drawn in it, and every touch becomes a fraction of the stream through it,
   so a tap lands where it appears at any zoom.
 - **Display.** `VTDecompressionSession` decodes in hardware, from a sample
-  buffer over the frame's own bytes (no copy), and the picture goes to an
-  `AVSampleBufferDisplayLayer` with no copy or queue. When a burst fills
-  the layer's queue faster than the screen shows it, what waits is dropped
-  for the newest picture, and the picture on screen stays. The log says
-  every five seconds how long decoding took and how often a burst was
-  dropped.
+  buffer over the frame's own bytes (no copy), and asynchronously: the
+  frame thread hands a frame over and goes on to the next, with at most two
+  in the decoder at once, so a frame waits behind one other at most and
+  nothing queues. Each picture goes to one surface: an
+  `AVSampleBufferDisplayLayer`, with no copy or queue, or the sharp filter
+  (below), never both. When a burst fills the display layer's queue faster
+  than the screen shows it, what waits is dropped for the newest picture,
+  and the picture on screen stays. The log says every five seconds how long
+  decoding took, how many pictures went to each surface, how often a frame
+  waited for room in the decoder and how often a burst was dropped.
 - **The frame rate.** While the picture shows, a display link asks a
-  ProMotion screen for the rate the session asked for (`RefreshRate` in
-  `StreamView.swift`): a picture shown at once on the display layer asks for
-  no rate of its own, so the screen could otherwise sit at 60 and hold each
-  frame for the next refresh.
+  ProMotion screen for a rate (`RefreshRate` in `StreamView.swift`): a
+  picture shown at once on the display layer asks for no rate of its own,
+  so the screen could otherwise sit at 60 and drop every other frame of
+  120. The rate is the shared core's (`SessionStats.panelFps`, the same on
+  Android): what the computer sends now, so it follows a change of preset
+  mid-session, never below 60, where the pointer drawn on the device keeps
+  up. It rises at once and falls only after the lower rate has held for
+  ten seconds, so a host stepping down and back up for its network never
+  leaves the screen a step behind.
 - **The picture at another size.** One stream pixel on one screen pixel,
   the display layer shows the picture as it is. Fitted to a screen of
   another size, pinch-zoomed or on an external display, the picture is
@@ -116,12 +125,16 @@ serves the Android app.
   view with `crates/pace-viewer/shaders/picture.metal`, the Mac viewer's
   shader, which the app compiles the first time it needs it. It draws on
   a queue of its own, newest picture first, and presents at once, so
-  nothing waits on the decode thread and the picture reaches the screen
-  at the same refresh. Its layer keeps two drawables rather than three, so
-  at most one picture waits for the screen behind the one shown. Until it
-  has drawn, and whenever it cannot, the display layer's picture shows. The
-  log says every five seconds what each draw cost the GPU and, on a device,
-  how long a picture took from the decoder to the screen.
+  nothing waits on the decoder and the picture reaches the screen at the
+  same refresh. Its layer keeps two drawables rather than three, so at most
+  one picture waits for the screen behind the one shown. Until it has
+  drawn, the display layer is given each picture too and shows it; once it
+  covers the display layer, the display layer is given none, so the
+  compositor shows each picture once. When it stops covering (the picture
+  comes to one to one), the newest picture goes to the display layer before
+  the sharp layer hides. The log says every five seconds what each draw
+  cost the GPU and, on a device, how long a picture took from the decoder
+  to the screen.
 - **Video Codec.** A session offers every codec the device decodes, and
   Settings' Video Codec is asked for apart: a computer that cannot send it,
   or shares its picture with a device that does not decode it, sends
@@ -186,6 +199,7 @@ Debug builds read these launch arguments:
 | `-PaceExternalDisplay YES` | Stands in for a plugged-in display |
 | `-PaceInterfaceOrientation landscape`, `-PaceOrientationDelay 20` | Turns the app, after that many seconds if given (read in every build) |
 | `-PaceNoTailnet YES` | Behaves as if Tailscale were off |
+| `-PaceGuestAs Sam` | Opens a `paceremote://guest/…` link at once as a guest named Sam, without the Join as a Guest form, for a rig that cannot type |
 | `-PaceMeteredPath YES` | Stands in for a metered path |
 | `-PaceAudioIOBuffer 0.01` | Asks for another sound buffer, to compare |
 | `-PaceSoundTap tap.raw` | Keeps a copy of every sample the sound hands the device in the app's temporary folder, for `scripts/sound-quality.py` ([performance](performance.md#sound)); it is copied before muting, so a muted app is measured too |
@@ -330,6 +344,15 @@ long frames took from the decoder's input to the screen, and how much the
 app allocated meanwhile; the line a decoder starts with names it and says
 whether it has a low latency mode (`KEY_LOW_LATENCY`, asked of every
 decoder), the mode in which a picture never waits for a later one.
+
+The decoder runs asynchronously (`MediaCodec.Callback`): a frame waits only
+for a free input buffer, and pictures are released to the screen as they
+come. The surface the picture is shown on asks the panel for a rate
+(`Surface.setFrameRate`, where the change is seamless): the shared core's
+`SessionStats.panelFps`, as on the iPhone, so it follows the computer's
+rate and a change of preset mid-session, never below 60, rising at once and
+falling once the lower rate has held for ten seconds. The log says
+`panel: asked for N fps` at each change.
 
 **The picture at another size.** At one stream pixel on one screen pixel
 the decoder draws straight onto the view's surface, which the system

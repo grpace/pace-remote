@@ -784,6 +784,8 @@ pub(super) struct Meter {
     pub(super) last_delay_ms: f64,
     /// Frames that would not decode, while none has shown since.
     pub(super) undecodable: Option<Undecodable>,
+    /// The refresh rate the device's screen is asked for.
+    pub(super) panel: crate::preset::PanelRate,
 }
 
 /// Frames that arrive and will not decode: why the last one failed, when
@@ -868,6 +870,7 @@ impl Meter {
             handed_next: 0,
             last_delay_ms: 0.0,
             undecodable: None,
+            panel: crate::preset::PanelRate::default(),
         }
     }
 

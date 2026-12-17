@@ -431,14 +431,15 @@ final class SessionModel: ObservableObject, Identifiable {
         phase = .connecting(title: "", message: "")
         let listener = Listener(model: self, decoder: decoder)
         decoder.onDecodeFailed = { [weak self] why in
-            // Called on the decode thread; the session is thread-safe.
+            // Called on the frame thread or the decoder's; the session is
+            // thread-safe.
             self?.sessionForDecoder?.decodeFailed(why: why)
         }
         decoder.onKeyframeNeeded = { [weak self] in
             Task { @MainActor in self?.session?.requestKeyframe() }
         }
         decoder.onShown = { [weak self] captureUs in
-            // Called on the decode thread; the session is thread-safe.
+            // Called on the decoder's thread; the session is thread-safe.
             self?.sessionForDecoder?.frameShown(captureUs: captureUs)
         }
         let options = ConnectOptions(
@@ -1083,6 +1084,8 @@ final class SessionModel: ObservableObject, Identifiable {
             tell(stats.codecNote + ".", detail: nil)
         }
         codecNoteWas = stats.codecNote
+        // The screen follows the rate the computer sends.
+        streamView?.setPanelFps(Int(stats.panelFps))
         statsLine = statisticsLine(
             stats: stats, host: shownName, sound: player != nil, encoder: hostEncoder, picture: noPicture == nil)
         // Frames given up on mark ten seconds as troubled.

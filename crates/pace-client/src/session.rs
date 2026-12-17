@@ -1118,6 +1118,15 @@ impl Session {
         let mut sorted: Vec<u64> = meter.latency_us.iter().map(|(_, l)| *l).collect();
         sorted.sort_unstable();
         let reduced = keeping_up::reduced_words(host.rate, s.held_by.locked().as_deref());
+        let (device_fps, device_kbps, screen_fps) = *s.device_ask.locked();
+        let panel_fps = meter.panel.next(
+            host.rate.map_or(0, |r| r.fps),
+            s.preset_now()
+                .ask(device_fps, device_kbps, screen_fps)
+                .max_fps,
+            screen_fps,
+            Instant::now(),
+        );
         let stats = SessionStats {
             fps: meter.frames as f64 / seconds,
             video_kbps: meter.bytes as f64 * 8.0 / 1000.0 / seconds,
@@ -1133,6 +1142,7 @@ impl Session {
             host_encode_ms: host.encode_ms as f64,
             target_kbps: host.rate.map_or(0, |r| r.target_kbps),
             target_fps: host.rate.map_or(0, |r| r.fps),
+            panel_fps,
             reduced: host.rate.is_some_and(|r| r.reduced),
             link_reduced: host.rate.is_some_and(|r| r.reduced && !r.decoder)
                 && s.held_by.locked().is_none(),

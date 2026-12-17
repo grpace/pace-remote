@@ -604,6 +604,44 @@ host took the decoder's slowness for the network's, and the picture
 stayed seconds behind; after, it asks for none, and the host sends what
 the decoder shows.
 
+### The iPhone and iPad App's Frame Path
+
+The iPhone and iPad app decodes asynchronously with at most two frames in
+the decoder, puts each picture on one surface (the display layer, or the
+sharp filter's layer over it when the picture is shown at another size,
+never both), and asks the screen for the rate the computer sends
+([phone-apps](phone-apps.md#how-the-iphone-and-ipad-app-works)). Before,
+it decoded on the frame thread, gave every picture to the display layer
+and drew it again through the sharp filter, and asked a ProMotion screen
+once, at the start, for the rate the session first asked.
+
+Measured in the iOS simulator on an M1 Pro (a 60 Hz screen there), a
+debug build, as a guest of a stand-in Linux host over home Wi-Fi: H.264
+from OpenH264 at 1920x1080 and 60 frames a second, of `pace-scene
+--scene motion`, fitted to the screen so the sharp filter draws it. Runs of
+30 to 35 s, before and after in turn, from the app's own five-second log
+lines:
+
+| Simulator | Build | Runs | Pictures to the display layer | Decode to shown, p50 / p95 | Frame waited for the decoder | App CPU in 30 s |
+|---|---|---|---|---|---|---|
+| iPhone Air | Before | 3 | every one, each also drawn by the sharp filter | 3.1 to 3.2 / 5.2 to 5.5 ms | (decoded on the frame thread) | 12.2, 12.6 s |
+| iPhone Air | After | 4 | 1 to 33 at the start, then none; about 2,000 a run through the sharp filter only | 3.4 to 3.6 / 5.6 to 6.0 ms | 0 | 11.9, 12.2, 12.2 s |
+| iPad Pro 13-inch | Before | 2 | every one, each also drawn by the sharp filter | 2.6 to 2.8 / 3.9 to 4.5 ms | (decoded on the frame thread) | 10.9, 10.0 s |
+| iPad Pro 13-inch | After | 2 | 1 to 9 at the start, then none; about 2,100 a run through the sharp filter only | 2.7 to 3.0 / 4.1 to 5.1 ms | 0 | 10.4, 9.3 s |
+
+"Decode to shown" is not quite the same span in the two builds: before, it
+ran from the synchronous decode call to the picture's hand-off, all of it
+on the frame thread; after, from the frame's hand-off to the decoder to its
+picture's, with the frame thread free from the hand-off on. The few tenths
+of a millisecond more are the hop to the decoder's thread. The simulator
+composes on the Mac, so the work saved by not giving the display layer
+each picture as well does not show in its CPU; nor can a 60 Hz simulator
+show the screen's rate following the stream. Three of the ten sessions on
+the stand-in started with the host's rate controller falling to 15 frames
+a second and then sending nothing, in both builds: the host's, not the
+app's. Not measured: a real iPhone or iPad, ProMotion, and Instruments'
+GPU and Core Animation tracks ([verification](verification.md#a-real-iphone-or-ipad)).
+
 ## The App's Tabs
 
 <a id="the-apps-tabs"></a>A computer opened from the desktop app's Fleet

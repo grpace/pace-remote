@@ -82,7 +82,9 @@ monitors. This section is what is particular to Android.
   switcher, statistics and the session's switches. While the screen has the
   whole display it rests out of sight a few seconds after the last touch; a
   touch brings it back, and a tap where it rests unfolds it. It stays while
-  TalkBack is on. **Picture** and **Monitors** open in its panel.
+  TalkBack is on. **Picture** and **Monitors** open in its panel. A 90 or
+  120 Hz screen runs at the frame rate the computer sends, so a preset
+  changed in Picture reaches the screen at once.
 - **Full Screen** on a tablet, a foldable opened out or ChromeOS is sticky
   immersive: a swipe from an edge shows the system's bars for a moment. The
   first time, Android says how its bars come back.

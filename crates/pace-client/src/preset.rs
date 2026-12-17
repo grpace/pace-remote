@@ -16,8 +16,48 @@
 //! 120; at 60 or fewer it is as large as the screen shows, so those that
 //! favor quality (Work, Sharp Text) aim at 4K at 60.
 
+use std::time::{Duration, Instant};
+
 use pace_protocol::control::GivesUp;
 use serde::{Deserialize, Serialize};
+
+/// How long a lower frame rate holds before the screen is asked for it.
+const PANEL_SETTLES: Duration = Duration::from_secs(10);
+
+/// The refresh rate a phone or tablet asks its screen for while a
+/// computer's picture shows (`SessionStats::panel_fps`), on every app.
+///
+/// A picture put up at once asks for no rate of its own, so a ProMotion or
+/// high-refresh screen left to itself may run at 60 while 120 frames come,
+/// and drop every other one. The rate follows what the computer sends: up
+/// at once, as a frame that comes faster than the screen refreshes is
+/// lost; down only once the lower rate has held for `PANEL_SETTLES`, as a
+/// host stepping down and back up for its network would otherwise leave
+/// the screen a step behind it, and a refresh faster than the frames costs
+/// only power. Never below 60: the pointer drawn on the device moves at the
+/// screen's rate, not the stream's.
+#[derive(Debug, Default)]
+pub(crate) struct PanelRate {
+    asked: u32,
+    lower_since: Option<Instant>,
+}
+
+impl PanelRate {
+    /// The rate to ask for now. `sending` is the computer's frame rate (0
+    /// before it says), `asked` the preset's, `screen` the most this
+    /// screen shows (0 when not known).
+    pub(crate) fn next(&mut self, sending: u32, asked: u32, screen: u32, now: Instant) -> u32 {
+        let fps = if sending > 0 { sending } else { asked };
+        let top = if screen > 0 { screen } else { fps.max(60) };
+        let wanted = fps.clamp(top.min(60), top);
+        let rises = wanted >= self.asked;
+        if rises || now.duration_since(*self.lower_since.get_or_insert(now)) >= PANEL_SETTLES {
+            self.asked = wanted;
+            self.lower_since = None;
+        }
+        self.asked
+    }
+}
 
 /// What a person wants of a computer's picture.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize, uniffi::Enum)]

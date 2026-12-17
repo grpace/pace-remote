@@ -7,13 +7,16 @@ import UIKit
 /// filter every viewer uses (docs/architecture.md, "The Picture at Another
 /// Size") instead of the compositor's bilinear scaling.
 ///
-/// The display layer (`AVSampleBufferDisplayLayer`) keeps getting every
-/// picture, as before, and shows it one to one. When the picture is
-/// fitted to a screen of another size, zoomed, or on a display plugged
-/// into the device, this Metal layer, a sublayer of the display layer over
-/// the part of it in view, draws each picture again from the same
-/// IOSurface (`CVMetalTextureCache`, no copy) with the shader the Mac
-/// viewer uses (`crates/pace-viewer/shaders/picture.metal`) and covers it.
+/// The display layer (`AVSampleBufferDisplayLayer`) shows the picture one
+/// to one. When the picture is fitted to a screen of another size, zoomed,
+/// or on a display plugged into the device, this Metal layer, a sublayer
+/// of the display layer over the part of it in view, draws each picture
+/// from the same IOSurface (`CVMetalTextureCache`, no copy) with the shader
+/// the Mac viewer uses (`crates/pace-viewer/shaders/picture.metal`) and
+/// covers it. Once it covers, the display layer is not given the pictures
+/// as well (`show` says so), so each picture is put on screen once; when it
+/// stops covering, the newest picture goes back to the display layer
+/// (`onUncover`) before this layer hides, so no older picture shows.
 ///
 /// Drawing is on a queue of its own: the decode thread only hands the
 /// newest picture over and goes on, and a picture that comes while one is
@@ -55,6 +58,13 @@ final class SharpPicture: @unchecked Sendable {
     /// Counts each start and stop, so a reveal from an earlier start is
     /// dropped.
     private var turn = 0
+    /// This layer has drawn and shows over the display layer, which needs
+    /// no pictures meanwhile.
+    private var covering = false
+
+    /// Called on the main thread when this layer stops covering the
+    /// display layer, before it hides: the newest picture goes there.
+    var onUncover: (() -> Void)?
 
     init() {
         layer.pixelFormat = .bgra8Unorm
@@ -101,29 +111,55 @@ final class SharpPicture: @unchecked Sendable {
         }
         lock.lock()
         let changed = next != geometry
+        let uncovering = covering && next == nil
         if changed && (geometry == nil || next == nil) {
             turn += 1
             revealing = next != nil
+            covering = false
         }
         geometry = next
         let draw = changed && next != nil && latest != nil && !scheduled
         if draw { scheduled = true }
+        let hideTurn = turn
         lock.unlock()
-        if next == nil { layer.isHidden = true }
+        if uncovering {
+            // The display layer gets the newest picture, and this layer
+            // hides at the next turn of the main loop, once the display
+            // layer has it rather than the one it had when covered.
+            onUncover?()
+            DispatchQueue.main.async { [weak self] in
+                guard let self else { return }
+                self.lock.lock()
+                let current = self.turn == hideTurn && self.geometry == nil
+                self.lock.unlock()
+                if current {
+                    CATransaction.begin()
+                    CATransaction.setDisableActions(true)
+                    self.layer.isHidden = true
+                    CATransaction.commit()
+                }
+            }
+        } else if next == nil {
+            layer.isHidden = true
+        }
         // Nothing new may come for a while (a still screen): what is
         // there is drawn again at the new size.
         if draw { Self.queue.async { self.draw() } }
     }
 
-    /// A new picture. Called on the decode thread; never waits.
-    func show(_ image: CVPixelBuffer) {
+    /// A new picture. Called on the decoder's thread; never waits. Returns
+    /// whether this layer covers the display layer, which then need not be
+    /// given the picture.
+    func show(_ image: CVPixelBuffer) -> Bool {
         lock.lock()
         latest = image
         latestAt = CACurrentMediaTime()
         let draw = geometry != nil && !scheduled
         if draw { scheduled = true }
+        let covers = covering
         lock.unlock()
         if draw { Self.queue.async { self.draw() } }
+        return covers
     }
 
     /// No picture here any more. Main thread.
@@ -132,6 +168,7 @@ final class SharpPicture: @unchecked Sendable {
         latest = nil
         geometry = nil
         turn += 1
+        covering = false
         lock.unlock()
         layer.isHidden = true
     }
@@ -189,6 +226,9 @@ final class SharpPicture: @unchecked Sendable {
                 guard let self else { return }
                 self.lock.lock()
                 let current = self.turn == turn && self.geometry != nil
+                // From now on the display layer is not given the
+                // pictures.
+                if current { self.covering = true }
                 self.lock.unlock()
                 if current {
                     CATransaction.begin()

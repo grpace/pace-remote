@@ -205,9 +205,9 @@ class VideoDecoder {
         }
 
     /**
-     * The picture's rate, when the person asked for the screen's own
-     * (Smooth Motion): the system is asked to run the panel at it, where
-     * that is seamless. 0 asks for nothing.
+     * The rate the panel is asked to run at, where that is seamless: what
+     * the session asks, then what the computer sends
+     * (`SessionStats.panelFps`), up and down with it. 0 asks for nothing.
      */
     var frameRate = 0f
         set(value) {

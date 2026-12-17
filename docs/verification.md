@@ -54,6 +54,18 @@ build needs an Apple developer account
   a ProMotion iPhone (Instruments' Display or the Core Animation FPS HUD), and
   the log's five-second line of decoder-to-screen time against a build
   without the display link, fitted and zoomed.
+- The screen following the rate mid-session on a ProMotion iPhone and iPad:
+  Sharp Text to Games raising it to 120 Hz at once ("the screen is asked
+  for 120 Hz" in the log), back to Sharp Text lowering it to 60 ten seconds
+  later, and a host held at 60 (`pace share set fps 60`) doing the same.
+- One surface per picture on a device: a fitted picture's decoder line
+  saying all its pictures went "only through the sharp filter", Instruments'
+  GPU and Core Animation tracks against the build that also fed the display
+  layer, and no flash of an older picture when the picture comes to one to
+  one (a made screen arriving at the device's own size).
+- Asynchronous decoding at 120 fps on a device: the decoder line's
+  "decode to shown" and "waited for the decoder" against the synchronous
+  build, HEVC and AV1.
 - A change of the stream announced ahead (`upcoming`): HEVC 4:2:0 to
   4:4:4 on an iPad that decodes 4:4:4, and the picture made smaller for
   the network, with no pause, and the old session let go (built for the
@@ -522,6 +534,10 @@ has never been installed.
 - Picture set to Balanced on a 120 Hz phone: it asks for 120 (`asking 120
   fps` in its log) and the computer sends 1920x1080, Statistics showing
   about 120 fps; Sharp Text asks for 60.
+- The panel following the rate mid-session on a 120 Hz phone: Sharp Text to
+  Games logging `panel: asked for 120.0 fps` and the panel at 120 (Developer
+  Options' refresh rate overlay), back to 60 ten seconds after Sharp Text
+  (built for the emulator, never run).
 - First run to a session on any hardware decoder: the log's first decoder
   line ending in "low latency", "queued to shown" near a frame's decode
   time, Qualcomm, Tensor, Exynos and MediaTek at 60 and 120 Hz, AV1 and

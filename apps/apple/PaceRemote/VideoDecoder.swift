@@ -8,23 +8,26 @@ import VideoToolbox
 /// Frames arrive already split by the Rust core: parameter sets apart, and
 /// NAL units behind 4-byte lengths (for AV1, OBUs and an `av1C` record),
 /// which is what a format description and a sample buffer take; the
-/// sample buffer holds the frame's own bytes, not a copy. Decoding is
-/// synchronous on the core's frame thread, in hardware; each decoded
-/// picture (an IOSurface-backed pixel buffer, never copied) goes to an
-/// `AVSampleBufferDisplayLayer` marked to show at once, so the system
-/// compositor puts it up at the next refresh with no queue in between.
-/// When a burst comes faster than the screen shows, the pictures waiting
-/// are dropped for the newest. Shown at another size than the stream's,
-/// the same picture is drawn over it through the sharp filter
-/// (`SharpPicture`).
+/// sample buffer holds the frame's own bytes, not a copy. Decoding is in
+/// hardware and asynchronous: the core's frame thread hands a frame over
+/// and goes on to the next, with at most two in the decoder at once, so a
+/// frame never waits behind more than one other and nothing queues. Each
+/// decoded picture (an IOSurface-backed pixel buffer, never copied) goes to
+/// one surface: an `AVSampleBufferDisplayLayer` marked to show at once,
+/// which the system compositor puts up at the next refresh, or, shown at
+/// another size than the stream's, the sharp filter's layer over it
+/// (`SharpPicture`), and then not to the display layer as well. When a
+/// burst comes faster than the screen shows, the pictures waiting are
+/// dropped for the newest.
 final class VideoDecoder: @unchecked Sendable {
     /// Where pictures go. Set on the main thread before frames arrive.
     private var layer: AVSampleBufferDisplayLayer?
     /// What draws them over that layer at another size.
     private var sharp: SharpPicture?
-    /// The last picture shown, to show again on another layer: a screen
+    /// The last picture decoded, to show again on another layer, or on the
+    /// display layer when the sharp filter stops covering it: a screen
     /// where nothing moves sends no new one.
-    private var lastSample: CMSampleBuffer?
+    private var lastImage: CVImageBuffer?
     /// Nothing shows this session's picture (it is open behind another):
     /// after its first picture, frames are not decoded, and the next one
     /// decoded is a keyframe asked for when it shows again.
@@ -41,8 +44,8 @@ final class VideoDecoder: @unchecked Sendable {
     /// The size of the last picture decoded, zero before the first: for
     /// a view made after pictures began.
     var sizeNow: CGSize {
-        lock.lock()
-        defer { lock.unlock() }
+        out.lock()
+        defer { out.unlock() }
         return pictureSize
     }
 
@@ -50,17 +53,32 @@ final class VideoDecoder: @unchecked Sendable {
     /// or a display plugged into the device, each with what draws it at
     /// another size. The last picture goes there at once.
     func setLayer(_ layer: AVSampleBufferDisplayLayer, sharp: SharpPicture) {
-        lock.lock()
+        sharp.onUncover = { [weak self, weak sharp] in
+            guard let self, let sharp else { return }
+            self.showAgain(under: sharp)
+        }
+        out.lock()
+        defer { out.unlock() }
         self.layer = layer
         self.sharp = sharp
-        let sample = lastSample
-        lock.unlock()
-        if let sample {
-            if layer.sampleBufferRenderer.status == .failed { layer.sampleBufferRenderer.flush() }
-            layer.sampleBufferRenderer.enqueue(sample)
-            if let image = CMSampleBufferGetImageBuffer(sample) { sharp.show(image) }
+        if let image = lastImage {
+            // On the display layer too, whatever covers it: it is what
+            // shows until the sharp filter has drawn.
+            enqueue(image, on: layer)
+            _ = sharp.show(image)
         }
     }
+
+    /// The sharp filter stopped covering the display layer, which was not
+    /// given the pictures meanwhile: the last one goes there before the
+    /// filter's layer hides. Main thread.
+    private func showAgain(under sharp: SharpPicture) {
+        out.lock()
+        defer { out.unlock() }
+        guard sharp === self.sharp, let layer, let image = lastImage else { return }
+        enqueue(image, on: layer)
+    }
+
     /// Called on the main thread when the decoded picture's size changes:
     /// the size to lay the stream out by, and whether the host made it
     /// smaller than its full size for a slow network.
@@ -69,9 +87,13 @@ final class VideoDecoder: @unchecked Sendable {
     var onKeyframeNeeded: (() -> Void)?
     /// A frame would not decode, and why (`Session.decodeFailed`).
     var onDecodeFailed: ((String) -> Void)?
-    /// Called on the decode thread with each shown frame's capture time.
+    /// Called with each shown frame's capture time, on the decoder's
+    /// thread.
     var onShown: ((UInt64) -> Void)?
 
+    /// Guards the decoder: what the frame thread, `prepare` and `reset`
+    /// change. Taken before `out`, never inside it, and never by the
+    /// decoder's output.
     private let lock = NSLock()
     private var format: CMVideoFormatDescription?
     private var session: VTDecompressionSession?
@@ -84,9 +106,35 @@ final class VideoDecoder: @unchecked Sendable {
     }
     private var next: Next?
     private let opening = DispatchQueue(label: "pace.decoder.ahead", qos: .userInteractive)
-    private var pictureSize = CGSize.zero
     private var waitingForKeyframe = true
     private var lastAsked = Date.distantPast
+
+    /// Guards what the decoder's output touches (the frames in it, the
+    /// layers, the last picture), and wakes the frame thread when a frame
+    /// leaves the decoder.
+    private let out = NSCondition()
+    /// A frame in the decoder: what showing its picture needs. Its slot's
+    /// number goes to the decoder as the frame's reference, so nothing is
+    /// made per frame.
+    private struct InFlight {
+        var pending = false
+        var captureUs: UInt64 = 0
+        var reduced = false
+        var started: UInt64 = 0
+    }
+    /// The frames in the decoder, in turn: more slots than may be in it at
+    /// once, so a slot comes round again only long after it was freed.
+    private var slots = [InFlight](repeating: InFlight(), count: 4)
+    private var nextSlot = 0
+    private var inFlight = 0
+    /// Frames in the decoder at once: the one decoding and one waiting.
+    private static let mostInFlight = 2
+    /// A frame failed in the decoder after it was handed over: the next
+    /// frame waits for a keyframe, and, when the decoder itself broke,
+    /// starts a new one.
+    private var failedAfter = false
+    private var brokeSession = false
+    private var pictureSize = CGSize.zero
     /// The decoded pictures' format, made again only when they change.
     private var imageFormat: CMVideoFormatDescription?
     private var meter = DecodeMeter()
@@ -269,18 +317,40 @@ final class VideoDecoder: @unchecked Sendable {
     func reset() {
         lock.lock()
         defer { lock.unlock() }
-        if let session { VTDecompressionSessionInvalidate(session) }
+        if let session { retire(session) }
         session = nil
         format = nil
         forgetNext()
         waitingForKeyframe = true
+        out.lock()
         layer?.sampleBufferRenderer.flush()
+        out.unlock()
+    }
+
+    deinit {
+        if let session { retire(session) }
+        if let next { retire(next.session) }
+    }
+
+    /// Lets go of a decoder once what is in it has come out: its output
+    /// reaches this object, so none may come after. Under the lock.
+    private func retire(_ session: VTDecompressionSession) {
+        VTDecompressionSessionWaitForAsynchronousFrames(session)
+        VTDecompressionSessionInvalidate(session)
+        // A frame the decoder never gave back holds no slot.
+        out.lock()
+        if inFlight > 0 {
+            for i in slots.indices { slots[i].pending = false }
+            inFlight = 0
+            out.broadcast()
+        }
+        out.unlock()
     }
 
     /// Lets go of a decoder opened for a stream that did not come. Under
     /// the lock.
     private func forgetNext() {
-        if let next { VTDecompressionSessionInvalidate(next.session) }
+        if let next { retire(next.session) }
         next = nil
     }
 
@@ -303,9 +373,10 @@ final class VideoDecoder: @unchecked Sendable {
             self.lock.unlock()
             guard needed, let session = self.makeSession(format) else { return }
             if let sample = self.makeSample(start.data, format) {
+                // Synchronous, and with no reference: its picture is not
+                // shown.
                 _ = VTDecompressionSessionDecodeFrame(
-                    session, sampleBuffer: sample, flags: [], infoFlagsOut: nil
-                ) { _, _, _, _, _ in }
+                    session, sampleBuffer: sample, flags: [], frameRefcon: nil, infoFlagsOut: nil)
             }
             let next = Next(sets: start.parameterSets, format: format, session: session)
             self.lock.lock()
@@ -321,17 +392,30 @@ final class VideoDecoder: @unchecked Sendable {
         }
     }
 
-    /// Decodes one frame. Returns whether the decoder took it: the host
-    /// may refer back to a frame only once the decoder has it.
+    /// Hands one frame to the decoder. Returns whether the decoder took
+    /// it: the host may refer back to a frame only once the decoder has
+    /// it. Its picture is shown when the decoder gives it back, on the
+    /// decoder's thread; one that fails there asks for a keyframe.
     func decode(_ frame: VideoFrame) -> Bool {
         lock.lock()
         defer { lock.unlock() }
+        // A frame handed over earlier failed in the decoder.
+        out.lock()
+        let (failed, broke) = (failedAfter, brokeSession)
+        (failedAfter, brokeSession) = (false, false)
+        let hasPicture = lastImage != nil
+        out.unlock()
+        if failed { waitingForKeyframe = true }
+        if broke, let session {
+            retire(session)
+            self.session = nil
+        }
         // The stream's parameter sets, even while hidden: they come once,
         // with the keyframe that changes them, and the keyframe asked for
         // when it shows again carries none.
         if !frame.parameterSets.isEmpty, let next, next.sets == frame.parameterSets {
             // Announced, and its decoder is open.
-            if let session { VTDecompressionSessionInvalidate(session) }
+            if let session { retire(session) }
             (session, format) = (next.session, next.format)
             self.next = nil
         } else if !frame.parameterSets.isEmpty {
@@ -343,14 +427,14 @@ final class VideoDecoder: @unchecked Sendable {
             if let session, VTDecompressionSessionCanAcceptFormatDescription(session, formatDescription: newFormat) {
                 // Same decoder, new description.
             } else if let session {
-                VTDecompressionSessionInvalidate(session)
+                retire(session)
                 self.session = nil
             }
             format = newFormat
         }
         // Hidden, once it has a picture to come back to: a session opened
         // behind another still decodes its first one.
-        if hidden, lastSample != nil { return false }
+        if hidden, hasPicture { return false }
         if waitingForKeyframe && !frame.keyframe {
             // Pictures are coming but none can start the decoder: the
             // keyframe asked for may have been dropped, so ask again.
@@ -375,25 +459,46 @@ final class VideoDecoder: @unchecked Sendable {
         }
         waitingForKeyframe = false
         guard let sample = makeSample(frame.data, format) else { return false }
-        meter.decoding()
-        let captureUs = frame.captureUs
-        let reduced = frame.reduced
-        var failed = false
-        let status = VTDecompressionSessionDecodeFrame(
-            session!, sampleBuffer: sample, flags: [._1xRealTimePlayback], infoFlagsOut: nil
-        ) { [weak self] status, _, image, _, _ in
-            guard let self else { return }
-            guard status == noErr, let image else {
-                failed = true
-                return
+        // A place in the decoder: with two frames in it, this one waits
+        // for the first to come out.
+        out.lock()
+        if inFlight >= Self.mostInFlight {
+            meter.waited()
+            let limit = Date(timeIntervalSinceNow: 0.5)
+            while inFlight >= Self.mostInFlight {
+                if !out.wait(until: limit) {
+                    // The decoder kept frames and said nothing of them:
+                    // they are not waited for again.
+                    NSLog("%@", "decode: the decoder held \(inFlight) frames for half a second; going on")
+                    for i in slots.indices { slots[i].pending = false }
+                    inFlight = 0
+                }
             }
-            self.show(image, captureUs: captureUs, reduced: reduced)
         }
-        if status != noErr || failed {
+        let slot = nextSlot
+        nextSlot = (nextSlot + 1) % slots.count
+        slots[slot] = InFlight(
+            pending: true, captureUs: frame.captureUs, reduced: frame.reduced,
+            started: clock_gettime_nsec_np(CLOCK_UPTIME_RAW))
+        inFlight += 1
+        out.unlock()
+        let status = VTDecompressionSessionDecodeFrame(
+            session!, sampleBuffer: sample, flags: [._EnableAsynchronousDecompression, ._1xRealTimePlayback],
+            frameRefcon: UnsafeMutableRawPointer(bitPattern: slot + 1), infoFlagsOut: nil)
+        guard status == noErr else {
+            // Not taken: its slot is free again, unless its output came
+            // already and freed it.
+            out.lock()
+            if slots[slot].pending {
+                slots[slot].pending = false
+                inFlight -= 1
+                out.signal()
+            }
+            out.unlock()
             NSLog("%@", "decode: frame \(frame.number) failed (\(status)); asking for a keyframe")
             onDecodeFailed?("VideoToolbox error \(status)")
             if status == kVTInvalidSessionErr, let session {
-                VTDecompressionSessionInvalidate(session)
+                retire(session)
                 self.session = nil
             }
             waitingForKeyframe = true
@@ -403,7 +508,34 @@ final class VideoDecoder: @unchecked Sendable {
         return true
     }
 
-    private func show(_ image: CVImageBuffer, captureUs: UInt64, reduced: Bool) {
+    /// A frame came out of the decoder: `slot` is the reference it went in
+    /// with. On the decoder's thread.
+    fileprivate func decoded(slot: Int, status: OSStatus, image: CVImageBuffer?) {
+        out.lock()
+        guard slots.indices.contains(slot), slots[slot].pending else {
+            out.unlock()
+            return
+        }
+        slots[slot].pending = false
+        inFlight -= 1
+        out.signal()
+        let frame = slots[slot]
+        guard status == noErr, let image else {
+            failedAfter = true
+            if status == kVTInvalidSessionErr { brokeSession = true }
+            out.unlock()
+            NSLog("%@", "decode: a frame failed in the decoder (\(status)); asking for a keyframe")
+            onDecodeFailed?("VideoToolbox error \(status)")
+            onKeyframeNeeded?()
+            return
+        }
+        show(image, reduced: frame.reduced, started: frame.started)
+        out.unlock()
+        onShown?(frame.captureUs)
+    }
+
+    /// Puts a decoded picture on its one surface. Under `out`.
+    private func show(_ image: CVImageBuffer, reduced: Bool, started: UInt64) {
         let size = CGSize(
             width: CVPixelBufferGetWidth(image), height: CVPixelBufferGetHeight(image))
         if size != pictureSize {
@@ -411,6 +543,32 @@ final class VideoDecoder: @unchecked Sendable {
             let notify = onPictureSize
             DispatchQueue.main.async { notify?(size, reduced) }
         }
+        // Kept for a layer that comes later (a session opened behind
+        // another has no view yet), and for the display layer when the
+        // sharp filter stops covering it.
+        lastImage = image
+        guard let layer else { return }
+        // Drawn through the sharp filter over the display layer, which is
+        // then not given it as well: one surface does the work.
+        if let sharp, sharp.show(image) {
+            meter.shown(started: started, sharp: true)
+            return
+        }
+        let renderer = layer.sampleBufferRenderer
+        if renderer.status != .failed, !renderer.isReadyForMoreMediaData {
+            // A burst came faster than the screen shows them, and the
+            // layer's queue is full: what waits there is older than this
+            // picture, so it goes, and this one is next. The picture on
+            // screen stays.
+            renderer.flush(removingDisplayedImage: false, completionHandler: nil)
+            meter.flushed()
+        }
+        enqueue(image, on: layer)
+        meter.shown(started: started, sharp: false)
+    }
+
+    /// `image` on `layer`, at once. Under `out`.
+    private func enqueue(_ image: CVImageBuffer, on layer: AVSampleBufferDisplayLayer) {
         if imageFormat.map({ !CMVideoFormatDescriptionMatchesImageBuffer($0, imageBuffer: image) }) ?? true {
             imageFormat = nil
             CMVideoFormatDescriptionCreateForImageBuffer(
@@ -426,13 +584,6 @@ final class VideoDecoder: @unchecked Sendable {
             allocator: nil, imageBuffer: image, formatDescription: imageFormat,
             sampleTiming: &timing, sampleBufferOut: &sample)
         guard let sample else { return }
-        // Kept for a layer that comes later: a session opened behind
-        // another has no view yet.
-        lastSample = sample
-        guard let layer else {
-            onShown?(captureUs)
-            return
-        }
         if let attachments = CMSampleBufferGetSampleAttachmentsArray(sample, createIfNecessary: true),
             CFArrayGetCount(attachments) > 0
         {
@@ -443,20 +594,8 @@ final class VideoDecoder: @unchecked Sendable {
                 Unmanaged.passUnretained(kCFBooleanTrue).toOpaque())
         }
         let renderer = layer.sampleBufferRenderer
-        if renderer.status == .failed {
-            renderer.flush()
-        } else if !renderer.isReadyForMoreMediaData {
-            // A burst came faster than the screen shows them, and the
-            // layer's queue is full: what waits there is older than this
-            // picture, so it goes, and this one is next. The picture on
-            // screen stays.
-            renderer.flush(removingDisplayedImage: false, completionHandler: nil)
-            meter.flushed()
-        }
+        if renderer.status == .failed { renderer.flush() }
         renderer.enqueue(sample)
-        sharp?.show(image)
-        meter.queued()
-        onShown?(captureUs)
     }
 
     private func makeFormat(_ frame: VideoFrame) -> CMVideoFormatDescription? {
@@ -516,12 +655,22 @@ final class VideoDecoder: @unchecked Sendable {
         if !Self.decodes444 {
             attributes[kCVPixelBufferPixelFormatTypeKey] = kCVPixelFormatType_420YpCbCr8BiPlanarVideoRange
         }
+        // Pictures come back through one function, with the frame's slot
+        // as its reference: no closure is made per frame.
+        var output = VTDecompressionOutputCallbackRecord(
+            decompressionOutputCallback: { decoder, slot, status, _, image, _, _ in
+                // A frame decoded with no slot (`prepare`'s) is not shown.
+                guard let decoder, let slot else { return }
+                Unmanaged<VideoDecoder>.fromOpaque(decoder).takeUnretainedValue()
+                    .decoded(slot: Int(bitPattern: slot) - 1, status: status, image: image)
+            },
+            decompressionOutputRefCon: Unmanaged.passUnretained(self).toOpaque())
         var session: VTDecompressionSession?
         let status = VTDecompressionSessionCreate(
             allocator: nil, formatDescription: format,
             decoderSpecification: spec as CFDictionary,
             imageBufferAttributes: attributes as CFDictionary,
-            outputCallback: nil, decompressionSessionOut: &session)
+            outputCallback: &output, decompressionSessionOut: &session)
         guard status == noErr, let session else {
             NSLog("%@", "decode: could not start the decoder (\(status))")
             return nil
@@ -566,34 +715,40 @@ final class VideoDecoder: @unchecked Sendable {
 }
 
 /// How long each frame takes from going to the decoder to its picture
-/// going to the display layer, and how often a burst made the layer drop
-/// what was waiting: said in the log every few seconds, the numbers a
-/// decoder change is judged by on a device. Used under the decoder's lock.
+/// going to its surface, which surface that was, how often a frame waited
+/// for room in the decoder, and how often a burst made the display layer
+/// drop what was waiting: said in the log every few seconds, the numbers a
+/// decoder change is judged by on a device. Used under the decoder's
+/// output lock.
 private struct DecodeMeter {
     private var delays = [UInt64](repeating: 0, count: 1024)
     private var sorted = [UInt64](repeating: 0, count: 1024)
     private var count = 0
     private var shown = 0
+    private var sharp = 0
+    private var waits = 0
     private var flushes = 0
     private var since: UInt64 = 0
-    private var started: UInt64 = 0
-
-    mutating func decoding() {
-        started = clock_gettime_nsec_np(CLOCK_UPTIME_RAW)
-    }
 
     mutating func flushed() {
         flushes += 1
     }
 
-    mutating func queued() {
+    mutating func waited() {
+        waits += 1
+    }
+
+    /// A picture went to its surface: the sharp filter's, or the display
+    /// layer's. `started` is when its frame went to the decoder.
+    mutating func shown(started: UInt64, sharp viaSharp: Bool) {
         let now = clock_gettime_nsec_np(CLOCK_UPTIME_RAW)
         if since == 0 { since = now }
-        if count < delays.count, started > 0 {
+        if count < delays.count, started > 0, now >= started {
             delays[count] = now - started
             count += 1
         }
         shown += 1
+        if viaSharp { sharp += 1 }
         if now - since >= 5_000_000_000 { report(now) }
     }
 
@@ -611,11 +766,15 @@ private struct DecodeMeter {
         NSLog(
             "%@",
             String(
-                format: "decode: %d pictures in %.1f s, decode to queued p50 %.1f ms p95 %.1f ms max %.1f ms; bursts dropped %d times",
-                shown, seconds, at(0.5), at(0.95), at(1.0), flushes))
+                format: "decode: %d pictures in %.1f s (%d to the display layer, %d only through the sharp filter), "
+                    + "decode to shown p50 %.1f ms p95 %.1f ms max %.1f ms; waited for the decoder %d times; "
+                    + "bursts dropped %d times",
+                shown, seconds, shown - sharp, sharp, at(0.5), at(0.95), at(1.0), waits, flushes))
         since = now
         count = 0
         shown = 0
+        sharp = 0
+        waits = 0
         flushes = 0
     }
 }

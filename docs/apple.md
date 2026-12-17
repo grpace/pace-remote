@@ -102,7 +102,8 @@ Multitasking & Gestures** turns them off.
   under the bar's buttons where the screen is short (a phone held
   sideways). In All Monitors, a two-finger hold on a monitor shows that one
   alone. Picture's **Balanced** preset gets 120 frames a second on a
-  ProMotion screen.
+  ProMotion screen, and the screen runs at the rate the computer sends, so
+  a preset changed mid-session (Games, say) reaches the screen at once.
 - **Touch Controller,** in the Session Bar, draws a controller over the
   picture for a game without one. **Edit Controller Layout**, under
   Picture while it is up, moves and sizes each control, for each way the

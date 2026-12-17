@@ -104,6 +104,16 @@ struct WindowRoot: View {
             if let code = pairLinkIn(text: url.absoluteString) {
                 model.start(.joinInvite(name: suggestMemberName(deviceName: UIDevice.current.name), code: code))
             } else if let link = guestLinkIn(text: url.absoluteString) {
+                #if DEBUG
+                    // `-PaceGuestAs Sam` opens the invite at once as Sam,
+                    // for a rig that cannot type into the form.
+                    if let name = UserDefaults.standard.string(forKey: "PaceGuestAs") {
+                        let computer =
+                            URLComponents(string: link)?.queryItems?.first { $0.name == "name" }?.value ?? "Computer"
+                        model.guestOpening = AppModel.GuestOpening(computer: computer, link: link, name: name)
+                        return
+                    }
+                #endif
                 // An invite to be someone's guest: Join as a Guest, with it.
                 model.start(.joinAsGuest(link: link))
             } else if quickLink(url: url.absoluteString) != nil {

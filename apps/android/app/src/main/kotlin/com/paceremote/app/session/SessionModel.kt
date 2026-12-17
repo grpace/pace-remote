@@ -467,9 +467,9 @@ class SessionModel(
         )
         takeOverNext = false
         wakeNext = false
-        // Above 60 frames a second the panel is asked for its own rate; at
-        // 60 or fewer it is left as it is.
-        decoder.frameRate = if (options.maxFps > 60u) options.maxFps.toFloat() else 0f
+        // The panel is asked for the rate the session asks, until the
+        // computer says what it sends (`SessionStats.panelFps`).
+        decoder.frameRate = options.maxFps.toFloat()
         Log.i("pace", "picture: ${Settings.picture.shown}, asking ${options.maxFps} fps, codecs ${options.codecs}")
         val asGuest = guest
         val session = if (asGuest != null) {
@@ -1158,6 +1158,8 @@ class SessionModel(
         refreshMonitors()
         refreshOthers()
         val stats = session?.stats() ?: return
+        // The panel follows the rate the computer sends.
+        stats.panelFps.toFloat().takeIf { it > 0f && it != decoder.frameRate }?.let { decoder.frameRate = it }
         // Nothing heard for a few seconds: the core's banner. What the
         // preview held as it began is not known to have arrived, and what
         // was typed into it meanwhile was dropped: it empties both times,

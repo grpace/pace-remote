@@ -695,6 +695,12 @@ pub struct SessionStats {
     pub target_kbps: u32,
     /// The frame rate the host's rate controller captures at.
     pub target_fps: u32,
+    /// The refresh rate to ask this device's screen for while the picture
+    /// shows: the rate the computer sends now (the preset's until it
+    /// says), never below 60, where the pointer drawn here keeps up, nor
+    /// above what the screen shows. It rises at once and falls only once
+    /// the lower rate has held for a while (`preset::PanelRate`).
+    pub panel_fps: u32,
     /// The stream has been reduced, for the network or for a decoder.
     pub reduced: bool,
     /// It has been reduced for this device's own connection: what the

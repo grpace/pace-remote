@@ -623,12 +623,23 @@ final class StreamView: UIView, UIPointerInteractionDelegate, UIGestureRecognize
     /// Holds a ProMotion screen at the rate the computer sends while the
     /// picture is in a window (`RefreshRate`).
     private let refresh = RefreshRate()
+    /// The rate it is held at: what the session asks until the computer
+    /// says what it sends (`SessionStats.panelFps`).
+    private var panelFps = Int(PictureChoice.shared.maxFps)
+
+    /// The rate the screen is asked for changed: the preset changed, or
+    /// the computer sends at another rate.
+    func setPanelFps(_ fps: Int) {
+        guard fps > 0, fps != panelFps else { return }
+        panelFps = fps
+        if window != nil { refresh.hold(fps: fps) }
+    }
 
     override func didMoveToWindow() {
         super.didMoveToWindow()
         if window != nil {
             refresh.onFrame = { [weak self] target in self?.drawPointer(at: target) }
-            refresh.hold(fps: Int(PictureChoice.shared.maxFps))
+            refresh.hold(fps: panelFps)
         } else {
             refresh.release()
         }
@@ -1302,16 +1313,22 @@ final class RefreshRate {
         }
     }
 
-    /// Asks for `fps`, up to what the screen shows.
+    /// Asks for `fps`, up to what the screen shows: from now on, or at
+    /// once on a link already running.
     func hold(fps: Int) {
-        release()
         let rate = Float(min(max(fps, 30), UIScreen.main.maximumFramesPerSecond))
-        let tick = Tick()
-        tick.owner = self
-        let link = CADisplayLink(target: tick, selector: #selector(Tick.tick(_:)))
-        link.preferredFrameRateRange = CAFrameRateRange(minimum: min(rate, 60), maximum: rate, preferred: rate)
-        link.add(to: .main, forMode: .common)
-        self.link = link
+        let range = CAFrameRateRange(minimum: min(rate, 60), maximum: rate, preferred: rate)
+        if let link {
+            link.preferredFrameRateRange = range
+        } else {
+            let tick = Tick()
+            tick.owner = self
+            let link = CADisplayLink(target: tick, selector: #selector(Tick.tick(_:)))
+            link.preferredFrameRateRange = range
+            link.add(to: .main, forMode: .common)
+            self.link = link
+        }
+        NSLog("%@", "picture: the screen is asked for \(Int(rate)) Hz")
     }
 
     func release() {

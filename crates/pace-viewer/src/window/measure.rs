@@ -174,10 +174,11 @@ impl View<'_> {
                 bitrate(host_rate.sent_kbps),
                 bitrate(rate.target_kbps),
                 rate.fps,
-                match (rate.reduced, rate.decoder) {
-                    (_, true) => ", reduced for this decoder",
-                    (true, false) => ", reduced for a slow connection",
-                    (false, false) => "",
+                match (rate.reduced, rate.decoder, rate.encoder) {
+                    (_, true, _) => ", reduced for this decoder",
+                    (_, false, true) => ", reduced for the computer's encoder",
+                    (true, false, false) => ", reduced for a slow connection",
+                    (false, false, false) => "",
                 }
             ),
             None => format!("{} sent", bitrate(host_rate.sent_kbps)),

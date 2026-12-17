@@ -473,6 +473,55 @@ impl Picture {
     }
 }
 
+/// What a frame of a changing screen takes the capture thread, from the
+/// grab to the cut into datagrams, smoothed over about eight frames: what
+/// this computer makes, whatever it was asked for. An encoder that keeps
+/// up takes a fraction of a frame's slot; one that does not sets the
+/// stream's real frame rate, which the encoder's bitrate is then spread
+/// over (`capture_frames`) and the viewers' steering holds the capture to
+/// (`crate::rate::host`).
+#[derive(Default)]
+struct Busy {
+    us: u32,
+    size: (u32, u32),
+}
+
+impl Busy {
+    /// A frame of `size` took `took`: kept, and told to the steering.
+    fn frame(&mut self, watch: &crate::steer::PictureWatch, size: (u32, u32), took: Duration) {
+        let us = took.as_micros().clamp(1, 1_000_000) as u32;
+        // A picture of another size takes another time: measured afresh.
+        self.us = if self.us == 0 || size != self.size {
+            us
+        } else {
+            ((self.us as u64 * 7 + us as u64) / 8) as u32
+        };
+        self.size = size;
+        watch.busy_us.store(self.us, Ordering::Relaxed);
+        watch.busy_frames.fetch_add(1, Ordering::Relaxed);
+    }
+
+    /// The frame rate the encoder's bitrate is spread over: `wanted`, or
+    /// fewer when this computer makes fewer or the screen's own pictures
+    /// come less often (`source`), and `told` again while the two are
+    /// within a tenth of each other, so the encoder is not told a new
+    /// bitrate for every frame that took a little longer. Never under a
+    /// quarter of `wanted`: a stall is not a frame rate.
+    fn spread(&self, wanted: u32, told: u32, source: Option<u32>) -> u32 {
+        let able = match self.us {
+            0 => u32::MAX,
+            us => 1_000_000 / us,
+        };
+        let over = wanted
+            .min(able)
+            .min(source.unwrap_or(u32::MAX))
+            .max(wanted / 4)
+            .max(1);
+        let near = over.abs_diff(told) * 10 < told;
+        if near && over != wanted { told } else { over }
+    }
+}
+
 /// An encoded frame and how long it took to make.
 struct Timed<'a> {
     data: &'a [u8],
@@ -834,6 +883,10 @@ fn capture_frames(
     let mut held_change = false;
     let mut held = Duration::ZERO;
     let mut trace = FrameTrace::open();
+    // What a frame takes this thread, and the frame rate the encoder was
+    // last told its bitrate is for.
+    let mut busy = Busy::default();
+    let mut spread = 0u32;
 
     while !stop.load(Ordering::Relaxed) {
         // A screen made for a viewer follows that viewer's screen: its
@@ -1304,15 +1357,22 @@ fn capture_frames(
         {
             whole = true;
         }
-        if (wanted.kbps, wanted.fps) != (applied.kbps, applied.fps) {
+        // The encoder's bitrate is for the frames it is really handed: as
+        // many a second as the links call for, or as this computer makes
+        // when that is fewer. Told the frame rate it was asked for while
+        // each frame took three slots, it gave each a slot's share, and the
+        // stream sent a third of its bitrate.
+        let over = busy.spread(wanted.fps, spread, None);
+        if (wanted.kbps, wanted.fps) != (applied.kbps, applied.fps) || over != spread {
             if wanted.fps != applied.fps {
                 interval = Duration::from_secs_f64(1.0 / wanted.fps as f64);
                 capture.pace(wanted.fps);
             }
-            if let Err(e) = encoder.set_rate(wanted.kbps, wanted.fps, plan.fps) {
+            if let Err(e) = encoder.set_rate(wanted.kbps, over, plan.fps) {
                 tracing::warn!("the encoder kept its bitrate: {e:#}");
             }
             (applied.kbps, applied.fps) = (wanted.kbps, wanted.fps);
+            spread = over;
         }
         // A viewer gave up on a frame: the next frame refers only to the
         // frames before it, which every viewer that asked has, and it
@@ -1639,6 +1699,12 @@ fn capture_frames(
             picture.hand_out(MAIN, &mut cutter, meta, &timed, leaving);
             chain.made(frame, token, meta.keyframe);
             frame = frame.wrapping_add(1);
+            // What this frame took, while the screen changes: a still
+            // picture encoded again, and a keyframe, say nothing of what a
+            // moving one costs.
+            if changed && !meta.keyframe {
+                busy.frame(watch, sent, started.elapsed());
+            }
         }
 
         if !held_over {

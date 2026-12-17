@@ -338,6 +338,16 @@ studio is an example computer, laptop an example device.
   picture." / "It skips ahead to stay current. Closing other apps may
   help.", for as long as it skips. The session stays usable; nothing
   ends.
+- **The computer is the slow one** (`pace-host`'s `rate/host.rs`): its
+  encoder beside a game that takes the processor or the GPU makes fewer
+  frames than it is asked, each late by the one before. It times its own
+  frames and within about a second makes what it keeps up with, fewer
+  frames or a smaller picture as the device's picture preset chose, and
+  takes more back as it has room. The same gauge and "Lower Quality", with
+  "studio's picture is turned down so studio keeps up." / "studio couldn't
+  encode every frame in time, so it makes 34 fps. More comes back once it
+  keeps up."; the Meter is not lowered for it, and Statistics keeps
+  "Reduced so the computer's encoder keeps up: 34 fps".
 - **Interruption:** the device freed (another app closed) gets the whole
   picture back in a few tries; one still slow is tried less often, up to
   once a minute.
@@ -545,7 +555,9 @@ studio is an example computer, laptop an example device.
   real cause: what the connection carries ("turned down to fit the
   connection" / "The connection carries about 9.9 Mb/s, so the picture is
   less sharp."), never "slow", since the delay beside it may be low;
-  another device's connection; or a decoder. Statistics keeps the
+  another device's connection; a decoder; or the computer's own encoder
+  ("studio's picture is turned down so studio keeps up."), which neither
+  the connection nor the device can change. Statistics keeps the
   numbers.
 - **A notice gets out of the way** ([kit.rs] `picture_notice_ms`): it hugs
   its words, at most 400 points wide, at the top on a phone or a tablet and

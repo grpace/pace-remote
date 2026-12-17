@@ -1027,14 +1027,20 @@ pub struct RateState {
     pub fps: u32,
     /// Whether the stream has been reduced: the target is below the cap
     /// agreed at connect because the path showed a limit, or the frame
-    /// rate or size below what was agreed, for the network or (with
-    /// `decoder`) for the viewer's decoder.
+    /// rate or size below what was agreed, for the network, or (with
+    /// `decoder`) for the viewer's decoder, or (with `encoder`) for the
+    /// host's own encoder.
     pub reduced: bool,
     /// The frame rate or size is lower because the viewer's decoder did
     /// not keep up with more: its receiver reports said frames waited for
     /// it (`crate::report`). With `held_by`, that device's decoder.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub decoder: bool,
+    /// The frame rate or size is lower because the host's own encoder did
+    /// not keep up with more: a frame took longer to capture and encode
+    /// than its slot. Nothing the viewer or its connection can change.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub encoder: bool,
     /// The queue in front of the viewer, in milliseconds, as the controller
     /// estimates it.
     pub queue_ms: f32,

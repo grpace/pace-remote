@@ -6,8 +6,8 @@ use pace_protocol::control::RateState;
 /// a rate controller, the controller's view of the path (the queue it
 /// measures, the loss, whether it had to reduce the stream for this
 /// link) decides; until the host says, the round trip does. A stream
-/// reduced so a decoder keeps up, or for another device's link (`held`),
-/// says nothing of this one. `troubled` says frames were given up on in
+/// reduced so a decoder or the host's own encoder keeps up, or for
+/// another device's link (`held`), says nothing of this one. `troubled` says frames were given up on in
 /// the last few seconds, which costs a level.
 pub fn level(rtt_ms: f32, rate: Option<RateState>, held: bool, troubled: bool) -> usize {
     let mut level = match rate {
@@ -24,7 +24,7 @@ pub fn level(rtt_ms: f32, rate: Option<RateState>, held: bool, troubled: bool) -
             if r.loss_percent >= 5.0 {
                 level = level.max(2);
             }
-            if r.reduced && !r.decoder && !held {
+            if r.reduced && !r.decoder && !r.encoder && !held {
                 level = level.max(if r.fps >= 30 { 2 } else { 3 });
             }
             level

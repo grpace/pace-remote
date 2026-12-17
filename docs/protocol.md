@@ -751,17 +751,19 @@ The `rate` object of `host_stats`:
 |---|---|---|---|
 | `target_kbps` | u32 | yes | The bitrate everything the session sends aims at now: video, its parity and sound |
 | `fps` | u32 | yes | The frame rate the host captures at now |
-| `reduced` | bool | yes | Whether the stream has been reduced: the target below the agreed cap because the path showed a limit, or the frame rate or size below what was agreed, for the network or for the viewer's decoder |
+| `reduced` | bool | yes | Whether the stream has been reduced: the target below the agreed cap because the path showed a limit, or the frame rate or size below what was agreed, for the network, for the viewer's decoder or for the host's own encoder |
 | `decoder` | bool | no (absent: false) | The frame rate or size is lower because the viewer's decoder kept up with no more (section 7.8, `behind_ms`). With `held_by`, the decoder of the device named there |
+| `encoder` | bool | no (absent: false) | The frame rate or size is lower because the host's own encoder made no more: a frame took longer to capture and encode than its slot. Nothing the viewer or its connection can change. With `held_by`, what the device named there is sent |
 | `queue_ms` | f32 | yes | The queue in front of the viewer, in milliseconds, as the host's controller estimates it |
 | `loss_percent` | f32 | yes | Share of packets lost lately, percent |
 | `scale_percent` | u8 | yes | The picture's size, percent of the size agreed (each side): 100 unless the host scaled it down for the network |
 
 A viewer shows these as they are ("Reduced to fit the connection: 2.1
 Mb/s, 30 fps", or with `decoder`, "Reduced so this device keeps up: 12
+fps", or with `encoder`, "Reduced so the computer's encoder keeps up: 34
 fps") and may grade the connection from `queue_ms` and `loss_percent`:
-a reduction with `decoder`, or one `held_by` names another device for,
-says nothing of this viewer's connection.
+a reduction with `decoder` or `encoder`, or one `held_by` names another
+device for, says nothing of this viewer's connection.
 The stream's real size still comes from the decoded video.
 
 Example (`host_stats`):
@@ -781,6 +783,13 @@ frames a second at three quarters of the size:
 
 ```text
 dc000000 {"type":"host_stats","fps":30.0,"capture_ms":0.5,"encode_ms":2.5,"send_ms":0.25,"bitrate_kbps":1950,"rate":{"target_kbps":2100,"fps":12,"reduced":true,"decoder":true,"queue_ms":8.5,"loss_percent":0.5,"scale_percent":75}}
+```
+
+The same report from a host whose own encoder made no more than 34
+frames a second:
+
+```text
+dd000000 {"type":"host_stats","fps":30.0,"capture_ms":0.5,"encode_ms":2.5,"send_ms":0.25,"bitrate_kbps":1950,"rate":{"target_kbps":2100,"fps":34,"reduced":true,"encoder":true,"queue_ms":8.5,"loss_percent":0.5,"scale_percent":100}}
 ```
 
 The same report to a viewer set to AV1 while a phone that decodes only

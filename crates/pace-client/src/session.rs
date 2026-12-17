@@ -1144,7 +1144,9 @@ impl Session {
             target_fps: host.rate.map_or(0, |r| r.fps),
             panel_fps,
             reduced: host.rate.is_some_and(|r| r.reduced),
-            link_reduced: host.rate.is_some_and(|r| r.reduced && !r.decoder)
+            link_reduced: host
+                .rate
+                .is_some_and(|r| r.reduced && !r.decoder && !r.encoder)
                 && s.held_by.locked().is_none(),
             reduced_words: reduced.as_ref().map(|w| w.line.clone()).unwrap_or_default(),
             reduced_detail: reduced.map(|w| w.held).unwrap_or_default(),

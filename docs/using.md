@@ -521,7 +521,10 @@ the picture's top right corner on a desktop while the bar is away) marks
 the picture as turned down for as long as it is, with "Lower Quality"
 beside it for a few seconds as it begins; it never covers the picture.
 Tap the bar open, or point at it on a desktop, for why: how much the
-connection carries now, or whose connection sets the picture. The
+connection carries now, or whose connection sets the picture. The same
+gauge shows when the computer itself is what can't keep up, encoding its
+picture beside a game or other heavy work: it then makes fewer frames or a
+smaller picture, and says so, rather than blaming your connection. The
 statistics have the numbers. On a connection your
 system marks as metered, or with `pace open --metered`, it starts at
 2 Mb/s at most and sends no test bursts. The limits are the `bitrate`,

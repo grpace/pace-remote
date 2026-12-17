@@ -46,6 +46,9 @@ pub enum PictureCause {
     /// Turned down so a decoder keeps up: this device's, or with
     /// `held_by`, another device's. The connection is not the cause.
     Decoder,
+    /// Turned down so the computer's own encoder keeps up. Neither the
+    /// connection nor any device viewing is the cause.
+    Encoder,
     /// This device still can't keep up with the picture turned down for
     /// it, and skips ahead.
     Behind,
@@ -111,10 +114,17 @@ impl Kept {
             rate.filter(|r| r.reduced).map(|r| Found {
                 cause: if r.decoder {
                     PictureCause::Decoder
+                } else if r.encoder {
+                    PictureCause::Encoder
                 } else {
                     PictureCause::Connection
                 },
-                held_by,
+                // The computer's own limit is nobody's in particular.
+                held_by: if r.encoder && !r.decoder {
+                    String::new()
+                } else {
+                    held_by
+                },
                 rate: Some(r),
             })
         };
@@ -206,6 +216,19 @@ fn words(
         .map(|r| crate::keeping_up::bitrate(r.target_kbps))
         .unwrap_or_default();
     match (cause, held_by.is_empty()) {
+        (PictureCause::Encoder, _) => (
+            lower,
+            format!("{computer}'s picture is turned down so {computer} keeps up."),
+            format!(
+                "{computer} couldn't encode every frame in time, so it makes {}. More comes \
+                 back once it keeps up.",
+                if at.is_empty() {
+                    "fewer frames".to_owned()
+                } else {
+                    at
+                }
+            ),
+        ),
         (PictureCause::Behind, _) => (
             "Can't Keep Up".into(),
             format!("This {device} can't keep up with {computer}'s picture."),

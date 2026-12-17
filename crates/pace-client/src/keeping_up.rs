@@ -221,10 +221,11 @@ pub struct ReducedWords {
 /// What the picture was reduced for, when the host reduced it: "Reduced
 /// to fit the connection: 2.1 Mb/s, 30 fps" (what it carries, which says
 /// more than "slow": the delay beside it may be low), or for a decoder,
-/// "Reduced so this device keeps up: 12 fps, 75% size". With `held_by`,
-/// the device whose link or decoder holds it there: "Reduced so tablet
-/// keeps up: …", or the connection's second line, "Set by tablet's
-/// connection". `None` while it is not reduced.
+/// "Reduced so this device keeps up: 12 fps, 75% size", or for the
+/// computer's own encoder, "Reduced so the computer's encoder keeps up:
+/// 34 fps". With `held_by`, the device whose link or decoder holds it
+/// there: "Reduced so tablet keeps up: …", or the connection's second
+/// line, "Set by tablet's connection". `None` while it is not reduced.
 pub fn reduced_words(rate: Option<RateState>, held_by: Option<&str>) -> Option<ReducedWords> {
     let r = rate.filter(|r| r.reduced)?;
     let held_by = held_by.filter(|by| !by.is_empty());
@@ -233,7 +234,16 @@ pub fn reduced_words(rate: Option<RateState>, held_by: Option<&str>) -> Option<R
     } else {
         String::new()
     };
-    Some(if r.decoder {
+    Some(if r.encoder && !r.decoder {
+        // The computer's own limit, whichever device's steering said it.
+        ReducedWords {
+            line: format!(
+                "Reduced so the computer's encoder keeps up: {} fps{size}",
+                r.fps
+            ),
+            held: String::new(),
+        }
+    } else if r.decoder {
         ReducedWords {
             line: format!(
                 "Reduced so {} keeps up: {} fps{size}",

@@ -1247,6 +1247,7 @@ A group of buttons shares its sizes, on every platform.
   | Another device's connection | Lower Quality | "studio's picture is turned down to fit tablet's connection." |
   | This device's decoder | Lower Quality | "studio's picture is turned down so this iPhone keeps up." / "This iPhone couldn't show every frame, so it gets 12 fps at 75% size. More comes back once it keeps up." |
   | Another device's decoder | Lower Quality | "studio's picture is turned down so tablet keeps up." |
+  | The computer's own encoder | Lower Quality | "studio's picture is turned down so studio keeps up." / "studio couldn't encode every frame in time, so it makes 34 fps. More comes back once it keeps up." |
   | Still behind, skipping ahead | Can't Keep Up | "This iPhone can't keep up with studio's picture." / "It skips ahead to stay current. Closing other apps may help." |
 
   A connection's limit is said as what it carries, never "slow": the

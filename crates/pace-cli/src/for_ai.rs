@@ -469,10 +469,12 @@ pub struct Stream {
     pub loss_percent: f64,
     pub queue_ms: f64,
     pub kbps: f64,
-    /// The computer turned the picture down: for the network, or for a
-    /// decoder that couldn't keep up.
+    /// The computer turned the picture down: for the network, for a
+    /// decoder that couldn't keep up, or for its own encoder, which
+    /// couldn't.
     pub reduced_for_network: bool,
     pub reduced_for_decoder: bool,
+    pub reduced_for_encoder: bool,
     pub frames_lost: u64,
     /// Milliseconds since anything arrived.
     pub silent_ms: u64,
@@ -571,6 +573,12 @@ impl Stream {
         }
         if self.reduced_for_decoder {
             out.push("The picture was turned down so a device's decoder keeps up".to_owned());
+        }
+        if self.reduced_for_encoder {
+            out.push(
+                "The picture was turned down so the computer's own video encoder keeps up"
+                    .to_owned(),
+            );
         }
         out
     }

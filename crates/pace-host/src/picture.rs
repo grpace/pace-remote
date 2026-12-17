@@ -1328,6 +1328,19 @@ impl Picture {
         &self.wants_of(viewer.rung()).picture
     }
 
+    /// What the capture thread says of the frames `viewer` is sent: its
+    /// rung's, as its steering reads them once a tick.
+    pub fn made_for(&self, viewer: &Viewer) -> steer::Made {
+        let rung = viewer.rung();
+        let wants = self.wants_of(rung);
+        steer::Made {
+            rung,
+            pixels: wants.picture.pixels(),
+            busy_us: wants.picture.busy_us.load(Ordering::Relaxed),
+            busy_frames: wants.picture.busy_frames.load(Ordering::Relaxed),
+        }
+    }
+
     /// The capture thread could not open the low rung, or its encoder
     /// stopped: every device shares the one picture, as before there was
     /// a second, until it is tried again.
@@ -1961,6 +1974,7 @@ impl Picture {
         state.scale_percent = all.2.min(100) as u8;
         state.reduced = true;
         state.decoder = by.knobs.decoder.load(Ordering::Relaxed);
+        state.encoder = by.knobs.host.load(Ordering::Relaxed);
         (state, Some(listed_name(by)))
     }
 

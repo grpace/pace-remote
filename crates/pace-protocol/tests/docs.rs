@@ -268,6 +268,7 @@ fn control_messages() -> Vec<Control> {
                 fps: 1,
                 reduced: true,
                 decoder: true,
+                encoder: true,
                 queue_ms: 1.0,
                 loss_percent: 1.0,
                 scale_percent: 50,

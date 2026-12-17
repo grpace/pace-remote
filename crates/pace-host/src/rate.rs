@@ -15,7 +15,8 @@
 //!   share, then the frame rate and, where the host can scale cheaply, the
 //!   picture's size, each step with hysteresis so it does not flap. It
 //!   also keeps within what the viewer's decoder shows
-//!   ([`decoder::DecoderGauge`]), which has nothing to do with the path.
+//!   ([`decoder::DecoderGauge`]) and what this computer's own encoder
+//!   makes ([`host::HostGauge`]), which have nothing to do with the path.
 //!
 //! Both take plain numbers and a clock reading, so tests drive them with
 //! simulated paths (see the tests at the end).
@@ -24,6 +25,7 @@ use pace_protocol::control::GivesUp;
 use std::{collections::VecDeque, time::Duration};
 
 pub mod decoder;
+pub mod host;
 
 /// The rate a session starts at when nothing is known about the path. A
 /// reconnect starts lower when its viewer's last session ended lower
@@ -1813,6 +1815,13 @@ const DECODER_FPS_LEAST: u32 = 2;
 /// time on bits as well as pixels.
 const DECODER_BPP_MOST: f64 = 0.2;
 
+/// Bits per pixel at most while this computer's encoder sets the frame
+/// rate: an encoder on the CPU spends its time on bits as well as pixels,
+/// and fewer frames would each get more of them.
+const HOST_BPP_MOST: f64 = 0.2;
+/// The fewest frames a second the host's own limit leaves.
+const HOST_FPS_LEAST: u32 = 5;
+
 /// How the target is spent.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Spend {
@@ -1826,6 +1835,9 @@ pub struct Spend {
     /// The frame rate or size is lower than the target affords, for the
     /// viewer's decoder.
     pub decoder: bool,
+    /// The frame rate is lower than the target affords, for this
+    /// computer's own encoder.
+    pub host: bool,
 }
 
 /// What the ladder needs to know about the session.
@@ -1868,6 +1880,9 @@ pub struct Ladder {
     /// (a second encode in software is never more than half as wide).
     decoder_pps: Option<f64>,
     decoder_frame_most: f64,
+    /// The most frames a second this computer's encoder is asked for
+    /// ([`host::HostGauge`]); `None` while it keeps up.
+    host_fps: Option<u32>,
 }
 
 /// The ladder's rungs for a session, best first: (frame rate, scale
@@ -1919,7 +1934,14 @@ impl Ladder {
             lean: false,
             decoder_pps: None,
             decoder_frame_most: f64::INFINITY,
+            host_fps: None,
         }
+    }
+
+    /// The most frames a second this computer's encoder is asked for from
+    /// now on (`None` while it keeps up).
+    pub fn set_host(&mut self, fps: Option<u32>) {
+        self.host_fps = fps;
     }
 
     /// The most the viewer's decoder shows, pixels a second, from now on
@@ -1973,6 +1995,36 @@ impl Ladder {
             decoder: true,
             ..spend
         }
+    }
+
+    /// `spend`, within what this computer's own encoder makes: no more
+    /// frames a second, and no more bits a frame than `HOST_BPP_MOST`. By
+    /// frame rate alone, whatever the viewer would give up first: a frame
+    /// fewer is that much less work for any encoder, where a smaller
+    /// picture is not (OpenH264 took as long over a frame at 75% of 1080p
+    /// as at all of it, scaling it down costing what encoding less saved),
+    /// and a new frame rate costs the stream nothing where a new size
+    /// costs it a keyframe.
+    pub fn within_host(&self, spend: Spend) -> Spend {
+        let Some(fps) = self.host_fps.map(|fps| fps.max(HOST_FPS_LEAST)) else {
+            return spend;
+        };
+        if fps >= spend.fps {
+            return spend;
+        }
+        let most = fps as f64 * self.pixels_at(spend.scale) * HOST_BPP_MOST / 1000.0;
+        Spend {
+            encoder_kbps: (spend.encoder_kbps as f64).min(most).max(50.0).round() as u32,
+            fps,
+            host: true,
+            ..spend
+        }
+    }
+
+    /// `spend`, within both: what the viewer's decoder shows, then what
+    /// this computer makes.
+    pub fn within_both(&self, spend: Spend) -> Spend {
+        self.within_host(self.within_decoder(spend))
     }
 
     /// The session starts at a rate measured for this path (the start
@@ -2093,12 +2145,13 @@ impl Ladder {
             self.high_since = None;
         }
         let (fps, scale) = self.rungs[self.rung];
-        self.within_decoder(Spend {
+        self.within_both(Spend {
             encoder_kbps: video.round() as u32,
             fps,
             parity: self.parity,
             scale,
             decoder: false,
+            host: false,
         })
     }
 }

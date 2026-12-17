@@ -67,8 +67,9 @@ pub(crate) fn session(shared: &net::Shared, guest: bool, trouble: Option<Trouble
         if let Some(rate) = rate {
             s.loss_percent = rate.loss_percent.into();
             s.queue_ms = rate.queue_ms.into();
-            s.reduced_for_network = rate.reduced && !rate.decoder;
+            s.reduced_for_network = rate.reduced && !rate.decoder && !rate.encoder;
             s.reduced_for_decoder = rate.reduced && rate.decoder;
+            s.reduced_for_encoder = rate.reduced && rate.encoder;
         }
         s
     });

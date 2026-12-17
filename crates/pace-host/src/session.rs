@@ -1324,7 +1324,7 @@ async fn serve(
         || {
             viewer.note_datagram_size();
             picture.merge();
-            picture.watch_of(viewer).pixels()
+            picture.made_for(viewer)
         },
     );
 

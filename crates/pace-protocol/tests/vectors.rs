@@ -1969,6 +1969,7 @@ fn host_stats() {
             fps: 30,
             reduced: true,
             decoder: false,
+            encoder: false,
             queue_ms: 8.5,
             loss_percent: 0.5,
             scale_percent: 100,
@@ -2056,6 +2057,29 @@ fn host_stats() {
     );
     assert_eq!(slow.encode(), wire);
     assert_eq!(Control::decode_body(&wire[4..]).unwrap(), slow);
+    // Reduced for the host's own encoder, which made no more: said so,
+    // and absent (false) otherwise.
+    let busy = Control::HostStats {
+        fps,
+        capture_ms,
+        encode_ms,
+        send_ms,
+        bitrate_kbps,
+        rate: RateState {
+            fps: 34,
+            encoder: true,
+            ..rate
+        },
+        no_picture: None,
+        held_by: None,
+        codec_note: None,
+    };
+    let wire = framed(
+        "dd000000",
+        r#"{"type":"host_stats","fps":30.0,"capture_ms":0.5,"encode_ms":2.5,"send_ms":0.25,"bitrate_kbps":1950,"rate":{"target_kbps":2100,"fps":34,"reduced":true,"encoder":true,"queue_ms":8.5,"loss_percent":0.5,"scale_percent":100}}"#,
+    );
+    assert_eq!(busy.encode(), wire);
+    assert_eq!(Control::decode_body(&wire[4..]).unwrap(), busy);
     // `rate` is required: every host has a rate controller.
     let without_rate = br#"{"type":"host_stats","fps":60.0,"capture_ms":0.5,"encode_ms":2.5,"send_ms":0.25,"bitrate_kbps":19000}"#;
     assert!(Control::decode_body(without_rate).is_err());
@@ -2076,6 +2100,7 @@ fn host_stats_without_a_picture() {
             fps: 60,
             reduced: false,
             decoder: false,
+            encoder: false,
             queue_ms: 0.0,
             loss_percent: 0.0,
             scale_percent: 100,

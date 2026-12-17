@@ -18,6 +18,7 @@
 use crate::rate::{
     Controller, Decision, Feedback, Ladder, PathState, Probe, Reduced, Shape, Spend, Tick,
     decoder::{DecoderGauge, DecoderReport},
+    host::HostGauge,
 };
 use pace_network::{Conn, Fingerprint, RateHandle};
 use pace_protocol::{
@@ -108,6 +109,9 @@ pub struct Knobs {
     /// the picture down now: what places it on the low rung, so a try at
     /// more is made there rather than on the main rung.
     pub decoder_limited: AtomicBool,
+    /// The frame rate or size is lower for this computer's own encoder,
+    /// which did not keep up with more (`crate::rate::host`).
+    pub host: AtomicBool,
     /// The path has shown a limit below the cap: the rate is the
     /// network's, not what an idle screen or a careful start left it at.
     /// What decides whether a slow device rides the low rung.
@@ -195,6 +199,25 @@ pub struct PictureWatch {
     pub empty: AtomicU64,
     /// The size being encoded, width in the high 32 bits.
     pub size: AtomicU64,
+    /// What a frame of a changing screen takes the capture thread, from
+    /// the grab to the cut into datagrams, smoothed, in microseconds; and
+    /// how many such frames it has made (wrapping). Written by the capture
+    /// thread, a store each a frame; read by each viewer's steering
+    /// (`crate::rate::host`).
+    pub busy_us: AtomicU32,
+    pub busy_frames: AtomicU32,
+}
+
+/// What the capture thread says of the frames one viewer is sent, read
+/// once a tick ([`PictureWatch`]).
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct Made {
+    /// The rung it rides.
+    pub rung: u8,
+    /// The pixels of each frame; 0 before the first.
+    pub pixels: u64,
+    pub busy_us: u32,
+    pub busy_frames: u32,
 }
 
 impl PictureWatch {
@@ -235,6 +258,7 @@ impl Knobs {
             reduced: AtomicBool::new(false),
             decoder: AtomicBool::new(false),
             decoder_limited: AtomicBool::new(false),
+            host: AtomicBool::new(false),
             limited: AtomicBool::new(false),
             queue_ms: AtomicU32::new(0),
             loss_permille: AtomicU32::new(0),
@@ -281,6 +305,7 @@ impl Knobs {
             fps: self.fps.load(Ordering::Relaxed),
             reduced: self.reduced.load(Ordering::Relaxed),
             decoder: self.decoder.load(Ordering::Relaxed),
+            encoder: self.host.load(Ordering::Relaxed),
             queue_ms: self.queue_ms.load(Ordering::Relaxed) as f32,
             loss_percent: self.loss_permille.load(Ordering::Relaxed) as f32 / 10.0,
             scale_percent: self.scale.load(Ordering::Relaxed) as u8,
@@ -296,6 +321,7 @@ impl Knobs {
         self.limited.store(d.limited, Ordering::Relaxed);
         self.reduced.store(reduced, Ordering::Relaxed);
         self.decoder.store(s.decoder, Ordering::Relaxed);
+        self.host.store(s.host, Ordering::Relaxed);
         self.queue_ms
             .store(d.queue_ms.clamp(0.0, 1e6).round() as u32, Ordering::Relaxed);
         self.loss_permille
@@ -378,8 +404,9 @@ pub fn start(plan: &Plan) -> (Controller, Ladder, Knobs) {
 /// `wants` is the picture's: its size is read from there. `merge` is
 /// called after every tick, once this viewer's knobs say what its link
 /// calls for now, to put them together with the other viewers'; it
-/// returns the pixels of each frame this viewer is sent (0 before the
-/// first), which is what its decoder's reports are read against.
+/// returns what the capture thread says of the frames this viewer is
+/// sent: their size (0 before the first), which is what its decoder's
+/// reports are read against, and how long each takes to make.
 #[allow(clippy::too_many_arguments)]
 pub async fn run(
     conn: Conn,
@@ -390,7 +417,7 @@ pub async fn run(
     plan: Plan,
     mut controller: Controller,
     mut ladder: Ladder,
-    merge: impl Fn() -> u64,
+    merge: impl Fn() -> Made,
 ) {
     let started = Instant::now();
     let mut trace = trace_file();
@@ -400,7 +427,7 @@ pub async fn run(
     let mut spells = rate.outage_spells();
     let mut acked = rate.acked_mark();
     let mut last_at = Instant::now();
-    let mut shown: Option<(u32, u8, bool)> = None;
+    let mut shown: Option<(u32, u8, bool, bool)> = None;
     let mut pixels = plan.shape.pixels;
     let mut probing: Option<(Instant, u32)> = None;
     // What the last probe task sent, in kbps, once it is done.
@@ -416,10 +443,15 @@ pub async fn run(
         parity: knobs.parity.load(Ordering::Relaxed) as u8,
         scale: 100,
         decoder: false,
+        host: false,
     };
     // What the viewer's decoder shows, from its reports; each tick's, in
     // a list kept from tick to tick.
     let mut gauge = DecoderGauge::default();
+    // What this computer's own encoder makes, from the capture thread's
+    // word on the frames this viewer is sent.
+    let mut host = HostGauge::default();
+    let mut made = Made::default();
     let mut sent_pixels = 0u64;
     let mut decoding: Vec<DecoderReport> = Vec::with_capacity(8);
     rate.set_kbps(controller.target_kbps());
@@ -549,6 +581,7 @@ pub async fn run(
             fixed = Spend {
                 scale: 100,
                 decoder: false,
+                host: false,
                 ..ladder.update(t.t, &d)
             };
         }
@@ -596,7 +629,7 @@ pub async fn run(
         let s = if plan.adaptive {
             ladder.update(t.t, &d)
         } else {
-            ladder.within_decoder(fixed)
+            ladder.within_both(fixed)
         };
         // Said at once, and unsaid only once it has lasted
         // (`rate::Reduced`).
@@ -614,7 +647,17 @@ pub async fn run(
             };
             knobs.path_kbps.store(kbps, Ordering::Relaxed);
         }
-        sent_pixels = merge();
+        // What the capture thread made of it since the last tick, for the
+        // next tick's spend. A viewer moved to the other rung rides
+        // another encoder, which is measured afresh.
+        let now_made = merge();
+        if now_made.rung != made.rung {
+            host = HostGauge::default();
+        }
+        let frames = now_made.busy_frames.wrapping_sub(made.busy_frames);
+        made = now_made;
+        sent_pixels = made.pixels;
+        ladder.set_host(host.update(frames, made.busy_us, max_fps));
         rate.set_kbps(wire_kbps);
         rate.set_burst(Pacer::loose_burst(knobs));
         // A target held near what an idle screen uses says nothing about
@@ -625,15 +668,16 @@ pub async fn run(
 
         // Said once per change, not per tick.
         let reduced = knobs.reduced.load(Ordering::Relaxed);
-        let now_shown = (s.fps, s.scale, reduced);
+        let now_shown = (s.fps, s.scale, reduced, s.host);
         if shown != Some(now_shown) {
             if shown.is_some() {
                 tracing::info!(
                     "stream {}: {} kbps, {} fps, size {}%, queue {:.0} ms, loss {:.1}%",
-                    match (reduced, s.decoder) {
-                        (_, true) => "reduced for the viewer's decoder",
-                        (true, false) => "reduced for the network",
-                        (false, false) => "at full quality",
+                    match (reduced, s.decoder, s.host) {
+                        (_, true, _) => "reduced for the viewer's decoder",
+                        (_, false, true) => "reduced for this computer's encoder",
+                        (true, false, false) => "reduced for the network",
+                        (false, false, false) => "at full quality",
                     },
                     d.target_kbps,
                     s.fps,
@@ -647,7 +691,7 @@ pub async fn run(
         if let Some(file) = trace.as_mut() {
             let _ = writeln!(
                 file,
-                "{} {:.1} {:?} target={} sent={} recv={} queue={:.1} loss={:.3} rtt={:.1} backlog={:.0} enc={} fps={} parity={} scale={} pq={:.1} light={} train={} path={} behind={} done={}{}{}",
+                "{} {:.1} {:?} target={} sent={} recv={} queue={:.1} loss={:.3} rtt={:.1} backlog={:.0} enc={} fps={} parity={} scale={} pq={:.1} light={} train={} path={} behind={} done={} busy={:.1} host={}{}{}",
                 pace_protocol::now_micros() / 1000,
                 t.t.as_secs_f64(),
                 d.state,
@@ -668,6 +712,8 @@ pub async fn run(
                 d.path_kbps,
                 decoding.iter().map(|r| r.behind_ms).max().unwrap_or(0),
                 decoding.iter().map(|r| r.finished as u32).sum::<u32>(),
+                made.busy_us as f64 / 1000.0,
+                s.host as u8,
                 probe_done.map_or(String::new(), |(asked, sent)| format!(
                     " probe={asked}/{sent}"
                 )),

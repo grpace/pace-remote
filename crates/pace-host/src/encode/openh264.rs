@@ -165,6 +165,14 @@ impl Ltr {
 /// OpenH264 uses at most this many threads.
 const MAX_THREADS: usize = 4;
 
+/// The most frames a second OpenH264's rate control counts on: it holds
+/// the frame rate it is given to this (`MAX_FRAME_RATE` in its
+/// `wels_const.h`, 2.6.0 and 2.7.0), and gives each frame the bitrate's
+/// share of a second at that rate. It encodes whatever it is handed all
+/// the same: at 120 frames a second each got a sixtieth of the bitrate,
+/// and a stream asked for 16.4 Mb/s sent 30 to 32.
+pub const CLOCK_MOST_FPS: u32 = 60;
+
 /// H.264 in software, tuned for latency.
 pub struct OpenH264 {
     raw: *mut RawOpenH264,
@@ -175,6 +183,8 @@ pub struct OpenH264 {
     /// Why this library was admitted, in words.
     origin: String,
     threads: usize,
+    /// The frame rate it was opened for.
+    fps: u32,
     upload_us: u32,
     encode_us: u32,
     /// Frames made so far: the next frame's token.
@@ -240,7 +250,9 @@ impl OpenH264 {
                     config.width as c_int,
                     config.height as c_int,
                     config.fps as c_int,
-                    config.bitrate_kbps as c_int,
+                    // For the rate its clock runs at, as `set_rate` does.
+                    (config.bitrate_kbps as u64 * config.fps.clamp(1, CLOCK_MOST_FPS) as u64
+                        / config.fps.max(1) as u64) as c_int,
                     threads as c_int,
                     slices as c_int,
                     1,
@@ -272,6 +284,7 @@ impl OpenH264 {
             version: (major, minor, revision),
             origin,
             threads,
+            fps: config.fps.max(1),
             upload_us: 0,
             encode_us: 0,
             made: 0,
@@ -292,6 +305,12 @@ impl OpenH264 {
             self.threads,
             if self.threads == 1 { "" } else { "s" }
         )
+    }
+
+    /// The frame rate its rate control spreads the bitrate over: the one
+    /// it was opened for, as far as it counts (`CLOCK_MOST_FPS`).
+    pub fn clock_fps(&self) -> u32 {
+        self.fps.min(CLOCK_MOST_FPS)
     }
 
     /// Where the library came from, for `doctor`: Cisco's binary, or a

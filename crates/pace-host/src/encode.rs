@@ -1402,15 +1402,22 @@ impl Encoder {
     /// (constant bitrate with a one-frame buffer, or timestamps made up at
     /// the opened rate) spends `bitrate / opened_fps` on each frame
     /// whatever the clock says, so with frames coming less often it is
-    /// told proportionally more. VideoToolbox reads the frames' real
+    /// told proportionally more. OpenH264 spends `bitrate / 60` at most
+    /// (`OpenH264::clock_fps`): opened for 120 and told the rate as it
+    /// was, it sent twice its bitrate. VideoToolbox reads the frames' real
     /// timestamps and is told the rate as it is. None needs a keyframe
     /// for it.
     pub fn set_rate(&mut self, bitrate_kbps: u32, fps: u32, opened_fps: u32) -> anyhow::Result<()> {
-        let per_clock = match self {
+        let clock = match self {
             #[cfg(target_os = "macos")]
-            Self::VideoToolbox(_) => bitrate_kbps,
-            _ => (bitrate_kbps as u64 * opened_fps.max(1) as u64 / fps.max(1) as u64)
+            Self::VideoToolbox(_) => None,
+            Self::Software(e) => Some(e.clock_fps()),
+            _ => Some(opened_fps),
+        };
+        let per_clock = match clock {
+            Some(clock) => (bitrate_kbps as u64 * clock.max(1) as u64 / fps.max(1) as u64)
                 .min(MAX_KBPS as u64) as u32,
+            None => bitrate_kbps,
         };
         self.set_bitrate(per_clock.max(50))
     }

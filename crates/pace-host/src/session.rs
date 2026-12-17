@@ -37,7 +37,7 @@ use pace_network::{
 use pace_protocol::{
     VERSION,
     control::Control,
-    input::{GamepadDatagram, InputDecoder, InputEvent, MotionTotal, SensorsDatagram},
+    input::{GamepadDatagram, InputEvent, InputMerge, InputRepeat, MotionTotal, SensorsDatagram},
     now_micros,
     report::ReceiverReport,
     video::{RecoveryRequest, ResendRequest},
@@ -690,6 +690,9 @@ async fn serve(
     let (resend_tx, mut resend_rx) = mpsc::channel::<ResendRequest>(64);
     // And so do the viewer's receiver reports, for the steering task.
     let (report_tx, report_rx) = mpsc::channel::<ReceiverReport>(64);
+    // Input-stream tail repeats arrive as datagrams and merge with the
+    // reliable input stream in `input_in`.
+    let (input_repeat_tx, mut input_repeat_rx) = mpsc::channel::<InputRepeat>(64);
 
     // When the viewer was last heard from, in milliseconds since the
     // session started: its receiver reports come ten times a second and its
@@ -915,6 +918,8 @@ async fn serve(
                     && let Some(gamepads) = gamepads
                 {
                     gamepads.sensors(d);
+                } else if let Some(repeat) = InputRepeat::parse(&datagram) {
+                    let _ = input_repeat_tx.try_send(repeat);
                 } else if let Some(sound) = pace_protocol::audio::AudioPacket::parse(&datagram)
                     && let Some(mic) = mic.lock().unwrap_or_else(|e| e.into_inner()).as_ref()
                 {
@@ -1187,26 +1192,55 @@ async fn serve(
     let input_in = {
         let gamepads = gamepads.as_ref();
         async move {
-            let mut stream = conn.accept_uni().await?;
-            let mut decoder = InputDecoder::default();
+            let mut stream = None;
+            let mut merge = InputMerge::default();
             let mut buf = [0u8; 4096];
             loop {
-                let n = match stream.read(&mut buf).await {
-                    Ok(Some(n)) => n,
-                    // A viewer that ends its input stream has no more
-                    // input, and is still watching: only Bye or closing
-                    // the connection ends a session (protocol section 6).
-                    // What it held down is let go, as for a silent viewer.
-                    Ok(None) | Err(quinn::ReadError::Reset(_)) => {
-                        picture.input(InputJob::Release(viewer.id));
-                        return std::future::pending().await;
-                    }
-                    Err(e) => return Err(e.into()),
-                };
-                decoder.push(&buf[..n]);
                 let mut batch = Vec::new();
-                while let Some(event) = decoder.next_event()? {
-                    batch.push(event);
+                match &mut stream {
+                    None => {
+                        tokio::select! {
+                            biased;
+                            accepted = conn.accept_uni() => {
+                                stream = Some(accepted?);
+                                continue;
+                            }
+                            Some(repeat) = input_repeat_rx.recv() => {
+                                merge.push_repeat(&repeat, &mut batch);
+                                while let Ok(more) = input_repeat_rx.try_recv() {
+                                    merge.push_repeat(&more, &mut batch);
+                                }
+                            }
+                        }
+                    }
+                    Some(s) => {
+                        tokio::select! {
+                            biased;
+                            read = s.read(&mut buf) => match read {
+                                Ok(Some(n)) => {
+                                    merge.push_stream(&buf[..n], &mut batch)?;
+                                }
+                                // A viewer that ends its input stream has no more
+                                // input, and is still watching: only Bye or closing
+                                // the connection ends a session (protocol section 6).
+                                // What it held down is let go, as for a silent viewer.
+                                Ok(None) | Err(quinn::ReadError::Reset(_)) => {
+                                    picture.input(InputJob::Release(viewer.id));
+                                    return std::future::pending().await;
+                                }
+                                Err(e) => return Err(e.into()),
+                            },
+                            Some(repeat) = input_repeat_rx.recv() => {
+                                merge.push_repeat(&repeat, &mut batch);
+                                while let Ok(more) = input_repeat_rx.try_recv() {
+                                    merge.push_repeat(&more, &mut batch);
+                                }
+                            }
+                        }
+                    }
+                }
+                if batch.is_empty() {
+                    continue;
                 }
                 // Controllers go to their own thread, or nowhere when this
                 // session did not accept them.

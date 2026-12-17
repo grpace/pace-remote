@@ -22,6 +22,7 @@
 use crate::gamepad::{GamepadKind, GamepadState, MAX_SLOTS, PadSensors};
 use crate::time::{Duration, Instant};
 use bytes::{BufMut, Bytes, BytesMut};
+use std::collections::VecDeque;
 
 /// Longest text event accepted, in bytes of UTF-8.
 pub const MAX_TEXT: usize = 4096;
@@ -201,9 +202,27 @@ impl InputDecoder {
         self.buf.extend_from_slice(bytes);
     }
 
+    /// Bytes currently buffered, waiting for the rest of an event.
+    pub fn buffered(&self) -> usize {
+        self.buf.len()
+    }
+
+    /// Drops up to `n` buffered bytes from the front (used by `InputMerge`
+    /// when a repeat datagram completes bytes the stream had only partly
+    /// delivered).
+    pub(crate) fn drain_prefix(&mut self, n: usize) {
+        let n = n.min(self.buf.len());
+        self.buf.drain(..n);
+    }
+
     /// Returns the next whole event, `Ok(None)` when more bytes are needed.
     /// An error means the stream is corrupt and must be closed.
     pub fn next_event(&mut self) -> Result<Option<InputEvent>, InputError> {
+        Ok(self.next_event_with_len()?.map(|(event, _)| event))
+    }
+
+    /// Returns the next whole event and how many wire bytes it consumed.
+    pub fn next_event_with_len(&mut self) -> Result<Option<(InputEvent, usize)>, InputError> {
         let b = &self.buf;
         let Some(&kind) = b.first() else {
             return Ok(None);
@@ -314,7 +333,7 @@ impl InputDecoder {
             }
         };
         self.buf.drain(..used);
-        Ok(Some(event))
+        Ok(Some((event, used)))
     }
 }
 
@@ -326,6 +345,26 @@ pub const KIND_GAMEPAD_HISTORY: u8 = 8;
 
 /// First byte of a controller's motion and touch datagram, viewer to host.
 pub const KIND_GAMEPAD_SENSORS: u8 = 10;
+
+/// First byte of a stream-input repeat datagram, viewer to host: carries
+/// the recent tail of the input stream with its byte offset so a lost
+/// uplink packet does not cost a round trip for keys, buttons or clicks.
+pub const KIND_INPUT_REPEAT: u8 = 12;
+
+/// Most input-stream bytes carried in one [`InputRepeat`] datagram.
+pub const MAX_REPEAT_BYTES: usize = 512;
+
+/// First repeat of new input-stream events: spaced past the stream write
+/// so QUIC never coalesces both into one UDP packet.
+pub const INPUT_REPEAT_FIRST: Duration = Duration::from_millis(3);
+
+/// Second repeat of recent input-stream events, surviving a short burst
+/// drop without waiting a full round trip.
+pub const INPUT_REPEAT_SECOND: Duration = Duration::from_millis(12);
+
+/// How long past events stay in the repeat tail, keeping datagrams tiny
+/// when input is sparse while covering a whole rapid burst.
+const INPUT_TAIL_MAX_AGE: Duration = Duration::from_millis(250);
 
 /// How many button changes before its own a kind 8 controller datagram
 /// carries.
@@ -508,6 +547,57 @@ impl MotionTotal {
     }
 }
 
+/// Recent tail of the reliable input stream repeated as a datagram, viewer
+/// to host: heals a lost uplink packet for keys, buttons, clicks and wheel
+/// events in milliseconds instead of waiting a round trip for QUIC stream
+/// retransmission.
+///
+/// ```text
+///  0  u8    kind     12
+///  1  u8    flags    zero
+///  2  u16   len      bytes of stream tail (1 to 512)
+///  4  u64   offset   byte offset of `bytes[0]` in the input stream
+/// 12  len   bytes    whole encoded input events starting at `offset`
+/// ```
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct InputRepeat {
+    pub offset: u64,
+    pub bytes: Bytes,
+}
+
+impl InputRepeat {
+    /// Fixed header length before `bytes`.
+    pub const HEAD_LEN: usize = 12;
+
+    /// The datagram, ready to send.
+    pub fn encode(&self) -> Bytes {
+        let len = self.bytes.len().min(MAX_REPEAT_BYTES);
+        let mut buf = BytesMut::with_capacity(Self::HEAD_LEN + len);
+        buf.put_u8(KIND_INPUT_REPEAT);
+        buf.put_u8(0);
+        buf.put_u16_le(len as u16);
+        buf.put_u64_le(self.offset);
+        buf.extend_from_slice(&self.bytes[..len]);
+        buf.freeze()
+    }
+
+    /// Reads one; anything else, or a malformed one, is `None`.
+    pub fn parse(pkt: &[u8]) -> Option<Self> {
+        if pkt.len() < Self::HEAD_LEN || pkt[0] != KIND_INPUT_REPEAT {
+            return None;
+        }
+        let len = u16::from_le_bytes([pkt[2], pkt[3]]) as usize;
+        if len == 0 || len > MAX_REPEAT_BYTES || pkt.len() != Self::HEAD_LEN + len {
+            return None;
+        }
+        let offset = u64::from_le_bytes(pkt[4..12].try_into().unwrap());
+        Some(Self {
+            offset,
+            bytes: Bytes::copy_from_slice(&pkt[Self::HEAD_LEN..]),
+        })
+    }
+}
+
 /// The viewer's side of input datagrams: which events go on the stream
 /// and which as datagrams. One per connection.
 ///
@@ -533,6 +623,18 @@ pub struct InputSplitter {
     /// The last total sent, when, and how many times it has been repeated.
     last: Option<(Bytes, Instant, u8)>,
     pending: (i32, i32),
+    /// Total bytes emitted to the input stream so far.
+    stream_pos: u64,
+    /// Contiguous recent stream tail, starting at `tail_offset`.
+    tail: Vec<u8>,
+    tail_offset: u64,
+    /// `(byte_len, pushed_at)` for each whole event (or mark+event) in `tail`.
+    tail_events: VecDeque<(usize, Instant)>,
+    /// Next scheduled `InputRepeat` send, phase (0 idle, 1 first, 2 second),
+    /// and when the newest stream event was recorded.
+    stream_due: Option<Instant>,
+    stream_phase: u8,
+    stream_last: Option<Instant>,
 }
 
 #[derive(Default, Clone, Copy)]
@@ -547,12 +649,24 @@ impl InputSplitter {
     /// Routes `event`: bytes for the input stream are appended to
     /// `stream`, datagrams handed to `send`.
     pub fn push(&mut self, event: &InputEvent, stream: &mut Vec<u8>, send: &mut impl FnMut(Bytes)) {
+        self.push_at(event, Instant::now(), stream, send);
+    }
+
+    /// Like [`Self::push`], with an explicit clock reading for tests.
+    pub fn push_at(
+        &mut self,
+        event: &InputEvent,
+        now: Instant,
+        stream: &mut Vec<u8>,
+        send: &mut impl FnMut(Bytes),
+    ) {
         if let InputEvent::PointerRel { dx, dy } = event {
             self.pending.0 += *dx as i32;
             self.pending.1 += *dy as i32;
             return;
         }
         self.flush(send);
+        let before = stream.len();
         match *event {
             InputEvent::GamepadArrived { slot, .. } => {
                 if let Some(p) = self.pads.get_mut(slot as usize) {
@@ -604,6 +718,52 @@ impl InputSplitter {
             }
             _ => event.encode(stream),
         }
+        if stream.len() > before {
+            self.note_stream(&stream[before..], now);
+        }
+    }
+
+    fn note_stream(&mut self, bytes: &[u8], now: Instant) {
+        self.stream_pos += bytes.len() as u64;
+        if bytes.len() > MAX_REPEAT_BYTES {
+            // A large Text paste stays on the reliable stream alone.
+            self.tail.clear();
+            self.tail_events.clear();
+            self.tail_offset = self.stream_pos;
+            self.stream_due = None;
+            self.stream_phase = 0;
+            return;
+        }
+        self.prune_tail(now, bytes.len());
+        self.tail.extend_from_slice(bytes);
+        self.tail_events.push_back((bytes.len(), now));
+        self.stream_last = Some(now);
+        // Never push back an already-armed phase-1 repeat, so rapid events
+        // still emit repeats instead of starving the timer.
+        if self.stream_phase != 1 {
+            self.stream_phase = 1;
+            self.stream_due = Some(now + INPUT_REPEAT_FIRST);
+        }
+    }
+
+    fn prune_tail(&mut self, now: Instant, incoming: usize) {
+        let mut drop_bytes = 0usize;
+        while let Some(&(len, at)) = self.tail_events.front() {
+            let too_big = self.tail.len() - drop_bytes + incoming > MAX_REPEAT_BYTES;
+            let too_old = incoming > 0 && now.saturating_duration_since(at) > INPUT_TAIL_MAX_AGE;
+            let stale_multi = incoming == 0
+                && self.tail_events.len() > 1
+                && now.saturating_duration_since(at) > INPUT_TAIL_MAX_AGE;
+            if !too_big && !too_old && !stale_multi {
+                break;
+            }
+            self.tail_events.pop_front();
+            drop_bytes += len;
+        }
+        if drop_bytes > 0 {
+            self.tail.drain(..drop_bytes);
+            self.tail_offset += drop_bytes as u64;
+        }
     }
 
     /// Sends the motion summed so far.
@@ -627,23 +787,125 @@ impl InputSplitter {
         send(d);
     }
 
-    /// When the last motion total is next due to be sent again, if it is.
+    /// When the next repeat datagram (motion total or stream tail) is due.
     pub fn next_repeat(&self) -> Option<Instant> {
-        match &self.last {
+        let motion = match &self.last {
             Some((_, at, n)) if *n < MOTION_REPEATS => Some(*at + MOTION_REPEAT * (*n as u32 + 1)),
             _ => None,
+        };
+        match (motion, self.stream_due) {
+            (Some(a), Some(b)) => Some(a.min(b)),
+            (a, b) => a.or(b),
         }
     }
 
-    /// Sends the last motion total again if it is due: the host drops it
-    /// when it already has it, and takes it when the first was lost.
+    /// Sends any repeat datagram that is due: the last motion total and/or
+    /// the recent input-stream tail.
     pub fn repeat(&mut self, now: Instant, send: &mut impl FnMut(Bytes)) {
-        if self.next_repeat().is_some_and(|due| now >= due)
-            && let Some((d, _, n)) = &mut self.last
-        {
+        let motion_due = match &self.last {
+            Some((_, at, n)) if *n < MOTION_REPEATS => now >= *at + MOTION_REPEAT * (*n as u32 + 1),
+            _ => false,
+        };
+        if motion_due && let Some((d, _, n)) = &mut self.last {
             *n += 1;
             send(d.clone());
         }
+        if self.stream_due.is_some_and(|due| now >= due) {
+            self.prune_tail(now, 0);
+            if !self.tail.is_empty() {
+                send(
+                    InputRepeat {
+                        offset: self.tail_offset,
+                        bytes: Bytes::copy_from_slice(&self.tail),
+                    }
+                    .encode(),
+                );
+            }
+            if self.stream_phase == 1 {
+                self.stream_phase = 2;
+                let base = self.stream_last.unwrap_or(now);
+                self.stream_due = Some((base + INPUT_REPEAT_SECOND).max(now + INPUT_REPEAT_FIRST));
+            } else {
+                self.stream_phase = 0;
+                self.stream_due = None;
+            }
+        }
+    }
+}
+
+/// Host side of redundant input delivery: merges bytes from the reliable
+/// input stream with [`InputRepeat`] datagrams in exact byte-offset order.
+/// Every event is yielded once and in stream order; whichever path brings
+/// its bytes first wins, and the other copy is skipped.
+#[derive(Default)]
+pub struct InputMerge {
+    stream_pos: u64,
+    delivered: u64,
+    dec: InputDecoder,
+}
+
+impl InputMerge {
+    /// Feeds bytes from the reliable input stream, appending any newly
+    /// complete events to `out`. An error means the stream itself is
+    /// corrupt and the session must close.
+    pub fn push_stream(
+        &mut self,
+        bytes: &[u8],
+        out: &mut Vec<InputEvent>,
+    ) -> Result<(), InputError> {
+        let mut slice = bytes;
+        if self.stream_pos < self.delivered {
+            let skip = (self.delivered - self.stream_pos).min(slice.len() as u64) as usize;
+            self.stream_pos += skip as u64;
+            slice = &slice[skip..];
+        }
+        if !slice.is_empty() {
+            self.stream_pos += slice.len() as u64;
+            self.dec.push(slice);
+        }
+        while let Some((event, used)) = self.dec.next_event_with_len()? {
+            self.delivered += used as u64;
+            out.push(event);
+        }
+        Ok(())
+    }
+
+    /// Feeds an [`InputRepeat`] datagram, appending any newly complete
+    /// events at or ahead of the current stream offset. Gaps, duplicates
+    /// and malformed datagrams are ignored safely without touching the
+    /// stream state.
+    pub fn push_repeat(&mut self, repeat: &InputRepeat, out: &mut Vec<InputEvent>) {
+        let Some(end) = repeat.offset.checked_add(repeat.bytes.len() as u64) else {
+            return;
+        };
+        if repeat.offset > self.delivered || end <= self.delivered {
+            return;
+        }
+        let start = (self.delivered - repeat.offset) as usize;
+        let fresh = &repeat.bytes[start..];
+        let mut tmp = InputDecoder::default();
+        tmp.push(fresh);
+        let mut events = Vec::new();
+        let mut advanced = 0usize;
+        loop {
+            match tmp.next_event_with_len() {
+                Ok(Some((event, used))) => {
+                    advanced += used;
+                    events.push(event);
+                }
+                Ok(None) => break,
+                Err(_) => return,
+            }
+        }
+        if advanced == 0 {
+            return;
+        }
+        if self.stream_pos > self.delivered {
+            let buffered = (self.stream_pos - self.delivered) as usize;
+            self.dec.drain_prefix(buffered.min(advanced));
+        }
+        self.delivered += advanced as u64;
+        out.extend(events);
     }
 }
 
@@ -823,7 +1085,7 @@ mod tests {
         splitter.repeat(later, &mut |b| out.push(b));
         splitter.repeat(later, &mut |b| out.push(b));
         splitter.repeat(later, &mut |b| out.push(b));
-        let d: Vec<_> = out.iter().map(|b| MotionTotal::parse(b).unwrap()).collect();
+        let d: Vec<_> = out.iter().filter_map(|b| MotionTotal::parse(b)).collect();
         assert_eq!(d.len(), 23, "21 totals and two repeats of the last");
         assert_eq!((d[20], d[20]), (d[21], d[22]));
 
@@ -984,5 +1246,180 @@ mod tests {
         let mut dec = InputDecoder::default();
         dec.push(&[T_TEXT, 0xFF, 0xFF]);
         assert_eq!(dec.next_event(), Err(InputError::TextTooLong(0xFFFF)));
+    }
+
+    #[test]
+    fn input_repeat_round_trips_and_rejects_malformed() {
+        let mut wire = Vec::new();
+        InputEvent::Button {
+            button: 1,
+            down: true,
+        }
+        .encode(&mut wire);
+        let rep = InputRepeat {
+            offset: 42,
+            bytes: Bytes::from(wire),
+        };
+        let pkt = rep.encode();
+        assert_eq!(InputRepeat::parse(&pkt), Some(rep));
+        // Wrong length, zero length, and wrong kind are ignored.
+        assert_eq!(InputRepeat::parse(&pkt[..pkt.len() - 1]), None);
+        assert_eq!(
+            InputRepeat::parse(&[KIND_INPUT_REPEAT, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]),
+            None
+        );
+        let mut wrong_kind = pkt.to_vec();
+        wrong_kind[0] = KIND_MOTION_TOTAL;
+        assert_eq!(InputRepeat::parse(&wrong_kind), None);
+    }
+
+    /// InputRepeat heals a lost stream packet in order without duplicating
+    /// events when the stream catches up, including mid-event stream splits
+    /// and corrupt/gapped datagrams.
+    #[test]
+    fn input_merge_heals_loss_and_deduplicates() {
+        let t0 = Instant::now();
+        let mut splitter = InputSplitter::default();
+        let mut stream = Vec::new();
+        let mut repeats = Vec::new();
+
+        let evs = [
+            InputEvent::PointerAbs { x: 1000, y: 2000 },
+            InputEvent::Button {
+                button: 1,
+                down: true,
+            },
+            InputEvent::Button {
+                button: 1,
+                down: false,
+            },
+            InputEvent::Key {
+                usage: 0x04,
+                down: true,
+            },
+        ];
+        // First two events at t0, next two 5 ms later.
+        splitter.push_at(&evs[0], t0, &mut stream, &mut |_| {});
+        let cut1 = stream.len();
+        splitter.push_at(&evs[1], t0, &mut stream, &mut |_| {});
+        let cut2 = stream.len();
+        splitter.repeat(t0 + INPUT_REPEAT_FIRST, &mut |b| repeats.push(b));
+        splitter.push_at(
+            &evs[2],
+            t0 + Duration::from_millis(5),
+            &mut stream,
+            &mut |_| {},
+        );
+        splitter.push_at(
+            &evs[3],
+            t0 + Duration::from_millis(5),
+            &mut stream,
+            &mut |_| {},
+        );
+        splitter.repeat(t0 + Duration::from_millis(8), &mut |b| repeats.push(b));
+        assert_eq!(repeats.len(), 2);
+        let r1 = InputRepeat::parse(&repeats[0]).unwrap();
+        let r2 = InputRepeat::parse(&repeats[1]).unwrap();
+
+        // Host gets only the first 2 bytes of event 0 on the stream (partial),
+        // then r2 (which covers all 4 events!), then a corrupt datagram, then
+        // a gapped datagram, then r1 (duplicate), then the rest of the stream.
+        let mut merge = InputMerge::default();
+        let mut got = Vec::new();
+        merge.push_stream(&stream[..2], &mut got).unwrap();
+        assert!(got.is_empty());
+
+        // Corrupt datagram is ignored without poisoning merge.
+        merge.push_repeat(
+            &InputRepeat {
+                offset: 0,
+                bytes: Bytes::from_static(&[0xEE, 0x00, 0x00]),
+            },
+            &mut got,
+        );
+        assert!(got.is_empty());
+
+        // Gapped datagram ahead of delivered is ignored (never reorders).
+        merge.push_repeat(
+            &InputRepeat {
+                offset: cut2 as u64,
+                bytes: Bytes::copy_from_slice(&stream[cut2..]),
+            },
+            &mut got,
+        );
+        assert!(got.is_empty());
+
+        // r2 delivers all four events at once, cleanly superseding the 2
+        // partial bytes already buffered from the stream.
+        merge.push_repeat(&r2, &mut got);
+        assert_eq!(got, evs);
+
+        // Late r1 is a complete duplicate: yields nothing.
+        merge.push_repeat(&r1, &mut got);
+        assert_eq!(got.len(), evs.len());
+
+        // Stream finally catches up in arbitrary chunks, plus a 5th event.
+        let fifth = InputEvent::Key {
+            usage: 0x04,
+            down: false,
+        };
+        let cut3 = stream.len();
+        splitter.push_at(
+            &fifth,
+            t0 + Duration::from_millis(20),
+            &mut stream,
+            &mut |_| {},
+        );
+        merge.push_stream(&stream[2..cut1], &mut got).unwrap();
+        merge
+            .push_stream(&stream[cut1..cut3 + 1], &mut got)
+            .unwrap();
+        merge.push_stream(&stream[cut3 + 1..], &mut got).unwrap();
+        assert_eq!(got.len(), 5);
+        assert_eq!(got[4], fifth);
+    }
+
+    /// Large Text pastes exceed MAX_REPEAT_BYTES and stay stream-only without
+    /// breaking offsets for later events.
+    #[test]
+    fn large_text_resets_tail_and_preserves_offsets() {
+        let t0 = Instant::now();
+        let mut splitter = InputSplitter::default();
+        let mut stream = Vec::new();
+        let mut repeats = Vec::new();
+
+        let big = InputEvent::Text("a".repeat(MAX_REPEAT_BYTES + 10));
+        let key = InputEvent::Key {
+            usage: 0x28,
+            down: true,
+        };
+        splitter.push_at(&big, t0, &mut stream, &mut |_| {});
+        assert!(splitter.next_repeat().is_none());
+        let after_big = stream.len() as u64;
+
+        splitter.push_at(
+            &key,
+            t0 + Duration::from_millis(1),
+            &mut stream,
+            &mut |_| {},
+        );
+        splitter.repeat(
+            t0 + Duration::from_millis(1) + INPUT_REPEAT_FIRST,
+            &mut |b| repeats.push(b),
+        );
+        assert_eq!(repeats.len(), 1);
+        let r = InputRepeat::parse(&repeats[0]).unwrap();
+        assert_eq!(r.offset, after_big);
+
+        let mut merge = InputMerge::default();
+        let mut got = Vec::new();
+        merge
+            .push_stream(&stream[..after_big as usize], &mut got)
+            .unwrap();
+        merge.push_repeat(&r, &mut got);
+        merge
+            .push_stream(&stream[after_big as usize..], &mut got)
+            .unwrap();
+        assert_eq!(got, vec![big, key]);
     }
 }

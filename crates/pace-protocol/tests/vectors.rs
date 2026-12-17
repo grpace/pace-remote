@@ -1000,6 +1000,20 @@ mod gamepads {
         assert_eq!(GamepadDatagram::parse(&wire[..24]), None);
     }
 
+    /// Section 6.2: an input-stream tail repeat datagram (kind 12).
+    #[test]
+    fn input_repeat_datagram() {
+        use bytes::Bytes;
+        use pace_protocol::input::InputRepeat;
+        let wire = Bytes::from(unhex("0c 00 0300 1000000000000000 030101"));
+        let rep = InputRepeat {
+            offset: 16,
+            bytes: Bytes::from_static(&[0x03, 0x01, 0x01]),
+        };
+        assert_eq!(rep.encode(), wire);
+        assert_eq!(InputRepeat::parse(&wire), Some(rep));
+    }
+
     /// Section 6.1: a controller arrives, is held (A down, left stick pushed
     /// right and up, right trigger half pulled), and leaves.
     #[test]

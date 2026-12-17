@@ -117,6 +117,7 @@ first byte (section 13).
 | 9 | Where the pointer is | Host to viewer | 6.3 |
 | 10 | A controller's motion and touch | Viewer to host | 6.4 |
 | 11 | Recovery request | Viewer to host | 7.5 |
+| 12 | Input-stream tail repeat | Viewer to host | 6.2 |
 
 *Non-normative:* this implementation uses quinn. On a host's viewing
 session, QUIC's congestion window follows the host's own delay-based rate
@@ -1577,7 +1578,7 @@ makes the late one worthless. So a viewer splits its input:
 |---|---|
 | Each controller's whole state (kind 8) | Keys, mouse buttons, the wheel, text |
 | Relative pointer motion, as a running total (kind 7) | Absolute pointer positions |
-| | A motion mark before an event that follows motion (type 11) |
+| Recent input-stream tail repeats (kind 12) | A motion mark before an event that follows motion (type 11) |
 | | Controllers arriving and leaving (types 7, 8) |
 | | Every change of a controller's buttons (type 10) |
 
@@ -1620,6 +1621,33 @@ i32, the `seq` and totals of the last kind 7 datagram sent. A viewer
 sends one before a button, key or wheel event when it has sent motion
 since its last mark, so the event lands where that motion took the
 pointer.
+
+**Input-stream tail repeat datagram**, viewer to host, 12 + `len` bytes:
+
+| Offset | Size | Name | Meaning |
+|---|---|---|---|
+| 0 | 1 | `kind` | 12 |
+| 1 | 1 | `flags` | Zero. Ignored |
+| 2 | 2 | `len` | Bytes of stream tail that follow, 1 to 512 |
+| 4 | 8 | `offset` | u64: byte offset of `bytes[0]` in the input stream |
+| 12 | `len` | `bytes` | Whole encoded input events from the input stream starting at `offset` |
+
+A viewer keeps the recent tail of its input stream (up to 512 bytes and
+250 ms old; a single event larger than 512 bytes, such as a large text
+paste, stays on the stream alone) and repeats it as a kind 12 datagram
+3 ms and 12 ms after new stream bytes leave, spaced so QUIC does not
+coalesce the repeat into the same UDP packet as the stream frame. The
+host merges stream bytes and kind 12 datagrams in exact byte-offset
+order (`pace_protocol::input::InputMerge`): whichever path delivers an
+event first executes it, the later copy is skipped, and gapped or
+malformed datagrams are ignored without disturbing the stream.
+
+Example (`input_repeat_datagram`): a left-button press (`03 01 01`) at
+stream offset 16:
+
+```text
+0c 00 0300 1000000000000000 030101
+```
 
 A host must drop a datagram of kinds 7 and 8 whose length is not exactly
 16 or 36 bytes, a state for a slot with no controller, and
@@ -4349,6 +4377,7 @@ The examples above are checked by these tests, which run with
 | 4.3, 6.1 | `hello` offering controllers, both `welcome` answers, `rumble` | `crates/pace-protocol/tests/vectors.rs`: `gamepad_messages` |
 | 4.3, 6.2 | `hello` with `scaled_hevc`, the host's `welcome`, a button change | `crates/pace-protocol/tests/vectors.rs`: `input_datagrams` |
 | 4.3, 5.2, 6.2 | `hello` on a metered link, the host's `welcome`, `metered`, a motion mark, a motion total datagram, a controller datagram with its earlier changes | `crates/pace-protocol/tests/vectors.rs`: `input_history_and_metered` |
+| 6.2 | An input-stream tail repeat datagram (kind 12) | `crates/pace-protocol/tests/vectors.rs`: `input_repeat_datagram` |
 | 5.2 | `showing`: the sign-in screen, a permission prompt, the desktop, a sign-in screen with shells behind it, and a desktop the host cannot read | `crates/pace-protocol/tests/vectors.rs`: `showing_messages` |
 | 4.3, 5.2 | `welcome` from a host that scales, `display` | `crates/pace-protocol/tests/vectors.rs`: `display_messages` |
 | 4.3, 5.6 | `hello` asking for a monitor, `welcome` listing two monitors, `choose_monitor`, `monitors` from X11 and from a Wayland portal, and a reader passing over a field it does not know | `crates/pace-protocol/tests/vectors.rs`: `monitor_messages` |

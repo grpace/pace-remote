@@ -103,7 +103,7 @@ pub(crate) fn start(
         shared: shared.clone(),
         meter: Arc::new(Mutex::new(Meter::new())),
         pointer: Mutex::new(Pointer::default()),
-        cmd_as_ctrl: std::sync::atomic::AtomicBool::new(true),
+        cmd_as_ctrl: std::sync::atomic::AtomicBool::new(false),
         control_swapped: std::sync::atomic::AtomicBool::new(false),
         shown: here::Shown::of(seat.fleet().load().ok().flatten().as_ref()),
         held_back: Mutex::default(),

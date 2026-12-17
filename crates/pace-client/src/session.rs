@@ -366,11 +366,12 @@ impl Session {
         self.shared.unfocused.store(!focused, Ordering::Relaxed);
     }
 
-    /// A key from a hardware keyboard, as its HID usage. Cmd (the GUI keys)
-    /// becomes Ctrl on a Linux or Windows host, so the shortcuts a Mac or
-    /// iPad keyboard's fingers know (Cmd+C, Cmd+V, Cmd+Z) do what they
-    /// mean there, unless `set_command_as_control(false)` asked for the
-    /// Super (Windows) key itself; on a Mac host it stays Cmd. The
+    /// A key from a hardware keyboard, as its HID usage. Cmd (the GUI keys,
+    /// a PC keyboard's Windows key) is the Super key on a Linux or Windows
+    /// host, as that keyboard's key is there, unless
+    /// `set_command_as_control(true)` asked for Ctrl, so the shortcuts a Mac
+    /// or iPad keyboard's fingers know (Cmd+C, Cmd+V, Cmd+Z) do what they
+    /// mean there; on a Mac host it stays Cmd. The
     /// accessory row's Cmd button always sends the GUI key as itself.
     /// Release a key with the same usage it was pressed with.
     pub fn hardware_key(&self, usage: u16, down: bool) {
@@ -408,7 +409,8 @@ impl Session {
     }
 
     /// Whether a hardware keyboard's Cmd presses Ctrl on a Linux or
-    /// Windows host (true, the default) or the Super (Windows) key itself.
+    /// Windows host (true) or the Super (Windows) key itself (false, the
+    /// default).
     /// Change it only while no key is held.
     pub fn set_command_as_control(&self, on: bool) {
         self.cmd_as_ctrl.store(on, Ordering::Relaxed);

@@ -334,7 +334,8 @@ computer's own pointer shape shows over the picture. Every key goes as its
 physical key, with left and right modifiers apart and media keys included,
 and the computer does the key repeat. On a phone or tablet, **Command Key**
 (**Meta Key** on Android) in Settings says what ⌘ presses on a Linux or Windows
-computer. **Swap With Ctrl** exchanges Command and Control for an Apple
+computer: the Windows key, as a PC keyboard's own key is there (the default), or
+Ctrl. **Swap With Ctrl** exchanges Command and Control for an Apple
 keyboard. A few system shortcuts never reach an app: the guides for
 [iPhone and iPad](apple.md#using-a-session) and
 [Android](android.md#using-a-session) name them.

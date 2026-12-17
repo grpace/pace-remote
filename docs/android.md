@@ -101,8 +101,9 @@ monitors. This section is what is particular to Android.
 - **A hardware keyboard or mouse** works as on a computer, whatever has the
   focus on screen: every mouse button, side buttons included, a wheel in
   fine steps, the computer's pointer shape on Android's own pointer, and
-  every key as its physical key, media keys too. **Meta Key** in Settings
-  can swap Meta and Control for a Linux or Windows computer. Android keeps
+  every key as its physical key, media keys too. On a Linux or Windows computer the Meta
+  (Windows) key is the Windows key, so it opens the start menu; **Meta Key**
+  in Settings makes it Ctrl instead, or swaps Meta and Control. Android keeps
   its Meta shortcuts (Meta+C opens Contacts, for one), so those never reach
   the computer. With a mouse attached, the Session Bar has **Lock the
   Mouse**, for games and 3D programs; Ctrl+Alt+Shift+R locks and lets go.

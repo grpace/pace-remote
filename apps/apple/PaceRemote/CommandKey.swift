@@ -1,9 +1,10 @@
 import SwiftUI
 
-/// What ⌘ on a hardware keyboard presses on a Linux or Windows computer:
-/// Ctrl (the default), so ⌘C, ⌘V and ⌘Z do there what an iPad keyboard's
-/// fingers expect, or the Super (Windows) key itself, for the desktop's
-/// own shortcuts. A Mac computer always gets ⌘.
+/// What ⌘ on a hardware keyboard (a PC keyboard's Windows key) presses on a
+/// Linux or Windows computer: the Super (Windows) key itself (the default),
+/// for the desktop's own shortcuts and its start menu, or Ctrl, so ⌘C, ⌘V
+/// and ⌘Z do there what an iPad keyboard's fingers expect. A Mac computer
+/// always gets ⌘.
 @MainActor
 final class CommandKey: ObservableObject {
     enum Choice: String, CaseIterable, Identifiable {
@@ -30,6 +31,6 @@ final class CommandKey: ObservableObject {
     var swapped: Bool { choice == .swapped }
 
     private init() {
-        choice = Choice(rawValue: UserDefaults.standard.string(forKey: "keyboard.command") ?? "") ?? .control
+        choice = Choice(rawValue: UserDefaults.standard.string(forKey: "keyboard.command") ?? "") ?? .superKey
     }
 }

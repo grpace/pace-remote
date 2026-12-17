@@ -93,8 +93,10 @@ Multitasking & Gestures** turns them off.
   key at once.
 - **A hardware keyboard, mouse or trackpad** works as on a computer: every
   mouse button as a press and a release, a trackpad's scroll fine and coasting
-  after a flick, every key as its physical key. **Command Key** in Settings
-  can swap Command and Control for a Linux or Windows computer. **Lock the
+  after a flick, every key as its physical key. On a Linux or Windows
+  computer, ⌘ (a PC keyboard's Windows key) is the Windows key, so it opens
+  the start menu; **Command Key** in Settings makes it Ctrl instead, or swaps
+  Command and Control. **Lock the
   Mouse** gives relative motion for games. iPadOS keeps Cmd+Tab, Cmd+H,
   Cmd+Space, the Globe key's shortcuts and the media keys for itself, so those
   never reach the computer.

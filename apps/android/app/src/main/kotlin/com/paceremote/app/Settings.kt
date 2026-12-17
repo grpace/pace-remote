@@ -68,7 +68,7 @@ object Settings {
         private set
     var videoCodec by mutableStateOf(VideoCodecChoice.AUTOMATIC)
         private set
-    var commandKey by mutableStateOf(CommandKey.CONTROL)
+    var commandKey by mutableStateOf(CommandKey.SUPER)
         private set
     var dataSaving by mutableStateOf(DataSaving.SAVE_DATA)
         private set
@@ -116,7 +116,7 @@ object Settings {
         keyboardFollows = prefs.getBoolean("keyboard.followsFields", true)
         picture = read(context, "picture", Picture.BALANCED)
         videoCodec = read(context, "videoCodec", VideoCodecChoice.AUTOMATIC)
-        commandKey = read(context, "commandKey", CommandKey.CONTROL)
+        commandKey = read(context, "commandKey", CommandKey.SUPER)
         dataSaving = read(context, "dataSaving", DataSaving.SAVE_DATA)
         adminUnlock = read(context, "admin.unlockWindow", AdminUnlockWindow.MINUTES_15)
         dismissedNotices = prefs.getStringSet("fleet.dismissedNotices", emptySet())!!.toSet()

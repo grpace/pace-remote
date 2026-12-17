@@ -20,7 +20,7 @@
 
 use pace_network::lock::Locked;
 use std::sync::Mutex;
-use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicI64, AtomicU64, Ordering};
 use std::time::{Duration, Instant};
 use winit::event_loop::{ActiveEventLoop, ControlFlow, EventLoopProxy};
 use winit::window::Window;
@@ -28,6 +28,16 @@ use winit::window::Window;
 /// Whether the window's swap waits for the display's refresh.
 pub fn vsync() -> bool {
     std::env::var("PACE_VSYNC").as_deref() == Ok("1")
+}
+
+/// When the window's swap last returned, on `pace_client::pacing_clock_ns`,
+/// while it waits for the refresh: a refresh's time, for the screens'
+/// present pacers. 0 before one.
+static SWAPPED_AT: AtomicI64 = AtomicI64::new(0);
+
+/// The last refresh the window's swap waited for (`PACE_VSYNC=1`).
+pub fn swapped_at() -> Option<i64> {
+    Some(SWAPPED_AT.load(Ordering::Relaxed)).filter(|&at| at > 0)
 }
 
 /// Pictures handed to the window since it started, by every screen.
@@ -152,6 +162,9 @@ impl Pacer {
     /// The window drew, with the pictures counted before it.
     pub fn drew(&mut self, pictures: u64) {
         self.last = Some((Instant::now(), pictures));
+        if vsync() {
+            SWAPPED_AT.store(pace_client::pacing_clock_ns(), Ordering::Relaxed);
+        }
         STARTED.store(true, Ordering::Relaxed);
         self.held = false;
         HELD.store(false, Ordering::Relaxed);

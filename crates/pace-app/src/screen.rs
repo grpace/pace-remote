@@ -67,10 +67,14 @@ pub use picture::sweep as sweep_pictures;
 pub use draw::*;
 
 /// The newest decoded picture, on its way from the frame thread to the
-/// interface. Only the newest is kept: showing an old frame late helps
-/// nobody.
+/// interface. Only the newest is kept, unless the window waits for the
+/// refresh (`PACE_VSYNC=1`) and the preset favors motion: then pictures
+/// not yet due wait their turn, a frame or two at most
+/// (`pace_client::Pacer`).
 struct Frames {
-    latest: Mutex<Option<Picture>>,
+    latest: Mutex<std::collections::VecDeque<Picture>>,
+    /// When each picture is due.
+    pacer: Mutex<pace_client::Pacer>,
     /// Buffers to reuse, so steady state allocates nothing per frame.
     spare: Mutex<Vec<Arc<Planes>>>,
     /// The screen is being drawn. While it is not (another tab is in
@@ -91,7 +95,13 @@ struct Frames {
 struct Picture {
     planes: Arc<Planes>,
     meta: FrameMeta,
+    /// When to show it, on `pace_client::pacing_clock_ns`.
+    due_ns: i64,
 }
+
+/// The most pictures waiting: one showing soon, one behind it, and the
+/// newest. Past that the oldest is dropped.
+const MOST_WAITING: usize = 3;
 
 impl Frames {
     /// Takes a decoded picture, on the frame thread: its planes copied
@@ -120,16 +130,37 @@ impl Frames {
             fresh.picture,
             self.serial.fetch_add(1, Ordering::Relaxed) + 1,
         );
-        let previous = self.latest.locked().replace(Picture {
+        let due_ns = self.pacer.locked().arrived(pace_client::pacing_clock_ns());
+        let mut waiting = self.latest.locked();
+        waiting.push_back(Picture {
             planes,
             meta: fresh.meta,
+            due_ns,
         });
-        if let Some(previous) = previous {
+        let over = waiting.len().saturating_sub(MOST_WAITING);
+        let dropped: Vec<Picture> = waiting.drain(..over).collect();
+        drop(waiting);
+        for previous in dropped {
             self.give_back(previous.planes);
         }
         if !crate::pacing::picture_arrived() {
             self.ctx.request_repaint();
         }
+    }
+
+    /// The newest picture due by `by_ns`: older ones due too are never
+    /// shown, and go back. Also when the next one waiting is due.
+    fn take_due(&self, by_ns: i64) -> (Option<Picture>, Option<i64>) {
+        let mut waiting = self.latest.locked();
+        let due = waiting.iter().take_while(|p| p.due_ns <= by_ns).count();
+        let mut taken: Vec<Picture> = waiting.drain(..due).collect();
+        let next = waiting.front().map(|p| p.due_ns);
+        drop(waiting);
+        let newest = taken.pop();
+        for older in taken {
+            self.give_back(older.planes);
+        }
+        (newest, next)
     }
 
     fn give_back(&self, planes: Arc<Planes>) {
@@ -392,6 +423,9 @@ pub struct Screen {
     /// The display the window moved to, for the session to hear
     /// (`follow_display`).
     display_due: Option<crate::workspace::DisplayFacts>,
+    /// The window's display refreshes every this many nanoseconds; 0
+    /// until it says.
+    refresh_ns: i64,
     zoom_center: Vec2,
     /// A pinch under way: the zoom it began at, and the point of the
     /// picture under the fingers then, as fractions.
@@ -475,7 +509,8 @@ impl Screen {
         });
         let control = Arc::new(Control::default());
         let frames = Arc::new(Frames {
-            latest: Mutex::new(None),
+            latest: Mutex::new(std::collections::VecDeque::new()),
+            pacer: Mutex::new(pace_client::Pacer::new(false)),
             spare: Mutex::new(Vec::new()),
             wanted: AtomicBool::new(true),
             unseen: AtomicBool::new(false),
@@ -558,6 +593,7 @@ impl Screen {
             codec_note_was: None,
             zoom_scale: 1.0,
             display_due: None,
+            refresh_ns: 0,
             zoom_center: vec2(0.5, 0.5),
             zoom_pinch: None,
             zoom_view: None,
@@ -1460,10 +1496,33 @@ impl Screen {
             }
             session.set_display_scale(facts.scale);
             session.set_screen_fps(facts.fps);
+            if facts.fps > 0 {
+                self.refresh_ns = 1_000_000_000 / i64::from(facts.fps);
+            }
         }
         self.skipped |= self.saw_unseen();
-        // The newest picture, for the GPU to draw.
-        let newest = self.frames.latest.locked().take();
+        // The newest picture due, for the GPU to draw. Paced to the
+        // refresh only where the window waits for it, and for a preset
+        // that favors motion; each is drawn half a refresh ahead of its
+        // turn, and the swap then waits for it.
+        let paced = crate::pacing::vsync() && self.refresh_ns > 0 && session.smooth_presents();
+        {
+            let mut pacer = self.frames.pacer.locked();
+            pacer.set_on(paced);
+            match crate::pacing::swapped_at() {
+                Some(at) if paced => pacer.vsync(at, self.refresh_ns),
+                _ => pacer.no_vsync(),
+            }
+        }
+        let lead = if paced { self.refresh_ns / 2 } else { 0 };
+        let now_ns = pace_client::pacing_clock_ns();
+        let (newest, next) = self.frames.take_due(now_ns + lead);
+        if let Some(next) = next {
+            let wait = (next - lead - now_ns).max(0) as u64;
+            self.frames
+                .ctx
+                .request_repaint_after(Duration::from_nanos(wait));
+        }
         if let Some(picture) = newest {
             let size = picture.planes.size;
             // The size the picture stands for: the host's screen when it

@@ -1425,11 +1425,27 @@ lists) bound the wait, and what it only polls is seen within 100 ms. SDL's offsc
 drivers, which cannot sleep on events, wait on a condition variable the same posts ring.
 
 **Presenting.** A picture is presented the moment it is decoded, V-Sync off by default, and a
-picture that arrives while another waits replaces it. `--vsync` waits for the refresh. Nothing
-paces frames beyond that. On a Mac, pacing to a display link was measured in two ways (at most
-one new picture a refresh, and presenting only on the refresh) and both put pictures on the
-screen later and fewer of them, so neither was kept; the other platforms' ways are not
-yet measured.
+picture that arrives while another waits replaces it. `--vsync` waits for the refresh. On a
+Mac, pacing to a display link was measured in two ways (at most one new picture a refresh, and
+presenting only on the refresh) and both put pictures on the screen later and fewer of them,
+so neither was kept.
+
+**Present pacing (built).** Where the picture is shown on a known refresh (the phones always;
+the viewer with `--vsync`, the app's tabs with `PACE_VSYNC=1`) and the preset favors motion
+(Games, Smooth Motion, Balanced above 60 frames a second), each decoded picture is given a time
+by one pacer in `pace-client` (`pacing.rs`, `Pacer`, `PresentPacer` for the phones). It matches
+arrivals to an even clock, holds an early picture about twice their mean distance from it (so
+about nothing on a clean link, at most a frame and a half or 25 ms), puts each picture on the
+refresh after the last one's, never makes one wait more than two frames or 34 ms (the older one
+is dropped instead), and steps aside while pictures come faster than the refresh. Each platform
+hands the picture over with that time: the viewer and the app's tabs keep up to three decoded
+pictures and draw each half a refresh before its turn; Android releases it with a timestamp
+(`releaseOutputBuffer`, the refresh from Choreographer's frame timelines on Android 13 and
+later) and `eglPresentationTimeANDROID` for the sharp filter; iOS times the display layer's
+sample on the host's clock and the sharp filter's `present(atTime:)`, with the display link
+giving the refresh. Work and Sharp Text, and a window that does not wait for the refresh, show
+each picture at once. `PACE_SMOOTH_PRESENT=0` or `1` (on the phones, a launch argument) says so
+instead of the preset.
 
 ### Screens Inside the App
 

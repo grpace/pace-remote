@@ -569,7 +569,10 @@ filter there too.
 
 **Viewer options** for `pace open`: `--vsync` waits for the display's
 refresh (`PACE_VSYNC=1` for the app's window, which otherwise shows a
-picture as it arrives, as the viewer does), `--decoder` picks a video decoder, `--codec` asks for one codec, `--bitrate` asks for a lower cap, `--my-size` and `--privacy` ask for
+picture as it arrives, as the viewer does); with Games, Smooth Motion or
+Balanced above 60 frames a second it also paces pictures to the refresh,
+so a jittery link's frames land one to a refresh, as the phone apps always
+do, `--decoder` picks a video decoder, `--codec` asks for one codec, `--bitrate` asks for a lower cap, `--my-size` and `--privacy` ask for
 a screen your size and the privacy screen, `--scaler` picks the filter for
 a screen at another size, and `--no-audio`, `--no-clipboard` and
 `--no-gamepads` keep those to this device.

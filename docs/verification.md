@@ -1407,3 +1407,19 @@ Each ran on Linux only unless it says otherwise.
   NVIDIA driver was updated but not yet loaded says to restart. Seen in
   `pace-host doctor` on a Linux desktop with that mismatch; the Windows
   wording (same shim) and the message after a restart were not run.
+- **Present pacing (pictures given their turn on the refresh, for the
+  presets that favor motion):** the shared pacer, the viewer with
+  `--vsync` (Linux, SDL's offscreen driver at a load of 21 to 33) and the
+  iPhone app in the iPhone Air simulator (timed display-layer samples and
+  `present(atTime:)`) were run; neither rig could show the spacing get
+  more even, as the machine's load set it (docs/performance.md, "Present
+  Pacing"). Built only: the app's tabs with `PACE_VSYNC=1` (Linux), the
+  Android app (`scripts/build-android.sh lint`; Choreographer's frame
+  timelines and `releaseOutputBuffer` with a time never run, in the
+  emulator or on a phone), Windows and the Mac viewer and app (shared
+  Rust, not built there). To walk: a real phone on Wi-Fi at 60 and 120 Hz
+  with Games, `-PaceSmoothPresent NO` against `YES` (`--ez
+  PaceSmoothPresent` on Android), judged by eye on a scrolling page and
+  by the decode log's "between pictures"; a desktop with `--vsync` on a
+  real monitor; a variable-refresh display, where pacing should stay off
+  but is not detected.

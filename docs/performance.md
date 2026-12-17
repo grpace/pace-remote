@@ -692,6 +692,41 @@ a second and then sending nothing, in both builds: the host's, not the
 app's. Not measured: a real iPhone or iPad, ProMotion, and Instruments'
 GPU and Core Animation tracks ([verification](verification.md#a-real-iphone-or-ipad)).
 
+### Present Pacing
+
+Pictures paced to the refresh (docs/architecture.md, "Present pacing"),
+measured December 2026 on one Linux machine under a load average of 21 to
+33 from other work, software encoding and decoding, a 480x270 moving
+pattern at 60 frames a second, Games, the viewer with `--vsync` on SDL's
+offscreen driver (whose refresh SDL imitates with a timer), one 20 s run
+each, `PACE_SMOOTH_PRESENT=0` then `1`:
+
+| Path | Pacing | Capture to presented p50/p90/p99 (ms) | Between pictures shown p50/p90/p99 (ms) |
+|---|---|---|---|
+| `pace-relay` delay=20 jitter=8 | off | 49.1 / 61.2 / 84.6 | 15.1 / 31.4 / 51.0 |
+| `pace-relay` delay=20 jitter=8 | on | 55.1 / 71.1 / 88.2 | 15.6 / 29.4 / 51.6 |
+| Loopback | off | 19.0 / 31.0 / 54.2 | 15.0 / 32.2 / 48.5 |
+| Loopback | on | 27.7 / 43.5 / 59.4 | 15.4 / 29.8 / 59.0 |
+
+On this machine pacing added 6 to 9 ms and did not even out the pictures
+shown: the viewer itself presented only 50 to 57 a second, unevenly, so
+its own window, not the arrivals, set the spread, and "loopback" was not a
+clean link (arrivals off an even clock by about 5 ms from the load alone,
+which the pacer then held for). The pacer's decisions on their own, with
+a perfect 60 Hz display, from the arrival times this rig recorded: on the
+jittery path 892 of 983 pictures reached the screen without it and 958
+with it, the time between them at p90 falling from 33 to 17 ms, for 9 ms
+more delay on average; on a link with uniform ±8 ms jitter, 76% of
+pictures shown without it and 98% with it, every one a refresh apart at
+the p90, for 8 ms; with no jitter, nothing added. The iPhone app in the
+simulator (iPhone Air, 60 Hz, a guest session through `pace-relay`
+delay=20 jitter=8 to a Linux stand-in host encoding 1920x1080 in software
+at a load of 25 to 30) showed no drops and the same spacing either way
+(scheduled times between pictures p50 about 16 ms, p99 46 to 59 ms on,
+41 to 67 off), the host's own uneven frame rate setting both. Not
+measured: a real phone, Android, the app's tabs, a monitor whose refresh
+is not imitated ([verification](verification.md)).
+
 ## The App's Tabs
 
 <a id="the-apps-tabs"></a>A computer opened from the desktop app's Fleet

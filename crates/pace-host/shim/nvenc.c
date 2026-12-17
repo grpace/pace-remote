@@ -175,6 +175,9 @@ struct pace_nvenc {
     // Microseconds the last encode spent copying pixels in, and encoding.
     uint32_t upload_us, encode_us;
     uint32_t avg_qp; // the last frame's average quantizer
+    // Split-frame encode outcome for one-time Rust logging: 0 = not requested,
+    // 1 = NV_ENC_SPLIT_AUTO_FORCED_MODE active, -1 = driver refused, fell back.
+    int split_state;
 };
 
 #ifdef _WIN32
@@ -839,6 +842,14 @@ static int configure(struct pace_nvenc *e, int width, int height, int fps, int b
     e->config.rcParams.vbvBufferSize = bps / (uint32_t)fps;
     e->config.rcParams.vbvInitialDelay = e->config.rcParams.vbvBufferSize;
     e->config.rcParams.zeroReorderDelay = 1;
+    // Pin ultra-low-latency RC flags explicitly so driver preset defaults
+    // never add lookahead buffering, AQ pass latency, or oversized I-frames.
+    e->config.rcParams.enableLookahead = 0;
+    e->config.rcParams.lookaheadDepth = 0;
+    e->config.rcParams.enableAQ = 0;
+    e->config.rcParams.enableTemporalAQ = 0;
+    e->config.rcParams.strictGOPTarget = 0;
+    e->config.rcParams.lowDelayKeyFrameScale = 1;
     // The presets used here look at each frame at a quarter of its size
     // before coding it, to learn what it will cost. In 4:4:4 that reading
     // is wrong: on steady motion the quantizer drifts for seconds, frames
@@ -875,6 +886,8 @@ static int configure(struct pace_nvenc *e, int width, int height, int fps, int b
         h->sliceModeData = 0;
         h->chromaFormatIDC = chroma444 ? 3 : 1;
         h->pixelBitDepthMinus8 = 0;
+        // Never pad still frames with filler NALs under CBR.
+        h->enableFillerDataInsertion = 0;
         vui = &h->hevcVUIParameters;
     } else {
         NV_ENC_CONFIG_H264 *h = &e->config.encodeCodecConfig.h264Config;
@@ -883,6 +896,7 @@ static int configure(struct pace_nvenc *e, int width, int height, int fps, int b
         h->sliceMode = 0;
         h->sliceModeData = 0;
         h->chromaFormatIDC = 1;
+        h->enableFillerDataInsertion = 0;
         if (h264_baseline) {
             // What the profile leaves out, said outright.
             h->entropyCodingMode = NV_ENC_H264_ENTROPY_CODING_MODE_CAVLC;
@@ -969,6 +983,22 @@ static int configure(struct pace_nvenc *e, int width, int height, int fps, int b
     e->init.frameRateDen = 1;
     e->init.enablePTD = 1;
     e->init.encodeConfig = &e->config;
+    // On multi-NVENC GPUs (Ada/Blackwell), split-frame encoding spreads high
+    // pixel-rate HEVC/AV1 frames across hardware engines in parallel. Not
+    // applicable to H.264 (nvEncodeAPI.h). Fall back cleanly to auto mode if
+    // the driver refuses forced split encoding.
+    e->split_state = 0;
+    uint64_t pixel_rate = (uint64_t)width * (uint64_t)height * (uint64_t)fps;
+    if ((hevc || av1) && pixel_rate >= 1920ULL * 1080ULL * 120ULL) {
+        e->init.splitEncodeMode = NV_ENC_SPLIT_AUTO_FORCED_MODE;
+        st = e->fn.nvEncInitializeEncoder(e->enc, &e->init);
+        if (st == NV_ENC_SUCCESS) {
+            e->split_state = 1;
+            return 0;
+        }
+        e->init.splitEncodeMode = NV_ENC_SPLIT_AUTO_MODE;
+        e->split_state = -1;
+    }
     st = e->fn.nvEncInitializeEncoder(e->enc, &e->init);
     if (st != NV_ENC_SUCCESS) {
         set_err(err, errlen, "NVENC rejected %dx%d at %d fps (status %d: %s)", width, height, fps,
@@ -1592,3 +1622,6 @@ void pace_nvenc_timings(const struct pace_nvenc *e, uint32_t *upload_us, uint32_
     *upload_us = e->upload_us;
     *encode_us = e->encode_us;
 }
+
+// Split-frame encoding state: 1 active, -1 refused (fell back), 0 not requested.
+int pace_nvenc_split_state(const struct pace_nvenc *e) { return e->split_state; }

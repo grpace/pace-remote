@@ -365,21 +365,23 @@ int pace_va_caps(struct pace_va *v, int codec, struct pace_va_caps *out) {
     return -1;
 }
 
-// Maximum reconstructed surfaces kept in the DPB ring (up to 8 references + 1 current).
+// The most reconstructed pictures an encoder keeps: the one being made and
+// eight before it.
 #define PACE_VA_MAX_RECON 9
 
-// An encoder: its configuration, its surfaces (the picture to encode,
-// and `recon_count` reconstructed surfaces in a DPB ring for prediction
-// and reference-frame loss recovery), and the buffer coded frames come
+// An encoder: its configuration, its surfaces (the picture to encode, and
+// `recon_count` that take turns as the reconstructed picture; the caller
+// says which is written and which is predicted from, and so keeps earlier
+// ones to recover from a loss with), and the buffer coded frames come
 // back in.
 struct pace_va_enc {
     struct pace_va *v;
     VAConfigID config;
     VAContextID context;
     VASurfaceID input, recon[PACE_VA_MAX_RECON];
-    int recon_count; // 2..=PACE_VA_MAX_RECON
-    int surfaces;    // 1 + recon_count when allocated
-    int current;     // AV1 2-slot toggle
+    int recon_count; // 2 to PACE_VA_MAX_RECON
+    int surfaces;    // how many surfaces exist: 1 + recon_count, or none
+    int current;     // AV1: which of the first two the next frame is written to
     VABufferID coded;
     int width, height; // the coded size: what the surfaces are
     // 4:4:4 (HEVC Main 4:4:4): the surfaces are packed AYUV instead of
@@ -442,8 +444,9 @@ void pace_va_enc_close(struct pace_va_enc *e) {
 // already rounded up to whole blocks by the caller), with rate control
 // `rc_mode` (one VA_RC_* bit), `packed` (the VA_ENC_PACKED_HEADER_*
 // bits the caller will supply with each frame), and `recon_count`
-// reconstructed surfaces (2..=PACE_VA_MAX_RECON; falls back to 2 if the
-// driver refuses a larger DPB pool).
+// reconstructed surfaces (2 to PACE_VA_MAX_RECON; 2, as before there was
+// a choice, when the driver will not make that many:
+// pace_va_enc_recon_count says how many there are).
 struct pace_va_enc *pace_va_enc_open(struct pace_va *v, const struct pace_va_caps *caps,
                                        int width, int height, uint32_t rc_mode, uint32_t packed,
                                        int recon_count, char *err, size_t errlen) {
@@ -848,8 +851,9 @@ struct pace_va_rate {
     uint32_t hrd_buffer_bits, hrd_initial_bits;
     uint32_t window_ms;
     uint32_t cbr; // constant bitrate, else variable up to bits_per_second
-    // Speed/quality trade-off (VAEncMiscParameterTypeQualityLevel): 0 leaves
-    // the driver default; 1 is highest quality; quality_range is fastest.
+    // Speed against quality (VAEncMiscParameterTypeQualityLevel): 0 leaves
+    // the driver's own; 1 is the best picture, the driver's quality range
+    // (pace_va_caps) the fastest.
     uint32_t quality_level;
 };
 
@@ -911,8 +915,8 @@ static void rate_buffers(struct pace_va_enc *e, const struct pace_va_rate *r, VA
     fr.framerate = r->fps;
     ids[(*n)++] = misc(e, VAEncMiscParameterTypeFrameRate, &fr, sizeof fr, failed);
 
-    // Quality level is optional: if a driver refuses the buffer, keep encoding
-    // with the driver default instead of failing the frame.
+    // A driver that refuses the buffer goes on at its own level: the frame
+    // does not fail for it, and it is not asked again.
     if (r->quality_level > 0 && !e->quality_refused) {
         VAEncMiscParameterBufferQualityLevel ql = {0};
         ql.quality_level = r->quality_level;
@@ -1024,19 +1028,16 @@ struct pace_va_h264 {
     // This frame.
     uint8_t idr;
     uint16_t frame_num, idr_pic_id;
-    int32_t poc; // of this picture
-    // DPB references, newest/predicted first (`dpb_slots[0]` is RefPicList0[0]).
-    int32_t dpb_pocs[8];
-    uint16_t dpb_frame_nums[8];
-    uint8_t dpb_slots[8];
-    uint8_t dst_slot;
-    uint8_t dpb_count;
-    uint8_t _pad0;
-    uint8_t _pad1;
+    int32_t poc;         // of this picture
+    int32_t ref_poc;     // and of the one a P frame predicts from
+    uint16_t ref_frame_num;
+    // Which reconstructed surface this picture is written to, and which
+    // holds the one it predicts from.
+    uint8_t dst_slot, ref_slot;
 };
 
 // Encodes the input surface as one H.264 frame: an IDR picture when
-// `f->idr`, else a P picture predicted from `dpb_slots[0]`. `seq`
+// `f->idr`, else a P picture predicted from the one in `ref_slot`. `seq`
 // (SPS and PPS) and `slice` (the slice header) are the packed headers,
 // each NULL when the driver writes that header itself. `rate` is given
 // when rate control starts or changes, else NULL.
@@ -1046,7 +1047,8 @@ int pace_va_encode_h264(struct pace_va_enc *e, const struct pace_va_h264 *f,
                          size_t *out_len, uint32_t *status, char *err, size_t errlen) {
     VABufferID ids[20];
     int n = 0, failed = 0;
-    VASurfaceID recon = e->recon[f->dst_slot < (uint8_t)e->recon_count ? f->dst_slot : 0];
+    VASurfaceID recon = e->recon[f->dst_slot < e->recon_count ? f->dst_slot : 0];
+    VASurfaceID ref = e->recon[f->ref_slot < e->recon_count ? f->ref_slot : 0];
 
     if (f->idr) {
         VAEncSequenceParameterBufferH264 sps = {0};
@@ -1066,8 +1068,6 @@ int pace_va_encode_h264(struct pace_va_enc *e, const struct pace_va_h264 *f,
         sps.seq_fields.bits.log2_max_frame_num_minus4 = f->log2_max_frame_num_minus4;
         sps.seq_fields.bits.pic_order_cnt_type = 0;
         sps.seq_fields.bits.log2_max_pic_order_cnt_lsb_minus4 = f->log2_max_poc_lsb_minus4;
-        // gaps_in_frame_num_value_allowed_flag is not exposed in libva's
-        // VAEncSequenceParameterBufferH264; it is carried in the packed SPS.
         sps.frame_cropping_flag = f->cropping;
         sps.frame_crop_right_offset = f->crop_right;
         sps.frame_crop_bottom_offset = f->crop_bottom;
@@ -1091,17 +1091,14 @@ int pace_va_encode_h264(struct pace_va_enc *e, const struct pace_va_h264 *f,
         pic.ReferenceFrames[i].picture_id = VA_INVALID_SURFACE;
         pic.ReferenceFrames[i].flags = VA_PICTURE_H264_INVALID;
     }
+    // The one picture this one predicts from, as before: the others the
+    // caller keeps are its own affair, named in the headers it packs.
     if (!f->idr) {
-        int count = f->dpb_count < 8 ? (int)f->dpb_count : 8;
-        for (int i = 0; i < count; i++) {
-            uint8_t slot = f->dpb_slots[i];
-            if (slot >= (uint8_t)e->recon_count) continue;
-            pic.ReferenceFrames[i].picture_id = e->recon[slot];
-            pic.ReferenceFrames[i].frame_idx = f->dpb_frame_nums[i];
-            pic.ReferenceFrames[i].flags = VA_PICTURE_H264_SHORT_TERM_REFERENCE;
-            pic.ReferenceFrames[i].TopFieldOrderCnt = f->dpb_pocs[i];
-            pic.ReferenceFrames[i].BottomFieldOrderCnt = f->dpb_pocs[i];
-        }
+        pic.ReferenceFrames[0].picture_id = ref;
+        pic.ReferenceFrames[0].frame_idx = f->ref_frame_num;
+        pic.ReferenceFrames[0].flags = VA_PICTURE_H264_SHORT_TERM_REFERENCE;
+        pic.ReferenceFrames[0].TopFieldOrderCnt = f->ref_poc;
+        pic.ReferenceFrames[0].BottomFieldOrderCnt = f->ref_poc;
     }
     pic.coded_buf = e->coded;
     pic.frame_num = f->frame_num;
@@ -1129,7 +1126,7 @@ int pace_va_encode_h264(struct pace_va_enc *e, const struct pace_va_h264 *f,
         sl.RefPicList1[i].picture_id = VA_INVALID_SURFACE;
         sl.RefPicList1[i].flags = VA_PICTURE_H264_INVALID;
     }
-    if (!f->idr && f->dpb_count > 0) sl.RefPicList0[0] = pic.ReferenceFrames[0];
+    if (!f->idr) sl.RefPicList0[0] = pic.ReferenceFrames[0];
     ids[n++] = param(e, VAEncSliceParameterBufferType, sizeof sl, &sl, &failed);
 
     return run(e, ids, n, failed, out, out_len, status, err, errlen);
@@ -1150,15 +1147,10 @@ struct pace_va_hevc {
     uint8_t max_merge_cand;
     // This frame.
     uint8_t idr;
-    int32_t poc;
+    int32_t poc, ref_poc;
     uint32_t ctus; // coding tree blocks in the picture, all in one slice
-    // DPB references, predicted first (`dpb_slots[0]` is RPS_ST_CURR_BEFORE).
-    int32_t dpb_pocs[8];
-    uint8_t dpb_slots[8];
-    uint8_t dst_slot;
-    uint8_t dpb_count;
-    uint8_t _pad0;
-    uint8_t _pad1;
+    // As in pace_va_h264.
+    uint8_t dst_slot, ref_slot, unused[2];
 };
 
 int pace_va_encode_hevc(struct pace_va_enc *e, const struct pace_va_hevc *f,
@@ -1167,7 +1159,8 @@ int pace_va_encode_hevc(struct pace_va_enc *e, const struct pace_va_hevc *f,
                          size_t *out_len, uint32_t *status, char *err, size_t errlen) {
     VABufferID ids[20];
     int n = 0, failed = 0;
-    VASurfaceID recon = e->recon[f->dst_slot < (uint8_t)e->recon_count ? f->dst_slot : 0];
+    VASurfaceID recon = e->recon[f->dst_slot < e->recon_count ? f->dst_slot : 0];
+    VASurfaceID ref = e->recon[f->ref_slot < e->recon_count ? f->ref_slot : 0];
 
     if (f->idr) {
         VAEncSequenceParameterBufferHEVC sps = {0};
@@ -1212,16 +1205,9 @@ int pace_va_encode_hevc(struct pace_va_enc *e, const struct pace_va_hevc *f,
         pic.reference_frames[i].flags = VA_PICTURE_HEVC_INVALID;
     }
     if (!f->idr) {
-        int count = f->dpb_count < 8 ? (int)f->dpb_count : 8;
-        for (int i = 0; i < count; i++) {
-            uint8_t slot = f->dpb_slots[i];
-            if (slot >= (uint8_t)e->recon_count) continue;
-            pic.reference_frames[i].picture_id = e->recon[slot];
-            pic.reference_frames[i].pic_order_cnt = f->dpb_pocs[i];
-            // Slot 0 is predicted by this picture; older kept slots stay in
-            // the DPB unused by this picture (flags = 0 per va.h).
-            pic.reference_frames[i].flags = i == 0 ? VA_PICTURE_HEVC_RPS_ST_CURR_BEFORE : 0;
-        }
+        pic.reference_frames[0].picture_id = ref;
+        pic.reference_frames[0].pic_order_cnt = f->ref_poc;
+        pic.reference_frames[0].flags = VA_PICTURE_HEVC_RPS_ST_CURR_BEFORE;
     }
     pic.coded_buf = e->coded;
     pic.collocated_ref_pic_index = (f->temporal_mvp && !f->idr) ? 0 : 0xff;
@@ -1249,7 +1235,7 @@ int pace_va_encode_hevc(struct pace_va_enc *e, const struct pace_va_hevc *f,
         sl.ref_pic_list1[i].picture_id = VA_INVALID_SURFACE;
         sl.ref_pic_list1[i].flags = VA_PICTURE_HEVC_INVALID;
     }
-    if (!f->idr && f->dpb_count > 0) sl.ref_pic_list0[0] = pic.reference_frames[0];
+    if (!f->idr) sl.ref_pic_list0[0] = pic.reference_frames[0];
     sl.max_num_merge_cand = f->max_merge_cand;
     sl.slice_fields.bits.last_slice_of_pic_flag = 1;
     sl.slice_fields.bits.slice_temporal_mvp_enabled_flag = f->temporal_mvp && !f->idr;
@@ -1348,6 +1334,6 @@ int pace_va_encode_av1(struct pace_va_enc *e, const struct pace_va_av1 *f,
 // fails the build here or there instead of scrambling a stream.
 _Static_assert(sizeof(struct pace_va_caps) == 56, "pace_va_caps changed: update vaapi.rs");
 _Static_assert(sizeof(struct pace_va_rate) == 28, "pace_va_rate changed: update vaapi.rs");
-_Static_assert(sizeof(struct pace_va_h264) == 92, "pace_va_h264 changed: update vaapi.rs");
-_Static_assert(sizeof(struct pace_va_hevc) == 76, "pace_va_hevc changed: update vaapi.rs");
+_Static_assert(sizeof(struct pace_va_h264) == 40, "pace_va_h264 changed: update vaapi.rs");
+_Static_assert(sizeof(struct pace_va_hevc) == 40, "pace_va_hevc changed: update vaapi.rs");
 _Static_assert(sizeof(struct pace_va_av1) == 40, "pace_va_av1 changed: update vaapi.rs");

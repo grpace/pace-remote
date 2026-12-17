@@ -127,8 +127,9 @@ pub struct H264 {
     pub profile_idc: u8,
     pub level_idc: u8,
     pub pic_init_qp: u8,
-    /// Reference frames kept in the DPB (1..=8). When > 1, gaps in
-    /// `frame_num` are allowed for reference-frame loss recovery.
+    /// How many reference frames a decoder keeps, 1 to 8. With more than
+    /// one, a frame may skip frame numbers (`slice_header`), which the
+    /// SPS then says is allowed.
     pub max_ref_frames: u8,
 }
 
@@ -162,28 +163,50 @@ impl H264 {
         self.profile_idc == 100
     }
 
+    /// Table A-1: a level, the macroblocks of the largest frame it takes,
+    /// macroblocks a second, and the macroblocks its decoded picture buffer
+    /// holds.
+    const LEVELS: [(u8, u32, u64, u32); 11] = [
+        (30, 1_620, 40_500, 8_100),
+        (31, 3_600, 108_000, 18_000),
+        (32, 5_120, 216_000, 20_480),
+        (40, 8_192, 245_760, 32_768),
+        (42, 8_704, 522_240, 34_816),
+        (50, 22_080, 589_824, 110_400),
+        (51, 36_864, 983_040, 184_320),
+        (52, 36_864, 2_073_600, 184_320),
+        (60, 139_264, 4_177_920, 696_320),
+        (61, 139_264, 8_355_840, 696_320),
+        (62, 139_264, 16_711_680, 696_320),
+    ];
+
     /// The level a picture size and frame rate need (table A-1), by
     /// macroblocks a second and macroblocks a frame.
     pub fn level_for(width: u32, height: u32, fps: u32) -> u8 {
-        let mbs = width.div_ceil(16) * height.div_ceil(16);
+        Self::level_holding(width, height, fps, 1).0
+    }
+
+    /// The level for a stream that keeps `refs` reference frames, and how
+    /// many it then keeps: the smallest level that takes the picture and
+    /// whose decoded picture buffer holds the frames, as the NVENC shim
+    /// chooses (`h264_level`), and for its reason: a decoder that sizes
+    /// its buffer by the level would let go of the frame a recovery frame
+    /// refers back to. No level above 5.2 is taken for room alone; where
+    /// the highest tried holds fewer frames, that many are kept.
+    pub fn level_holding(width: u32, height: u32, fps: u32, refs: u8) -> (u8, u8) {
+        let mbs = (width.div_ceil(16) * height.div_ceil(16)).max(1);
         let rate = mbs as u64 * fps.max(1) as u64;
-        const LEVELS: [(u8, u32, u64); 11] = [
-            (30, 1_620, 40_500),
-            (31, 3_600, 108_000),
-            (32, 5_120, 216_000),
-            (40, 8_192, 245_760),
-            (42, 8_704, 522_240),
-            (50, 22_080, 589_824),
-            (51, 36_864, 983_040),
-            (52, 36_864, 2_073_600),
-            (60, 139_264, 4_177_920),
-            (61, 139_264, 8_355_840),
-            (62, 139_264, 16_711_680),
-        ];
-        LEVELS
+        let holds = |level: &(u8, u32, u64, u32)| (level.3 / mbs).clamp(1, 16) as u8;
+        let last = Self::LEVELS.len() - 1;
+        let first = Self::LEVELS
             .iter()
-            .find(|(_, frame, second)| mbs <= *frame && rate <= *second)
-            .map_or(62, |l| l.0)
+            .position(|(_, frame, second, _)| mbs <= *frame && rate <= *second)
+            .unwrap_or(last);
+        // 5.2 is the eighth of the table.
+        let tried = &Self::LEVELS[first..=first.max(7)];
+        let refs = refs.clamp(1, holds(&tried[tried.len() - 1]));
+        let level = tried.iter().find(|level| holds(level) >= refs);
+        (level.map_or(Self::LEVELS[last].0, |level| level.0), refs)
     }
 
     /// SPS and PPS, each behind a four-byte start code. Returns the length
@@ -275,10 +298,13 @@ impl H264 {
     }
 
     /// The header of a picture's one slice: an IDR picture's, or a P
-    /// picture's that predicts from `ref_frame_num` (emitting an explicit
-    /// `ref_pic_list_modification` when recovering past dropped frames).
-    /// Returns its length in bits; the driver puts the coded picture
-    /// straight after.
+    /// picture's that predicts from the frame numbered `ref_frame_num`.
+    /// That is the frame before it, which a decoder puts first in its list
+    /// unasked, except in a recovery frame, which refers back past frames
+    /// a viewer lost and says so (`ref_pic_list_modification`); the
+    /// decoder takes the numbers between as frames it never had. Returns
+    /// its length in bits; the driver puts the coded picture straight
+    /// after.
     pub fn slice_header(
         &self,
         out: &mut Vec<u8>,
@@ -304,7 +330,8 @@ impl H264 {
         );
         if !idr {
             b.flag(false); // num_ref_idx_active_override_flag
-            // Explicit L0 modification when referring past dropped frames.
+            // How many frame numbers back the reference is: more than one
+            // puts it first in the list by name.
             let diff = ref_frame_num.map(|r| cur_fn.wrapping_sub(r & mask) & mask);
             if let Some(d) = diff
                 && d > 1
@@ -361,11 +388,26 @@ pub struct Hevc {
     /// 4:4:4 under the Main 4:4:4 profile (format range extensions),
     /// instead of 4:2:0 under Main.
     pub chroma444: bool,
-    /// Reference frames kept in the DPB (1..=8).
+    /// How many reference pictures a decoder keeps, 1 to 8: each slice
+    /// header names them (`slice_header`).
     pub max_ref_frames: u8,
 }
 
 pub const HEVC_LOG2_MAX_POC_LSB: u32 = 8;
+
+/// Table A.8: `general_level_idc`, the luma samples of the largest picture
+/// the level takes, and luma samples a second.
+const HEVC_LEVELS: [(u8, u64, u64); 9] = [
+    (90, 552_960, 16_588_800),
+    (93, 983_040, 33_177_600),
+    (120, 2_228_224, 66_846_720),
+    (123, 2_228_224, 133_693_440),
+    (150, 8_912_896, 267_386_880),
+    (153, 8_912_896, 534_773_760),
+    (156, 8_912_896, 1_069_547_520),
+    (180, 35_651_584, 1_069_547_520),
+    (183, 35_651_584, 2_139_095_040),
+];
 /// Merge candidates a slice may use.
 pub const HEVC_MERGE_CANDIDATES: u32 = 5;
 
@@ -392,21 +434,33 @@ impl Hevc {
     pub fn level_for(width: u32, height: u32, fps: u32) -> u8 {
         let samples = width as u64 * height as u64;
         let rate = samples * fps.max(1) as u64;
-        const LEVELS: [(u8, u64, u64); 9] = [
-            (90, 552_960, 16_588_800),
-            (93, 983_040, 33_177_600),
-            (120, 2_228_224, 66_846_720),
-            (123, 2_228_224, 133_693_440),
-            (150, 8_912_896, 267_386_880),
-            (153, 8_912_896, 534_773_760),
-            (156, 8_912_896, 1_069_547_520),
-            (180, 35_651_584, 1_069_547_520),
-            (183, 35_651_584, 2_139_095_040),
-        ];
-        LEVELS
+        HEVC_LEVELS
             .iter()
             .find(|(_, picture, second)| samples <= *picture && rate <= *second)
             .map_or(186, |l| l.0)
+    }
+
+    /// The most reference pictures a stream of this size and level may
+    /// keep: one fewer than the decoded picture buffer its level gives a
+    /// picture that large (A.4.2, MaxDpbSize), which is 6 pictures for one
+    /// near the level's largest and up to 16 for a quarter of it.
+    pub fn most_refs(&self) -> u8 {
+        let largest = HEVC_LEVELS
+            .iter()
+            .find(|level| level.0 == self.level_idc)
+            .map_or(35_651_584, |level| level.1);
+        let (w, h) = self.coded();
+        let size = w as u64 * h as u64;
+        let buffer = if size <= largest / 4 {
+            16
+        } else if size <= largest / 2 {
+            12
+        } else if size <= largest / 4 * 3 {
+            8
+        } else {
+            6
+        };
+        buffer - 1
     }
 
     fn profile_tier_level(&self, b: &mut Bits) {
@@ -579,9 +633,11 @@ impl Hevc {
     }
 
     /// The header of a picture's one slice segment: an IDR picture's, or a
-    /// P picture's that predicts from `dpb_pocs[0]` and keeps `dpb_pocs[1..]`
-    /// alive in the decoder's DPB (descending POC order) for future loss
-    /// recovery. Returns its length in bits, which ends on a byte.
+    /// P picture's that predicts from the picture numbered `dpb_pocs[0]`
+    /// and has the decoder keep the others (newest first), which a later
+    /// recovery frame may refer back to; a decoder lets go of every picture
+    /// the header leaves out. Returns its length in bits, which ends on a
+    /// byte, as HEVC's does.
     pub fn slice_header(&self, out: &mut Vec<u8>, idr: bool, poc: u32, dpb_pocs: &[u32]) -> u32 {
         let mut b = Bits::default();
         b.flag(true); // first_slice_segment_in_pic_flag
@@ -946,5 +1002,46 @@ mod tests {
         let multi_bits = hevc.slice_header(&mut multi, false, 6, &[3, 2, 1]);
         assert!(multi_bits > one_bits, "one={one_bits}, multi={multi_bits}");
         assert_eq!(multi_bits % 8, 0, "HEVC slice headers are byte-aligned");
+    }
+
+    /// A stream that keeps frames to recover with says a level whose
+    /// decoded picture buffer holds them (H.264 raises it, as NVENC's
+    /// does), or keeps as many as its level holds: a decoder may size its
+    /// buffer by the level, and would then let go of the frame a recovery
+    /// frame refers back to.
+    #[test]
+    fn kept_reference_frames_fit_the_level() {
+        assert_eq!(H264::level_for(1920, 1080, 60), 42);
+        assert_eq!(H264::level_holding(1920, 1080, 60, 8), (50, 8));
+        assert_eq!(H264::level_holding(2560, 1440, 60, 8), (51, 8));
+        // 5.2 holds five frames of 3840 by 2160, and nothing above it is
+        // taken for room alone.
+        assert_eq!(H264::level_holding(3840, 2160, 60, 8), (52, 5));
+        let hevc = |width, height, fps| Hevc {
+            width,
+            height,
+            level_idc: Hevc::level_for(width, height, fps),
+            log2_min_cb: 3,
+            log2_ctb: 5,
+            log2_min_tb: 2,
+            log2_max_tb: 5,
+            max_th_depth_inter: 2,
+            max_th_depth_intra: 2,
+            amp: true,
+            sao: false,
+            temporal_mvp: false,
+            strong_intra_smoothing: false,
+            sign_data_hiding: false,
+            transform_skip: false,
+            cu_qp_delta: true,
+            pic_init_qp: 26,
+            chroma444: false,
+            max_ref_frames: 1,
+        };
+        // Level 4.1 gives 1920 by 1080 a buffer of six pictures; 5 gives
+        // 2560 by 1440 twelve.
+        assert_eq!(hevc(1920, 1080, 60).most_refs(), 5);
+        assert_eq!(hevc(2560, 1440, 60).most_refs(), 11);
+        assert_eq!(hevc(3840, 2160, 60).most_refs(), 5);
     }
 }

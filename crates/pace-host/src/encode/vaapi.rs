@@ -135,13 +135,10 @@ struct RawH264 {
     frame_num: u16,
     idr_pic_id: u16,
     poc: i32,
-    dpb_pocs: [i32; 8],
-    dpb_frame_nums: [u16; 8],
-    dpb_slots: [u8; 8],
+    ref_poc: i32,
+    ref_frame_num: u16,
     dst_slot: u8,
-    dpb_count: u8,
-    _pad0: u8,
-    _pad1: u8,
+    ref_slot: u8,
 }
 
 /// `struct pace_va_hevc`.
@@ -168,13 +165,11 @@ struct RawHevc {
     max_merge_cand: u8,
     idr: u8,
     poc: i32,
+    ref_poc: i32,
     ctus: u32,
-    dpb_pocs: [i32; 8],
-    dpb_slots: [u8; 8],
     dst_slot: u8,
-    dpb_count: u8,
-    _pad0: u8,
-    _pad1: u8,
+    ref_slot: u8,
+    unused: [u8; 2],
 }
 
 // The shim states the same sizes (shim/vaapi.c): a field added on one
@@ -182,8 +177,8 @@ struct RawHevc {
 const _: () = {
     assert!(size_of::<RawCaps>() == 56);
     assert!(size_of::<RawRate>() == 28);
-    assert!(size_of::<RawH264>() == 92);
-    assert!(size_of::<RawHevc>() == 76);
+    assert!(size_of::<RawH264>() == 40);
+    assert!(size_of::<RawHevc>() == 40);
 };
 
 unsafe extern "C" {
@@ -715,32 +710,76 @@ fn hevc_stream(caps: &RawCaps, width: u32, height: u32, fps: u32) -> Result<Hevc
     })
 }
 
-/// Maps `PresetChoice` into VA-API's `quality_level` (1 = highest quality,
-/// `quality_range` = fastest; 0 = driver default when `quality_range <= 1`).
+/// The driver's quality level for a preset (`VAEncMiscParameterTypeQualityLevel`):
+/// 1 is its best picture and `quality_range` its fastest. 0, which leaves
+/// the driver at its own, where it has no range, and for `Auto`: that is
+/// how it has always run, and no AMD or Intel GPU was at hand to measure
+/// another on.
 fn quality_level_for(preset: super::PresetChoice, quality_range: u32) -> u32 {
     if quality_range <= 1 {
         return 0;
     }
     match preset {
-        super::PresetChoice::Auto | super::PresetChoice::P1 => quality_range,
-        super::PresetChoice::P2 => quality_range.div_ceil(2).max(1),
+        super::PresetChoice::Auto => 0,
+        super::PresetChoice::P1 => quality_range,
+        super::PresetChoice::P2 => quality_range.div_ceil(2),
         super::PresetChoice::P3 => 1,
     }
 }
 
-/// One reconstructed picture kept in the VA-API DPB ring.
+/// The most reference frames kept to recover from a loss with: an eighth
+/// of a second at 60 frames a second.
+const MOST_REFS: u8 = 8;
+
+/// A reconstructed picture kept to predict from: the surface it is in,
+/// the encoder's token for it, and its number since the keyframe, which
+/// gives its `frame_num` and picture order count.
 #[derive(Clone, Copy)]
-struct RefSlot {
+struct Kept {
     slot: u8,
     token: u64,
-    frame_num: u16,
-    poc: i32,
+    number: u32,
+}
+
+/// One frame as the driver made it: the shim's buffer, which holds until
+/// the next frame is asked for.
+struct Made {
+    out: *const u8,
+    out_len: usize,
+    status: u32,
+    idr: bool,
+    token: u64,
+    recovers_from: Option<u64>,
 }
 
 enum Stream {
     H264(H264),
     Hevc(Hevc),
     Av1(Av1),
+}
+
+impl Stream {
+    /// How many reference frames its headers say a decoder keeps.
+    fn max_refs(&self) -> u8 {
+        match self {
+            Self::H264(s) => s.max_ref_frames,
+            Self::Hevc(s) => s.max_ref_frames,
+            Self::Av1(_) => 1,
+        }
+    }
+
+    /// Back to one reference frame, the frame before, and the level a
+    /// stream of one needs: what every VA-API stream was.
+    fn keep_one(&mut self, fps: u32) {
+        match self {
+            Self::H264(s) => {
+                s.max_ref_frames = 1;
+                s.level_idc = H264::level_for(s.width, s.height, fps);
+            }
+            Self::Hevc(s) => s.max_ref_frames = 1,
+            Self::Av1(_) => {}
+        }
+    }
 }
 
 /// Converts `rect` of BGRX `pixels` to packed AYUV and writes it into the
@@ -834,15 +873,20 @@ pub struct Vaapi {
     /// The headers the driver takes from this program.
     packed: u32,
     cbr: bool,
-    /// Configured VA-API speed/quality level (`VAEncMiscParameterTypeQualityLevel`).
+    /// The driver's speed against quality (`quality_level_for`); 0 leaves
+    /// it at its own.
     quality_level: u32,
-    /// Reconstructed surfaces allocated (`2..=9`) and kept DPB references
-    /// (`recon_count - 1`), newest first.
+    /// Reconstructed surfaces, 2 to 9, and how many frames are kept to
+    /// predict from: 1, the frame before, as every VA-API stream was; or
+    /// up to `MOST_REFS`, so that a frame can refer back past ones a
+    /// viewer lost (`recover`).
     recon_count: u8,
-    max_refs: usize,
-    dpb: VecDeque<RefSlot>,
+    max_refs: u8,
+    /// The kept frames, newest first: what a decoder still holds.
+    kept: VecDeque<Kept>,
     next_token: u64,
-    /// Earliest lost token asked to recover from on the next frame.
+    /// The first of the frames a viewer lost, when the next frame is to
+    /// skip them.
     recovering: Option<u64>,
     /// The picture as written, at the source's size when the video
     /// processor scales it. `None` for 4:4:4, which is written straight
@@ -957,21 +1001,22 @@ impl Vaapi {
                 Codec::Av1 => PACKED_SEQUENCE | PACKED_PICTURE,
                 _ => PACKED_SEQUENCE | PACKED_SLICE,
             };
-        // Keep up to 8 reference frames for reference-frame loss recovery when
-        // the driver supports >= 2 references and takes our packed H.264/HEVC
-        // headers (Intel iHD and modern Mesa). Falls back to 1 ref (2 surfaces)
-        // automatically otherwise.
-        let want_refs = match config.format.codec {
-            Codec::H264 | Codec::Hevc
-                if packed == (PACKED_SEQUENCE | PACKED_SLICE) && caps.max_ref_frames >= 2 =>
-            {
-                caps.max_ref_frames.min(8) as usize
-            }
-            _ => 1,
-        };
+        // Frames kept to recover from a loss without a keyframe, where
+        // the driver takes this program's headers, which is where they
+        // are named, and says it predicts from more than one frame: one
+        // that manages its references itself predicts from the frame
+        // before whatever it is told.
+        let several = matches!(config.format.codec, Codec::H264 | Codec::Hevc)
+            && packed == (PACKED_SEQUENCE | PACKED_SLICE)
+            && caps.max_ref_frames >= 2;
         let quality_level = quality_level_for(config.preset, caps.quality_range);
         let (mut stream, coded) = match config.format.codec {
             Codec::H264 => {
+                let (level_idc, max_ref_frames) = if several {
+                    H264::level_holding(width, height, fps, MOST_REFS)
+                } else {
+                    (H264::level_for(width, height, fps), 1)
+                };
                 let h264 = H264 {
                     width,
                     height,
@@ -985,9 +1030,9 @@ impl Vaapi {
                         PROFILE_H264_MAIN => 77,
                         _ => 66,
                     },
-                    level_idc: H264::level_for(width, height, fps),
+                    level_idc,
                     pic_init_qp: 26,
-                    max_ref_frames: want_refs as u8,
+                    max_ref_frames,
                 };
                 let coded = (h264.width_in_mbs() * 16, h264.height_in_mbs() * 16);
                 (Stream::H264(h264), coded)
@@ -995,7 +1040,9 @@ impl Vaapi {
             Codec::Hevc => {
                 let mut hevc =
                     hevc_stream(&caps, width, height, fps).map_err(anyhow::Error::msg)?;
-                hevc.max_ref_frames = want_refs as u8;
+                if several {
+                    hevc.max_ref_frames = hevc.most_refs().min(MOST_REFS);
+                }
                 let coded = hevc.coded();
                 (Stream::Hevc(hevc), coded)
             }
@@ -1029,7 +1076,7 @@ impl Vaapi {
                 coded.1 as c_int,
                 rc_mode,
                 packed,
-                (want_refs + 1) as c_int,
+                stream.max_refs() as c_int + 1,
                 err.as_mut_ptr(),
                 ERR_LEN,
             )
@@ -1040,26 +1087,19 @@ impl Vaapi {
         let enc = Enc(raw);
         // SAFETY: `enc.0` is live.
         let recon_count = (unsafe { pace_va_enc_recon_count(enc.0) }).clamp(2, 9) as u8;
-        let max_refs = (recon_count as usize - 1).min(want_refs).max(1);
-        // Keep SPS/VPS max_ref_frames matching the allocated surface pool if
-        // the driver fell back to 2 surfaces.
-        match &mut stream {
-            Stream::H264(s) => s.max_ref_frames = max_refs as u8,
-            Stream::Hevc(s) => s.max_ref_frames = max_refs as u8,
-            Stream::Av1(_) => {}
-        }
-        if max_refs < want_refs {
+        let wanted = stream.max_refs();
+        if recon_count <= wanted {
             tracing::warn!(
-                "VA-API driver refused {want_refs}-frame reference pool, fell back to {max_refs} ref frame(s)"
+                "VA-API: the driver would not make the surfaces for {wanted} reference frames: one is kept, as before, and a loss is answered with a keyframe"
             );
+            stream.keep_one(fps);
         }
-        if quality_level > 0 {
-            tracing::info!(
-                "VA-API: quality level {quality_level}/{} for {} ({max_refs} ref frames)",
-                caps.quality_range,
-                config.format
-            );
-        }
+        let max_refs = stream.max_refs();
+        tracing::debug!(
+            "VA-API: {} with {max_refs} reference frame(s) kept, quality level {quality_level} of {}",
+            config.format,
+            caps.quality_range
+        );
         let scaling = match config.scaled_from() {
             None => Scaling::None,
             // Scaled as it is converted (`pull`).
@@ -1115,7 +1155,7 @@ impl Vaapi {
             quality_level,
             recon_count,
             max_refs,
-            dpb: VecDeque::with_capacity(max_refs + 1),
+            kept: VecDeque::with_capacity(usize::from(max_refs) + 1),
             next_token: 0,
             recovering: None,
             picture,
@@ -1381,26 +1421,82 @@ impl Vaapi {
             }
             *due = false;
         }
-        let mut idr = force_key || self.since_key.is_none();
+        let made = match self.make(force_key) {
+            // With frames kept to recover with, the driver is shown a
+            // higher level and a reference from further back than it ever
+            // was with one: a driver that refuses is asked again as it
+            // was before, from a keyframe, for the rest of the session.
+            Err(e) if self.max_refs > 1 => {
+                tracing::warn!(
+                    "VA-API: the driver refused a frame of a stream that keeps {} reference frames ({e:#}): one is kept, as before, and a loss is answered with a keyframe",
+                    self.max_refs
+                );
+                self.stream.keep_one(self.config.fps.max(1));
+                self.max_refs = 1;
+                self.since_key = None;
+                self.make(true)?
+            }
+            made => made?,
+        };
+        // SAFETY: on success the shim returns a buffer it owns, valid until
+        // the next encode call, which the `&mut self` borrow rules out for
+        // the lifetime of this slice.
+        let data = unsafe { std::slice::from_raw_parts(made.out, made.out_len) };
+        // A driver that writes its own headers may leave them off a later
+        // keyframe.
+        let data = self.sets.ensure(self.config.format.codec, data, made.idr);
+        self.encode_us = started.elapsed().as_micros() as u32;
+        // Drivers that report the picture's average quantizer put it in
+        // the status; the others leave it zero.
+        let qp = made.status & STATUS_AVERAGE_QP;
+        Ok(Encoded {
+            data,
+            keyframe: made.idr,
+            qp: (qp != 0).then(|| super::common_qp(self.config.format.codec, qp as i32)),
+            token: made.token,
+            recovers_from: made.recovers_from,
+        })
+    }
+
+    /// Has the driver make the next frame: a keyframe when asked or when
+    /// nothing is kept to predict from, else a P frame predicted from the
+    /// newest kept frame, which after `recover` is the newest from before
+    /// the loss.
+    fn make(&mut self, force_key: bool) -> anyhow::Result<Made> {
+        let mut number = match self.since_key {
+            Some(last) if !force_key => last + 1,
+            _ => 0,
+        };
         let mut recovers_from = None;
-        if idr {
-            self.dpb.clear();
-            self.recovering = None;
-        } else if let Some(from) = self.recovering.take() {
-            self.dpb.retain(|r| r.token < from);
-            if self.dpb.is_empty() {
-                idr = true;
-            } else {
-                recovers_from = Some(from);
+        // (AV1 keeps the frame before in the shim, as it always has.)
+        if number != 0 && !matches!(self.stream, Stream::Av1(_)) {
+            // What a decoder still holds: the frames numbered within
+            // `max_refs` of this one. H.264's keeps the newest that many
+            // by number, counting the ones it never got (a recovery frame
+            // skips frame numbers, and the decoder fills them in); HEVC's
+            // keeps the ones each slice header names, which are these.
+            let window = u32::from(self.max_refs);
+            self.kept.retain(|k| number - k.number <= window);
+            if let Some(from) = self.recovering.take() {
+                self.kept.retain(|k| k.token < from);
+                // The first frame this one skips: the one after the frame
+                // it predicts from.
+                recovers_from = self.kept.front().map(|k| k.token + 1);
+            }
+            if self.kept.is_empty() {
+                (number, recovers_from) = (0, None);
             }
         }
-        let number = if idr {
-            0
-        } else {
-            self.since_key.unwrap_or(0) + 1
-        };
+        let idr = number == 0;
+        if idr {
+            self.kept.clear();
+            self.recovering = None;
+        }
+        // The frame predicted from, and a surface no kept frame is in:
+        // there is one more of them than frames kept.
+        let from = self.kept.front().copied();
         let dst_slot = (0..self.recon_count)
-            .find(|&slot| !self.dpb.iter().any(|r| r.slot == slot))
+            .find(|&slot| !self.kept.iter().any(|k| k.slot == slot))
             .unwrap_or(0);
         let fps = self.config.fps.max(1);
         let bits_per_second = self.config.bitrate_kbps.saturating_mul(1000);
@@ -1427,12 +1523,11 @@ impl Vaapi {
         self.slice.clear();
         let (mut out, mut out_len, mut status) = (ptr::null(), 0usize, 0u32);
         let mut err = [0 as c_char; ERR_LEN];
-        let mut recorded_slot = None;
         let rc = match &self.stream {
             Stream::H264(s) => {
                 // Pictures count up by two, as frames do in H.264.
                 let (poc, frame_num) = (number * 2, number & 0xff);
-                let ref_fn = self.dpb.front().map(|r| r.frame_num as u32);
+                let ref_number = from.map_or(0, |k| k.number);
                 let seq_bits = if idr && self.packed & PACKED_SEQUENCE != 0 {
                     s.parameter_sets(&mut self.headers)
                 } else {
@@ -1445,21 +1540,12 @@ impl Vaapi {
                         frame_num,
                         self.idr_pic_id,
                         poc,
-                        ref_fn,
+                        from.map(|k| k.number),
                     )
                 } else {
                     0
                 };
                 let (crop_right, crop_bottom) = s.crop();
-                let mut dpb_pocs = [0i32; 8];
-                let mut dpb_frame_nums = [0u16; 8];
-                let mut dpb_slots = [0u8; 8];
-                let dpb_count = self.dpb.len().min(8);
-                for (i, r) in self.dpb.iter().take(dpb_count).enumerate() {
-                    dpb_pocs[i] = r.poc;
-                    dpb_frame_nums[i] = r.frame_num;
-                    dpb_slots[i] = r.slot;
-                }
                 let frame = RawH264 {
                     level_idc: s.level_idc,
                     width_in_mbs: s.width_in_mbs() as u16,
@@ -1477,15 +1563,11 @@ impl Vaapi {
                     frame_num: frame_num as u16,
                     idr_pic_id: self.idr_pic_id as u16,
                     poc: poc as i32,
-                    dpb_pocs,
-                    dpb_frame_nums,
-                    dpb_slots,
+                    ref_poc: (ref_number * 2) as i32,
+                    ref_frame_num: (ref_number & 0xff) as u16,
                     dst_slot,
-                    dpb_count: dpb_count as u8,
-                    _pad0: 0,
-                    _pad1: 0,
+                    ref_slot: from.map_or(0, |k| k.slot),
                 };
-                recorded_slot = Some((dst_slot, frame_num as u16, poc as i32));
                 // SAFETY: a live encoder; the frame and rate are locals
                 // that outlive the call; each header pointer is NULL or
                 // covers the stated number of bits; valid out-pointers and
@@ -1522,17 +1604,15 @@ impl Vaapi {
                 } else {
                     0
                 };
-                let dpb_count = self.dpb.len().min(8);
-                let mut dpb_pocs_u32 = [0u32; 8];
-                let mut dpb_pocs = [0i32; 8];
-                let mut dpb_slots = [0u8; 8];
-                for (i, r) in self.dpb.iter().take(dpb_count).enumerate() {
-                    dpb_pocs[i] = r.poc;
-                    dpb_pocs_u32[i] = r.poc as u32;
-                    dpb_slots[i] = r.slot;
+                // Every kept picture, newest first: the one predicted from,
+                // and the ones a decoder is to hold on to.
+                let mut pocs = [0u32; MOST_REFS as usize];
+                let count = self.kept.len().min(pocs.len());
+                for (poc, k) in pocs.iter_mut().zip(&self.kept) {
+                    *poc = k.number;
                 }
                 let slice_bits = if self.packed & PACKED_SLICE != 0 {
-                    s.slice_header(&mut self.slice, idr, poc, &dpb_pocs_u32[..dpb_count])
+                    s.slice_header(&mut self.slice, idr, poc, &pocs[..count])
                 } else {
                     0
                 };
@@ -1558,15 +1638,12 @@ impl Vaapi {
                     max_merge_cand: bits::HEVC_MERGE_CANDIDATES as u8,
                     idr: idr as u8,
                     poc: poc as i32,
+                    ref_poc: from.map_or(0, |k| k.number) as i32,
                     ctus: s.ctus(),
-                    dpb_pocs,
-                    dpb_slots,
                     dst_slot,
-                    dpb_count: dpb_count as u8,
-                    _pad0: 0,
-                    _pad1: 0,
+                    ref_slot: from.map_or(0, |k| k.slot),
+                    unused: [0; 2],
                 };
-                recorded_slot = Some((dst_slot, 0, poc as i32));
                 // SAFETY: as for H.264 above.
                 unsafe {
                     pace_va_encode_hevc(
@@ -1649,23 +1726,19 @@ impl Vaapi {
         }
         let token = self.next_token;
         self.next_token += 1;
-        if let Some((slot, frame_num, poc)) = recorded_slot {
-            self.dpb.push_front(RefSlot {
-                slot,
+        if !matches!(self.stream, Stream::Av1(_)) {
+            self.kept.push_front(Kept {
+                slot: dst_slot,
                 token,
-                frame_num,
-                poc,
+                number,
             });
-            while self.dpb.len() > self.max_refs {
-                self.dpb.pop_back();
-            }
         }
         self.since_key = Some(number);
         self.rate_due = false;
         // SAFETY: `self.enc.0` is live.
         if self.quality_level > 0 && unsafe { pace_va_enc_quality_refused(self.enc.0) } != 0 {
             tracing::warn!(
-                "VA-API driver refused quality level {}, falling back to driver default",
+                "VA-API: the driver refused quality level {}: it runs at its own",
                 self.quality_level
             );
             self.quality_level = 0;
@@ -1673,30 +1746,25 @@ impl Vaapi {
         if idr {
             self.idr_pic_id = (self.idr_pic_id + 1) & 0xffff;
         }
-        // SAFETY: on success the shim returns a buffer it owns, valid until
-        // the next encode call, which the `&mut self` borrow rules out for
-        // the lifetime of this slice.
-        let data = unsafe { std::slice::from_raw_parts(out, out_len) };
-        // A driver that writes its own headers may leave them off a later
-        // keyframe.
-        let data = self.sets.ensure(self.config.format.codec, data, idr);
-        self.encode_us = started.elapsed().as_micros() as u32;
-        // Drivers that report the picture's average quantizer put it in
-        // the status; the others leave it zero.
-        let qp = status & STATUS_AVERAGE_QP;
-        Ok(Encoded {
-            data,
-            keyframe: idr,
-            qp: (qp != 0).then(|| super::common_qp(self.config.format.codec, qp as i32)),
+        Ok(Made {
+            out,
+            out_len,
+            status,
+            idr,
             token,
             recovers_from,
         })
     }
 
-    /// The frames from `from` on were lost: the next frame predicts from the
-    /// newest kept reference before `from` instead of emitting an IDR spike.
+    /// A viewer lost the frames from `from` (a token) on: the next frame
+    /// predicts from the newest frame before them that a decoder still
+    /// holds, and skips them. False when no such frame is kept, or none
+    /// ever is (one reference frame): a keyframe answers instead.
     pub fn recover(&mut self, from: u64) -> bool {
-        if self.max_refs < 2 || !self.dpb.iter().any(|r| r.token < from) {
+        let next = self.since_key.map_or(0, |last| last + 1);
+        let window = u32::from(self.max_refs);
+        let held = |k: &Kept| k.token < from && next - k.number <= window;
+        if self.max_refs < 2 || !self.kept.iter().any(held) {
             return false;
         }
         self.recovering = Some(self.recovering.map_or(from, |r| r.min(from)));

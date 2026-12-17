@@ -588,6 +588,9 @@ struct pace_vt {
     OSStatus status;
     CMFormatDescriptionRef format; // parameter sets, from the last keyframe
     int ltr;                       // long-term references are on
+    // Optional properties refused at open (bit 0: MaximizePowerEfficiency=false,
+    // bit 1: PixelTransferProperties RealTime=true).
+    uint32_t refused;
 };
 
 static void vt_store(struct pace_vt *e, OSStatus status, VTEncodeInfoFlags flags, CMSampleBufferRef sample);
@@ -697,7 +700,7 @@ static void tag_709(CVPixelBufferRef picture) {
 // NULL with `err` filled on failure.
 struct pace_vt *pace_vt_open(int codec, uint32_t width, uint32_t height, uint32_t expected_fps,
                                uint32_t bitrate_kbps, int hardware_only, int handed,
-                               int h264_baseline, char *err, size_t errlen) {
+                               int speed_priority, int h264_baseline, char *err, size_t errlen) {
     @autoreleasepool {
         struct pace_vt *e = calloc(1, sizeof *e);
         if (!e) {
@@ -762,6 +765,30 @@ struct pace_vt *pace_vt_open(int codec, uint32_t width, uint32_t height, uint32_
                 return NULL;
             }
         }
+        // Keep the media engine and its BGRA->YUV / scaling pixel transfer at
+        // real-time priority without power-saving throttling (both return noErr
+        // under EnableLowLatencyRateControl on Apple Silicon; non-fatal if an
+        // older or software encoder refuses them).
+        if (VTSessionSetProperty(vt, kVTCompressionPropertyKey_MaximizePowerEfficiency,
+                                 kCFBooleanFalse) != noErr)
+            e->refused |= 1u << 0;
+        NSDictionary *transfer = @{
+            (__bridge NSString *)kVTPixelTransferPropertyKey_RealTime : @YES,
+        };
+        if (VTSessionSetProperty(vt, kVTCompressionPropertyKey_PixelTransferProperties,
+                                 (__bridge CFDictionaryRef)transfer) != noErr)
+            e->refused |= 1u << 1;
+        // Best-effort speed hint for encoders that accept it (Apple Silicon's
+        // EnableLowLatencyRateControl returns kVTPropertyNotSupportedErr
+        // (-12900) and uses its own low-latency profile; Intel/future encoders
+        // may honor it).
+        if (@available(macOS 11.0, *)) {
+            if (speed_priority != 0) {
+                CFBooleanRef v = speed_priority > 0 ? kCFBooleanTrue : kCFBooleanFalse;
+                VTSessionSetProperty(vt, kVTCompressionPropertyKey_PrioritizeEncodingSpeedOverQuality,
+                                     v);
+            }
+        }
         // Long-term references, for recovery frames. In H.264 such a frame
         // skips frame numbers, which its SPS is rewritten to allow
         // (videotoolbox.rs); only viewers whose decoder takes it are sent
@@ -813,6 +840,9 @@ void pace_vt_unlock(struct pace_vt *e) { CVPixelBufferUnlockBaseAddress(e->pictu
 
 // Whether long-term references are on (HEVC).
 int pace_vt_ltr(const struct pace_vt *e) { return e->ltr; }
+
+// Bitmask of optional latency properties refused at open.
+uint32_t pace_vt_refused(const struct pace_vt *e) { return e->refused; }
 
 // Encodes the picture and waits for the result. Returns 1 with the frame
 // (length-prefixed NAL units, valid until the next call) in *out, 0 when

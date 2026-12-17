@@ -1430,10 +1430,12 @@ impl Encoder {
     /// timestamps and is told the rate as it is. None needs a keyframe
     /// for it.
     pub fn set_rate(&mut self, bitrate_kbps: u32, fps: u32, opened_fps: u32) -> anyhow::Result<()> {
+        let _ = opened_fps;
         let clock = match self {
             #[cfg(target_os = "macos")]
             Self::VideoToolbox(_) => None,
             Self::Software(e) => Some(e.clock_fps()),
+            #[cfg(not(target_os = "macos"))]
             _ => Some(opened_fps),
         };
         let per_clock = match clock {

@@ -55,6 +55,7 @@ unsafe extern "C" {
         bitrate_kbps: u32,
         hardware_only: c_int,
         handed: c_int,
+        speed_priority: c_int,
         h264_baseline: c_int,
         err: *mut c_char,
         errlen: usize,
@@ -78,6 +79,7 @@ unsafe extern "C" {
         errlen: usize,
     ) -> c_int;
     fn pace_vt_ltr(e: *const RawVt) -> c_int;
+    fn pace_vt_refused(e: *const RawVt) -> u32;
     fn pace_vt_parameter_set(
         e: *mut RawVt,
         index: usize,
@@ -191,6 +193,11 @@ impl VideoToolbox {
             )?)),
             None => None,
         };
+        let speed_priority = match config.preset {
+            super::PresetChoice::Auto | super::PresetChoice::P1 => 1,
+            super::PresetChoice::P2 => 0,
+            super::PresetChoice::P3 => -1,
+        };
         let mut err = [0 as c_char; ERR_LEN];
         // SAFETY: plain values in, and `err` is a writable buffer of the
         // stated length.
@@ -203,6 +210,7 @@ impl VideoToolbox {
                 config.bitrate_kbps,
                 hardware_only as c_int,
                 surface.is_some() as c_int,
+                speed_priority,
                 config.h264_baseline as c_int,
                 err.as_mut_ptr(),
                 ERR_LEN,
@@ -217,6 +225,13 @@ impl VideoToolbox {
         let hardware = hardware_only || unsafe { pace_vt_is_hardware(raw) } != 0;
         // SAFETY: `raw` is a live encoder.
         let ltr = unsafe { pace_vt_ltr(raw) } != 0;
+        // SAFETY: `raw` is a live encoder.
+        let refused = unsafe { pace_vt_refused(raw) };
+        if refused != 0 {
+            tracing::debug!(
+                "VideoToolbox refused optional latency properties (mask 0x{refused:x}), continuing with defaults"
+            );
+        }
         Ok(Self {
             raw,
             format: config.format,

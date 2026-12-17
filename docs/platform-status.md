@@ -1,7 +1,7 @@
 # Platform Status
 
 How far each feature of Pace Remote has been taken on each platform, as of
-version 0.1.2. The [README](../README.md#what-works-today) has the short
+version 0.1.3. The [README](../README.md#what-works-today) has the short
 version; this page has every feature.
 
 ## For Humans
@@ -180,7 +180,7 @@ A cell grades the feature's main path, with the same grades as above.
 | One file to install and remove | Lab | Lab | Built | n/a: the App Store installs it | Built |
 | The same files for another processor: ARM (aarch64) on Linux, Intel on a Mac | Lab: the ARM `.deb`, `.rpm` and AppImage, installed, run and removed under emulation | Planned: ARM | Built: Intel, not yet run on Intel hardware | n/a | ARM64 and x86-64 in one APK |
 | A signature the system trusts | Not needed; the apt and dnf repositories are signed | Planned | A Developer ID, notarized by Apple | Apple's, through the App Store | The project's own key |
-| A published release | 0.1.2, also through apt and dnf repositories; the AUR is Planned | 0.1.2 | 0.1.2, also through Homebrew | 0.1.2, on the App Store (beta builds on TestFlight) | 0.1.2, as an APK; Google Play is Planned |
+| Where to install | [Linux downloads](../README.md#install), apt and dnf. The AUR is Planned | [Windows installer](../README.md#install) | [Disk images and Homebrew](macos.md#install) | [App Store](apple.md) and TestFlight for betas | [APK](android.md#install). Google Play is Planned |
 
 [Architecture](architecture.md#12-built-and-planned) has the full list of
 what is built and planned.

@@ -1484,7 +1484,8 @@ impl Session {
     /// Chooses the picture preset for this computer: remembered for it,
     /// and in effect at once, without connecting again: the host is told
     /// what it asks (`Control::Preset`) and changes its stream at the next
-    /// keyframe where it must.
+    /// keyframe where it must. A host of 0.1.0, which takes no `Preset`,
+    /// is connected to again with what it asks, as 0.1.0 did.
     pub fn set_picture_preset(&self, preset: PicturePreset) {
         if self.shared.preset_now() == preset {
             return;
@@ -1493,7 +1494,7 @@ impl Session {
         if let Some((screens, host)) = &self.shared.monitors.locked().screens {
             screens.change(*host, |asked| asked.preset = preset);
         }
-        self.shared.tell_preset();
+        self.shared.tell_preset(true);
     }
 
     /// Ends the session. The listener hears `Ended` once the host has been
@@ -1552,8 +1553,10 @@ impl Session {
             ask.2 = fps;
             before != preset.ask(ask.0, ask.1, ask.2)
         };
+        // A host of 0.1.0 hears it at the next connection: moving a window
+        // does not reconnect it.
         if changed {
-            self.shared.tell_preset();
+            self.shared.tell_preset(false);
         }
     }
 

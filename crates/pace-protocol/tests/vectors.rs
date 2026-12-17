@@ -9,7 +9,7 @@ use pace_protocol::{
     audio::{AudioPacket, AudioState},
     control::{
         Asker, Chroma, Codec, Control, FleetState, Format, GuestUnseen, HostServices, NoPicture,
-        Purpose, RateState, Stage, Viewer, ViewerKey,
+        Purpose, RateState, Stage, Takes, Viewer, ViewerKey,
     },
     input::{InputDecoder, InputEvent},
     monitor::{Area, Join, Joining, Monitor, Monitors, Offer, Opens, Privacy, Restored, Shown},
@@ -549,9 +549,34 @@ fn control_messages() {
                 os: "linux".into(),
                 gamepads: None,
                 monitors: one_monitor(2560, 1440),
+                takes: Vec::new(),
             },
             "3d010000",
             r#"{"type":"welcome","version":3,"name":"desk","codec":"hevc","chroma":"444","width":2560,"height":1440,"fps":60,"bitrate_kbps":20000,"encoder":"NVIDIA NVENC","audio":"on","os":"linux","monitors":{"monitors":[{"id":"DP-1","name":"DP-1","x":0,"y":0,"width":2560,"height":1440,"primary":true}],"shown":{"monitor":"DP-1"}}}"#,
+        ),
+        // After 0.1.0, negotiated: a host that takes `preset` and `view`
+        // says so in its welcome (section 13), and only such a host is sent
+        // them. The window's size also travels in `hello`, which a host of
+        // 0.1.0 ignores as it does any field it does not know.
+        (
+            Control::Welcome {
+                version: 3,
+                name: "desk".into(),
+                codec: Codec::Hevc,
+                chroma: Chroma::Yuv444,
+                width: 2560,
+                height: 1440,
+                fps: 60,
+                bitrate_kbps: 20000,
+                encoder: "NVIDIA NVENC".into(),
+                audio: Some(AudioState::On),
+                os: "linux".into(),
+                gamepads: None,
+                monitors: one_monitor(2560, 1440),
+                takes: vec![Takes::Preset, Takes::View],
+            },
+            "57010000",
+            r#"{"type":"welcome","version":3,"name":"desk","codec":"hevc","chroma":"444","width":2560,"height":1440,"fps":60,"bitrate_kbps":20000,"encoder":"NVIDIA NVENC","audio":"on","os":"linux","monitors":{"monitors":[{"id":"DP-1","name":"DP-1","x":0,"y":0,"width":2560,"height":1440,"primary":true}],"shown":{"monitor":"DP-1"}},"takes":["preset","view"]}"#,
         ),
         (
             Control::Hello {
@@ -736,6 +761,43 @@ fn control_messages() {
     }
 }
 
+/// Section 13: what came after 0.1.0 reaches only a peer that asked for
+/// it. A host of 0.1.0 says nothing of what it takes, so a viewer sends it
+/// no `preset` or `view`; a name a viewer does not know is skipped, not a
+/// reason to end the session; and a field a peer does not know, such as
+/// `hello`'s `view` at a host of 0.1.0, is ignored.
+#[test]
+fn what_came_after_0_1_0_is_negotiated() {
+    let welcome = |takes: &str| {
+        format!(
+            r#"{{"type":"welcome","version":3,"name":"desk","codec":"h264","chroma":"420","width":1920,"height":1080,"fps":60,"bitrate_kbps":20000,"encoder":"x","os":"linux","monitors":{{"monitors":[{{"id":"DP-1","name":"DP-1","x":0,"y":0,"width":1920,"height":1080,"primary":true}}],"shown":{{"monitor":"DP-1"}}}}{takes}}}"#
+        )
+    };
+    let takes_of = |json: String| match Control::decode_body(json.as_bytes()).unwrap() {
+        Control::Welcome { takes, .. } => takes,
+        other => panic!("not a welcome: {other:?}"),
+    };
+    // A host of 0.1.0.
+    assert!(takes_of(welcome("")).is_empty());
+    assert_eq!(
+        takes_of(welcome(r#","takes":["view","something_later","preset"]"#)),
+        vec![Takes::View, Takes::Preset]
+    );
+    // The fields of `hello` and `welcome` a peer does not know.
+    let hello = br#"{"type":"hello","version":3,"name":"v","codecs":["h264"],"max_fps":60,"bitrate_kbps":0,"view":[1600,900],"something_later":{"a":1}}"#;
+    assert!(matches!(
+        Control::decode_body(hello).unwrap(),
+        Control::Hello {
+            view: Some([1600, 900]),
+            ..
+        }
+    ));
+    assert!(matches!(
+        Control::decode_body(welcome(r#","something_later":[1,2]"#).as_bytes()).unwrap(),
+        Control::Welcome { .. }
+    ));
+}
+
 /// Section 9.2: a clipboard offer on the sharing channel.
 #[test]
 fn share_message() {
@@ -862,6 +924,7 @@ mod gamepads {
                         rumble: true,
                     }),
                     monitors: one_monitor(1920, 1080),
+                    takes: Vec::new(),
                 },
                 "50010000",
                 r#"{"type":"welcome","version":3,"name":"desk","codec":"hevc","chroma":"420","width":1920,"height":1080,"fps":60,"bitrate_kbps":20000,"encoder":"","os":"linux","gamepads":{"on":{"slots":4,"rumble":true}},"monitors":{"monitors":[{"id":"DP-1","name":"DP-1","x":0,"y":0,"width":1920,"height":1080,"primary":true}],"shown":{"monitor":"DP-1"}}}"#,
@@ -941,6 +1004,7 @@ mod gamepads {
                         rumble: true,
                     }),
                     monitors: one_monitor(1920, 1080),
+                    takes: Vec::new(),
                 },
                 "50010000",
                 r#"{"type":"welcome","version":3,"name":"desk","codec":"hevc","chroma":"420","width":1920,"height":1080,"fps":60,"bitrate_kbps":20000,"encoder":"","os":"linux","gamepads":{"on":{"slots":4,"rumble":true}},"monitors":{"monitors":[{"id":"DP-1","name":"DP-1","x":0,"y":0,"width":1920,"height":1080,"primary":true}],"shown":{"monitor":"DP-1"}}}"#,
@@ -1101,6 +1165,7 @@ mod gamepads {
                         rumble: true,
                     }),
                     monitors: one_monitor(1920, 1080),
+                    takes: Vec::new(),
                 },
                 "50010000",
                 r#"{"type":"welcome","version":3,"name":"desk","codec":"h264","chroma":"420","width":1920,"height":1080,"fps":60,"bitrate_kbps":20000,"encoder":"","os":"linux","gamepads":{"on":{"slots":4,"rumble":true}},"monitors":{"monitors":[{"id":"DP-1","name":"DP-1","x":0,"y":0,"width":1920,"height":1080,"primary":true}],"shown":{"monitor":"DP-1"}}}"#,
@@ -1120,6 +1185,7 @@ mod gamepads {
                     os: "linux".into(),
                     gamepads: Some(GamepadAnswer::Off("no access to /dev/uinput".into())),
                     monitors: one_monitor(1920, 1080),
+                    takes: Vec::new(),
                 },
                 "52010000",
                 r#"{"type":"welcome","version":3,"name":"desk","codec":"h264","chroma":"420","width":1920,"height":1080,"fps":60,"bitrate_kbps":20000,"encoder":"","os":"linux","gamepads":{"off":"no access to /dev/uinput"},"monitors":{"monitors":[{"id":"DP-1","name":"DP-1","x":0,"y":0,"width":1920,"height":1080,"primary":true}],"shown":{"monitor":"DP-1"}}}"#,
@@ -1306,6 +1372,7 @@ fn display_messages() {
                 os: "macos".into(),
                 gamepads: None,
                 monitors: one_monitor(2096, 1176),
+                takes: Vec::new(),
             },
             "2a010000",
             r#"{"type":"welcome","version":3,"name":"phone-host","codec":"hevc","chroma":"420","width":2096,"height":1176,"fps":60,"bitrate_kbps":20000,"encoder":"","os":"macos","monitors":{"monitors":[{"id":"DP-1","name":"DP-1","x":0,"y":0,"width":2096,"height":1176,"primary":true}],"shown":{"monitor":"DP-1"}}}"#,
@@ -1416,6 +1483,7 @@ fn monitor_messages() {
                     withheld: None,
                     only_screen: false,
                 },
+                takes: Vec::new(),
             },
             "7d010000",
             r#"{"type":"welcome","version":3,"name":"desk","codec":"h264","chroma":"420","width":1920,"height":1080,"fps":60,"bitrate_kbps":20000,"encoder":"","os":"linux","monitors":{"monitors":[{"id":"DP-1","name":"DP-1","x":0,"y":0,"width":2560,"height":1440,"primary":true},{"id":"HDMI-1","name":"HDMI-1","x":2560,"y":360,"width":1920,"height":1080}],"shown":{"monitor":"HDMI-1"},"all":true}}"#,

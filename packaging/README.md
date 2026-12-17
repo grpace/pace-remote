@@ -329,7 +329,9 @@ Terminal through `osascript`). The release
 workflow's macOS job does this when its secrets are set (`MACOS_CERTIFICATE`,
 `MACOS_CERTIFICATE_PASSWORD`, `MACOS_SIGN_IDENTITY`, and for notarizing an App
 Store Connect API key or an Apple ID; the job lists them), and says in its log
-which it lacks. It builds the app first with no secret in reach, then imports
+which it lacks. A stable draft requires the Developer ID, the Keychain
+profile and notarization for both architectures. The job validates each
+stapled ticket and disk image signature before upload. It builds the app first with no secret in reach, then imports
 the certificate in one step that packs and signs the built programs again
 (`scripts/package.sh macos --no-build`) and deletes the keychain as it ends.
 That is how 0.1.0's two disk images were signed and notarized. A build from
@@ -378,7 +380,9 @@ The release page offers an APK (`scripts/build-android.sh apk`), built by the
 release workflow's `android` job for stable and nightly releases when its
 secrets are set (`ANDROID_APP_KEYSTORE`, base64, with
 `ANDROID_APP_KEYSTORE_PASSWORD`, `ANDROID_APP_KEY_ALIAS` and
-`ANDROID_APP_KEY_PASSWORD`); without them the job says so and builds none. It
+`ANDROID_APP_KEY_PASSWORD`); without them a nightly skips the APK and a stable release stops. The job
+checks the APK against the app signing certificate so it can update an
+installed copy. It
 builds the APK unsigned (`PACE_ANDROID_UNSIGNED=1`) and signs it with
 `apksigner` in a step of its own, the only one the keystore is written out for.
 A release build is never signed with the debug key: without its key, Gradle

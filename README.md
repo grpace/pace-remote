@@ -20,9 +20,13 @@
 </p>
 
 <p align="center">
-  <sub>Version 0.1.2 · Linux, Windows, macOS, iPhone, iPad and Android · Apache-2.0</sub>
+  <sub>Version 0.1.3 · Linux, Windows, macOS, iPhone, iPad and Android · Apache-2.0</sub>
 </p>
 <picture><source media="(prefers-color-scheme: dark)" srcset="docs/images/app/hero-dark.png"><img alt="The Pace Remote app with studio's screen filling the window: a desktop with a browser on a trip plan, a file manager full of photos and a text editor, the Session Bar open over them. Two more computers' screens, a terminal and a file list wait in the row of tabs" src="docs/images/app/hero-light.png"></picture>
+
+**New in 0.1.3** · The Games preset favors fresh frames when packets go
+missing. A busy computer can lower the frame rate and tell you why.
+You can [update your devices](docs/updates.md) one at a time.
 
 Install Pace Remote on each of your devices and pair them once, with a QR
 code or a short join code. From then on, every computer is a click away,
@@ -49,7 +53,7 @@ whichever version that is.
 | Windows 11 | [Installer](https://remote.greg.tech/download/windows) ([not signed yet](docs/windows.md#install)) |
 | macOS 13 and later | [Apple silicon](https://remote.greg.tech/download/mac) or [Intel](https://remote.greg.tech/download/mac-intel) disk image, signed and notarized by Apple (the Intel build is not yet run on Intel hardware), or [Homebrew](docs/macos.md#install) |
 | iPhone, iPad | [App Store](https://apps.apple.com/app/pace-remote/id6847438042) ([beta builds on TestFlight](https://testflight.apple.com/join/tZ6TfWzc)) |
-| Android 8.0 and later | [APK](https://remote.greg.tech/download/android), signed with the project's key; Google Play is coming soon |
+| Android 8.0 and later | [APK](https://remote.greg.tech/download/android), signed with the project's key; Google Play distribution is planned |
 
 On the same network your devices find each other at once. To reach your
 computers from anywhere, [Tailscale](https://tailscale.com) is the

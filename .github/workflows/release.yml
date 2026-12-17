@@ -57,8 +57,8 @@ name: release
 # or tailnet.aar in the APK), built with Go in each job: PACE_CHANNEL makes
 # each script a release build, which fails rather than leave it out.
 #
-# Only the Linux packages and the AppImage have been built by the same
-# commands on a developer's machine. As a workflow, the Windows and macOS jobs and the
+# A stable draft requires both notarized disk images and a signed APK.
+# A nightly may omit signing when credentials are unavailable.
 on:
   # Nightly schedule kept off during early releases; run by hand via workflow_dispatch when wanted.
   # schedule:
@@ -354,6 +354,12 @@ jobs:
           MACOS_NOTARY_PASSWORD: ${{ secrets.MACOS_NOTARY_PASSWORD }}
           MACOS_PROVISION_PROFILE: ${{ secrets.MACOS_PROVISION_PROFILE }}
         run: |
+          if [ "$PACE_CHANNEL" = stable ]; then
+            : "${MACOS_CERTIFICATE:?a stable Mac build needs a Developer ID certificate}"
+            : "${MACOS_CERTIFICATE_PASSWORD:?missing certificate password}"
+            : "${MACOS_SIGN_IDENTITY:?missing Developer ID signing identity}"
+            : "${MACOS_PROVISION_PROFILE:?a stable Mac build needs its Keychain profile}"
+          fi
           if [ -z "$MACOS_CERTIFICATE" ] || [ -z "$MACOS_CERTIFICATE_PASSWORD" ] || [ -z "$MACOS_SIGN_IDENTITY" ]; then
             echo "::notice::MACOS_CERTIFICATE, MACOS_CERTIFICATE_PASSWORD or MACOS_SIGN_IDENTITY is not set: the Mac app is signed ad hoc and not notarized"
             exit 0
@@ -399,6 +405,10 @@ jobs:
               --team-id "$MACOS_NOTARY_TEAM_ID" --password "$MACOS_NOTARY_PASSWORD" --keychain "$keychain"
             export PACE_NOTARY_PROFILE=pace-remote
           else
+            if [ "$PACE_CHANNEL" = stable ]; then
+              echo "::error::a stable Mac build needs Apple notarization credentials"
+              exit 1
+            fi
             echo "::notice::no notary credential is set (MACOS_NOTARY_KEY or MACOS_NOTARY_APPLE_ID and theirs): the Mac app is signed and not notarized"
           fi
           scripts/package.sh macos --no-build --arch "$ARCH"
@@ -432,6 +442,10 @@ jobs:
           HAVE_KEYSTORE: ${{ secrets.ANDROID_APP_KEYSTORE != '' && secrets.ANDROID_APP_KEYSTORE_PASSWORD != '' && secrets.ANDROID_APP_KEY_ALIAS != '' && secrets.ANDROID_APP_KEY_PASSWORD != '' }}
         run: |
           if [ "$HAVE_KEYSTORE" != true ]; then
+            if [ "$PACE_CHANNEL" = stable ]; then
+              echo "::error::a stable release needs the Android app signing key, alias and passwords"
+              exit 1
+            fi
             echo "::notice::ANDROID_APP_KEYSTORE or its passwords and alias are not set: no Android APK was built"
             echo "have=false" >> "$GITHUB_OUTPUT"
           else
@@ -493,7 +507,11 @@ jobs:
             --out "$apk" apps/android/app/build/outputs/apk/release/app-release-unsigned.apk
           certificate="$("$tools/apksigner" verify --print-certs "$apk" \
             | sed -n 's/^Signer #1 certificate SHA-256 digest: //p')"
-          [ -n "$certificate" ] || { echo "::error::the APK's signature could not be read"; exit 1; }
+          # An APK signed with another key cannot update an installed copy.
+          if [[ ! "$certificate" =~ ^[0-9a-f]{64}$ ]] || ! grep -Fxq "\`$certificate\`." docs/android.md; then
+            echo "::error::the APK does not carry the Pace Remote app signing certificate"
+            exit 1
+          fi
           echo "certificate=$certificate" >> "$GITHUB_OUTPUT"
       - if: steps.key.outputs.have == 'true'
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2

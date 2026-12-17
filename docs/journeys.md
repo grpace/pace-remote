@@ -509,6 +509,10 @@ studio is an example computer, laptop an example device.
   and gives up, before one is chosen, in the app and the viewer; then
   Fit to Window and Actual Size. The viewer's Monitors map numbers its
   tiles as its rows name them.
+- **While updating devices one at a time**, changing Picture keeps the
+  session open when the computer supports it. With a 0.1.0 computer, a
+  preset change reconnects automatically. Resizing the window never
+  forces a reconnect.
 - **Which buttons, in what order** ([bar.rs], `session_bar`): the core
   decides for every phone and tablet, and a controller's focus walks the
   same order. Held in the hand, Keyboard and Trackpad lead. Stood up like a

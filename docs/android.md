@@ -20,7 +20,7 @@ never opened.
 
 Pace Remote for Android comes as an APK on the project's
 [release page](https://github.com/grpace/pace-remote/releases/latest),
-signed with the project's own key. Google Play is coming soon.
+signed with the project's own key. Google Play distribution is planned.
 
 1. On the phone, open the release page and download
    `pace-remote-<version>-android.apk`.
@@ -34,9 +34,9 @@ To check that the APK is the project's, on a computer with Android's build
 tools: `apksigner verify --print-certs pace-remote-<version>-android.apk`
 prints its signing certificate's "certificate SHA-256 digest", which must be
 `1275c1140dd015e6a6cb26bf772c52c7c5cd4a589e395e26f36d4bea6e356eea`.
-Every APK and the Play listing are signed with this one key, so a later APK
-installs over an earlier one, and the Play version over either, keeping your
-fleet.
+Install the update over the current APK to keep your fleet. If Android
+reports a signature conflict, check where both copies came from before
+removing either.
 
 A copy installed from an APK does not update itself. When its channel offers a
 newer version, the Fleet page says so, with **Get It** to open the release

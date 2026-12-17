@@ -31,7 +31,6 @@
 # place of their own in the Mac's Keychain (keychain-entitlements.plist),
 # which is what lets the fleet's root key be kept behind Touch ID for Pace
 # Remote alone. Without it the key waits for a passphrase.
-# None of this has been run: the project has no Developer ID yet.
 #
 # For an Intel Mac, on Apple silicon or an Intel Mac alike:
 #
@@ -39,7 +38,7 @@
 #
 # compiles SDL3, FFmpeg, the programs and the built-in Tailscale for
 # x86_64 (FFmpeg's x86 code needs nasm: brew install nasm), into a disk
-# image named for it. This has not been run yet.
+# image named for it.
 
 package_macos() {
   [ "$(uname -s)" = Darwin ] || die "the Mac app is built on a Mac (docs/macos.md)"
@@ -257,6 +256,8 @@ package_macos() {
     if [ -n "${PACE_NOTARY_PROFILE:-}" ]; then
       xcrun notarytool submit "$image" --keychain-profile "$PACE_NOTARY_PROFILE" --wait
       xcrun stapler staple "$image"
+      xcrun stapler validate "$image"
+      codesign --verify --strict "$image"
     fi
   fi
   done_with "$image"

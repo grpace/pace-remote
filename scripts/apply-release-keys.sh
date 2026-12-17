@@ -111,9 +111,9 @@ def android_md(text):
             "tools: `apksigner verify --print-certs pace-remote-<version>-android.apk`\n"
             "prints its signing certificate's \"certificate SHA-256 digest\", which must be\n"
             f"`{android}`.\n"
-            "Every APK and the Play listing are signed with this one key, so a later APK\n"
-            "installs over an earlier one, and the Play version over either, keeping your\n"
-            "fleet.\n")
+            "Install the update over the current APK to keep your fleet. If Android\n"
+            "reports a signature conflict, check where both copies came from before\n"
+            "removing either.\n")
     return sub_once(r"^To check that the APK is the project's.*?\n(?=\n)", para, text,
                     "the paragraph on checking an APK in docs/android.md", re.S | re.M)
 

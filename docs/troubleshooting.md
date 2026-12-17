@@ -30,7 +30,7 @@ advice.
 | Clipboard | On a wlroots desktop, it needs `wlr-data-control` or XWayland. On a Mac, set `pace-host` to Always Allow under Paste from Other Apps |
 | Connected Sign | Where this desktop shows who is connected: a tray, a notification, or nowhere |
 | Focus Hints | No accessibility bus: install `at-spi2-core`, or open a phone's keyboard by hand |
-| Hardware and Software Encoder | The host needs one: a GPU encoder that starts, or Cisco's OpenH264. It lists each one found and how it fared |
+| Hardware and Software Encoder | The host needs one: a GPU encoder that starts, or Cisco's OpenH264. It lists each one found and how it fared. If the loaded NVIDIA driver and the installed libraries have different versions on Linux, save your work and restart the computer when convenient. Run `pace doctor` again to check NVENC. Software encoding can keep the screen available in the meantime |
 | Screen Lock | GNOME shares no picture of a locked screen: turn off Automatic Screen Lock, or use the system service |
 | Sound | No sound server the host can reach: it names what to install |
 | Microphone | On a Mac, Pace Remote Microphone is not installed, so a device's Use My Microphone has nothing to speak into here. At the Mac: `sudo pace share microphone on` ([macOS](macos.md#a-viewers-microphone)) |

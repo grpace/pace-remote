@@ -184,10 +184,10 @@ pub struct Extras {
     /// A window too short for the whole menu scrolls it: how far down it
     /// is, how far it can go, a wheel notch, and the band of the menu its
     /// rows show in, from the top and the bottom (as last drawn).
-    pub monitor_scroll: f32,
-    pub monitor_most: f32,
-    pub monitor_step: f32,
-    pub monitor_seen: (f32, f32),
+    pub menu_scroll: f32,
+    pub menu_most: f32,
+    pub menu_step: f32,
+    pub menu_seen: (f32, f32),
     /// What under the bar is arriving (brand/README.md, "Motion"): each
     /// menu, the statistics and the tooltip fade in while traveling their
     /// last 4 points down from the bar.
@@ -222,19 +222,32 @@ impl Extras {
         }
     }
 
-    /// Whether `x`, `y` is in the part of the Monitors menu its rows show
-    /// in: a row scrolled out of it is not there to point at.
-    pub fn monitor_in_view(&self, x: f32, y: f32) -> bool {
-        self.monitor_area.contains(x, y) && y >= self.monitor_seen.0 && y < self.monitor_seen.1
+    /// Rows clipped above or below the open menu cannot take clicks.
+    pub fn in_menu(&self, x: f32, y: f32) -> bool {
+        ((self.menu_open && self.menu_area.contains(x, y))
+            || (self.monitor_menu_open && self.monitor_area.contains(x, y)))
+            && y >= self.menu_seen.0
+            && y < self.menu_seen.1
     }
 
-    /// Scrolls the Monitors menu so the row with the keyboard's focus is
-    /// in view, from where the rows were last drawn.
-    pub fn reveal_monitor_focus(&mut self) {
-        let Some(row) = self.monitor_rows.get(self.monitor_focus) else {
+    pub fn more_row_at(&self, x: f32, y: f32) -> Option<usize> {
+        if !self.menu_open || !self.in_menu(x, y) {
+            return None;
+        }
+        self.menu_rows.iter().position(|r| r.contains(x, y))
+    }
+
+    /// Keep the keyboard's selection visible in either menu.
+    pub fn reveal_focus(&mut self) {
+        let row = if self.menu_open {
+            self.menu_rows.get(self.menu_focus)
+        } else {
+            self.monitor_rows.get(self.monitor_focus)
+        };
+        let Some(row) = row else {
             return;
         };
-        let (top, bottom) = self.monitor_seen;
+        let (top, bottom) = self.menu_seen;
         let by = if row.y < top {
             row.y - top
         } else if row.y + row.h > bottom {
@@ -242,7 +255,7 @@ impl Extras {
         } else {
             return;
         };
-        self.monitor_scroll = (self.monitor_scroll + by).clamp(0.0, self.monitor_most);
+        self.menu_scroll = (self.menu_scroll + by).clamp(0.0, self.menu_most);
     }
 
     /// What the monitor menu's row `i` does: a choice, a screen this
@@ -965,21 +978,13 @@ fn menu(
         })
         .collect();
     let w = inner + pad * 2.0;
-    // Its left edge on the button's, unless that would put it past the
-    // window's right edge: then it keeps 8 from that edge.
-    let r = Rect {
-        x: x.min(output.0 - px(brand::space::S2) - w).max(0.0),
-        y: top,
-        w,
-        h: heights.iter().sum::<f32>()
-            + divider
-                * (1 + usize::from(picture_at.is_some()) + usize::from(size_at.is_some())) as f32
-            + here_h
-            + pad * 2.0,
-    };
-    p.float(r, px(brand::radius::CARD), color::SURFACE);
+    let whole = heights.iter().sum::<f32>()
+        + divider * (1 + usize::from(picture_at.is_some()) + usize::from(size_at.is_some())) as f32
+        + here_h
+        + pad * 2.0;
+    let r = begin_menu(p, extras, (x, top), output, w, whole);
     extras.menu_area = r;
-    let mut y = r.y + pad;
+    let mut y = r.y + pad - extras.menu_scroll;
     for (i, (icon, label, keys, chosen)) in rows.iter().enumerate() {
         let chosen = *chosen;
         if i == checkable || Some(i) == picture_at || Some(i) == size_at {
@@ -1070,6 +1075,7 @@ fn menu(
             y += lh;
         }
     }
+    end_menu(p, extras, r);
 }
 
 /// The menu under Monitors: a map of the monitors at their places (each a
@@ -1312,35 +1318,14 @@ fn monitor_menu(
         0.0
     };
     let w = inner + pad * 2.0;
-    // Down to 8 from the window's bottom; taller than that, it scrolls.
     let whole = map_block + items_h + pad * 2.0;
-    let room = (output.1 - top - px(brand::space::S2)).max(row * 3.0);
-    let r = Rect {
-        x: x.min(output.0 - px(brand::space::S2) - w).max(0.0),
-        y: top,
-        w,
-        h: whole.min(room),
-    };
-    extras.monitor_most = whole - r.h;
-    extras.monitor_step = row;
-    extras.monitor_scroll = extras.monitor_scroll.clamp(0.0, extras.monitor_most);
-    extras.monitor_seen = (r.y + pad, r.y + r.h - pad);
-    let scrolls = extras.monitor_most > 0.0;
-    p.float(r, px(brand::radius::CARD), color::SURFACE);
-    if scrolls {
-        p.clip(Some(Rect {
-            x: r.x,
-            y: r.y + pad,
-            w: r.w,
-            h: r.h - pad * 2.0,
-        }));
-    }
+    let r = begin_menu(p, extras, (x, top), output, w, whole);
     extras.monitor_area = r;
     extras.monitor_rows.clear();
     extras.monitor_tiles.clear();
     let lh = p.line_of(kit::LABEL);
     let ch = p.line_of(kit::CODE);
-    let mut y = r.y + pad - extras.monitor_scroll;
+    let mut y = r.y + pad - extras.menu_scroll;
     let focus = |i: usize| keyboard && extras.monitor_focus == i;
     // The monitor lit in both the map and the rows.
     let lit = extras
@@ -1494,15 +1479,62 @@ fn monitor_menu(
             }
         }
     }
+    end_menu(p, extras, r);
+}
+
+/// More and Monitors share the same space under the bar. Only one is open.
+fn begin_menu(
+    p: &mut Painter,
+    extras: &mut Extras,
+    (x, top): (f32, f32),
+    output: (f32, f32),
+    w: f32,
+    whole: f32,
+) -> Rect {
+    let scale = p.scale;
+    let px = |v: f32| (v * scale).round();
+    let pad = px(brand::space::S1);
+    let row = px(brand::size::ICON_BUTTON);
+    // Down to 8 from the window's bottom; taller than that, it scrolls.
+
+    let room = (output.1 - top - px(brand::space::S2)).max(row * 3.0);
+    let r = Rect {
+        x: x.min(output.0 - px(brand::space::S2) - w).max(0.0),
+        y: top,
+        w,
+        h: whole.min(room),
+    };
+    extras.menu_most = whole - r.h;
+    extras.menu_step = row;
+    extras.menu_scroll = extras.menu_scroll.clamp(0.0, extras.menu_most);
+    extras.menu_seen = (r.y + pad, r.y + r.h - pad);
+    let scrolls = extras.menu_most > 0.0;
+    p.float(r, px(brand::radius::CARD), color::SURFACE);
     if scrolls {
+        p.clip(Some(Rect {
+            x: r.x,
+            y: r.y + pad,
+            w: r.w,
+            h: r.h - pad * 2.0,
+        }));
+    }
+    r
+}
+
+fn end_menu(p: &mut Painter, extras: &Extras, r: Rect) {
+    let scale = p.scale;
+    let px = |v: f32| (v * scale).round();
+    let pad = px(brand::space::S1);
+    let row = extras.menu_step;
+    if extras.menu_most > 0.0 {
         p.clip(None);
         // Where the rows in view are among them all: a thumb at the
         // right edge, as a scrolling list shows it.
-        let (seen_top, seen_bottom) = extras.monitor_seen;
+        let (seen_top, seen_bottom) = extras.menu_seen;
         let track = seen_bottom - seen_top;
-        let content = track + extras.monitor_most;
+        let content = track + extras.menu_most;
         let thumb = (track * track / content).max(row);
-        let at = (track - thumb) * extras.monitor_scroll / extras.monitor_most;
+        let at = (track - thumb) * extras.menu_scroll / extras.menu_most;
         let side = px(brand::space::S1);
         p.round_rect(
             Rect {
@@ -1527,10 +1559,10 @@ fn monitor_menu(
                 color::BORDER,
             )
         };
-        if extras.monitor_scroll > 0.0 {
+        if extras.menu_scroll > 0.0 {
             line(p, seen_top);
         }
-        if extras.monitor_scroll < extras.monitor_most {
+        if extras.menu_scroll < extras.menu_most {
             line(p, seen_bottom - px(1.0).max(1.0));
         }
     }

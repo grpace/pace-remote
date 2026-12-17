@@ -20,11 +20,11 @@
 </p>
 
 <p align="center">
-  <sub>Version 0.1.3 · Linux, Windows, macOS, iPhone, iPad and Android · Apache-2.0</sub>
+  <sub>Version 0.1.4 · Linux, Windows, macOS, iPhone, iPad and Android · Apache-2.0</sub>
 </p>
 <picture><source media="(prefers-color-scheme: dark)" srcset="docs/images/app/hero-dark.png"><img alt="The Pace Remote app with studio's screen filling the window: a desktop with a browser on a trip plan, a file manager full of photos and a text editor, the Session Bar open over them. Two more computers' screens, a terminal and a file list wait in the row of tabs" src="docs/images/app/hero-light.png"></picture>
 
-**New in 0.1.3** · The Games preset favors fresh frames when packets go
+**New in 0.1.4** · The Games preset favors fresh frames when packets go
 missing. A busy computer can lower the frame rate and tell you why.
 You can [update your devices](docs/updates.md) one at a time.
 
@@ -74,7 +74,8 @@ sit side by side.
 </table>
 
 - **The picture.** Encoded on the GPU, up to 120 fps, in AV1, HEVC or
-  H.264, across one monitor or all of them.
+  H.264, across one monitor or all of them. Open **More → Picture** to
+  choose a preset. On smaller desktop windows, scroll for the size controls.
 - **After a restart too.** Sign in to a computer from the app, unlock its
   screen, or wake a sleeping one through another on its network.
 - **Guests.** Invite someone to one computer with a link or a QR code.

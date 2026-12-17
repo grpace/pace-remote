@@ -125,7 +125,7 @@ impl View<'_> {
             Event::MouseButtonUp {
                 mouse_btn, x, y, ..
             } => self.on_mouse_button(mouse_btn, false, (x, y), pass),
-            // Over the Monitors menu, in a window too short for it, the
+            // Over an open menu, in a window too short for it, the
             // wheel scrolls the menu.
             Event::MouseWheel { y, .. }
                 if self.bar.contains(self.pointer.at.0, self.pointer.at.1) =>

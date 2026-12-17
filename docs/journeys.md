@@ -507,8 +507,10 @@ studio is an example computer, laptop an example device.
   Picture row closed its menu instead of opening the presets in place.
 - **The More menu's Picture list** says under each preset what it gives
   and gives up, before one is chosen, in the app and the viewer; then
-  Fit to Window and Actual Size. The viewer's Monitors map numbers its
-  tiles as its rows name them.
+  Fit to Window and Actual Size. In a short window or at a larger scale,
+  the list scrolls inside the window. The wheel stays in the menu and
+  keyboard focus brings the selected row into view. The viewer's Monitors
+  map numbers its tiles as its rows name them.
 - **While updating devices one at a time**, changing Picture keeps the
   session open when the computer supports it. With a 0.1.0 computer, a
   preset change reconnects automatically. Resizing the window never

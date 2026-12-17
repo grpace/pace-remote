@@ -921,7 +921,9 @@ impl Screen {
                 // Stays open on its own Copy for AI, which reads Copied.
                 widgets::menu(&stats_btn)
                     .close_behavior(egui::PopupCloseBehavior::CloseOnClickOutside)
-                    .show(|ui| self.statistics_menu(ui));
+                    .show(|ui| {
+                        widgets::menu_fits(ui, stats_btn.rect, |ui| self.statistics_menu(ui))
+                    });
             }
             let more = IconButton::new(Icon::More, &w.more).show(ui);
             // Each row that acts closes the menu itself; the Picture row
@@ -929,7 +931,7 @@ impl Screen {
             widgets::menu(&more)
                 .close_behavior(egui::PopupCloseBehavior::CloseOnClickOutside)
                 .show(|ui| {
-                    if self.more_menu(ui) {
+                    if widgets::menu_fits(ui, more.rect, |ui| self.more_menu(ui)) {
                         act = Some(Act::Guests);
                     }
                 });

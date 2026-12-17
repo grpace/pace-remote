@@ -322,11 +322,19 @@ CROSS
 # start on a machine that has neither.
 build_linux_gpu() {
   local work="$1" prefix="$2" archive
-  [ -f "$prefix/lib/libva-drm.a" ] && [ -f "$prefix/include/vulkan/vulkan.h" ] && return 0
+  local pieces=(include/vulkan/vulkan.h include/ffnvcodec/dynlink_loader.h lib/libdrm.a lib/libva.a lib/libva-drm.a)
+  local piece complete=1
+  for piece in "${pieces[@]}"; do
+    [ -s "$prefix/$piece" ] || complete=0
+  done
+  [ "$complete" = 0 ] || return 0
   need meson "apt install meson ninja-build"
   mkdir -p "$prefix/include" "$prefix/lib/pkgconfig"
   echo "Building what FFmpeg's GPU decoding needs: Vulkan and NVIDIA headers, libdrm $libdrm_version, libva $libva_version..."
-  {
+  # Keep the first failure in the CI log. Later builds can find a system
+  # library and hide the reason the bundled one is missing.
+  (
+    trap 'if [ "$?" -ne 0 ]; then tail -n 50 "$work/gpu.log" >&3; fi' EXIT
     fetch_vulkan_headers "$work" "$prefix"
 
     archive="$(fetch "https://github.com/FFmpeg/nv-codec-headers/archive/$nv_headers_commit.tar.gz" "nv-codec-headers-$nv_headers_version-${nv_headers_commit:0:12}.tar.gz" "$nv_headers_sha256")"
@@ -363,12 +371,9 @@ build_linux_gpu() {
            --enable-static --disable-shared --with-pic --enable-drm \
            --disable-x11 --disable-glx --disable-wayland --disable-docs \
       && make -j"$(getconf _NPROCESSORS_ONLN)" && make install )
-  } >"$work/gpu.log" 2>&1 || true
-  # A step that failed above does not stop the ones after it: what
-  # counts is that all four are there.
-  local piece
-  for piece in include/vulkan/vulkan.h include/ffnvcodec/dynlink_loader.h lib/libdrm.a lib/libva.a lib/libva-drm.a; do
-    [ -f "$prefix/$piece" ] \
+  ) 3>&2 >"$work/gpu.log" 2>&1
+  for piece in "${pieces[@]}"; do
+    [ -s "$prefix/$piece" ] \
       || { tail -n 30 "$work/gpu.log" >&2; die "what FFmpeg's GPU decoding needs did not build: no $piece (the whole log: $work/gpu.log)"; }
   done
 }

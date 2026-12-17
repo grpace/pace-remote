@@ -25,7 +25,7 @@ platform's guide, not here.
 | An Android phone, tablet or foldable | [A Real Android Phone or Tablet](#a-real-android-phone-or-tablet) |
 | Two machines on real networks, Tailscale's own service, a home router, a cellular link | [A Real Network](#a-real-network) |
 | A computer that really sleeps | [A Sleeping Computer](#a-sleeping-computer) |
-| The published release, 0.1.0 | [A Published Release](#a-published-release) |
+| A published release | [A Published Release](#a-published-release) |
 | A Linux PC with a monitor; AMD or Intel graphics; a TPM; controllers; ARM; an Intel Mac | [Other Hardware](#other-hardware) |
 | A second machine, a camera or a slow link, for measuring | [Stream and Protocol](#stream-and-protocol) |
 | An AI agent's app with a model signed in | [Computer Use for AI Agents](#computer-use-for-ai-agents) |
@@ -201,8 +201,8 @@ run there is in [Platform Status](platform-status.md#linux).
 
 - The viewer's Session Bar in full screen on the 4K at 150%, and on a
   portrait monitor: open More from the top edge, walk down across its
-  dividers into Picture, and the bar stays until the menu closes (run
-  only on Xvnc at 100%).
+  dividers into Picture, scroll to Actual Size and check the bar stays
+  until the menu closes.
 - A tab opening the MacBook in Games, at 120 Hz here: the picture fills
   the tab, and clicks land where aimed (run only on a stand-in host the
   MacBook's size, on Xvnc at 120 Hz).
@@ -307,7 +307,8 @@ into an issue, whatever it says.
 **On the NVIDIA PC**
 
 - The viewer's Session Bar in full screen: More's menu walked into across
-  its dividers keeps the bar until it closes.
+  its dividers keeps the bar until it closes. Scroll to Actual Size in a
+  short window with the Picture presets open.
 - A preset changed mid-session (`preset`), a viewer window resized
   (`view`) and a tab hidden behind another (`stream_hidden`) against the
   Windows host: no reconnect, the picture refitted at a keyframe, and no
@@ -424,6 +425,8 @@ it, its administrator's password, a signed build, or hardware it lacks.
 
 ### With a Person at It
 
+- In a small window with Picture expanded, reach Actual Size by trackpad
+  and keyboard in both a tab and the separate viewer.
 - The viewer's Session Bar in full screen: More's menu walked into with
   the trackpad keeps the bar, under the menu bar macOS draws at the top.
 
@@ -714,11 +717,10 @@ The rigs' "sleep" is a stopped host.
 
 ## A Published Release
 
-<a id="updates"></a>0.1.0 is published, with every platform's file on its
-release page. What it has not run:
+<a id="updates"></a>Use the [latest stable release](https://github.com/grpace/pace-remote/releases/latest)
+for these checks.
 
-- The release workflow's other parts: the hardened environments,
-  `linux-reproduce`, and the Intel Mac app on Intel hardware.
+- The Intel Mac app on Intel hardware.
 - The packages it makes: their programs run, `packaging/linux/check.sh`
   on them, the Windows installer replacing a running copy.
 - Updating from a published release: the AppImage by itself and by Update

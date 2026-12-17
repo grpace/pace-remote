@@ -250,7 +250,17 @@ package_macos() {
   mkdir -p "$stage"
   cp -R "$app" "$stage/"
   ln -s /Applications "$stage/Applications"
-  hdiutil create -quiet -volname "Pace Remote" -srcfolder "$stage" -ov -format UDZO "$image"
+  # A busy disk image service can decline a mount. Retry creation only,
+  # keeping its diagnostic and checking the result before signing.
+  local attempt
+  for attempt in 1 2 3; do
+    if hdiutil create -volname "Pace Remote" -srcfolder "$stage" -ov -format UDZO "$image"; then
+      break
+    fi
+    [ "$attempt" -lt 3 ] || die "could not create $image"
+    sleep "$((attempt * 5))"
+  done
+  hdiutil verify "$image"
   if [ "$identity" != "-" ]; then
     codesign --force --sign "$identity" --timestamp "$image"
     if [ -n "${PACE_NOTARY_PROFILE:-}" ]; then

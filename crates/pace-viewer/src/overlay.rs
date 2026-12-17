@@ -692,17 +692,17 @@ impl Bar {
                     .any(bridged))
     }
 
-    /// Scrolls the Monitors menu by `notches` of a wheel (up is
+    /// Scrolls the open menu by `notches` of a wheel (up is
     /// positive), while the pointer at `x`, `y` is over it and it is
     /// taller than the window has room for. True when it moved.
     pub fn scroll(&mut self, x: f32, y: f32, notches: f32) -> bool {
-        if !self.is_open() || !self.kit.monitor_area.contains(x, y) {
+        if !self.is_open() || !self.kit.in_menu(x, y) {
             return false;
         }
         let k = &mut self.kit;
-        let to = (k.monitor_scroll - notches * k.monitor_step).clamp(0.0, k.monitor_most);
-        let moved = to != k.monitor_scroll;
-        k.monitor_scroll = to;
+        let to = (k.menu_scroll - notches * k.menu_step).clamp(0.0, k.menu_most);
+        let moved = to != k.menu_scroll;
+        k.menu_scroll = to;
         moved
     }
 
@@ -713,8 +713,8 @@ impl Bar {
     /// Follows the pointer. True when what is shown changed.
     pub fn point(&mut self, x: f32, y: f32) -> bool {
         let hover = self.buttons.iter().position(|b| b.contains(x, y));
-        let menu_hover = self.kit.menu_rows.iter().position(|r| r.contains(x, y));
-        let in_menu = self.kit.monitor_in_view(x, y);
+        let menu_hover = self.kit.more_row_at(x, y);
+        let in_menu = self.kit.monitor_menu_open && self.kit.in_menu(x, y);
         let monitor_hover = self
             .kit
             .monitor_rows
@@ -744,7 +744,7 @@ impl Bar {
     /// The action a click at `x`, `y` asks for. The menu and the
     /// statistics open and close here.
     pub fn click(&mut self, x: f32, y: f32) -> Option<Action> {
-        if let Some(i) = self.kit.menu_rows.iter().position(|r| r.contains(x, y)) {
+        if let Some(i) = self.kit.more_row_at(x, y) {
             let action = session_bar::menu_actions(&self.kit.shape).get(i).copied();
             // The Picture row opens its presets in place.
             if action == Some(Action::PictureMenu) {
@@ -755,7 +755,7 @@ impl Bar {
             return action;
         }
         // Rows scrolled out of the menu are not there to click.
-        let in_menu = self.kit.monitor_in_view(x, y);
+        let in_menu = self.kit.monitor_menu_open && self.kit.in_menu(x, y);
         if let Some(i) = self
             .kit
             .monitor_rows
@@ -801,11 +801,12 @@ impl Bar {
                 self.kit.monitor_menu_open = false;
                 self.kit.stats_open = false;
                 self.kit.menu_focus = 0;
+                self.kit.menu_scroll = 0.0;
                 None
             }
             Slot::Monitors => {
                 self.kit.monitor_menu_open = !self.kit.monitor_menu_open;
-                self.kit.monitor_scroll = 0.0;
+                self.kit.menu_scroll = 0.0;
                 self.kit.menu_open = false;
                 self.kit.stats_open = false;
                 // Keyboard focus starts on the choice shown, known once
@@ -838,7 +839,7 @@ impl Bar {
                 Scancode::Escape => self.kit.monitor_menu_open = false,
                 _ => {}
             }
-            self.kit.reveal_monitor_focus();
+            self.kit.reveal_focus();
             return None;
         }
         if self.kit.menu_open {
@@ -862,6 +863,7 @@ impl Bar {
                 Scancode::Escape => self.kit.menu_open = false,
                 _ => {}
             }
+            self.kit.reveal_focus();
             return None;
         }
         // Copy for AI, at the foot of the open statistics: Down from their

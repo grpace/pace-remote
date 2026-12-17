@@ -4,6 +4,7 @@
 - Pace Remote repeats recent **keyboard and pointer events** to help them arrive on a lossy connection. The computer ignores duplicates.
 - **Picture quality** adapts when the computer is too busy to encode every frame. The session tells you when the computer is the limit.
 - **NVIDIA diagnostics on Linux** explain when a driver update needs a restart. If hardware encoding is unavailable, software encoding uses at most the pixel count of a 1080p picture.
+- On desktop, scroll **More → Picture** to reach every preset and the size controls, even in a short window.
 - You can **update one device at a time** and keep using the picture controls. The App Store may offer the iPhone and iPad update separately.
 
 ## Install

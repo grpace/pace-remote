@@ -189,7 +189,7 @@ fn guest_port(host: &Identity, open: Arc<AtomicBool>) -> Listener {
     .with_guests(Arc::new(door))
 }
 
-/// A caller that stops its request's stream once it has asked, so that the
+/// A caller that stops its response before finishing the request, so the
 /// answer can't be written, or that asks from a page that is not the
 /// project's, is closed: no connection is left that the computer holds
 /// outside every count until the last invite ends, and none is handed on
@@ -240,8 +240,12 @@ async fn a_browser_that_opens_no_session_is_closed() {
         let mut frame = vec![0x01];
         h3::put_number(&mut frame, body.len() as u64);
         frame.extend(body);
-        send.write_all(&frame).await.unwrap();
-        let _ = recv.stop(0u32.into());
+        // The response must already be stopped when the host can parse
+        // CONNECT. Once the last byte arrives it can legitimately answer.
+        let (last, prefix) = frame.split_last().unwrap();
+        send.write_all(prefix).await.unwrap();
+        recv.stop(0u32.into()).unwrap();
+        send.write_all(std::slice::from_ref(last)).await.unwrap();
         std::mem::forget(send);
         callers.push(conn);
     }

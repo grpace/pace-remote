@@ -803,6 +803,14 @@ computer with such a GPU:
 pace doctor bench --console-test 3840x2160 --encoder vaapi
 ```
 
+- **VA-API speed quality level and multi-ref recovery frames** (H.264 and
+  HEVC, when packed headers and `max_ref_frames >= 2` are supported):
+  `pace doctor bench --display :55 --encoder vaapi` (and
+  `--encoder-preset p1` / `p3` to verify `VA-API: quality level` speed
+  selection and fallback logging), plus a lossy session (`scripts/measure.sh
+  --picture games --relay "rate=20000 delay=20 loss=5"`) to confirm recovery
+  frames refer to earlier DPB references without IDR spikes or decoder errors
+  on Mesa (`radeonsi`) and Intel (`iHD`).
 - **VA-API on AMD and Intel,** on by default and never run there:
   `vainfo`, `pace doctor`, `pace doctor bench` with a video playing, then
   a session (a bitrate change, the picture after an hour); HEVC on each; a

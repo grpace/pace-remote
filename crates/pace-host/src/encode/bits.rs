@@ -127,6 +127,9 @@ pub struct H264 {
     pub profile_idc: u8,
     pub level_idc: u8,
     pub pic_init_qp: u8,
+    /// Reference frames kept in the DPB (1..=8). When > 1, gaps in
+    /// `frame_num` are allowed for reference-frame loss recovery.
+    pub max_ref_frames: u8,
 }
 
 pub const H264_LOG2_MAX_FRAME_NUM: u32 = 8;
@@ -207,11 +210,12 @@ impl H264 {
             b.flag(false); // qpprime_y_zero_transform_bypass_flag
             b.flag(false); // seq_scaling_matrix_present_flag
         }
+        let refs = self.max_ref_frames.clamp(1, 8) as u32;
         b.ue(H264_LOG2_MAX_FRAME_NUM - 4);
         b.ue(0); // pic_order_cnt_type
         b.ue(H264_LOG2_MAX_POC_LSB - 4);
-        b.ue(1); // max_num_ref_frames
-        b.flag(false); // gaps_in_frame_num_value_allowed_flag
+        b.ue(refs); // max_num_ref_frames
+        b.flag(refs > 1); // gaps_in_frame_num_value_allowed_flag
         b.ue(self.width_in_mbs() - 1);
         b.ue(self.height_in_mbs() - 1);
         b.flag(true); // frame_mbs_only_flag
@@ -240,7 +244,7 @@ impl H264 {
         b.ue(15); // log2_max_mv_length_horizontal
         b.ue(15); // log2_max_mv_length_vertical
         b.ue(0); // max_num_reorder_frames: pictures come out as they go in
-        b.ue(1); // max_dec_frame_buffering
+        b.ue(refs); // max_dec_frame_buffering
         b.trailing();
         let mut bits = nal(out, true, &[0x67], &b);
 
@@ -271,8 +275,10 @@ impl H264 {
     }
 
     /// The header of a picture's one slice: an IDR picture's, or a P
-    /// picture's that predicts from the frame before. Returns its length
-    /// in bits; the driver puts the coded picture straight after.
+    /// picture's that predicts from `ref_frame_num` (emitting an explicit
+    /// `ref_pic_list_modification` when recovering past dropped frames).
+    /// Returns its length in bits; the driver puts the coded picture
+    /// straight after.
     pub fn slice_header(
         &self,
         out: &mut Vec<u8>,
@@ -280,15 +286,15 @@ impl H264 {
         frame_num: u32,
         idr_pic_id: u32,
         poc: u32,
+        ref_frame_num: Option<u32>,
     ) -> u32 {
+        let mask = (1u32 << H264_LOG2_MAX_FRAME_NUM) - 1;
+        let cur_fn = frame_num & mask;
         let mut b = Bits::default();
         b.ue(0); // first_mb_in_slice
         b.ue(if idr { 7 } else { 5 }); // slice_type: I or P, for the whole picture
         b.ue(0); // pic_parameter_set_id
-        b.u(
-            H264_LOG2_MAX_FRAME_NUM,
-            frame_num & ((1 << H264_LOG2_MAX_FRAME_NUM) - 1),
-        );
+        b.u(H264_LOG2_MAX_FRAME_NUM, cur_fn);
         if idr {
             b.ue(idr_pic_id);
         }
@@ -298,7 +304,18 @@ impl H264 {
         );
         if !idr {
             b.flag(false); // num_ref_idx_active_override_flag
-            b.flag(false); // ref_pic_list_modification_flag_l0
+            // Explicit L0 modification when referring past dropped frames.
+            let diff = ref_frame_num.map(|r| cur_fn.wrapping_sub(r & mask) & mask);
+            if let Some(d) = diff
+                && d > 1
+            {
+                b.flag(true); // ref_pic_list_modification_flag_l0
+                b.ue(0); // modification_of_pic_nums_idc: subtract
+                b.ue(d - 1); // abs_diff_pic_num_minus1
+                b.ue(3); // end of modification loop
+            } else {
+                b.flag(false); // ref_pic_list_modification_flag_l0
+            }
         }
         // dec_ref_pic_marking: every picture is a reference.
         if idr {
@@ -344,6 +361,8 @@ pub struct Hevc {
     /// 4:4:4 under the Main 4:4:4 profile (format range extensions),
     /// instead of 4:2:0 under Main.
     pub chroma444: bool,
+    /// Reference frames kept in the DPB (1..=8).
+    pub max_ref_frames: u8,
 }
 
 pub const HEVC_LOG2_MAX_POC_LSB: u32 = 8;
@@ -437,8 +456,9 @@ impl Hevc {
         b.flag(true); // vps_temporal_id_nesting_flag
         b.u(16, 0xffff);
         self.profile_tier_level(&mut b);
+        let max_dpb_minus1 = self.max_ref_frames.clamp(1, 8) as u32;
         b.flag(true); // vps_sub_layer_ordering_info_present_flag
-        b.ue(1); // vps_max_dec_pic_buffering_minus1: this picture and one before
+        b.ue(max_dpb_minus1); // vps_max_dec_pic_buffering_minus1: this picture and kept refs
         b.ue(0); // vps_max_num_reorder_pics
         b.ue(0); // vps_max_latency_increase_plus1
         b.u(6, 0); // vps_max_layer_id
@@ -481,7 +501,7 @@ impl Hevc {
         b.ue(0); // bit_depth_chroma_minus8
         b.ue(HEVC_LOG2_MAX_POC_LSB - 4);
         b.flag(true); // sps_sub_layer_ordering_info_present_flag
-        b.ue(1); // sps_max_dec_pic_buffering_minus1
+        b.ue(max_dpb_minus1); // sps_max_dec_pic_buffering_minus1
         b.ue(0); // sps_max_num_reorder_pics
         b.ue(0); // sps_max_latency_increase_plus1
         b.ue(self.log2_min_cb - 3);
@@ -559,9 +579,10 @@ impl Hevc {
     }
 
     /// The header of a picture's one slice segment: an IDR picture's, or a
-    /// P picture's that predicts from the picture `poc - ref_poc` before.
-    /// Returns its length in bits, which ends on a byte, as HEVC's does.
-    pub fn slice_header(&self, out: &mut Vec<u8>, idr: bool, poc: u32, ref_poc: u32) -> u32 {
+    /// P picture's that predicts from `dpb_pocs[0]` and keeps `dpb_pocs[1..]`
+    /// alive in the decoder's DPB (descending POC order) for future loss
+    /// recovery. Returns its length in bits, which ends on a byte.
+    pub fn slice_header(&self, out: &mut Vec<u8>, idr: bool, poc: u32, dpb_pocs: &[u32]) -> u32 {
         let mut b = Bits::default();
         b.flag(true); // first_slice_segment_in_pic_flag
         if idr {
@@ -575,11 +596,16 @@ impl Hevc {
                 poc & ((1 << HEVC_LOG2_MAX_POC_LSB) - 1),
             );
             b.flag(false); // short_term_ref_pic_set_sps_flag
-            // short_term_ref_pic_set(0): one picture, before this one.
-            b.ue(1); // num_negative_pics
+            // short_term_ref_pic_set(0): all kept negative refs in descending
+            // POC order; only dpb_pocs[0] is predicted from by this picture.
+            b.ue(dpb_pocs.len() as u32); // num_negative_pics
             b.ue(0); // num_positive_pics
-            b.ue(poc.wrapping_sub(ref_poc).saturating_sub(1)); // delta_poc_s0_minus1
-            b.flag(true); // used_by_curr_pic_s0_flag
+            let mut prev = poc;
+            for (i, &ref_poc) in dpb_pocs.iter().enumerate() {
+                b.ue(prev.wrapping_sub(ref_poc).saturating_sub(1)); // delta_poc_s0_minus1
+                b.flag(i == 0); // used_by_curr_pic_s0_flag
+                prev = ref_poc;
+            }
             if self.temporal_mvp {
                 b.flag(true); // slice_temporal_mvp_enabled_flag
             }
@@ -870,5 +896,55 @@ mod tests {
         let bits = nal(&mut out, false, &[0x65], &payload);
         assert_eq!(out, [0, 0, 1, 0x65, 0, 0, 3, 1, 0, 0, 3, 0, 0, 3, 3, 7]);
         assert_eq!(bits, out.len() as u32 * 8);
+    }
+
+    #[test]
+    fn h264_and_hevc_recovery_slice_headers_encode_skipped_references() {
+        // H.264: normal P-frame vs recovery P-frame skipping 3 dropped frames.
+        let h264 = H264 {
+            width: 1920,
+            height: 1080,
+            profile_idc: 100,
+            level_idc: 42,
+            pic_init_qp: 26,
+            max_ref_frames: 8,
+        };
+        let mut normal = Vec::new();
+        let n_bits = h264.slice_header(&mut normal, false, 6, 0, 12, Some(5));
+        let mut recover = Vec::new();
+        let r_bits = h264.slice_header(&mut recover, false, 6, 0, 12, Some(2));
+        // Recovery header carries explicit ref_pic_list_modification_l0 (idc=0,
+        // abs_diff_pic_num_minus1=3, idc=3), making it longer than normal.
+        assert!(r_bits > n_bits, "normal={n_bits}, recover={r_bits}");
+
+        // HEVC: single-ref slice header matches multi-ref when DPB has 1 entry,
+        // and multi-ref recovery encodes delta_poc=3 followed by kept refs.
+        let hevc = Hevc {
+            width: 1920,
+            height: 1080,
+            level_idc: 120,
+            log2_min_cb: 3,
+            log2_ctb: 5,
+            log2_min_tb: 2,
+            log2_max_tb: 5,
+            max_th_depth_inter: 2,
+            max_th_depth_intra: 2,
+            amp: true,
+            sao: false,
+            temporal_mvp: false,
+            strong_intra_smoothing: false,
+            sign_data_hiding: false,
+            transform_skip: false,
+            cu_qp_delta: true,
+            pic_init_qp: 26,
+            chroma444: false,
+            max_ref_frames: 8,
+        };
+        let mut one = Vec::new();
+        let one_bits = hevc.slice_header(&mut one, false, 6, &[5]);
+        let mut multi = Vec::new();
+        let multi_bits = hevc.slice_header(&mut multi, false, 6, &[3, 2, 1]);
+        assert!(multi_bits > one_bits, "one={one_bits}, multi={multi_bits}");
+        assert_eq!(multi_bits % 8, 0, "HEVC slice headers are byte-aligned");
     }
 }

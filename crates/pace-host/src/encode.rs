@@ -1359,6 +1359,8 @@ impl Encoder {
         match self {
             #[cfg(target_os = "linux")]
             Self::Nvenc(e) => e.recover(from),
+            #[cfg(target_os = "linux")]
+            Self::Vaapi(e) => e.recover(from),
             #[cfg(windows)]
             Self::Nvenc(e) => e.recover(from),
             #[cfg(windows)]

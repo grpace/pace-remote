@@ -85,6 +85,9 @@ pub struct TailnetStatus {
     /// The page where a person signs this device in, while it waits for
     /// that.
     pub auth_url: Option<String>,
+    /// What the daemon says is wrong, in its own words: why it isn't
+    /// connected, when it isn't.
+    pub health: Vec<String>,
 }
 
 /// The local Tailscale daemon's API.
@@ -180,6 +183,8 @@ struct RawStatus {
     backend_state: String,
     #[serde(rename = "AuthURL", default)]
     auth_url: String,
+    #[serde(default, deserialize_with = "null_is_empty")]
+    health: Vec<String>,
     #[serde(rename = "Self")]
     me: Option<RawStatusNode>,
     #[serde(default, deserialize_with = "null_is_empty")]
@@ -446,6 +451,7 @@ impl LocalApi {
             state: raw.backend_state,
             me: me.into_node(&raw.user),
             auth_url: Some(raw.auth_url).filter(|url| !url.is_empty()),
+            health: raw.health,
         })
     }
 

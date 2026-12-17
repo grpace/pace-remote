@@ -55,6 +55,20 @@ struct Tailnet {
     mutating: Arc<AtomicBool>,
 }
 
+/// Longest a look at how things stand may take: it asks the Tailscale app
+/// and the built-in node, either of which may have stopped answering.
+const LOOK: Duration = Duration::from_secs(10);
+
+/// How things stand, or `None` when finding out took longer than [`LOOK`]:
+/// the screen then keeps what it showed rather than waiting.
+fn standing_now(device: &Device) -> Option<Standing> {
+    runtime().block_on(async {
+        tokio::time::timeout(LOOK, tailnet::standing(&device.paths()))
+            .await
+            .ok()
+    })
+}
+
 pub(super) fn start(device: Arc<Device>) -> Arc<Flow> {
     let gone = Arc::new(AtomicBool::new(false));
     let mutating = Arc::new(AtomicBool::new(false));
@@ -77,24 +91,24 @@ pub(super) fn start(device: Arc<Device>) -> Arc<Flow> {
             // a browser, and this screen notices by itself.
             out.work(move |device, later| {
                 while !gone.load(Ordering::Relaxed) && later.alive() {
-                    if !poll_mutating.load(Ordering::Relaxed) {
-                        let now = runtime().block_on(tailnet::standing(&device.paths()));
-                        if !poll_mutating.load(Ordering::Relaxed) {
-                            later.then(|me, out| {
-                                let was_connected =
-                                    me.standing.as_ref().is_some_and(|s| s.built_in.connected);
-                                if now.built_in.connected {
-                                    me.sign_in_url = None;
-                                } else if let Some(url) = &now.sign_in_url {
-                                    me.sign_in_url = Some(url.clone());
-                                }
-                                let became_connected = !was_connected && now.built_in.connected;
-                                me.standing = Some(now);
-                                if became_connected {
-                                    out.effect(Effect::Reload);
-                                }
-                            });
-                        }
+                    if !poll_mutating.load(Ordering::Relaxed)
+                        && let Some(now) = standing_now(&device)
+                        && !poll_mutating.load(Ordering::Relaxed)
+                    {
+                        later.then(|me, out| {
+                            let was_connected =
+                                me.standing.as_ref().is_some_and(|s| s.built_in.connected);
+                            if now.built_in.connected {
+                                me.sign_in_url = None;
+                            } else if let Some(url) = &now.sign_in_url {
+                                me.sign_in_url = Some(url.clone());
+                            }
+                            let became_connected = !was_connected && now.built_in.connected;
+                            me.standing = Some(now);
+                            if became_connected {
+                                out.effect(Effect::Reload);
+                            }
+                        });
                     }
                     std::thread::sleep(Duration::from_millis(1500));
                 }
@@ -222,18 +236,24 @@ impl Tailnet {
         self.mutating.store(true, Ordering::Relaxed);
         out.run(
             move |device| {
+                // The choice is saved first; what takes longer than a look
+                // is putting it to use, which the screen's watching finishes.
                 runtime()
-                    .block_on(tailnet::set_use(&device.paths(), choice))
+                    .block_on(async {
+                        tokio::time::timeout(LOOK, tailnet::set_use(&device.paths(), choice))
+                            .await
+                            .unwrap_or(Ok(()))
+                    })
                     .map_err(|e| device.problem("Couldn't change that", &e))?;
-                Ok(runtime().block_on(tailnet::standing(&device.paths())))
+                Ok(standing_now(device))
             },
-            |me, result: Result<Standing, Problem>, out| {
+            |me, result: Result<Option<Standing>, Problem>, out| {
                 if me.doing == Some(Doing::Choosing) {
                     me.doing = None;
                 }
                 me.mutating.store(false, Ordering::Relaxed);
                 match result {
-                    Ok(now) => me.standing = Some(now),
+                    Ok(now) => me.standing = now.or(me.standing.take()),
                     Err(problem) => me.problem = Some(problem),
                 }
                 out.effect(Effect::Reload);
@@ -545,7 +565,7 @@ impl Steps for Tailnet {
                             }
                         }
                         let signed = runtime().block_on(tailnet::sign_in(&device.paths(), None));
-                        let now = runtime().block_on(tailnet::standing(&device.paths()));
+                        let now = standing_now(device);
                         (
                             signed.map_err(|e| device.problem("Couldn't sign in", &e)),
                             now,
@@ -554,7 +574,7 @@ impl Steps for Tailnet {
                     |me, (signed, now), out| {
                         me.doing = None;
                         me.mutating.store(false, Ordering::Relaxed);
-                        me.standing = Some(now);
+                        me.standing = now.or(me.standing.take());
                         match signed {
                             Ok(SignIn::Connected { name, address }) => {
                                 me.sign_in_url = None;
@@ -609,7 +629,7 @@ impl Steps for Tailnet {
                 out.run(
                     |device| {
                         let done = runtime().block_on(tailnet::sign_out(&device.paths()));
-                        let now = runtime().block_on(tailnet::standing(&device.paths()));
+                        let now = standing_now(device);
                         (
                             done.map_err(|e| device.problem("Couldn't sign out", &e)),
                             now,
@@ -626,7 +646,7 @@ impl Steps for Tailnet {
                             .filter(|s| s.control_url.is_none())
                             .map(|s| s.built_in.name.clone())
                             .filter(|n| !n.is_empty());
-                        me.standing = Some(now);
+                        me.standing = now.or(me.standing.take());
                         match done {
                             Err(problem) => me.problem = Some(problem),
                             Ok(()) => {

@@ -155,10 +155,18 @@ pub enum SignIn {
     Page(String),
 }
 
+/// Longest signing in may take before it says why it stopped: starting
+/// the node, and its first word from the control server. With a key it
+/// connects or the key was not taken; without one it gives a page.
+const SIGN_IN_WITHIN: Duration = Duration::from_secs(30);
+const SIGN_IN_WITH_KEY_WITHIN: Duration = Duration::from_secs(60);
+
 /// Starts the built-in Tailscale and signs it in: with the identity it
 /// has, with `auth_key` (a key made in the tailnet's admin console, for a
 /// computer with nobody at it), or as far as the page its person signs in
-/// on. The Tailscale app is left as it is.
+/// on. The Tailscale app is left as it is. Gives up with what went wrong
+/// within [`SIGN_IN_WITHIN`] (a minute with a key), whatever the node or
+/// the network does.
 pub async fn sign_in(paths: &Paths, auth_key: Option<&str>) -> anyhow::Result<SignIn> {
     anyhow::ensure!(
         pace_network::node::reachable(&paths.tailnet_home()),
@@ -166,17 +174,38 @@ pub async fn sign_in(paths: &Paths, auth_key: Option<&str>) -> anyhow::Result<Si
          Remote again, or use the Tailscale app",
         pace_network::node::PROGRAM
     );
-    pace_network::tailnet::set_home(paths.tailnet_home());
+    let home = paths.tailnet_home();
+    pace_network::tailnet::set_home(home.clone());
+    let within = if auth_key.is_some() {
+        SIGN_IN_WITH_KEY_WITHIN
+    } else {
+        SIGN_IN_WITHIN
+    };
+    let until = tokio::time::Instant::now() + within;
+    // What the node last said, for the error when it says nothing more.
+    let mut last: Option<TailnetStatus> = None;
+    let signing = sign_in_until(auth_key, &mut last);
+    match tokio::time::timeout_at(until, signing).await {
+        Ok(done) => done,
+        Err(_) => Err(not_connected(&home, auth_key.is_some(), last.as_ref())),
+    }
+}
+
+/// [`sign_in`] without its bound, which ends it; `last` keeps the node's
+/// latest word.
+async fn sign_in_until(
+    auth_key: Option<&str>,
+    last: &mut Option<TailnetStatus>,
+) -> anyhow::Result<SignIn> {
     let node = pace_network::tailnet::node_up(auth_key)
         .await
         .context("can't start the built-in Tailscale")?;
     let api = node
         .api()
         .context("the built-in Tailscale started and gave no way to ask it")?;
-    // With a key there is no page: it connects, or the key was not taken.
-    let patience = if auth_key.is_some() { 60 } else { 20 };
+    let asked_after = tokio::time::Instant::now() + Duration::from_secs(2);
     let mut asked = false;
-    for tick in 0..patience * 2 {
+    loop {
         if let Some(status) = status_of(&api).await {
             if status.running {
                 return Ok(SignIn::Connected {
@@ -184,29 +213,77 @@ pub async fn sign_in(paths: &Paths, auth_key: Option<&str>) -> anyhow::Result<Si
                     address: Side::of(&status).address,
                 });
             }
-            if let Some(url) = status.auth_url
+            if let Some(url) = status.auth_url.clone()
                 && auth_key.is_none()
             {
                 return Ok(SignIn::Page(url));
             }
             // A node that was signed out waits to be asked for a page.
-            if status.state == "NeedsLogin" && auth_key.is_none() && !asked && tick >= 4 {
+            if status.state == "NeedsLogin"
+                && auth_key.is_none()
+                && !asked
+                && tokio::time::Instant::now() >= asked_after
+            {
                 asked = true;
                 node.sign_in()
                     .await
                     .context("can't ask for a sign-in page")?;
             }
+            *last = Some(status);
         }
         tokio::time::sleep(Duration::from_millis(500)).await;
     }
-    anyhow::bail!(match auth_key {
-        Some(_) =>
-            "the built-in Tailscale didn't connect with that key. Check that the key is still \
-                    valid, and that this device can reach the control server",
-        None =>
-            "the built-in Tailscale didn't connect and gave no sign-in page. Check that this \
-                 device can reach the control server",
-    })
+}
+
+/// Why signing in came to nothing, as far as the node says.
+fn not_connected(
+    home: &std::path::Path,
+    with_key: bool,
+    last: Option<&TailnetStatus>,
+) -> anyhow::Error {
+    let server = Settings::load(home)
+        .control_url
+        .filter(|url| !url.trim().is_empty())
+        .unwrap_or_else(|| "Tailscale's service".to_owned());
+    // The node's own words: why it isn't connected, when it says. Its
+    // guess that Screen Time blocks it comes with any refused connection
+    // on an Apple system, and names a setting a phone app has nothing to
+    // do with.
+    let said = last
+        .map(|s| {
+            s.health
+                .iter()
+                .map(|h| h.trim().trim_end_matches('.'))
+                .filter(|h| !h.is_empty() && !h.contains("Screen Time"))
+        })
+        .into_iter()
+        .flatten()
+        .collect::<Vec<_>>()
+        .join("; ");
+    let said = if said.is_empty() {
+        String::new()
+    } else {
+        format!(" It says: {said}.")
+    };
+    if with_key {
+        return anyhow::anyhow!(
+            "the built-in Tailscale didn't connect with that key.{said} Check that the key is \
+             still valid, and that this device can reach {server}"
+        );
+    }
+    if pace_network::node::signed_in(home) {
+        // Its identity is kept: there is no page to give until the
+        // control server answers, which says whether it is still valid.
+        anyhow::anyhow!(
+            "the built-in Tailscale is signed in, but couldn't reach {server}.{said} Check this \
+             device's internet connection and try again"
+        )
+    } else {
+        anyhow::anyhow!(
+            "the built-in Tailscale didn't get a sign-in page from {server}.{said} Check this \
+             device's internet connection and try again"
+        )
+    }
 }
 
 /// Waits for the person to finish on the sign-in page: `Some` with this

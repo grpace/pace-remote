@@ -50,6 +50,11 @@ pub const PROGRAM: &str = if cfg!(windows) {
 /// from disk; nothing here waits for the network.
 const ANSWER: Duration = Duration::from_secs(20);
 
+/// Longest a node that was started is given to open its control port. A
+/// phone's app starts it in its own process, where it takes a moment;
+/// a desktop starts a program.
+const STARTS: Duration = Duration::from_secs(10);
+
 /// A relayed datagram's header: the relay's token, the other end's
 /// address as IPv6 (IPv4 mapped), and its port.
 const HEADER: usize = 8 + 16 + 2;
@@ -272,14 +277,40 @@ fn start(dir: &Path) -> io::Result<()> {
     Ok(())
 }
 
+/// Starts the node for `dir` and gives up after [`STARTS`]: a phone's
+/// starter is a call into the app that holds the node, which must not
+/// hold up whoever asked for ever.
+async fn start_within(dir: &Path) -> io::Result<()> {
+    let owned = dir.to_owned();
+    let started = tokio::task::spawn_blocking(move || start(&owned));
+    match tokio::time::timeout(STARTS, started).await {
+        Ok(Ok(done)) => done,
+        Ok(Err(e)) => Err(io::Error::other(e)),
+        Err(_) => Err(io::Error::new(
+            io::ErrorKind::TimedOut,
+            format!(
+                "the built-in Tailscale didn't start within {} seconds. Quit Pace Remote and \
+                 open it again",
+                STARTS.as_secs()
+            ),
+        )),
+    }
+}
+
 /// The control connection: one request and its answer at a time.
 struct Link {
     read: BufReader<tokio::net::tcp::OwnedReadHalf>,
     write: tokio::net::tcp::OwnedWriteHalf,
+    /// Set once a request went unanswered or the connection failed: an
+    /// answer still on its way would be read as the next request's.
+    broken: bool,
 }
 
 impl Link {
     async fn ask(&mut self, request: &serde_json::Value) -> io::Result<Reply> {
+        // Until the answer is read whole, a request that is given up on
+        // leaves the connection out of step.
+        self.broken = true;
         let mut line = serde_json::to_vec(request).map_err(io::Error::other)?;
         line.push(b'\n');
         self.write.write_all(&line).await?;
@@ -291,6 +322,7 @@ impl Link {
             ));
         }
         let reply: Reply = serde_json::from_str(&answer).map_err(io::Error::other)?;
+        self.broken = false;
         if reply.ok {
             Ok(reply)
         } else {
@@ -346,6 +378,7 @@ impl Link {
         let mut link = Self {
             read: BufReader::new(read),
             write,
+            broken: false,
         };
         tokio::time::timeout(
             Duration::from_secs(3),
@@ -389,7 +422,9 @@ async fn knock(path: &Path) -> io::Result<Vec<u8>> {
 /// The built-in node of one data folder, held for as long as this lives.
 pub struct Node {
     dir: PathBuf,
-    link: tokio::sync::Mutex<Link>,
+    /// `None` once it broke: every request then fails at once, and
+    /// [`crate::tailnet::node`] opens the node again.
+    link: tokio::sync::Mutex<Option<Link>>,
     /// The node's local API and SOCKS proxy, once it is up.
     up: Mutex<Option<Up>>,
 }
@@ -540,7 +575,7 @@ impl Node {
         };
         Some(Arc::new(Self {
             dir: dir.to_owned(),
-            link: tokio::sync::Mutex::new(link),
+            link: tokio::sync::Mutex::new(Some(link)),
             up: Mutex::default(),
         }))
     }
@@ -565,7 +600,9 @@ impl Node {
             Reach::Admin => {
                 return Ok(Arc::new(Self {
                     dir: dir.to_owned(),
-                    link: tokio::sync::Mutex::new(Link::open(dir).await.map_err(service_silent)?),
+                    link: tokio::sync::Mutex::new(Some(
+                        Link::open(dir).await.map_err(service_silent)?,
+                    )),
                     up: Mutex::default(),
                 }));
             }
@@ -575,41 +612,73 @@ impl Node {
             Ok(link) => link,
             Err(_) => {
                 std::fs::create_dir_all(dir)?;
-                start(dir)?;
-                let mut tries = 0;
+                start_within(dir).await?;
+                // One deadline for every try: a try can itself take
+                // seconds (a port that takes the connection and never
+                // answers), so counting tries is no bound.
+                let until = tokio::time::Instant::now() + STARTS;
                 loop {
                     tokio::time::sleep(Duration::from_millis(100)).await;
-                    match Link::open(dir).await {
-                        Ok(link) => break link,
-                        Err(e) if tries >= 80 => {
+                    let tried = tokio::time::timeout_at(until, Link::open(dir)).await;
+                    match tried {
+                        Ok(Ok(link)) => break link,
+                        Ok(Err(_)) if tokio::time::Instant::now() < until => {}
+                        Ok(Err(e)) => {
                             return Err(io::Error::new(
                                 e.kind(),
                                 format!("the built-in Tailscale didn't start: {e}"),
                             ));
                         }
-                        Err(_) => tries += 1,
+                        Err(_) => {
+                            return Err(io::Error::new(
+                                io::ErrorKind::TimedOut,
+                                format!(
+                                    "the built-in Tailscale didn't start within {} seconds. \
+                                     Quit Pace Remote and open it again",
+                                    STARTS.as_secs()
+                                ),
+                            ));
+                        }
                     }
                 }
             }
         };
         Ok(Arc::new(Self {
             dir: dir.to_owned(),
-            link: tokio::sync::Mutex::new(link),
+            link: tokio::sync::Mutex::new(Some(link)),
             up: Mutex::default(),
         }))
     }
 
     async fn ask(&self, request: serde_json::Value) -> io::Result<Reply> {
-        let mut link = self.link.lock().await;
-        let reply = tokio::time::timeout(ANSWER, link.ask(&request))
+        let silent = || {
+            io::Error::new(
+                io::ErrorKind::TimedOut,
+                "the built-in Tailscale didn't answer",
+            )
+        };
+        // One deadline for waiting on another request and for this one's
+        // answer: a queue behind a node that stopped answering is no
+        // longer than one wait.
+        let until = tokio::time::Instant::now() + ANSWER;
+        let mut held = tokio::time::timeout_at(until, self.link.lock())
             .await
-            .map_err(|_| {
-                io::Error::new(
-                    io::ErrorKind::TimedOut,
-                    "the built-in Tailscale didn't answer",
-                )
-            })??;
-        Ok(reply)
+            .map_err(|_| silent())?;
+        // A request whose caller gave up mid-way left it out of step too.
+        if held.as_ref().is_some_and(|link| link.broken) {
+            *held = None;
+        }
+        let Some(link) = held.as_mut() else {
+            return Err(io::Error::new(
+                io::ErrorKind::BrokenPipe,
+                "the built-in Tailscale stopped answering",
+            ));
+        };
+        let reply = tokio::time::timeout_at(until, link.ask(&request)).await;
+        if reply.is_err() || link.broken {
+            *held = None;
+        }
+        reply.map_err(|_| silent())?
     }
 
     /// A request the node answers with its state, which is kept: where

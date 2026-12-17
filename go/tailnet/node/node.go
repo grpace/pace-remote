@@ -161,11 +161,40 @@ func (n *Node) Serve() {
 // Close stops the node and its control port, and takes node.json away.
 func (n *Node) Close() {
 	n.ln.Close()
-	os.Remove(filepath.Join(n.dir, File))
+	n.forgetWhere()
 	n.closeDoor()
 	n.mu.Lock()
 	defer n.mu.Unlock()
 	n.downLocked()
+}
+
+// Abandon closes the control port and node.json now, and the node in the
+// background: for one replaced by a new node in the same folder, whose
+// node.json must stay.
+func (n *Node) Abandon() {
+	n.ln.Close()
+	n.forgetWhere()
+	go func() {
+		n.closeDoor()
+		n.mu.Lock()
+		defer n.mu.Unlock()
+		n.downLocked()
+	}()
+}
+
+// forgetWhere takes node.json away if it still names this node: a node
+// started since in the same folder keeps its own.
+func (n *Node) forgetWhere() {
+	path := filepath.Join(n.dir, File)
+	data, err := os.ReadFile(path)
+	if err != nil {
+		return
+	}
+	var where Where
+	if json.Unmarshal(data, &where) == nil && where.Token != n.token {
+		return
+	}
+	os.Remove(path)
 }
 
 // Unheld returns once no program has held the node for `grace`, having

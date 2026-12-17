@@ -696,7 +696,11 @@ studio is an example computer, laptop an example device.
   each frame's step follows the finger's speed rather than how many
   touches landed in it; a stroke's first step is drawn over the time it
   took, and the zoomed view follows the drawn pointer, so picture and
-  pointer move together. What is sent to the computer is not delayed. The
+  pointer move together. While a finger steers, the screen runs at its
+  fastest whatever the computer sends (a 60 frame stream on a 120 Hz
+  phone would otherwise draw the pointer in steps twice as long), back to
+  the stream's rate half a second after the finger stops. What is sent to
+  the computer is not delayed. The
   phones feed the core every sample the system gathered (240 a second on
   a 120 Hz iPhone), each at its own time, and a stroke's speed counts from
   its first move. It starts from where the computer last said its pointer

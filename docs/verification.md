@@ -65,6 +65,14 @@ build needs an Apple developer account
   Sharp Text to Games raising it to 120 Hz at once ("the screen is asked
   for 120 Hz" in the log), back to Sharp Text lowering it to 60 ten seconds
   later, and a host held at 60 (`pace share set fps 60`) doing the same.
+- Trackpad steering at the screen's full rate on a ProMotion iPhone, against
+  a host held at 60 (`pace share set fps 60`), a still desktop and moving
+  content: `-PaceSteerTest YES -PaceTouchTrace YES`, the trace's display
+  frames about 120 a second while steering with the pointer redrawn at
+  each, back to 60 half a second after; `-PaceNoSteerBoost YES` for the
+  60 to compare, and the same steered by hand (run in the simulator only,
+  whose screen is 60 Hz: with `-PacePanelFps 30` it went from 30 redraws a
+  second to 60).
 - One surface per picture on a device: a fitted picture's decoder line
   saying all its pictures went "only through the sharp filter", Instruments'
   GPU and Core Animation tracks against the build that also fed the display
@@ -563,6 +571,10 @@ has never been installed.
   Games logging `panel: asked for 120.0 fps` and the panel at 120 (Developer
   Options' refresh rate overlay), back to 60 ten seconds after Sharp Text
   (built for the emulator, never run).
+- Trackpad steering on a 120 Hz phone against a host sending 60: the
+  panel at 120 while a finger steers (`panel: asked for 120.0 fps`, the
+  refresh rate overlay) and back to 60 half a second after it stops
+  (built for the emulator, never run: the emulator's screen is 60 Hz).
 - First run to a session on any hardware decoder: the log's first decoder
   line ending in "low latency", "queued to shown" near a frame's decode
   time, Qualcomm, Tensor, Exynos and MediaTek at 60 and 120 Hz, AV1 and

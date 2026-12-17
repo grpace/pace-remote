@@ -348,13 +348,13 @@ pub const MAX_REPEAT_BYTES: usize = 512;
 /// so QUIC never coalesces both into one UDP packet.
 pub const INPUT_REPEAT_FIRST: Duration = Duration::from_millis(3);
 
-/// Second repeat of recent input-stream events, surviving a short burst
-/// drop without waiting a full round trip.
+/// How long an event stays in the repeated tail, and when the last
+/// repeat of a run of events goes: past a short burst of loss, and well
+/// before the stream's own retransmission would arrive. An event rides in
+/// every repeat sent until it is this old, two at least, so what a moving
+/// pointer repeats is a few of its newest positions and never a quarter
+/// second of them.
 pub const INPUT_REPEAT_SECOND: Duration = Duration::from_millis(12);
-
-/// How long past events stay in the repeat tail, keeping datagrams tiny
-/// when input is sparse while covering a whole rapid burst.
-const INPUT_TAIL_MAX_AGE: Duration = Duration::from_millis(250);
 
 /// How many button changes before its own a kind 8 controller datagram
 /// carries.
@@ -614,15 +614,19 @@ pub struct InputSplitter {
     /// The last total sent, when, and how many times it has been repeated.
     last: Option<(Bytes, Instant, u8)>,
     pending: (i32, i32),
-    /// Total bytes emitted to the input stream so far.
+    /// Bytes written to the input stream so far.
     stream_pos: u64,
-    /// Contiguous recent stream tail, starting at `tail_offset`.
+    /// The stream's newest bytes, which the repeats carry: they start at
+    /// `tail_offset` and end at `stream_pos`.
     tail: Vec<u8>,
     tail_offset: u64,
-    /// `(byte_len, pushed_at)` for each whole event (or mark+event) in `tail`.
+    /// Each `push` whose bytes are in `tail`, oldest first: how many, and
+    /// when. The tail is only ever cut between two of them, so a repeat
+    /// starts and ends on whole events.
     tail_events: VecDeque<(usize, Instant)>,
-    /// Next scheduled `InputRepeat` send, phase (0 idle, 1 first, 2 second),
-    /// and when the newest stream event was recorded.
+    /// When the next `InputRepeat` goes, whether it is the first after new
+    /// bytes (1) or the last of a run (2), and when the newest bytes were
+    /// written.
     stream_due: Option<Instant>,
     stream_phase: u8,
     stream_last: Option<Instant>,
@@ -717,7 +721,8 @@ impl InputSplitter {
     fn note_stream(&mut self, bytes: &[u8], now: Instant) {
         self.stream_pos += bytes.len() as u64;
         if bytes.len() > MAX_REPEAT_BYTES {
-            // A large Text paste stays on the reliable stream alone.
+            // A large paste stays on the reliable stream alone, and
+            // nothing before it can be repeated without it.
             self.tail.clear();
             self.tail_events.clear();
             self.tail_offset = self.stream_pos;
@@ -725,36 +730,32 @@ impl InputSplitter {
             self.stream_phase = 0;
             return;
         }
-        self.prune_tail(now, bytes.len());
+        // Room for the new bytes: the oldest make way.
+        self.trim_tail(|held, _| held + bytes.len() > MAX_REPEAT_BYTES);
         self.tail.extend_from_slice(bytes);
         self.tail_events.push_back((bytes.len(), now));
         self.stream_last = Some(now);
-        // Never push back an already-armed phase-1 repeat, so rapid events
-        // still emit repeats instead of starving the timer.
+        // An armed first repeat is never pushed back, so a run of events
+        // is repeated as it goes rather than once it stops.
         if self.stream_phase != 1 {
             self.stream_phase = 1;
             self.stream_due = Some(now + INPUT_REPEAT_FIRST);
         }
     }
 
-    fn prune_tail(&mut self, now: Instant, incoming: usize) {
-        let mut drop_bytes = 0usize;
+    /// Drops whole pushes from the front of the tail while `gone` says
+    /// so, given the bytes still held and when the oldest was written.
+    fn trim_tail(&mut self, mut gone: impl FnMut(usize, Instant) -> bool) {
+        let mut cut = 0;
         while let Some(&(len, at)) = self.tail_events.front() {
-            let too_big = self.tail.len() - drop_bytes + incoming > MAX_REPEAT_BYTES;
-            let too_old = incoming > 0 && now.saturating_duration_since(at) > INPUT_TAIL_MAX_AGE;
-            let stale_multi = incoming == 0
-                && self.tail_events.len() > 1
-                && now.saturating_duration_since(at) > INPUT_TAIL_MAX_AGE;
-            if !too_big && !too_old && !stale_multi {
+            if !gone(self.tail.len() - cut, at) {
                 break;
             }
             self.tail_events.pop_front();
-            drop_bytes += len;
+            cut += len;
         }
-        if drop_bytes > 0 {
-            self.tail.drain(..drop_bytes);
-            self.tail_offset += drop_bytes as u64;
-        }
+        self.tail.drain(..cut);
+        self.tail_offset += cut as u64;
     }
 
     /// Sends the motion summed so far.
@@ -802,7 +803,6 @@ impl InputSplitter {
             send(d.clone());
         }
         if self.stream_due.is_some_and(|due| now >= due) {
-            self.prune_tail(now, 0);
             if !self.tail.is_empty() {
                 send(
                     InputRepeat {
@@ -812,6 +812,10 @@ impl InputSplitter {
                     .encode(),
                 );
             }
+            // What has ridden in this one and is old enough rides in no
+            // other. The first repeat of an event comes within
+            // `INPUT_REPEAT_FIRST` of it, so none leaves after only one.
+            self.trim_tail(|_, at| now.saturating_duration_since(at) >= INPUT_REPEAT_SECOND);
             if self.stream_phase == 1 {
                 self.stream_phase = 2;
                 let base = self.stream_last.unwrap_or(now);
@@ -1648,5 +1652,25 @@ mod tests {
             assert_eq!(got, made, "seed {seed}");
             assert_eq!(merge.delivered(), stream.len() as u64);
         }
+    }
+
+    /// What repeating costs a moving pointer, which writes a position a
+    /// millisecond: a few times its stream's own bytes, not the 25 times
+    /// that repeating a quarter second of positions each time did.
+    #[test]
+    fn a_moving_pointer_repeats_only_its_newest_positions() {
+        let mut splitter = InputSplitter::default();
+        let start = Instant::now();
+        let (mut stream, mut repeated) = (Vec::new(), 0);
+        for ms in 0..1000u64 {
+            let now = start + Duration::from_millis(ms);
+            while let Some(at) = splitter.next_repeat().filter(|at| *at <= now) {
+                splitter.repeat(at, &mut |d| repeated += d.len());
+            }
+            let at = InputEvent::PointerAbs { x: ms as u16, y: 0 };
+            splitter.push_at(&at, now, &mut stream, &mut |_| {});
+        }
+        assert_eq!(stream.len(), 5000);
+        assert!(repeated < 6 * stream.len(), "{repeated} bytes of repeats");
     }
 }

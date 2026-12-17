@@ -1632,15 +1632,21 @@ pointer.
 | 4 | 8 | `offset` | u64: byte offset of `bytes[0]` in the input stream |
 | 12 | `len` | `bytes` | Whole encoded input events from the input stream starting at `offset` |
 
-A viewer keeps the recent tail of its input stream (up to 512 bytes and
-250 ms old; a single event larger than 512 bytes, such as a large text
-paste, stays on the stream alone) and repeats it as a kind 12 datagram
-3 ms and 12 ms after new stream bytes leave, spaced so QUIC does not
-coalesce the repeat into the same UDP packet as the stream frame. The
-host merges stream bytes and kind 12 datagrams in exact byte-offset
-order (`pace_protocol::input::InputMerge`): whichever path delivers an
-event first executes it, the later copy is skipped, and gapped or
-malformed datagrams are ignored without disturbing the stream.
+A viewer keeps the newest bytes of its input stream (512 at most; a
+single event larger than that, such as a large text paste, stays on the
+stream alone) and repeats them as a kind 12 datagram 3 ms after new
+bytes leave, spaced so QUIC does not put the repeat in the same UDP
+packet as the stream frame, and again 12 ms after the last of them. An
+event rides in every repeat sent until it is 12 ms old, two at least: a
+pointer moving on the stream repeats a few of its newest positions each
+time, never a quarter second of them. The host merges the
+stream's bytes and kind 12 datagrams by byte offset
+(`pace_protocol::input::InputMerge`): whichever path brings an event
+first has it carried out, the other copy is passed over, and every event
+is carried out once, in the stream's order. A host drops a datagram that
+starts past what it has carried out (the stream fills the gap), one
+whose bytes are not whole events, and one that begins otherwise than the
+bytes the stream has brought of the next event.
 
 Example (`input_repeat_datagram`): a left-button press (`03 01 01`) at
 stream offset 16:

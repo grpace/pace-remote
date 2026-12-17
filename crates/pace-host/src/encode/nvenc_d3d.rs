@@ -55,7 +55,6 @@ unsafe extern "C" {
         errlen: usize,
     ) -> c_int;
     fn pace_nvenc_timings(enc: *const RawNvenc, upload_us: *mut u32, encode_us: *mut u32);
-    fn pace_nvenc_split_state(enc: *const RawNvenc) -> c_int;
     fn pace_nvenc_avg_qp(enc: *const RawNvenc) -> c_int;
     fn pace_nvenc_invalidate(enc: *mut RawNvenc, from: u64) -> c_int;
     fn pace_nvenc_frames(enc: *const RawNvenc) -> u64;
@@ -129,17 +128,6 @@ impl Nvenc {
         };
         if raw.is_null() {
             anyhow::bail!("{}", message(&err));
-        }
-        // SAFETY: `raw` is a live encoder returned by `pace_nvenc_open_d3d11`.
-        match unsafe { pace_nvenc_split_state(raw) } {
-            1 => tracing::info!(
-                "NVENC: split-frame encoding active for {}x{} at {} fps",
-                config.width,
-                config.height,
-                config.fps
-            ),
-            -1 => tracing::debug!("NVENC: driver refused forced split-frame encoding; using auto"),
-            _ => {}
         }
         Ok(Self {
             raw: Raw(raw, session),

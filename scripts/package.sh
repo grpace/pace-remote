@@ -228,6 +228,7 @@ for m in json.load(sys.stdin).get("manifests", []):
   exec "$engine" run --rm --security-opt label=disable \
     "${mounts[@]}" -v "$cargo_home:/opt/cargo" -v "$rustup_home:/opt/rustup" \
     -e CARGO_HOME=/opt/cargo -e RUSTUP_HOME=/opt/rustup \
+    -e RUSTC_WRAPPER= -e CARGO_TARGET_X86_64_UNKNOWN_LINUX_GNU_LINKER=cc \
     -e PACE_VERSION -e PACE_CHANNEL -e PACE_COMMIT -e SDL_VERSION -e SDL_SHA256 \
     -e FFMPEG_VERSION -e FFMPEG_SHA256 -e LIBDRM_VERSION -e LIBDRM_SHA256 \
     -e LIBVA_VERSION -e LIBVA_SHA256 -e APPIMAGE_RUNTIME -e APPIMAGE_RUNTIME_SHA256 \

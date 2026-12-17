@@ -16,6 +16,7 @@
 #                      [--viewer-stop SECONDS:LENGTH]
 #                      [--viewers N] [--watcher-relay SETTINGS]
 #                      [--full-resolution] [--redial-at SECONDS,...]
+#                      [--picture PRESET]
 #
 # --beacon-hz  how often the screen changes. 240 keeps it changing all the
 #              time; 2 leaves it idle between changes, which shows how soon
@@ -95,6 +96,10 @@
 #              report's "connects" says where each connection's time to its
 #              first frame went, and "first_pictures" each one's first
 #              pictures, stage by stage.
+# --picture    have the measured viewer choose this picture preset
+#              (balanced, work, games, sharp-text, smooth-motion,
+#              save-data), as from its Session Bar. Games asks for the
+#              present after a loss where Work asks for every frame.
 # --trace-dir  keep the logs and traces here: the host's rate controller
 #              each tick (rate.trace), each frame the host's encoder made
 #              (frames.trace: its size, quantizer and how long the capture
@@ -135,7 +140,7 @@ help_asked "$@"
 
 fps=60 seconds=15 hz=240 motion=0 motion_size=1920x1080 text=0 bitrate=20000 loss=0 burst=1 fec=15 decoder=auto encoder=auto codec=auto chroma=auto out=""
 relay="" relay_steps="" send_file="" trace_dir="" click_every=333 motion_at=""
-host_restart="" viewer_stop="" viewers=1 watcher_relay="" full=() redial=()
+host_restart="" viewer_stop="" viewers=1 watcher_relay="" full=() redial=() picture=()
 while [ $# -gt 0 ]; do
   case "$1" in
     --fps) fps="$2"; shift 2 ;;
@@ -165,6 +170,7 @@ while [ $# -gt 0 ]; do
     --watcher-relay) watcher_relay="$2"; shift 2 ;;
     --full-resolution) full=(--full-resolution); shift ;;
     --redial-at) redial=(--simulate-redial-at "$2"); shift 2 ;;
+    --picture) picture=(--picture "$2"); shift 2 ;;
     *) echo "unknown option: $1" >&2; exit 2 ;;
   esac
 done
@@ -365,7 +371,7 @@ env -u WAYLAND_DISPLAY -u DISPLAY SDL_VIDEODRIVER=offscreen "${sound_out[@]}" \
   RUST_LOG="${RUST_LOG:-warn,pace_client::net=info}" PACE_VIEW_TRACE="$work/view.trace" \
   "$bin/pace-viewer" --data-dir "$work/viewer" --fleet-dir "$work/fleet" connect "$connect_to" "${files[@]}" \
   --fps "$fps" --beacon --click-every-ms "$click_every" --duration "$seconds" \
-  --window "$window" "${full[@]}" "${redial[@]}" \
+  --window "$window" "${full[@]}" "${redial[@]}" "${picture[@]}" \
   --simulate-loss "$loss" --simulate-burst "$burst" --decoder "$decoder" \
   --stats-json "$work/report.json" 2>"$work/viewer.log" &
 viewer_pid=$!

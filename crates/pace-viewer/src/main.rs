@@ -264,6 +264,23 @@ pub struct ConnectArgs {
     /// closed and a new one opened at once), to measure a reconnect.
     #[arg(long, hide = true, value_delimiter = ',')]
     pub simulate_redial_at: Vec<f32>,
+    /// Testing only: open with this picture preset, as if it had been
+    /// chosen in the Session Bar (balanced, work, games, sharp-text,
+    /// smooth-motion, save-data), to measure what each asks.
+    #[arg(long, hide = true, value_parser = picture_preset)]
+    pub picture: Option<pace_client::PicturePreset>,
+}
+
+/// A picture preset by its name in a menu, lower case with dashes.
+fn picture_preset(name: &str) -> Result<pace_client::PicturePreset, String> {
+    let named = |p: &pace_client::PicturePreset| p.name().to_lowercase().replace(' ', "-");
+    pace_client::PicturePreset::ALL
+        .into_iter()
+        .find(|p| named(p) == name)
+        .ok_or_else(|| {
+            let all: Vec<_> = pace_client::PicturePreset::ALL.iter().map(named).collect();
+            format!("not a picture preset (one of {})", all.join(", "))
+        })
 }
 
 impl ConnectArgs {
@@ -836,6 +853,9 @@ fn connect(
     // A guest shares nothing with the computer.
     session.set_clipboard_shared(!args.no_clipboard && args.guest.is_none());
     session.set_controller_listener(Some(bridge));
+    if let Some(preset) = args.picture {
+        session.set_picture_preset(preset);
+    }
     metered::follow(&session, args.metered);
     // While the host answers: the window, hidden, with its renderer, so it
     // is ready for the first picture.

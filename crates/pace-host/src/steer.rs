@@ -16,7 +16,7 @@
 //! (`crate::picture::rungs`).
 
 use crate::rate::{
-    Controller, Decision, Feedback, Ladder, PathState, Probe, Reduced, Shape, Spend, Tick,
+    Controller, Decision, Feedback, Gentle, Ladder, PathState, Probe, Reduced, Shape, Spend, Tick,
     decoder::{DecoderGauge, DecoderReport},
     host::HostGauge,
 };
@@ -102,6 +102,12 @@ pub struct Knobs {
     /// The target for everything sent, kilobits per second.
     pub target_kbps: AtomicU32,
     pub reduced: AtomicBool,
+    /// Frames are paced gently (`Pacer::shape`): the network is what holds
+    /// the stream down (the path showed a limit, or the frame rate or size
+    /// is lower for the bitrate's sake), or the path loses what it is sent
+    /// fast (`rate::Gentle`). Not for a decoder or an encoder that cannot
+    /// keep up, whose path has room.
+    pub gentle: AtomicBool,
     /// The frame rate or size is lower for the viewer's decoder, which did
     /// not keep up with more (`crate::rate::decoder`).
     pub decoder: AtomicBool,
@@ -256,6 +262,7 @@ impl Knobs {
             parity: AtomicU32::new(spend.parity as u32),
             target_kbps: AtomicU32::new(target_kbps),
             reduced: AtomicBool::new(false),
+            gentle: AtomicBool::new(false),
             decoder: AtomicBool::new(false),
             decoder_limited: AtomicBool::new(false),
             host: AtomicBool::new(false),
@@ -433,8 +440,12 @@ pub async fn run(
     // What the last probe task sent, in kbps, once it is done.
     let mut probe_sent: Option<Arc<AtomicU32>> = None;
     let mut metered = plan.metered;
-    // Whether the stream is said to be reduced (`rate::Reduced`).
+    // Whether the stream is said to be reduced (`rate::Reduced`); and what
+    // the pacer goes by: whether the network is why, and whether the path
+    // loses what it is sent fast.
     let mut said = Reduced::default();
+    let mut bound = Reduced::default();
+    let mut lossy = Gentle::default();
     // The frame rate agreed, until a new picture preset changes it.
     let mut max_fps = plan.shape.max_fps;
     let mut fixed = Spend {
@@ -633,8 +644,23 @@ pub async fn run(
         };
         // Said at once, and unsaid only once it has lasted
         // (`rate::Reduced`).
-        let reduced = said.update(t.t, d.limited || s.fps < max_fps || s.scale < 100);
+        let lower = s.fps < max_fps || s.scale < 100;
+        let reduced = said.update(t.t, d.limited || lower);
         knobs.publish(&d, &s, reduced);
+        // A decoder or an encoder that cannot keep up lowers the frame
+        // rate over a path with room: nothing queues there, and gentle
+        // pacing would only make each frame later.
+        let bound = bound.update(t.t, d.limited || (lower && !s.decoder && !s.host));
+        let lossy = lossy.update(t.t, d.loss);
+        if lossy && !knobs.gentle.load(Ordering::Relaxed) {
+            tracing::info!(
+                "the path lost {:.1}% of what it was sent with {:.0} ms of queue: pacing each \
+                 frame gently, in case it drops what arrives at once",
+                d.loss * 100.0,
+                d.queue_ms
+            );
+        }
+        knobs.gentle.store(bound || lossy, Ordering::Relaxed);
         // An outage says nothing about the path that comes back: what the
         // path carried before it stands.
         knobs
@@ -691,7 +717,7 @@ pub async fn run(
         if let Some(file) = trace.as_mut() {
             let _ = writeln!(
                 file,
-                "{} {:.1} {:?} target={} sent={} recv={} queue={:.1} loss={:.3} rtt={:.1} backlog={:.0} enc={} fps={} parity={} scale={} pq={:.1} light={} train={} path={} behind={} done={} busy={:.1} host={}{}{}",
+                "{} {:.1} {:?} target={} sent={} recv={} queue={:.1} loss={:.3} rtt={:.1} backlog={:.0} enc={} fps={} parity={} scale={} pq={:.1} light={} train={} path={} behind={} done={} busy={:.1} host={} gentle={}{}{}",
                 pace_protocol::now_micros() / 1000,
                 t.t.as_secs_f64(),
                 d.state,
@@ -714,6 +740,7 @@ pub async fn run(
                 decoding.iter().map(|r| r.finished as u32).sum::<u32>(),
                 made.busy_us as f64 / 1000.0,
                 s.host as u8,
+                knobs.gentle.load(Ordering::Relaxed) as u8,
                 probe_done.map_or(String::new(), |(asked, sent)| format!(
                     " probe={asked}/{sent}"
                 )),
@@ -744,14 +771,27 @@ fn trace_file() -> Option<std::io::BufWriter<std::fs::File>> {
     }
 }
 
-/// Spreads a frame's datagrams over time at the target rate, and keeps the
-/// datagrams waiting inside QUIC few, so neither a burst nor a backlog
-/// builds a queue: a frame of average size leaves at once, a larger one
-/// (a keyframe, a page of new text) at twice the target while the path is
-/// the limit (a cut, or probes, found it), eight times it otherwise. What
+/// Spreads a frame's datagrams over time, and keeps the datagrams waiting
+/// inside QUIC few, so neither a burst nor a backlog builds a queue. A
+/// few datagrams leave at once ([`BURST_MOST`] at most, and what a
+/// millisecond at the pace comes to, as timers tick in milliseconds), and
+/// the rest of a frame at eight times the target, so a frame of average
+/// size is out within an eighth of its interval. Gently, at twice the
+/// target, while the network holds the stream down (a cut, or probes,
+/// found the path's limit) or loses what it is sent fast
+/// (`Knobs::gentle`): there more at once only queues, or is dropped. What
 /// may leave at once, and what may wait in QUIC, scale with the target on
-/// a slow path, so neither is half a second of video at 300 kb/s. Sound
-/// sends its own datagrams and never waits here.
+/// a slow path, so neither is half a second of video at 300 kb/s. Resends
+/// leave through it too, ahead of the frame being sent. Sound sends its
+/// own datagrams and never waits here.
+///
+/// A path can be fast and still hold little: a tunnel's relay, a phone's
+/// radio or a router with a short queue takes a few dozen packets and
+/// drops the rest. Until 2026-12-16 a path that was not the limit was
+/// handed two frames' worth at once, 64 KiB at least (some fifty-five
+/// datagrams back to back), whatever it lost: through a 50 Mb/s path
+/// that holds 32 packets, a 20 Mb/s stream lost a tenth of its datagrams
+/// with a queue of a millisecond, which no cut of the rate mends.
 pub struct Pacer {
     tokens: f64,
     last: Instant,
@@ -784,31 +824,45 @@ impl Pacer {
     fn shape(knobs: &Knobs) -> (f64, f64, f64) {
         let target = knobs.target_kbps.load(Ordering::Relaxed).max(1) as f64 * 125.0;
         let fps = knobs.fps.load(Ordering::Relaxed).max(1) as f64;
-        // While the path is the limit, at twice the target with a frame's
-        // burst; otherwise loosely, so pacing costs nothing where nothing
-        // queues.
-        if knobs.reduced.load(Ordering::Relaxed) {
-            // A frame, and at least 50 ms at the target, between 3 and 10
-            // packets: 10 at 2 Mb/s and above, as before; 3 at 500 kb/s.
-            let floor = (target * 0.05).clamp(3.0 * 1200.0, 10.0 * 1200.0);
-            (target, target * 2.0, (target / fps).max(floor))
+        // At once: a frame, and at least 50 ms at the target between 3
+        // and 10 packets (10 at 2 Mb/s and above; 3 at 500 kb/s), but
+        // never more than a short queue holds.
+        let floor = (target * 0.05).clamp(3.0 * 1200.0, 10.0 * 1200.0);
+        let burst = (target / fps).max(floor).min(BURST_MOST);
+        let pace = if knobs.gentle.load(Ordering::Relaxed) {
+            GENTLE_PACE
         } else {
-            (
-                target,
-                target * 8.0,
-                (2.0 * target / fps).max(64.0 * 1024.0),
-            )
-        }
+            LOOSE_PACE
+        };
+        (target, target * pace, burst)
     }
 
     /// What may leave at once while the path is not the limit, in bytes,
-    /// for QUIC's window (`RateHandle::set_burst`); 0 while it is, when
-    /// QUIC's own pacing stays as tight as before.
+    /// for QUIC's window (`RateHandle::set_burst`), so that QUIC's own
+    /// pacing lets it through on a long round trip; 0 while it is, when
+    /// QUIC's own pacing stays as tight as it is.
     pub fn loose_burst(knobs: &Knobs) -> u64 {
-        if knobs.reduced.load(Ordering::Relaxed) {
+        if knobs.gentle.load(Ordering::Relaxed) {
             return 0;
         }
         Self::shape(knobs).2 as u64
+    }
+
+    /// Takes `bytes` from what may leave and waits until they may.
+    async fn turn(&mut self, rate: f64, depth: f64, bytes: usize) {
+        let now = Instant::now();
+        self.tokens = (self.tokens + rate * (now - self.last).as_secs_f64()).min(depth);
+        self.last = now;
+        // Debt is bounded by one burst: when the target falls (a path that
+        // just got slower), what was owed at the old rate must not become
+        // seconds of silence at the new one.
+        self.tokens = (self.tokens - bytes as f64).max(-depth);
+        // Timers tick in milliseconds: a debt under one is carried, so the
+        // average rate holds without sleeping for each packet.
+        let debt = -self.tokens / rate;
+        if debt > 0.001 {
+            tokio::time::sleep(Duration::from_secs_f64(debt)).await;
+        }
     }
 
     /// Waits until `bytes` may leave, unless the link went silent meanwhile
@@ -824,19 +878,7 @@ impl Pacer {
         stale: impl Fn() -> bool,
     ) -> Admitted {
         let (target, rate, depth) = Self::shape(knobs);
-        let now = Instant::now();
-        self.tokens = (self.tokens + rate * (now - self.last).as_secs_f64()).min(depth);
-        self.last = now;
-        // Debt is bounded by one burst: when the target falls (a path that
-        // just got slower), what was owed at the old rate must not become
-        // seconds of silence at the new one.
-        self.tokens = (self.tokens - bytes as f64).max(-depth);
-        // Timers tick in milliseconds: a debt under one is carried, so the
-        // average rate holds without sleeping for each packet.
-        let debt = -self.tokens / rate;
-        if debt > 0.001 {
-            tokio::time::sleep(Duration::from_secs_f64(debt)).await;
-        }
+        self.turn(rate, depth, bytes).await;
         // Whatever QUIC already holds unsent waits ahead of this: keep that
         // to a few frames' worth at the target, so a slow path slows
         // capture instead of building a queue in the host, and a path that
@@ -880,22 +922,32 @@ impl Pacer {
         unsent <= limit
     }
 
-    /// Whether a resend may go now. Resends skip the pacer, since the
-    /// viewer holds later frames for them, but not the limit on what QUIC
-    /// holds: on a path that just got slower, resends of frames lost at the
-    /// old rate would queue seconds of stale video. Refused, the viewer
-    /// gives up on the frame and asks for a keyframe instead.
-    pub fn resend_room(&self, conn: &Conn, knobs: &Knobs) -> bool {
-        let target = knobs.target_kbps.load(Ordering::Relaxed).max(1) as f64 * 125.0;
-        self.room(conn, target)
-    }
-
-    /// Counts bytes sent without waiting: resends, which the viewer is
-    /// holding later frames for.
-    pub fn charge(&mut self, bytes: usize) {
-        self.tokens = (self.tokens - bytes as f64).max(-2.0 * 64.0 * 1024.0);
+    /// Waits until a resend of `bytes` may leave, or returns false when it
+    /// may not: QUIC already holds as much unsent as it should. Resends
+    /// take their turn at the pacer's rate like the frames they are sent
+    /// ahead of (a whole frame asked for again is as many datagrams back to
+    /// back as it was the first time, into the same path that lost them),
+    /// but never wait for room: on a path that just got slower, resends of
+    /// frames lost at the old rate would queue seconds of stale video.
+    /// Refused, the viewer gives up on the frame and asks for one that
+    /// skips it instead.
+    pub async fn admit_resend(&mut self, conn: &Conn, knobs: &Knobs, bytes: usize) -> bool {
+        let (target, rate, depth) = Self::shape(knobs);
+        if !self.room(conn, target) {
+            return false;
+        }
+        self.turn(rate, depth, bytes).await;
+        true
     }
 }
+
+/// The most that leaves at once, in bytes: thirteen datagrams, which a
+/// queue of a few dozen packets takes with room for what else crosses it.
+const BURST_MOST: f64 = 16.0 * 1024.0;
+/// How many times the target a frame is paced at once its burst is spent:
+/// while the path has room, and gently (`Knobs::gentle`).
+const LOOSE_PACE: f64 = 8.0;
+const GENTLE_PACE: f64 = 2.0;
 
 /// A datagram no viewer shows: a fragment of a video frame numbered far
 /// behind the newest of the stream the viewer follows, with `payload`
@@ -1014,9 +1066,10 @@ pub struct StartProbe {
 }
 
 /// What may leave at once while the start probe crosses: QUIC's window is
-/// widened to let this much go as one burst (`RateHandle::set_burst`), as
-/// for a session at the start rate whose path is not the limit
-/// (`Pacer::loose_burst`). Two probes' worth, at the start rate.
+/// widened to let this much go as one burst (`RateHandle::set_burst`).
+/// Two probes' worth, at the start rate. The one burst a session sends on
+/// purpose, some twenty datagrams: a train is read by how a path spreads
+/// its datagrams out.
 const START_PROBE_BURST: u64 = 64 * 1024;
 
 impl StartProbe {

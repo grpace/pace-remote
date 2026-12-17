@@ -1529,16 +1529,15 @@ async fn resend(
     picture.resend(viewer, req, again);
     let mut sent = 0;
     for packet in again.drain(..) {
-        if !pacer.resend_room(conn, &viewer.knobs) {
+        let len = packet.len();
+        if !pacer.admit_resend(conn, &viewer.knobs, len).await {
             break;
         }
-        let len = packet.len();
         match conn.send_datagram_wait(packet).await {
             Ok(()) => {}
             Err(quinn::SendDatagramError::TooLarge) => break,
             Err(e) => return Err(e.into()),
         }
-        pacer.charge(len);
         viewer
             .knobs
             .sent_bytes

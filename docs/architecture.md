@@ -372,7 +372,8 @@ owns one number, the target for everything the session sends, between `min-bitra
   the radio's own: the target goes back where it was, and that loss is parity's business until
   it ends (under a tenth). A cut for loss is never undone as a queue's cut is.
 - **Said once.** A stream said to be reduced is said to be at full quality again only after
-  two seconds of being so (`rate::Reduced`), in the log, to the viewer and to the pacer.
+  two seconds of being so (`rate::Reduced`), in the log and to the viewer; the pacer's word
+  that the network is the limit (below) holds the same way.
 - A queue under 12 ms lets it climb, the time since its last growth at
   a time, so a late report does not slow it. Without reports for a second it holds the
   target, then relearns the path. A viewer that never reports, or stops reporting while it
@@ -436,8 +437,22 @@ owns one number, the target for everything the session sends, between `min-bitra
 - **An encoder on the processor** is opened for a 1080p picture's pixels at most (a 720p one's
   on four processors or fewer), at whatever frame rate the viewer asks: a 4K frame takes
   OpenH264 28 to 37 ms on an i5-12600K (`encode::software_pixels`).
-- **Pacing.** A token bucket at the target keeps a keyframe from filling the path's queue, and
-  keeps what QUIC holds unsent to about 30 ms. QUIC's own window follows the target.
+- **Pacing** (`steer::Pacer`). A frame's first datagrams leave at once, 16 KiB at most
+  (thirteen datagrams), and the rest at eight times the target, so a frame of average size
+  is out within an eighth of its interval and a keyframe does not fill the path's queue.
+  **Gently**, at twice the target, in two cases. The network is the limit (the path showed
+  one, or the frame rate or size is lower for the bitrate's sake): more at once would only
+  queue. Not when a decoder or this computer's encoder is what holds the picture down, over
+  a path with room. Or the path loses more than 1% of what it is sent (`rate::Gentle`): a
+  path can be fast and still hold little (a tunnel's relay, a phone's radio, a router with
+  a short queue), and then drops the rest of a frame that arrives at once, with no delay to
+  show for it and nothing a cut of the rate would mend. Gentle pacing lasts 30 s past the
+  last such loss, and twice as long each time the loss is back within 10 s of its end (up
+  to 16 minutes), so a path that drops bursts is tried loosely ever less often, while a
+  radio's own loss costs the largest frames a few milliseconds
+  ([performance.md](performance.md#findings), finding 19). Resends take their turn in the
+  same bucket, ahead of the frame being sent. What QUIC holds unsent is kept to about
+  30 ms, and QUIC's own window follows the target.
 
 **No picture.** The capture thread counts grabs and encodes until a frame goes out. After 3 s
 a watchdog says which stage is producing nothing, in the log and in `host_stats`'s

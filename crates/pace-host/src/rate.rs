@@ -1783,6 +1783,67 @@ impl Reduced {
     }
 }
 
+/// Loss above this share, with frames paced loosely, is taken for a path
+/// that drops what arrives fast, and answered by pacing gently
+/// ([`Gentle`]): the share above which parity is raised too
+/// (`LOSS_PARITY`).
+const GENTLE_LOSS: f32 = 0.01;
+/// How long gentle pacing lasts past the last such loss; twice as long
+/// each time the loss is back within `GENTLE_AGAIN` of its end, up to
+/// `GENTLE_HOLD_MOST`.
+const GENTLE_HOLD: Duration = Duration::from_secs(30);
+const GENTLE_HOLD_MOST: Duration = Duration::from_secs(16 * 60);
+const GENTLE_AGAIN: Duration = Duration::from_secs(10);
+
+/// Whether the path loses what it is sent fast, so that frames are paced
+/// gently (`crate::steer::Pacer`).
+///
+/// A path can carry far more than the stream and still hold little: a
+/// relay or a radio with a queue of a few dozen packets drops the rest of
+/// a frame that arrives at once, with no delay to show for it. Cutting
+/// the rate does not mend that (`LOSS_JUDGED`), and the round trip does
+/// not show it; sending the same frame more slowly does. So loss is first
+/// answered by the pace: gently from the first reading over
+/// `GENTLE_LOSS`, and for `GENTLE_HOLD` after the last. Loss that is back
+/// as soon as the pace is loose again is the pace's doing, and each time
+/// the hold doubles, so such a path is tried loosely ever less often;
+/// loss that never stops while paced gently is the radio's own, and
+/// costs the largest frames a few milliseconds.
+#[derive(Debug)]
+pub struct Gentle {
+    until: Option<Duration>,
+    hold: Duration,
+}
+
+impl Default for Gentle {
+    fn default() -> Self {
+        Self {
+            until: None,
+            hold: GENTLE_HOLD,
+        }
+    }
+}
+
+impl Gentle {
+    /// Takes the share of packets lost lately, and returns whether to
+    /// pace gently now.
+    pub fn update(&mut self, t: Duration, loss: f32) -> bool {
+        if loss > GENTLE_LOSS {
+            match self.until {
+                // Lost again soon after the pace was let loose.
+                Some(until) if t > until && t - until <= GENTLE_AGAIN => {
+                    self.hold = (self.hold * 2).min(GENTLE_HOLD_MOST);
+                }
+                // Long after: another matter, taken as the first was.
+                Some(until) if t > until => self.hold = GENTLE_HOLD,
+                _ => {}
+            }
+            self.until = Some(t + self.hold);
+        }
+        self.until.is_some_and(|until| t <= until)
+    }
+}
+
 /// Bits per pixel per frame below which text smears: the frame rate (then
 /// the size) steps down.
 const BPP_LOW: f64 = 0.015;

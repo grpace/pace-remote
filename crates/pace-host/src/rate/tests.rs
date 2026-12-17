@@ -890,3 +890,45 @@ fn reduced_and_full_quality_do_not_alternate_within_two_seconds() {
     t += TICK;
     assert!(!said.update(t, false));
 }
+
+#[test]
+fn a_path_that_loses_what_is_sent_fast_is_tried_loosely_ever_less_often() {
+    // The loss is the pace's doing: none while paced gently, back as soon
+    // as the pace is loose again.
+    let mut gentle = Gentle::default();
+    let mut t = Duration::ZERO;
+    let mut paced_gently = false;
+    // When each loose spell began.
+    let mut loose_at = vec![t];
+    while t < Duration::from_secs(600) {
+        let loss = if paced_gently { 0.0 } else { 0.08 };
+        let now = gentle.update(t, loss);
+        if paced_gently && !now {
+            loose_at.push(t);
+        }
+        paced_gently = now;
+        t += TICK;
+    }
+    // Gently for 30 s, 60, 120 and 240, each ended by one loose tick.
+    let spells: Vec<u64> = loose_at
+        .windows(2)
+        .map(|w| (w[1] - w[0]).as_secs())
+        .collect();
+    assert_eq!(spells, [30, 60, 120, 240]);
+}
+
+#[test]
+fn a_loss_long_after_the_last_is_held_as_the_first_was() {
+    let mut gentle = Gentle::default();
+    assert!(!gentle.update(Duration::ZERO, 0.005), "under one percent");
+    assert!(gentle.update(Duration::from_secs(1), 0.03));
+    // A radio's own loss goes on while paced gently: gentle for as long,
+    // and for the hold after it.
+    assert!(gentle.update(Duration::from_secs(20), 0.03));
+    assert!(gentle.update(Duration::from_secs(50), 0.0));
+    assert!(!gentle.update(Duration::from_secs(51), 0.0));
+    // A minute later, another: held 30 s again, not 60.
+    assert!(gentle.update(Duration::from_secs(111), 0.02));
+    assert!(gentle.update(Duration::from_secs(141), 0.0));
+    assert!(!gentle.update(Duration::from_secs(142), 0.0));
+}

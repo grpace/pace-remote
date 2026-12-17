@@ -2387,7 +2387,13 @@ must take one that covers more or less than 100 ms like any other.
   host that paces a frame evenly over its frame interval gets its own
   rate read back to it. (A burst of one frame does not build a queue: on
   a path that carries the stream at all, a frame has left the path before
-  the next one comes.)
+  the next one comes.) **But not all of a large frame back to back:** a
+  path can carry far more than the stream and still hold only a few dozen
+  packets, and it drops the rest of a frame that arrives at once.
+  *Non-normative:* this host lets at most 16 KiB of a frame (thirteen
+  datagrams) leave at once and paces the rest at eight times its target,
+  or at twice the target while the path is the limit or loses more than
+  1% of what it is sent; resends are paced with the frames.
 - **Read a train for what it is.** A reading far above the stream's rate
   says only that the path carries at least that. Readings that agree with
   each other, report after report, and sit near the stream's rate are the

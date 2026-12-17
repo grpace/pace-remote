@@ -846,6 +846,13 @@ machine, a shaped link (`pace-relay`) and an X server's framebuffer.
   lossy radio, a cellular link that drops what it will not carry, a GPU's
   encoder, or beside Sunshine and Moonlight (`scripts/versus.sh`); and
   [performance.md](performance.md) has no table for it yet.
+- **Gentle pacing for a path that drops bursts** (`rate::Gentle`,
+  `steer::Pacer`): run through `pace-relay`'s short queue (`rate=50000
+  queue=6`) with OpenH264. Not over a tailnet's relay, a phone's Wi-Fi or
+  a cellular link, where the maintainer saw 10 to 33% loss with a queue of
+  a few milliseconds; nor with a GPU's encoder, three runs a row, or
+  beside Sunshine and Moonlight. To check: the host's log says "pacing
+  each frame gently", and `PACE_RATE_TRACE=FILE` shows `gentle=` each tick.
 - **An encoder that can't keep up** (`rate::host`): run with OpenH264 on
   Linux, the host on four slow cores beside four busy loops. Not with a
   GPU's encoder beside a game on any system, nor on a Windows or a Mac

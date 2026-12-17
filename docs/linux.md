@@ -473,7 +473,11 @@ pace-host-helper.service`.
 session, with no screen-sharing dialog on GNOME or KDE. Shells and files
 work before anyone signs in. The clipboard and sound wait for your desktop.
 If another account is using the screen, a viewer is told so and shown
-nothing.
+nothing. The pointer's shape on your monitors is read from the graphics
+card, which does not say which pixel of it is the tip (its hot spot): the
+service learns that for each shape while the pointer stands still and
+keeps it, so a shape seen for the first time while the pointer moves
+reaches a device when it pauses, or after a second.
 
 **An added screen and blanking the monitors** work on your signed-in desktop:
 the service hands over to your own helper, which makes the screen or blanks

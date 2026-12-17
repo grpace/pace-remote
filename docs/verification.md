@@ -216,6 +216,14 @@ session on Wayland: an NVIDIA RTX 3070, a 4K monitor at 150% and two
 portrait monitors at 100%. Each line needs a person at it. What has
 run there is in [Platform Status](platform-status.md#linux).
 
+- The pointer's shape through the system service, from the iPhone's
+  trackpad: move over a link, text and a window's edge, pause on each,
+  then move on; the drawn hand, I-beam and arrows sit on the real
+  pointer's tip and keep their offset while moving (a shape seen first
+  while moving waits for a pause, or a second). Only the learning rule's
+  unit tests and a replay of a recorded phone trace with a simulated
+  trailing pointer plane were run; the service's live path needs root
+  and the desk.
 - The viewer's Session Bar in full screen on the 4K at 150%, and on a
   portrait monitor: open More from the top edge, walk down across its
   dividers into Picture, scroll to Actual Size and check the bar stays

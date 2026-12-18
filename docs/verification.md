@@ -225,6 +225,11 @@ run there is in [Platform Status](platform-status.md#linux).
   real pointer plane needs root and the desk. Drawing it costs nothing
   measurable on the GPU there and about 1 ms a read on the processor at
   1080p.
+- Computer's Pointer on a real X11 desktop with a compositor and a
+  scaled All Monitors picture: the pointer blended into each grab from
+  XFIXES, its place asked every 4 ms while the picture carries it. Run
+  only on Xvnc, one monitor (drawn where it was put, gone from where it
+  was, gone when off).
 - Computer's Pointer on a real KDE or GNOME desktop on Wayland, and
   through the system service's owner helper on one: the pointer blended
   from the stream's cursor metadata, at a display scale other than 100%
@@ -345,6 +350,14 @@ virtual machine. With an AMD or Intel GPU, run what
 [windows.md](windows.md#encoding-on-the-gpu) give and paste the output
 into an issue, whatever it says.
 
+- Computer's Pointer on Windows: the pointer drawn into each grab on the
+  processor, through Desktop Duplication, GDI and every monitor as one
+  picture, from the service's helper too, and its shape as the cursor
+  handle changes. A picture an NVIDIA encoder already reads on the GPU
+  cannot carry it: its viewers draw their own, and an encoder opened
+  after the ask is handed pixels. Only linted from Linux (`cargo xwin
+  clippy`); not run.
+
 **On the NVIDIA PC**
 
 - The viewer's Session Bar in full screen: More's menu walked into across
@@ -463,6 +476,11 @@ into an issue, whatever it says.
 <a id="macos"></a>An M1 Pro MacBook on macOS 27 has run most of this
 platform ([Platform Status](platform-status.md#macos)). These need a person at
 it, its administrator's password, a signed build, or hardware it lacks.
+
+- Computer's Pointer on a Mac: ScreenCaptureKit's `showsCursor`, turned
+  on in the streams open and those opened later, alone and through the
+  system service. Built and linted on the Mac; not run (a capture there
+  reads its owner's screen).
 
 ### With a Person at It
 

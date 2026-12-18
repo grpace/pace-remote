@@ -221,6 +221,33 @@ pub struct Composite {
     under: Option<(Rect, Vec<u8>)>,
 }
 
+/// Blends `pointer` (its place in the same pixels as `at`) over `buf`,
+/// which holds rectangle `at` of a picture at full size, `stride` bytes a
+/// row: for a capture that copies its grabs out at full size.
+#[cfg_attr(target_os = "macos", allow(dead_code))]
+pub fn blend_pointer(buf: &mut [u8], stride: usize, at: Rect, pointer: &Pointer) {
+    let (px, py) = (pointer.x as i64, pointer.y as i64);
+    let x0 = px.max(at.x as i64);
+    let y0 = py.max(at.y as i64);
+    let x1 = (px + pointer.width as i64).min(at.x as i64 + at.width as i64);
+    let y1 = (py + pointer.height as i64).min(at.y as i64 + at.height as i64);
+    for y in y0..y1 {
+        let row = (y - at.y as i64) as usize * stride;
+        let from = ((y - py) as usize * pointer.width as usize) * 4;
+        for x in x0..x1 {
+            let d = row + (x - at.x as i64) as usize * 4;
+            let s = from + (x - px) as usize * 4;
+            let (Some(d), Some(s)) = (buf.get_mut(d..d + 4), pointer.pixels.get(s..s + 4)) else {
+                continue;
+            };
+            let keep = 255 - s[3] as u32;
+            for c in 0..3 {
+                d[c] = (s[c] as u32 + (d[c] as u32 * keep + 127) / 255).min(255) as u8;
+            }
+        }
+    }
+}
+
 /// The pointer as the picture carries it: its image at its place on the
 /// desktop, at full size.
 #[derive(Clone, PartialEq, Eq)]
@@ -277,6 +304,7 @@ impl Composite {
 
     /// The pointer the picture carries from the next grab on, or `None`
     /// for none. One where it already is changes nothing.
+    #[cfg_attr(target_os = "macos", allow(dead_code))]
     pub fn set_pointer(&mut self, pointer: Option<Pointer>) {
         if pointer == self.pointer {
             return;

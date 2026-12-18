@@ -186,6 +186,28 @@ pub struct WinCapture {
     /// The screen made for the viewer and the privacy screen
     /// (`crate::display::windows`).
     more: More,
+    /// The pointer, while the picture carries it (`draw_pointer`).
+    pointer: Option<super::cursor::InPicture>,
+}
+
+/// How often the pointer is looked at while the picture carries it: a
+/// pointer that moved is a change of the picture, and Windows says nothing
+/// of it to another process.
+const POINTER_EVERY: Duration = Duration::from_millis(4);
+
+/// The part of a pointer at `p` (in a capture's pixels) inside that
+/// capture's `area`.
+fn pointer_box(p: &crate::composite::Pointer, area: DesktopArea) -> Option<Rect> {
+    let x0 = p.x.max(0);
+    let y0 = p.y.max(0);
+    let x1 = (p.x + p.width as i32).min(area.width as i32);
+    let y1 = (p.y + p.height as i32).min(area.height as i32);
+    (x1 > x0 && y1 > y0).then(|| Rect {
+        x: x0 as u32,
+        y: y0 as u32,
+        width: (x1 - x0) as u32,
+        height: (y1 - y0) as u32,
+    })
 }
 
 /// How often the monitors are listed again, to notice one plugged in,
@@ -238,7 +260,61 @@ impl WinCapture {
             epoch: 0,
             listed: Instant::now(),
             more: More::default(),
+            pointer: None,
         })
+    }
+
+    /// Looks at the pointer, for a picture that carries it. Returns whether
+    /// the picture changed.
+    fn note_pointer(&mut self) -> bool {
+        let area = self.area();
+        let Self { pointer, inner, .. } = self;
+        let Some(look) = pointer.as_mut().and_then(|p| p.look()) else {
+            return false;
+        };
+        use super::cursor::Look;
+        let (over, pending, own) = match inner {
+            Inner::Dxgi(c) => (&mut c.over, &mut c.pending, c.area),
+            Inner::Gdi(c) => (&mut c.over, &mut c.pending, c.area),
+            Inner::All(a) => {
+                // The composite takes it on the desktop, and keeps its own
+                // note of what changed.
+                let p = match look {
+                    Look::Shape(p) => Some(p.clone()),
+                    Look::Moved(at) => {
+                        let mut p = pointer.as_ref().and_then(|p| p.last()).cloned();
+                        if let Some(p) = &mut p {
+                            (p.x, p.y) = at;
+                        }
+                        p
+                    }
+                    Look::Hidden => None,
+                };
+                a.composite.set_pointer(p);
+                return true;
+            }
+        };
+        let before = over.as_ref().and_then(|p| pointer_box(p, own));
+        match look {
+            Look::Shape(p) => {
+                *over = Some(crate::composite::Pointer {
+                    x: p.x - area.left,
+                    y: p.y - area.top,
+                    ..p.clone()
+                })
+            }
+            Look::Moved((x, y)) => {
+                if let Some(o) = over.as_mut() {
+                    (o.x, o.y) = (x - area.left, y - area.top);
+                }
+            }
+            Look::Hidden => *over = None,
+        }
+        let after = over.as_ref().and_then(|p| pointer_box(p, own));
+        for r in [before, after].into_iter().flatten() {
+            *pending = Some(pending.map_or(r, |p| p.union(r)));
+        }
+        true
     }
 
     /// The monitor given the viewer's size, by its device name.
@@ -433,6 +509,10 @@ impl ScreenCapture for WinCapture {
     }
 
     fn resize(&mut self) -> anyhow::Result<()> {
+        // A capture opened again draws the pointer from its next look.
+        if let Some(p) = &mut self.pointer {
+            *p = Default::default();
+        }
         if std::mem::take(&mut self.switch) {
             let shown = self.listed().resolve(&self.wanted);
             let monitor = self
@@ -676,6 +756,26 @@ impl ScreenCapture for WinCapture {
         Ok(true)
     }
 
+    fn draw_pointer(&mut self, on: bool) -> bool {
+        self.pointer = on.then(Default::default);
+        match &mut self.inner {
+            Inner::Dxgi(c) => {
+                c.over = None;
+                // A picture the encoder reads on the GPU is never on the
+                // processor to draw on: its viewers draw their own.
+                on && !c.direct
+            }
+            Inner::Gdi(c) => {
+                c.over = None;
+                on
+            }
+            Inner::All(a) => {
+                a.composite.set_pointer(None);
+                on
+            }
+        }
+    }
+
     fn set_privacy(&mut self, on: bool) {
         self.more.private = on;
         self.apply_privacy();
@@ -723,8 +823,8 @@ impl ScreenCapture for WinCapture {
     }
 
     /// Waits until the screen changes or `deadline` passes. Returns whether
-    /// it changed. A pointer that only moved is not a change: the pointer
-    /// is not in the picture.
+    /// it changed. A pointer that only moved is not a change, unless the
+    /// picture carries it (`draw_pointer`).
     fn wait_for_change(&mut self, deadline: Instant) -> anyhow::Result<bool> {
         if self.listed.elapsed() >= RELIST {
             self.relist();
@@ -732,10 +832,24 @@ impl ScreenCapture for WinCapture {
         if self.switch {
             return Ok(true);
         }
-        let waited = match &mut self.inner {
-            Inner::Dxgi(c) => c.wait_for_change(deadline),
-            Inner::Gdi(c) => c.wait_for_change(deadline),
-            Inner::All(a) => a.wait_for_change(deadline),
+        let waited = loop {
+            // Waited on in short steps while the pointer is in the picture,
+            // looking at it between them.
+            let step = match self.pointer {
+                Some(_) => deadline.min(Instant::now() + POINTER_EVERY),
+                None => deadline,
+            };
+            let waited = match &mut self.inner {
+                Inner::Dxgi(c) => c.wait_for_change(step),
+                Inner::Gdi(c) => c.wait_for_change(step),
+                Inner::All(a) => a.wait_for_change(step),
+            };
+            let moved = self.note_pointer();
+            match waited {
+                Ok(false) if !moved && Instant::now() < deadline => {}
+                Ok(changed) => break Ok(changed || moved),
+                Err(e) => break Err(e),
+            }
         };
         match waited {
             // The GPU gave out under the duplication (out of memory, or
@@ -783,6 +897,9 @@ impl ScreenCapture for WinCapture {
 
     fn link(&mut self) -> Link {
         match &mut self.inner {
+            // The pointer is drawn on the processor: an encoder opened while
+            // the picture carries it is handed pixels.
+            Inner::Dxgi(_) if self.pointer.is_some() => Link::None,
             Inner::Dxgi(c) => c.link().map_or(Link::None, Link::Gpu),
             _ => Link::None,
         }

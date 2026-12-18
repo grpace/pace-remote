@@ -341,6 +341,9 @@ pub struct ConsoleCapture {
     /// starts on the main display, with nothing blanked.
     wanted: Option<Shown>,
     private: bool,
+    /// Whether the session asked for the pointer in the picture, told
+    /// again likewise.
+    draws_pointer: bool,
     /// The most the picture is sent at, told again likewise: every
     /// display as one picture is fitted to it on the GPU.
     fit: Option<(u32, u32)>,
@@ -359,6 +362,9 @@ impl ConsoleCapture {
         }
         if self.private {
             inner.set_privacy(true);
+        }
+        if self.draws_pointer {
+            inner.draw_pointer(true);
         }
         if let Some(limit) = self.fit {
             inner.fit_within(limit)?;
@@ -421,6 +427,7 @@ impl ScreenCapture for ConsoleCapture {
             join: (None, false, false),
             wanted: None,
             private: false,
+            draws_pointer: false,
             fit: None,
         };
         let opened = capture.open_inner();
@@ -621,6 +628,13 @@ impl ScreenCapture for ConsoleCapture {
         if let Some(inner) = &mut self.inner {
             inner.set_privacy(on);
         }
+    }
+
+    fn draw_pointer(&mut self, on: bool) -> bool {
+        self.draws_pointer = on;
+        self.inner
+            .as_mut()
+            .is_some_and(|inner| inner.draw_pointer(on))
     }
 
     fn set_one_screen(&mut self, want: Option<crate::display::one::Want>) {
@@ -1272,6 +1286,9 @@ impl ScreenCapture for Capture {
     }
     fn set_privacy(&mut self, on: bool) {
         each!(self, c => c.set_privacy(on))
+    }
+    fn draw_pointer(&mut self, on: bool) -> bool {
+        each!(self, c => c.draw_pointer(on))
     }
     fn set_one_screen(&mut self, want: Option<crate::display::one::Want>) {
         each!(self, c => c.set_one_screen(want))

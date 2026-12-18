@@ -107,7 +107,43 @@ pub struct X11Capture {
     /// An AI agent's mark on this display, put back over in every grab
     /// (`crate::overlay::x11`).
     marks: crate::overlay::x11::Under,
+    /// The pointer, while the picture carries it (`draw_pointer`).
+    pointer: Option<InPicture>,
 }
+
+/// The pointer as the picture carries it on X11.
+struct InPicture {
+    /// Its image, its top left corner in the root window's pixels, and its
+    /// hot spot.
+    image: Option<composite::Pointer>,
+    hot: (i32, i32),
+    /// Its image is to be read again (a `CursorNotify`, or none yet).
+    stale: bool,
+    /// What it covered and covers now, in the picture's pixels, owed to
+    /// the next grab.
+    owed: Option<Rect>,
+}
+
+/// The part of the picture `p` covers, in the picture's pixels, for a
+/// picture of `frame` (its place in the root window, then its size).
+fn pointer_box(frame: (u32, u32, u16, u16), p: &composite::Pointer) -> Option<Rect> {
+    let (sx, sy) = (frame.0 as i32, frame.1 as i32);
+    let (w, h) = (frame.2 as i32, frame.3 as i32);
+    let x0 = (p.x - sx).clamp(0, w);
+    let y0 = (p.y - sy).clamp(0, h);
+    let x1 = (p.x + p.width as i32 - sx).clamp(0, w);
+    let y1 = (p.y + p.height as i32 - sy).clamp(0, h);
+    (x1 > x0 && y1 > y0).then(|| Rect {
+        x: x0 as u32,
+        y: y0 as u32,
+        width: (x1 - x0) as u32,
+        height: (y1 - y0) as u32,
+    })
+}
+
+/// How often the pointer's place is asked while the picture carries it:
+/// X says nothing when it only moves.
+const POINTER_EVERY: std::time::Duration = std::time::Duration::from_millis(4);
 
 // SAFETY: the shared mapping is owned by this struct alone and is only read
 // through `&mut self` (grab) while the X server writes it during that call.
@@ -235,6 +271,7 @@ impl X11Capture {
             fitted: None,
             joins: Default::default(),
             marks,
+            pointer: None,
         };
         // The monitors, and every one of them as one picture (made to fit
         // the encoders, with what lies between them blackened).
@@ -478,6 +515,19 @@ impl X11Capture {
             .and_then(|cookie| cookie.reply().map_err(anyhow::Error::from));
         match fetched {
             Ok(_) => {
+                if let Some(p) = self.pointer.as_ref().and_then(|p| p.image.as_ref()) {
+                    let stride = rect.width as usize * 4;
+                    // SAFETY: as below.
+                    let pixels = unsafe {
+                        std::slice::from_raw_parts_mut(self.addr, stride * rect.height as usize)
+                    };
+                    let at = Rect {
+                        x: self.source.x + rect.x,
+                        y: self.source.y + rect.y,
+                        ..rect
+                    };
+                    composite::blend_pointer(pixels, stride, at, p);
+                }
                 if self.marks.any() {
                     let stride = rect.width as usize * 4;
                     // SAFETY: as below.
@@ -519,6 +569,74 @@ impl X11Capture {
                 Err(e.context("the X server refused the screen grab"))
             }
         }
+    }
+
+    /// The part of the picture a pointer image covers, in its pixels.
+    fn pointer_box(&self, p: &composite::Pointer) -> Option<Rect> {
+        pointer_box((self.source.x, self.source.y, self.width, self.height), p)
+    }
+
+    /// Looks at the pointer, for a picture that carries it: its image when
+    /// X said it changed, and its place. Returns whether it moved or
+    /// changed, which is then owed to the next grab.
+    fn note_pointer(&mut self) -> bool {
+        let Some(p) = &self.pointer else {
+            return false;
+        };
+        if p.image.is_none() && !p.stale {
+            // Off, with only what it covered owed.
+            let owed = p.owed.is_some();
+            if !owed {
+                self.pointer = None;
+            }
+            return owed;
+        }
+        let frame = (self.source.x, self.source.y, self.width, self.height);
+        let before = p.image.as_ref().and_then(|i| pointer_box(frame, i));
+        let stale = p.stale;
+        let mut image = None;
+        let mut hot = p.hot;
+        if stale {
+            match self.conn.xfixes_get_cursor_image().map(|c| c.reply()) {
+                Ok(Ok(c)) if c.width > 0 && c.height > 0 => {
+                    let mut pixels = Vec::with_capacity(c.cursor_image.len() * 4);
+                    for &px in &c.cursor_image {
+                        pixels.extend_from_slice(&px.to_le_bytes());
+                    }
+                    hot = (c.xhot as i32, c.yhot as i32);
+                    image = Some(composite::Pointer {
+                        x: c.x as i32 - hot.0,
+                        y: c.y as i32 - hot.1,
+                        width: c.width as u32,
+                        height: c.height as u32,
+                        pixels,
+                    });
+                }
+                _ => {}
+            }
+        } else {
+            let Ok(Ok(at)) = self.conn.query_pointer(self.root).map(|c| c.reply()) else {
+                return false;
+            };
+            let (x, y) = (at.root_x as i32 - hot.0, at.root_y as i32 - hot.1);
+            let p = self.pointer.as_mut().expect("checked above");
+            match &mut p.image {
+                Some(i) if (i.x, i.y) == (x, y) => return false,
+                Some(i) => (i.x, i.y) = (x, y),
+                None => return false,
+            }
+        }
+        let p = self.pointer.as_mut().expect("checked above");
+        if stale {
+            p.stale = false;
+            p.hot = hot;
+            p.image = image;
+        }
+        let after = p.image.as_ref().and_then(|i| pointer_box(frame, i));
+        for r in [before, after].into_iter().flatten() {
+            p.owed = Some(p.owed.map_or(r, |o| o.union(r)));
+        }
+        before.is_some() || after.is_some()
     }
 
     /// The shared memory grabs are written to, for an encoder that wants to
@@ -803,6 +921,42 @@ impl ScreenCapture for X11Capture {
         }
     }
 
+    fn draw_pointer(&mut self, on: bool) -> bool {
+        if !on {
+            // What it covered is drawn again without it.
+            let owed = self
+                .pointer
+                .take()
+                .and_then(|p| p.image)
+                .and_then(|i| self.pointer_box(&i));
+            if let Some(r) = owed {
+                self.pointer = Some(InPicture {
+                    image: None,
+                    hot: (0, 0),
+                    stale: false,
+                    owed: Some(r),
+                });
+            }
+            return false;
+        }
+        let watched = self
+            .conn
+            .xfixes_select_cursor_input(self.root, xfixes::CursorNotifyMask::DISPLAY_CURSOR)
+            .map_err(anyhow::Error::from)
+            .and_then(|c| c.check().map_err(anyhow::Error::from));
+        if let Err(e) = watched {
+            tracing::info!("the pointer stays out of the picture: {e:#}");
+            return false;
+        }
+        self.pointer = Some(InPicture {
+            image: None,
+            hot: (0, 0),
+            stale: true,
+            owed: None,
+        });
+        true
+    }
+
     fn set_privacy(&mut self, on: bool) {
         self.private = on;
         self.apply_privacy();
@@ -857,6 +1011,11 @@ impl ScreenCapture for X11Capture {
             while let Some(event) = self.conn.poll_for_event()? {
                 match event {
                     Event::DamageNotify(_) => changed = true,
+                    Event::XfixesCursorNotify(_) => {
+                        if let Some(p) = &mut self.pointer {
+                            p.stale = true;
+                        }
+                    }
                     Event::ConfigureNotify(e) if e.window == self.root => {
                         // The event may be an old one (a mode change sends
                         // a few, some of sizes on the way): the size now
@@ -888,12 +1047,16 @@ impl ScreenCapture for X11Capture {
             if let Some(blanked) = &mut self.blanked {
                 blanked.keep();
             }
+            changed |= self.note_pointer();
             if changed {
                 return Ok(true);
             }
-            let left = deadline.saturating_duration_since(Instant::now());
+            let mut left = deadline.saturating_duration_since(Instant::now());
             if left.is_zero() {
                 return Ok(false);
+            }
+            if self.pointer.is_some() {
+                left = left.min(POINTER_EVERY);
             }
             let mut fd = libc::pollfd {
                 fd: self.conn.stream().as_raw_fd(),
@@ -969,14 +1132,18 @@ impl ScreenCapture for X11Capture {
         let top = (extents.y as i32 - sy).clamp(0, h) as u32;
         let right = (extents.x as i32 + extents.width as i32 - sx).clamp(0, w) as u32;
         let bottom = (extents.y as i32 + extents.height as i32 - sy).clamp(0, h) as u32;
-        if right <= left || bottom <= top {
-            return Ok(None);
-        }
-        let rect = Rect {
+        let damaged = (right > left && bottom > top).then_some(Rect {
             x: left,
             y: top,
             width: right - left,
             height: bottom - top,
+        });
+        // Where the pointer was and is, when it moved.
+        let owed = self.pointer.as_mut().and_then(|p| p.owed.take());
+        let rect = match (damaged, owed) {
+            (Some(d), Some(o)) => d.union(o),
+            (Some(r), None) | (None, Some(r)) => r,
+            (None, None) => return Ok(None),
         };
         self.fetch(rect)?;
         if self.resized {

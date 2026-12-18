@@ -118,6 +118,7 @@ unsafe extern "C" {
     fn pace_sck_frame_release(frame: *mut c_void);
     fn pace_sck_close(handle: *mut c_void);
     fn pace_sck_exclude_marks();
+    fn pace_sck_shows_cursor(on: c_int);
 }
 
 /// A capture's frames, for an encoder that reads them where they are
@@ -976,6 +977,12 @@ impl ScreenCapture for MacCapture {
         self.switch = true;
         self.epoch = self.epoch.wrapping_add(1);
         Ok(true)
+    }
+
+    fn draw_pointer(&mut self, on: bool) -> bool {
+        // SAFETY: a plain call; the shim changes its open streams itself.
+        unsafe { pace_sck_shows_cursor(on as c_int) };
+        on
     }
 
     fn set_privacy(&mut self, on: bool) {

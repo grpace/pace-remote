@@ -556,6 +556,9 @@ pub struct RemoteCapture {
     /// screen, given again likewise.
     viewer: Option<crate::platform::ViewerScreen>,
     private: bool,
+    /// Whether the service asked for the pointer in the picture, asked
+    /// again of a helper started anew.
+    pointer: bool,
     /// How a made screen joins the desktop, given again likewise.
     join: (Option<pace_protocol::monitor::Join>, bool, bool),
     pixels: Vec<u8>,
@@ -664,6 +667,9 @@ impl RemoteCapture {
             self.join,
         ) {
             Ok((helper, info)) => {
+                if self.pointer {
+                    let _ = helper.call(&Request::DrawPointer { on: true }, &mut Vec::new());
+                }
                 self.helper = Some(helper);
                 self.info = info;
                 self.lost = None;
@@ -791,6 +797,7 @@ impl ScreenCapture for RemoteCapture {
             fit: None,
             viewer: None,
             private: false,
+            pointer: false,
             join: (None, false, false),
             pixels: Vec::new(),
         })
@@ -981,6 +988,14 @@ impl ScreenCapture for RemoteCapture {
             Some(other) => Err(unexpected(Job::Capture, &other)),
             None => Ok(false),
         }
+    }
+
+    fn draw_pointer(&mut self, on: bool) -> bool {
+        self.pointer = on;
+        matches!(
+            self.ask(&Request::DrawPointer { on }),
+            Some(Reply::PointerDrawn(true))
+        )
     }
 
     fn set_privacy(&mut self, on: bool) {
@@ -1826,6 +1841,9 @@ impl ScreenCapture for Capture {
     }
     fn set_privacy(&mut self, on: bool) {
         both!(self, c => c.set_privacy(on))
+    }
+    fn draw_pointer(&mut self, on: bool) -> bool {
+        both!(self, c => c.draw_pointer(on))
     }
     fn set_one_screen(&mut self, want: Option<crate::display::one::Want>) {
         both!(self, c => c.set_one_screen(want))

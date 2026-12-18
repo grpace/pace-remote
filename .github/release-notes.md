@@ -1,6 +1,8 @@
 ## What's New in ${VERSION}
 
-- **Trackpad mode** draws the cursor more evenly when touch samples arrive in bursts. On short swipes it catches up sooner when you lift your finger. Pointer Speed and the movements sent to the computer stay the same.
+- On iPhone, iPad and Android you see the **computer's own pointer**, at its real size, drawn into the picture by the computer. Choose **Pointer** in Settings to have your phone draw one instead. Linux, Windows and Mac computers all draw their pointer, including at the Linux sign-in and lock screens.
+- The pointer **no longer jumps** when it changes shape (arrow, hand, text cursor) on a Linux computer's sign-in screen or desktop.
+- **Trackpad mode** moves the pointer more evenly when touches arrive in bursts, and short swipes finish sooner after you lift your finger.
 
 ## Install
 

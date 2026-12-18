@@ -42,6 +42,7 @@ import uniffi.pace_client.TouchAction
 import uniffi.pace_client.TouchPoint
 import uniffi.pace_client.ViewArea
 import uniffi.pace_client.followPointer
+import uniffi.pace_client.pointerPointsPerPixel
 import uniffi.pace_client.keepFieldInView
 import uniffi.pace_client.pointerDrawnAt
 import kotlin.math.abs
@@ -902,6 +903,9 @@ class StreamView(context: Context) : FrameLayout(context) {
     /** The host's pointer shape, for the system's own pointer to wear. */
     private var hostCursor: Bitmap? = null
 
+    /** The computer draws the pointer into the picture (`Session.pointerDrawnHere`). */
+    private var pointerInPicture = false
+
     /** The scale the system's pointer was last made at; 0 for not made. */
     private var iconScale = 0f
 
@@ -924,7 +928,7 @@ class StreamView(context: Context) : FrameLayout(context) {
     private fun wearCursor() {
         val image = hostCursor
         val wears = mousePointing && !projecting && image != null && !othersPointer
-        cursorView.alpha = if (projecting || wears) 0f else 1f
+        cursorView.alpha = if (projecting || wears || pointerInPicture) 0f else 1f
         if (!wears || image == null || pictureW <= 0) {
             if (iconScale != 0f || image == null) {
                 pointerIcon = PointerIcon.getSystemIcon(context, PointerIcon.TYPE_NULL)
@@ -985,10 +989,14 @@ class StreamView(context: Context) : FrameLayout(context) {
         bitmap
     }
 
-    /** The remote pointer's shape at the pointer, at the size the stream is shown at. */
+    /**
+     * The remote pointer's shape at the pointer, at a pointer's usual size
+     * whatever the zoom (the core's `pointerPointsPerPixel`, in dp).
+     */
     private fun placeCursor() {
         if (cursorView.visibility != View.VISIBLE || pictureW <= 0) return
-        val scale = pictureRect().width() / pictureW
+        val fitted = baseFit().width() / pictureW / density
+        val scale = pointerPointsPerPixel(fitted.toDouble()).toFloat() * density
         // On the last pixel at most, so its tip shows at the right and bottom edges.
         val place = drawnPointer ?: pointer
         val drawn = pointerDrawnAt(StreamPoint(place.x.toDouble(), place.y.toDouble()), pictureW.toUInt(), pictureH.toUInt())
@@ -1026,8 +1034,13 @@ class StreamView(context: Context) : FrameLayout(context) {
     private fun drawPointer(timeMs: Double) {
         val session = session() ?: return
         val others = session.remotePointer() != null
-        if (others != othersPointer) {
+        // The computer draws its own pointer into the picture for
+        // Computer's Pointer, once it says so: none is drawn here then.
+        val inPicture = !session.pointerDrawnHere()
+        if (others != othersPointer || inPicture != pointerInPicture) {
             othersPointer = others
+            pointerInPicture = inPicture
+            ExternalDisplay.setPointerInPicture(inPicture)
             wearCursor()
         }
         val drawn = session.pointerDrawn(timeMs)?.let { PointF(it.x.toFloat(), it.y.toFloat()) }

@@ -1028,6 +1028,15 @@ fun SettingsScreen(model: AppModel, workspace: Workspace, dockClearance: Boolean
                 }
             }
             SettingsGroup("Touch and Trackpad") {
+                val pointerSetting = uniffi.pace_client.pointerSetting()
+                SettingsRow(pointerSetting.label, pointerSetting.detail) {
+                    Select(pointerSetting.choices.map { it.choice }, Settings.pointer, { choice ->
+                        pointerSetting.choices.firstOrNull { it.choice == choice }?.name ?: ""
+                    }, {
+                        Settings.setPointer(context, it)
+                        changed()
+                    }, label = pointerSetting.label)
+                }
                 SettingsRow("Pointer Speed", "How far the pointer moves in trackpad mode.") {
                     Select(Settings.PointerSpeed.entries, Settings.pointerSpeed, { it.shown }, {
                         Settings.set(context, it)

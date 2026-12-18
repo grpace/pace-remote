@@ -103,6 +103,8 @@ final class ExternalDisplay: ObservableObject {
         view.setNeedsLayout()
     }
     func setCursor(_ cursor: CursorImage) { view?.setCursor(cursor) }
+    /// The picture carries the computer's own pointer: none is drawn over it.
+    func setPointerInPicture(_ on: Bool) { view?.pointerInPicture = on }
     func movePointer(to fraction: CGPoint) { view?.movePointer(to: fraction) }
 }
 
@@ -142,6 +144,11 @@ final class ExternalPictureView: UIView {
     private var pointer = CGPoint(x: 0.5, y: 0.5)
     private var cursorHotspot = CGPoint.zero
     private var cursorPixelSize = CGSize.zero
+
+    /// The picture carries the computer's own pointer: this draws none.
+    var pointerInPicture = false {
+        didSet { cursorLayer.opacity = pointerInPicture ? 0 : 1 }
+    }
 
     /// A session's picture is here.
     var showing = false {

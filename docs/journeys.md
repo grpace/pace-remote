@@ -686,7 +686,15 @@ studio is an example computer, laptop an example device.
   tenths at four times, taking up more of the movement the nearer the
   pointer gets, so the pan eases in, in the same frame as the pointer,
   and the pointer stays at least half that margin from the edge. A drag
-  held at the edge glides on at the pointer's own speed, then faster. The
+  held at the edge glides on at the pointer's own speed, then faster.
+  **Pointer** ([pointer_choice.rs], a phone's or tablet's Settings): with
+  Computer's Pointer, the default, the computer draws its own pointer into
+  the picture (`draw_pointer`), so the one seen is the real one, where it
+  is and as it looks, a round trip behind the finger, and this device
+  draws none once the computer says it does (`pointer_drawn_here`); a
+  computer that cannot draw it gets this device's own. With Drawn Here the
+  pointer is this device's, drawn at a pointer's usual size at any zoom
+  (`pointer_points_per_pixel`). The
   pointer this device draws moves with the finger, never waiting for the
   computer, on the desktop app and viewer too: from the first move of a
   stroke, the pointer drawn is this device's own (`pointer_drawn`). It is
@@ -1447,6 +1455,7 @@ conditions it ran under.
 [sound.rs]: ../crates/pace-client/src/sound.rs
 [touch.rs]: ../crates/pace-client/src/touch.rs
 [trackpad.rs]: ../crates/pace-client/src/trackpad.rs
+[pointer_choice.rs]: ../crates/pace-client/src/pointer_choice.rs
 [touch_pad.rs]: ../crates/pace-client/src/touch_pad.rs
 [typing.rs]: ../crates/pace-client/src/typing.rs
 [viewer end]: ../crates/pace-viewer/src/lib.rs

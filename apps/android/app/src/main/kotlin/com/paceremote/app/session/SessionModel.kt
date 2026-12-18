@@ -485,6 +485,7 @@ class SessionModel(
         // A press carried to the picture's edge: a tablet or foldable has
         // another app beside this one to drop on, a phone does not.
         session.setDragOutAtEdge(context.resources.configuration.smallestScreenWidthDp >= 600)
+        session.setPointerChoice(Settings.pointer)
         session.setCommandAsControl(Settings.commandKey != Settings.CommandKey.SUPER)
         session.setControlSwapped(Settings.commandKey == Settings.CommandKey.SWAPPED)
         session.setFocused(isFront)
@@ -917,6 +918,7 @@ class SessionModel(
         streamView?.keyboard?.releaseHeldKeys()
         session?.setCommandAsControl(Settings.commandKey != Settings.CommandKey.SUPER)
         session?.setControlSwapped(Settings.commandKey == Settings.CommandKey.SWAPPED)
+        session?.setPointerChoice(Settings.pointer)
         streamView?.configureGestures()
     }
 

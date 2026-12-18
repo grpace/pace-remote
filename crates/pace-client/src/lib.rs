@@ -56,6 +56,7 @@ mod pacing;
 pub mod permissions;
 mod phone_video;
 pub mod picture_state;
+mod pointer_choice;
 mod preset;
 mod quick;
 mod reach;
@@ -122,6 +123,10 @@ pub use open::{
 pub use pacing::{MOST_HELD_FRAMES, Pacer, PresentPacer, pacing_clock_ns};
 pub use phone_video::{RecoveryProbe, recovery_probes};
 pub use picture_state::{PictureCause, PictureState, state_cue_ms};
+pub use pointer_choice::{
+    PointerChoice, PointerChoiceShown, PointerSetting, pointer_choice_key, pointer_choice_named,
+    pointer_points_per_pixel, pointer_setting,
+};
 pub use preset::{PicturePreset, PresetInfo, picture_presets};
 pub use quick::{QuickKind, QuickLink, QuickTarget, quick_link, quick_link_missing};
 pub use reach::{HostCheck, NamedKind, Reach, device_role, named_kind, open_on_label};

@@ -216,6 +216,22 @@ session on Wayland: an NVIDIA RTX 3070, a 4K monitor at 150% and two
 portrait monitors at 100%. Each line needs a person at it. What has
 run there is in [Platform Status](platform-status.md#linux).
 
+- Computer's Pointer through the system service on the desk's NVIDIA
+  GPU: the iPhone in trackpad mode draws no pointer of its own, and the
+  picture carries the real one (each shape, its size, a monitor turned
+  upright, All Monitors), moving with no stale copy left behind. Only the
+  stand-in screen on this GPU (`ConsoleCapture::test`, its moving pointer
+  plane) was drawn with it, on the GPU and on the processor; the keeper's
+  real pointer plane needs root and the desk. Drawing it costs nothing
+  measurable on the GPU there and about 1 ms a read on the processor at
+  1080p.
+- Computer's Pointer on a real KDE or GNOME desktop on Wayland, and
+  through the system service's owner helper on one: the pointer blended
+  from the stream's cursor metadata, at a display scale other than 100%
+  and on a monitor turned upright. Only KWin's direct route in a private
+  headless KWin was run, through the helper's capture job (the pointer
+  shown where it was put, gone when off, no copy left behind as it
+  moved); the portal and Mutter routes share the code and were not run.
 - The pointer's shape through the system service, from the iPhone's
   trackpad: move over a link, text and a window's edge, pause on each,
   then move on; the drawn hand, I-beam and arrows sit on the real

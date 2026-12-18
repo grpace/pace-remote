@@ -9,6 +9,9 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import uniffi.pace_client.PasteKeys
+import uniffi.pace_client.PointerChoice
+import uniffi.pace_client.pointerChoiceKey
+import uniffi.pace_client.pointerChoiceNamed
 import uniffi.pace_client.VideoCodec
 
 /**
@@ -99,6 +102,9 @@ object Settings {
         private set
     var threeFingerDrag by mutableStateOf(true)
         private set
+    /** The Pointer setting: the computer's own, or one drawn here (the core's `PointerChoice`). */
+    var pointer by mutableStateOf(PointerChoice.COMPUTERS_POINTER)
+        private set
 
     /** Whether this device's link costs money by the byte, as Android says. */
     var pathMetered by mutableStateOf(false)
@@ -131,6 +137,7 @@ object Settings {
         naturalScrolling = prefs.getBoolean("touch.naturalScrolling", true)
         tapAndDrag = prefs.getBoolean("touch.tapAndDrag", true)
         threeFingerDrag = prefs.getBoolean("touch.threeFingerDrag", true)
+        pointer = pointerChoiceNamed(prefs.getString("touch.pointer", "") ?: "")
         com.paceremote.app.terminal.TerminalPrefs.load(context)
         com.paceremote.app.session.VideoDecoder.probe444(context)
         com.paceremote.app.session.VideoDecoder.probeH264Recovery(context)
@@ -195,6 +202,11 @@ object Settings {
     fun setTapAndDrag(context: Context, on: Boolean) {
         tapAndDrag = on
         Prefs.of(context).edit().putBoolean("touch.tapAndDrag", on).apply()
+    }
+
+    fun setPointer(context: Context, choice: PointerChoice) {
+        pointer = choice
+        Prefs.of(context).edit().putString("touch.pointer", pointerChoiceKey(choice)).apply()
     }
 
     fun setThreeFingerDrag(context: Context, on: Boolean) {

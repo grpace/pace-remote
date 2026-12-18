@@ -186,6 +186,9 @@ pub struct Viewer {
     /// It has the mouse locked, so it draws the pointer where this host
     /// says, even while it is the one moving it.
     pub follows_pointer: AtomicBool,
+    /// It shows the computer's own pointer, drawn into the picture
+    /// (`Control::DrawPointer`), not one of its own.
+    pub(super) draws_pointer: AtomicBool,
     /// The next pointer datagram's number.
     pub(super) pointer_seq: AtomicU32,
     /// When it joined.
@@ -221,6 +224,12 @@ pub(super) enum Offered {
 }
 
 impl Viewer {
+    /// Whether it shows the computer's own pointer, drawn into the
+    /// picture.
+    pub fn draws_pointer(&self) -> bool {
+        self.draws_pointer.load(Ordering::Relaxed)
+    }
+
     /// A guest sent nothing of the picture now: the computer shows its
     /// sign-in screen, lock screen or a permission prompt (`blind`), or a
     /// screen this guest may not see.

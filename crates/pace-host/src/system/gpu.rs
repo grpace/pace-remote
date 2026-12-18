@@ -29,6 +29,23 @@ use std::{
     time::Duration,
 };
 
+/// One framebuffer and where it is drawn, as the shim takes it
+/// (`pace_kms_gpu_layer`).
+#[repr(C)]
+struct RawLayer {
+    width: u32,
+    height: u32,
+    fourcc: u32,
+    has_modifier: c_int,
+    modifier: u64,
+    layers: c_int,
+    fds: [c_int; 4],
+    offsets: [u32; 4],
+    pitches: [u32; 4],
+    src: [u32; 4],
+    dst: [u32; 4],
+}
+
 #[repr(C)]
 struct RawGpu {
     _private: [u8; 0],
@@ -68,6 +85,7 @@ unsafe extern "C" {
         turn: c_int,
         pq: c_int,
         compare: c_int,
+        over: *const RawLayer,
         changed: *mut u32,
         err: *mut c_char,
         err_len: usize,
@@ -246,10 +264,11 @@ impl Gpu {
     }
 
     /// Draws `src` of framebuffer `fb` into the canvas's `dst`, turned
-    /// `turn` quarter turns clockwise, decoded from PQ with `pq`. With
-    /// `compare`, only what differs from what the canvas holds there is
-    /// drawn, and that is what is returned; otherwise `dst`. `None` when
-    /// nothing changed.
+    /// `turn` quarter turns clockwise, decoded from PQ with `pq`, and
+    /// `over` blended over it. With `compare`, only what differs from what
+    /// the canvas holds there is drawn, and that is what is returned;
+    /// otherwise `dst`. `None` when nothing changed.
+    #[allow(clippy::too_many_arguments)]
     fn draw(
         &mut self,
         fb: &Fb,
@@ -258,16 +277,31 @@ impl Gpu {
         turn: u8,
         pq: bool,
         compare: bool,
+        over: Option<&OverFb>,
     ) -> anyhow::Result<Option<Rect>> {
         anyhow::ensure!(self.canvas.is_some(), "the GPU has no picture to draw into");
         let fds = fb.raw_fds();
         let dst = [dst.x, dst.y, dst.width, dst.height];
+        let over = over.map(|o| RawLayer {
+            width: o.fb.width,
+            height: o.fb.height,
+            fourcc: o.fb.format,
+            has_modifier: o.fb.modifier.is_some() as c_int,
+            modifier: o.fb.modifier.unwrap_or(0),
+            layers: o.fb.layers as c_int,
+            fds: o.fb.raw_fds(),
+            offsets: o.fb.offsets,
+            pitches: o.fb.pitches,
+            src: o.src,
+            dst: [o.dst.x, o.dst.y, o.dst.width, o.dst.height],
+        });
         let mut changed = [0u32; 4];
         let mut err = [0u8; ERR_LEN];
         // SAFETY: a live compositor; the arrays hold `layers` valid
         // entries (and four rectangles' numbers), each descriptor is open
-        // for the call (`fb` owns them); the shim checks both rectangles
-        // against the framebuffer and the canvas.
+        // for the call (`fb` and `over`'s own them), `over` is null or a
+        // layer that outlives the call; the shim checks every rectangle
+        // against its framebuffer and the canvas.
         let rc = unsafe {
             pace_kms_gpu_draw(
                 self.raw,
@@ -285,6 +319,8 @@ impl Gpu {
                 turn as c_int,
                 pq as c_int,
                 compare as c_int,
+                over.as_ref()
+                    .map_or(std::ptr::null(), |o| o as *const RawLayer),
                 changed.as_mut_ptr(),
                 err.as_mut_ptr().cast(),
                 err.len(),
@@ -426,6 +462,21 @@ impl Fb {
     }
 }
 
+/// A framebuffer blended over a screen as it is drawn (the pointer's), and
+/// where: `src` of it, into the canvas's `dst`.
+pub struct OverFb {
+    fb: Fb,
+    src: [u32; 4],
+    dst: Rect,
+}
+
+/// A framebuffer to blend over a screen ([`Compositor::draw`]).
+pub struct Over<'a> {
+    pub fb: &'a Framebuffer,
+    pub src: (u32, u32, u32, u32),
+    pub dst: Rect,
+}
+
 /// What the compositor's thread is asked.
 pub enum Ask {
     Canvas {
@@ -440,6 +491,7 @@ pub enum Ask {
         turn: u8,
         pq: bool,
         compare: bool,
+        over: Option<OverFb>,
     },
     Finish,
     /// Read `r` into `out` from `start`, `stride` bytes a row: `out` goes
@@ -480,7 +532,8 @@ impl Serve for Gpu {
                 turn,
                 pq,
                 compare,
-            } => Answer::Drew(self.draw(&fb, src, dst, turn, pq, compare)),
+                over,
+            } => Answer::Drew(self.draw(&fb, src, dst, turn, pq, compare, over.as_ref())),
             Ask::Finish => Answer::Finished(self.finish()),
             Ask::Read {
                 r,
@@ -567,7 +620,8 @@ impl Compositor {
     }
 
     /// Draws `src` of `screen`'s framebuffer `fb` (its memory in `files`)
-    /// into the canvas's `dst`, turned `turn` quarter turns clockwise.
+    /// into the canvas's `dst`, turned `turn` quarter turns clockwise, and
+    /// `over` (the pointer, its memory in `files` too) blended over it.
     /// With `compare`, only what differs from what the canvas holds there
     /// is drawn, and that is what is returned; otherwise `dst`. `None`
     /// when nothing changed.
@@ -581,8 +635,18 @@ impl Compositor {
         dst: Rect,
         turn: u8,
         compare: bool,
+        over: Option<Over<'_>>,
     ) -> anyhow::Result<Option<Rect>> {
+        let over = match over {
+            Some(o) => Some(OverFb {
+                fb: Fb::of(o.fb, files)?,
+                src: [o.src.0, o.src.1, o.src.2, o.src.3],
+                dst: o.dst,
+            }),
+            None => None,
+        };
         let ask = Ask::Draw {
+            over,
             fb: Fb::of(fb, files)?,
             src: [src.0, src.1, src.2, src.3],
             dst,
@@ -637,8 +701,9 @@ impl Compositor {
 /// The bench's stand-in for a desktop on this computer's GPU: four
 /// buffers laid out as the GPU lays out what it shows, of `fourcc`, each
 /// painted in turn with motion over the whole screen at `fps`, as a
-/// desktop draws a game, on a thread of its own. Reading it reads nobody's
-/// screen.
+/// desktop draws a game, on a thread of its own, and a pointer plane that
+/// moves across it with each flip (a square of a fifth buffer). Reading it
+/// reads nobody's screen.
 pub struct TestScreen {
     pub screen: Screen,
     fds: Vec<OwnedFd>,
@@ -651,6 +716,10 @@ pub struct TestScreen {
 }
 
 const TEST_BUFFERS: usize = 4;
+/// The test screen's pointer: the buffer after the screen's, and the size
+/// of the square of it shown.
+const TEST_POINTER: usize = TEST_BUFFERS;
+const TEST_POINTER_SIDE: u32 = 64;
 
 impl TestScreen {
     /// On the GPU that drives `card` (one of `/dev/dri/card*`).
@@ -663,18 +732,18 @@ impl TestScreen {
     ) -> anyhow::Result<Self> {
         let (made, mut fds, offsets, pitches, modifier) = {
             let mut gpu = Gpu::open(card)?;
-            let mut fds = [-1 as c_int; TEST_BUFFERS];
+            let mut fds = [-1 as c_int; TEST_BUFFERS + 1];
             let (mut offsets, mut pitches, mut modifier) =
-                ([0u32; TEST_BUFFERS], [0u32; TEST_BUFFERS], 0u64);
+                ([0u32; TEST_BUFFERS + 1], [0u32; TEST_BUFFERS + 1], 0u64);
             let mut err = [0u8; ERR_LEN];
-            // SAFETY: a live compositor and arrays of TEST_BUFFERS entries.
+            // SAFETY: a live compositor and arrays of TEST_BUFFERS + 1 entries.
             let rc = unsafe {
                 pace_kms_gpu_test_buffers(
                     gpu.raw,
                     width,
                     height,
                     fourcc,
-                    TEST_BUFFERS as c_int,
+                    (TEST_BUFFERS + 1) as c_int,
                     fds.as_mut_ptr(),
                     offsets.as_mut_ptr(),
                     pitches.as_mut_ptr(),
@@ -690,6 +759,8 @@ impl TestScreen {
                 .map(|&fd| unsafe { OwnedFd::from_raw_fd(fd) })
                 .collect();
             anyhow::ensure!(rc == 0, "{}", said(&err));
+            // The pointer's buffer is painted once, a moment into the motion.
+            gpu.paint(TEST_POINTER, 1.0)?;
             gpu.rest();
             (gpu, owned, offsets, pitches, modifier)
         };
@@ -723,7 +794,7 @@ impl TestScreen {
                     }
                 })?
         };
-        fds.truncate(TEST_BUFFERS);
+        fds.truncate(TEST_BUFFERS + 1);
         let layer = |i: usize| super::drm::Layer {
             file: Some(i),
             offset: offsets[i],
@@ -794,7 +865,30 @@ impl TestScreen {
         };
         if files {
             out.push(self.fds[index].try_clone()?);
+            out.push(self.fds[TEST_POINTER].try_clone()?);
         }
+        // The pointer, a step further along with each flip.
+        let side = TEST_POINTER_SIDE.min(screen.width).min(screen.height);
+        let (offset, pitch) = self.layout[TEST_POINTER];
+        let mut fb = screen.planes[0].fb.clone();
+        fb.id = u32::MAX;
+        fb.layers[0] = super::drm::Layer {
+            file: files.then_some(1),
+            offset,
+            pitch,
+        };
+        let span = |of: u32, step: u32| ((flips * step) % (of - side + 1).max(1)) as i32;
+        screen.planes.push(super::drm::Plane {
+            kind: super::drm::Kind::Pointer,
+            fb,
+            x: span(screen.width, 7),
+            y: span(screen.height, 3),
+            width: side,
+            height: side,
+            src: (0, 0, side, side),
+            hotspot: None,
+            turn: 0,
+        });
         Ok((vec![screen], out))
     }
 }

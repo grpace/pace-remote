@@ -486,6 +486,7 @@ final class SessionModel: ObservableObject, Identifiable {
         // A press carried to the picture's edge: an iPad has another app
         // beside this one to drop on, an iPhone does not.
         session.setDragOutAtEdge(on: UIDevice.current.userInterfaceIdiom == .pad)
+        session.setPointerChoice(choice: TouchChoices.shared.pointer)
         session.setCommandAsControl(on: CommandKey.shared.asControl)
         session.setControlSwapped(on: CommandKey.shared.swapped)
         session.setFocused(focused: isFront)

@@ -316,6 +316,13 @@ pub enum Control {
         /// viewer.
         #[serde(default, skip_serializing_if = "Option::is_none")]
         agent: Option<String>,
+        /// Whether the viewer wants the host's pointer drawn into the
+        /// picture (`DrawPointer`): the pointer seen is then the computer's
+        /// own, where it is and as it looks, a round trip behind. The host
+        /// answers with `PointerDrawn`. Absent means no: the viewer draws
+        /// the pointer from `Cursor` itself.
+        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+        draw_pointer: bool,
     },
     /// Host to viewer, answer to `Hello`. Video starts right after it.
     Welcome {
@@ -629,6 +636,20 @@ pub enum Control {
     /// host's, for a program that shows none in the picture.
     FollowPointer {
         on: bool,
+    },
+    /// Viewer to host: draw the pointer into the picture for this viewer
+    /// from now on, or stop (`Hello::draw_pointer`, changed mid-session).
+    /// The picture is shared, so it carries the pointer while any of its
+    /// viewers asks.
+    DrawPointer {
+        on: bool,
+    },
+    /// Host to viewer: whether the picture carries the pointer now. Sent
+    /// after `Welcome` to a viewer that asked (`DrawPointer`), and whenever
+    /// it changes. False when the host cannot draw it there: the viewer
+    /// then draws the pointer itself from `Cursor`.
+    PointerDrawn {
+        drawn: bool,
     },
     /// Viewer to host: carry this device's microphone from now on (audio
     /// datagrams follow, `crate::audio`), or stop. Only ever sent because
@@ -2190,6 +2211,7 @@ mod tests {
             focus_hints: false,
             gives_up: GivesUp::FrameRate,
             agent: None,
+            draw_pointer: false,
         }
         .encode();
         let text = String::from_utf8_lossy(&body[4..]).into_owned();
@@ -2231,6 +2253,7 @@ mod tests {
             focus_hints: false,
             gives_up: GivesUp::FrameRate,
             agent: None,
+            draw_pointer: false,
         };
         let asks = hello(true).encode();
         let text = String::from_utf8_lossy(&asks[4..]).into_owned();

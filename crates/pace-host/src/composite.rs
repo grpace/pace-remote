@@ -214,6 +214,24 @@ pub struct Composite {
     /// Column sums while scaling (four a pixel), kept so scaling does not
     /// allocate.
     acc: Vec<u32>,
+    /// The pointer drawn over the frame as it is grabbed, while the picture
+    /// carries it (`set_pointer`), and what the frame held under it, put
+    /// back before anything else touches the frame.
+    pointer: Option<Pointer>,
+    under: Option<(Rect, Vec<u8>)>,
+}
+
+/// The pointer as the picture carries it: its image at its place on the
+/// desktop, at full size.
+#[derive(Clone, PartialEq, Eq)]
+pub struct Pointer {
+    /// Where its top left corner is on the desktop.
+    pub x: i32,
+    pub y: i32,
+    pub width: u32,
+    pub height: u32,
+    /// BGRA, the color multiplied by alpha, `width * 4` bytes a row.
+    pub pixels: Vec<u8>,
 }
 
 impl Composite {
@@ -252,7 +270,127 @@ impl Composite {
             frame: Vec::new(),
             pending: None,
             acc: Vec::new(),
+            pointer: None,
+            under: None,
         }
+    }
+
+    /// The pointer the picture carries from the next grab on, or `None`
+    /// for none. One where it already is changes nothing.
+    pub fn set_pointer(&mut self, pointer: Option<Pointer>) {
+        if pointer == self.pointer {
+            return;
+        }
+        self.lift();
+        self.pointer = pointer;
+        if let Some(r) = self.pointer_rect() {
+            self.pending = Some(self.pending.map_or(r, |p| p.union(r)));
+        }
+    }
+
+    /// Where the pointer lands in the frame, cut to it.
+    fn pointer_rect(&self) -> Option<Rect> {
+        let p = self.pointer.as_ref()?;
+        let (fx, fy) = self.to_frame(p.x, p.y)?;
+        let (ex, ey) = self.to_frame(p.x + p.width as i32, p.y + p.height as i32)?;
+        let (x0, y0) = (
+            fx.clamp(0, self.width as i64),
+            fy.clamp(0, self.height as i64),
+        );
+        let (x1, y1) = (
+            ex.clamp(0, self.width as i64),
+            ey.clamp(0, self.height as i64),
+        );
+        (x1 > x0 && y1 > y0).then(|| Rect {
+            x: x0 as u32,
+            y: y0 as u32,
+            width: (x1 - x0) as u32,
+            height: (y1 - y0) as u32,
+        })
+    }
+
+    /// A point of the desktop in the frame's pixels.
+    fn to_frame(&self, x: i32, y: i32) -> Option<(i64, i64)> {
+        let d = self.desktop;
+        if d.width == 0 || d.height == 0 {
+            return None;
+        }
+        let fx = (x as i64 - d.x as i64) * self.width as i64 / d.width as i64;
+        let fy = (y as i64 - d.y as i64) * self.height as i64 / d.height as i64;
+        Some((fx, fy))
+    }
+
+    /// Puts back what the frame held under the pointer, as anything that
+    /// writes or reads the frame's picture first does.
+    fn lift(&mut self) {
+        let Some((r, saved)) = self.under.take() else {
+            return;
+        };
+        let stride = self.width as usize * 4;
+        let len = r.width as usize * 4;
+        for row in 0..r.height as usize {
+            let at = (r.y as usize + row) * stride + r.x as usize * 4;
+            if let Some(dst) = self.frame.get_mut(at..at + len) {
+                dst.copy_from_slice(&saved[row * len..][..len]);
+            }
+        }
+        self.pending = Some(self.pending.map_or(r, |p| p.union(r)));
+    }
+
+    /// Draws the pointer over the frame, keeping what was under it, for a
+    /// grab. Returns where.
+    fn lay_pointer(&mut self) -> Option<Rect> {
+        if self.under.is_some() {
+            return None;
+        }
+        let r = self.pointer_rect()?;
+        let p = self.pointer.as_ref()?;
+        let (ox, oy) = self.to_frame(p.x, p.y)?;
+        let (pw, ph) = (p.width as i64, p.height as i64);
+        let (span_w, span_h) = (
+            self.frame_span(p.width, true),
+            self.frame_span(p.height, false),
+        );
+        let stride = self.width as usize * 4;
+        let len = r.width as usize * 4;
+        let mut saved = Vec::with_capacity(len * r.height as usize);
+        let Self { frame, pointer, .. } = self;
+        let pixels = &pointer.as_ref()?.pixels;
+        for row in 0..r.height {
+            let at = (r.y + row) as usize * stride + r.x as usize * 4;
+            let dst = frame.get_mut(at..at + len)?;
+            saved.extend_from_slice(dst);
+            // Each frame pixel takes the image's pixel over its middle:
+            // nearest, as a pointer is drawn, at the frame's scale.
+            let sy = (((r.y + row) as i64 - oy) * ph * 2 + ph) / (2 * span_h);
+            if !(0..ph).contains(&sy) {
+                continue;
+            }
+            for (col, d) in dst.as_chunks_mut::<4>().0.iter_mut().enumerate() {
+                let sx = (((r.x as usize + col) as i64 - ox) * pw * 2 + pw) / (2 * span_w);
+                if !(0..pw).contains(&sx) {
+                    continue;
+                }
+                let at = (sy * pw + sx) as usize * 4;
+                let s = &pixels[at..at + 4];
+                let keep = 255 - s[3] as u32;
+                for c in 0..3 {
+                    d[c] = (s[c] as u32 + (d[c] as u32 * keep + 127) / 255).min(255) as u8;
+                }
+            }
+        }
+        self.under = Some((r, saved));
+        Some(r)
+    }
+
+    /// How many frame pixels `n` desktop pixels span, across or down.
+    fn frame_span(&self, n: u32, across: bool) -> i64 {
+        let (frame, desk) = if across {
+            (self.width, self.desktop.width)
+        } else {
+            (self.height, self.desktop.height)
+        };
+        (n as i64 * frame as i64 / desk.max(1) as i64).max(1)
     }
 
     /// Replaces the sources (one plugged in, unplugged, resized or moved),
@@ -293,6 +431,8 @@ impl Composite {
     /// sources the backend must draw whole again (`put`), which is none
     /// when this composite keeps them. The next grab must be `grab_all`.
     pub fn layout(&mut self, shown: Option<usize>, limit: Option<(u32, u32)>) -> Vec<usize> {
+        self.lift();
+        self.under = None;
         if self.keep {
             self.save();
         }
@@ -405,6 +545,7 @@ impl Composite {
     /// Moves what the frame holds of each source drawn straight into it
     /// into that source's mirror, before the layout changes.
     fn save(&mut self) {
+        self.lift();
         if self.scaled {
             return;
         }
@@ -430,6 +571,7 @@ impl Composite {
     /// changed: mirrors it when the source is kept here, and draws it into
     /// the frame when it is shown. Returns whether the frame changed.
     pub fn put(&mut self, i: usize, px: &Pixels, r: Rect) -> bool {
+        self.lift();
         let Some(s) = self.sources.get_mut(i) else {
             return false;
         };
@@ -577,6 +719,7 @@ impl Composite {
         r: Rect,
         fill: impl FnOnce(Vec<u8>, usize, usize) -> (Option<Vec<u8>>, anyhow::Result<()>),
     ) -> anyhow::Result<()> {
+        self.lift();
         let r = clip(r, self.width, self.height).ok_or_else(|| {
             anyhow::anyhow!(
                 "{}x{} at {},{} is not in the picture",
@@ -618,7 +761,8 @@ impl Composite {
     /// source is kept here whole (its mirror) or drawn unscaled; `None`
     /// when it matches or cannot be compared. For `PACE_DAMAGE_AUDIT`.
     #[cfg(target_os = "linux")]
-    pub fn unreported(&self, i: usize, px: &Pixels, inside: Option<Rect>) -> Option<Rect> {
+    pub fn unreported(&mut self, i: usize, px: &Pixels, inside: Option<Rect>) -> Option<Rect> {
+        self.lift();
         let s = self.sources.get(i)?;
         let (w, h) = (s.area.width, s.area.height);
         let (held, stride, at) = if !s.mirror.is_empty() {
@@ -671,6 +815,7 @@ impl Composite {
         px: &Pixels,
         skip: Option<Rect>,
     ) -> (bool, Option<Rect>) {
+        self.lift();
         let Some(s) = self.sources.get(i) else {
             return (false, None);
         };
@@ -748,6 +893,7 @@ impl Composite {
     /// and touched once: no copy of the whole picture is made to compare.
     #[cfg(target_os = "linux")]
     pub fn take_row(&mut self, i: usize, y: u32, row: &[u8]) {
+        self.lift();
         let fstride = self.width as usize * 4;
         let scaled = self.scaled;
         let Self { sources, frame, .. } = self;
@@ -795,6 +941,7 @@ impl Composite {
     /// noted. Returns whether the frame changed.
     #[cfg(target_os = "linux")]
     pub fn took(&mut self, i: usize) -> bool {
+        self.lift();
         let Some(s) = self.sources.get_mut(i) else {
             return false;
         };
@@ -840,6 +987,7 @@ impl Composite {
     }
 
     pub fn grab_all(&mut self) -> crate::platform::Grab<'_> {
+        self.lay_pointer();
         self.pending = None;
         self.view(Rect {
             x: 0,
@@ -850,7 +998,9 @@ impl Composite {
     }
 
     pub fn grab_changed(&mut self) -> Option<crate::platform::Grab<'_>> {
-        self.pending.take().map(|r| self.view(r))
+        let pending = self.pending.take();
+        let laid = pending.and_then(|_| self.lay_pointer());
+        pending.map(|r| self.view(laid.map_or(r, |l| r.union(l))))
     }
 
     /// The frame, for an encoder that page-locks what it uploads from.

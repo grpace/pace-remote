@@ -144,6 +144,12 @@ pub enum Request {
     Privacy {
         on: bool,
     },
+    /// The pointer drawn into the picture, or not
+    /// (`ScreenCapture::draw_pointer`), for this capture and every one
+    /// opened after it. Answered with `PointerDrawn`.
+    DrawPointer {
+        on: bool,
+    },
     /// One Screen on (with the viewer's pixels when sized) or off
     /// (`ScreenCapture::set_one_screen`). Answered with `Capture`, whose
     /// monitors say what came of it.
@@ -426,6 +432,8 @@ pub enum Reply {
     },
     /// Whether someone is using the computer.
     SomeoneHere(bool),
+    /// Whether the picture carries the pointer now.
+    PointerDrawn(bool),
     /// The pixels are the payload: packed BGRX rows, `stride` apart.
     Grab {
         rect: (u32, u32, u32, u32),

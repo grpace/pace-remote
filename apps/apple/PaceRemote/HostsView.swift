@@ -1161,6 +1161,7 @@ struct SettingsView: View {
     private var allChoices: [String] {
         Appearance.Theme.allCases.map(\.name) + Appearance.TextSize.allCases.map(\.name)
             + sessionChoices + TouchChoices.Speed.allCases.map(\.name)
+            + pointerSetting().choices.map(\.name)
             + AdminUnlockWindow.allCases.map(\.name)
             + TerminalPrefs.sizes.map { TerminalSizeChoice(size: $0).name }
             + TerminalPrefs.lines.map { ScrollbackChoice(lines: $0).name }
@@ -1260,6 +1261,13 @@ struct SettingsView: View {
     /// How touches feel on a computer's picture.
     private var touchGroup: some View {
         SettingsGroup(title: "Touch and Trackpad") {
+            let pointer = pointerSetting()
+            SettingsRow(label: pointer.label, detail: pointer.detail) {
+                Select(
+                    options: pointer.choices.map(\.choice), selection: $touch.pointer,
+                    name: { choice in pointer.choices.first { $0.choice == choice }?.name ?? "" },
+                    group: allChoices)
+            }
             SettingsRow(
                 label: "Pointer Speed",
                 detail: "How far the pointer moves in trackpad mode."

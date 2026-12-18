@@ -282,6 +282,14 @@ slid a little is still a click, where the pointer was. Zoomed in, the view
 follows the pointer as it nears an edge, easing in, so the pointer stays
 toward the middle of what you see.
 
+**Pointer** (Settings, Touch and Trackpad, on a phone or tablet) chooses
+which pointer you see. **Computer's Pointer**, the default, is the
+computer's own, drawn into the picture: exactly where it is and as it
+looks, a moment behind your finger. **Drawn Here** is drawn by your phone
+or tablet, at a pointer's usual size at any zoom, and moves the instant
+your finger does. A computer that cannot draw its pointer into the
+picture gets the one drawn here either way.
+
 Showing one of the computer's monitors, the pointer stays on that
 monitor: steered into an edge it stops there, and moves away the moment
 your finger turns back, so a scroll bar or a window's close button at
@@ -312,7 +320,8 @@ enough to show it above the keyboard, keeping its size. Put the keyboard
 away and the view you had comes back.
 
 **Settings, Touch and Trackpad** has Pointer Speed, Natural Scrolling,
-Tap-and-Drag and Three-Finger Drag, on a phone, a tablet and a touchscreen
+Tap-and-Drag and Three-Finger Drag (and Pointer, above, on a phone or
+tablet), on a phone, a tablet and a touchscreen
 laptop; on a laptop it also has **Use as a Trackpad**. The laptop's group
 shows once Pace Remote knows of its touchscreen (the system says so, or a
 touch has arrived), and the app's tabs and the screen's own window share it.

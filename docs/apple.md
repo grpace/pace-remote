@@ -62,8 +62,8 @@ monitors. This section is what is particular to an iPhone or iPad.
 drawn pointer, and in direct mode on an iPad, where a touch lands where it
 is. The Trackpad button in the Session Bar switches, and the app remembers.
 [Touch](using.md#screens) has every gesture. **Settings, Touch and
-Trackpad** has Pointer Speed, Natural Scrolling, Tap-and-Drag and
-Three-Finger Drag. iOS's three-finger undo, copy and paste gestures are
+Trackpad** has Pointer ([Touch](using.md#screens)), Pointer Speed,
+Natural Scrolling, Tap-and-Drag and Three-Finger Drag. iOS's three-finger undo, copy and paste gestures are
 turned off over the picture. iPadOS keeps its four- and five-finger
 gestures (the Home Screen and the app switcher) unless **Settings,
 Multitasking & Gestures** turns them off.

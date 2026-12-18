@@ -1019,6 +1019,36 @@ impl Session {
             })
     }
 
+    /// The Pointer setting for this session (`PointerChoice`): asked of the
+    /// computer as it connects and whenever it changes. Phones and tablets
+    /// say it right after connecting; a desktop never does, and keeps its
+    /// own pointer.
+    pub fn set_pointer_choice(&self, choice: PointerChoice) {
+        use std::sync::atomic::Ordering;
+        let on = choice == PointerChoice::ComputersPointer;
+        if self.shared.pointer_wanted.swap(on, Ordering::Relaxed) == on {
+            return;
+        }
+        if !on {
+            self.shared
+                .pointer_in_picture
+                .store(false, Ordering::Relaxed);
+        }
+        if let Some(tx) = &*self.shared.to_host.locked() {
+            let _ = tx.try_send(pace_protocol::control::Control::DrawPointer { on });
+        }
+    }
+
+    /// Whether this device draws the pointer itself (in trackpad mode):
+    /// not while the computer draws its own into the picture for Computer's
+    /// Pointer, which a computer that cannot draw it never says. Cheap:
+    /// ask at every frame.
+    pub fn pointer_drawn_here(&self) -> bool {
+        use std::sync::atomic::Ordering;
+        !(self.shared.pointer_wanted.load(Ordering::Relaxed)
+            && self.shared.pointer_in_picture.load(Ordering::Relaxed))
+    }
+
     /// The mouse was locked to this window, or let go: while locked this
     /// device has no pointer of its own, so `remote_pointer` says where
     /// the host's is even as this device moves it.

@@ -73,8 +73,8 @@ monitors. This section is what is particular to Android.
 
 - **Touch** works as on a laptop's trackpad, in direct mode or trackpad
   mode; the Session Bar switches, and [Touch](using.md#screens) has every
-  gesture. **Settings, Touch and Trackpad** has Pointer Speed, Natural
-  Scrolling, Tap-and-Drag and Three-Finger Drag. Some phones take a
+  gesture. **Settings, Touch and Trackpad** has Pointer (below), Pointer
+  Speed, Natural Scrolling, Tap-and-Drag and Three-Finger Drag. Some phones take a
   three-finger swipe for a screenshot: turn that off in the phone's own
   settings if it gets in the way of a three-finger drag.
 - **The Session Bar** is a pill at the bottom: a lamp, the connection's

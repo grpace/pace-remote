@@ -40,6 +40,11 @@ final class TouchChoices: ObservableObject {
     @Published var threeFingerDrag: Bool {
         didSet { save(threeFingerDrag, "touch.threeFingerDrag") }
     }
+    /// The Pointer setting: the computer's own, or one drawn here (the
+    /// core's `PointerChoice`).
+    @Published var pointer: PointerChoice {
+        didSet { save(pointerChoiceKey(choice: pointer), "touch.pointer") }
+    }
 
     private init() {
         let d = UserDefaults.standard
@@ -47,12 +52,17 @@ final class TouchChoices: ObservableObject {
         naturalScrolling = d.object(forKey: "touch.naturalScrolling") as? Bool ?? true
         tapAndDrag = d.object(forKey: "touch.tapAndDrag") as? Bool ?? true
         threeFingerDrag = d.object(forKey: "touch.threeFingerDrag") as? Bool ?? true
+        pointer = pointerChoiceNamed(key: d.string(forKey: "touch.pointer") ?? "")
     }
 
     private func save(_ value: Any, _ key: String) {
         UserDefaults.standard.set(value, forKey: key)
         NotificationCenter.default.post(name: Self.changed, object: nil)
     }
+}
+
+extension PointerChoice: Identifiable {
+    public var id: String { pointerChoiceKey(choice: self) }
 }
 
 /// Watches every finger on a view and hands it over, recognizing nothing,

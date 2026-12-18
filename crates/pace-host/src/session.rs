@@ -225,6 +225,7 @@ pub async fn run(
         focus_hints,
         gives_up,
         agent,
+        draw_pointer,
     }) = hello
     else {
         bail!("the viewer's first message was not a hello");
@@ -445,6 +446,7 @@ pub async fn run(
             wanted,
             records,
             agent,
+            draw_pointer,
         },
         &who,
     )
@@ -534,6 +536,8 @@ struct Asked {
     records: bool,
     /// The session is an AI agent's, by the name it gave (`Hello::agent`).
     agent: Option<String>,
+    /// It shows the computer's own pointer (`Hello::draw_pointer`).
+    draw_pointer: bool,
 }
 
 /// Says `Welcome` and runs the viewer's jobs until one ends. `Ok(Some)`
@@ -647,6 +651,12 @@ async fn serve(
             let _ = recv.stop(1u32.into());
         }
     };
+
+    // The pointer in the picture, if this viewer asked: told after
+    // `Welcome`, as the capture thread decides.
+    if asked.draw_pointer {
+        let _ = ctl_tx.try_send(picture.draw_pointer(viewer, true));
+    }
 
     // Where text fields have the focus, for a phone's keyboard, only if
     // this viewer asked. Losing it costs the viewer nothing it had.
@@ -1089,6 +1099,10 @@ async fn serve(
                     let _ = *follow.here.borrow_and_update();
                     Some(picture.viewers_for(viewer))
                 }
+                Ok(()) = follow.pointer_drawn.changed() => {
+                    let drawn = *follow.pointer_drawn.borrow_and_update();
+                    viewer.draws_pointer().then_some(Control::PointerDrawn { drawn })
+                }
                 _ = certificates.tick(), if conn.certificate().is_some() => {
                     let next = conn.next_certificate(now_micros() / 1_000_000);
                     if next == certificate_told {
@@ -1226,6 +1240,9 @@ async fn serve(
                     }
                     Control::FollowPointer { on } => {
                         viewer.follows_pointer.store(on, Ordering::Relaxed);
+                    }
+                    Control::DrawPointer { on } => {
+                        let _ = ctl_tx.send(picture.draw_pointer(viewer, on)).await;
                     }
                     Control::Microphone { on } => {
                         let answer =

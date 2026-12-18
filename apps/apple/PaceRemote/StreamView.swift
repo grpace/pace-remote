@@ -225,7 +225,7 @@ final class StreamView: UIView, UIPointerInteractionDelegate, UIGestureRecognize
         didSet {
             guard projecting != oldValue else { return }
             displayLayer.isHidden = projecting
-            cursorLayer.opacity = projecting ? 0 : 1
+            showOrHidePointer()
             if feed != nil { configureGestures() }
             if !projecting {
                 showCursorIfNeeded()
@@ -818,6 +818,17 @@ final class StreamView: UIView, UIPointerInteractionDelegate, UIGestureRecognize
 
     // MARK: The Pointer
 
+    /// The computer draws the pointer into the picture
+    /// (`Session.pointerDrawnHere`).
+    private var pointerInPicture = false
+
+    /// The pointer drawn here shows unless the picture is on another
+    /// display or carries the computer's own.
+    private func showOrHidePointer() {
+        cursorLayer.opacity = projecting || pointerInPicture ? 0 : 1
+        ExternalDisplay.shared.setPointerInPicture(pointerInPicture)
+    }
+
     func setCursor(_ cursor: CursorImage) {
         let w = Int(cursor.width), h = Int(cursor.height)
         guard let provider = CGDataProvider(data: cursor.rgba as CFData),
@@ -870,11 +881,11 @@ final class StreamView: UIView, UIPointerInteractionDelegate, UIGestureRecognize
         }.cgImage
     }()
 
-    /// The remote pointer's shape at the pointer, at the size the stream is
-    /// shown at, so it matches the picture under it.
+    /// The remote pointer's shape at the pointer, at a pointer's usual
+    /// size whatever the zoom (the core's `pointerPointsPerPixel`).
     private func placeCursor() {
         guard !cursorLayer.isHidden, pictureSize.width > 0 else { return }
-        let scale = pictureRect.width / pictureSize.width
+        let scale = CGFloat(pointerPointsPerPixel(fitted: Double(baseFit.width / pictureSize.width)))
         // On the last pixel at most, so its tip shows at the right and
         // bottom edges.
         let place = drawnPointer ?? pointer
@@ -913,6 +924,13 @@ final class StreamView: UIView, UIPointerInteractionDelegate, UIGestureRecognize
     /// pointer this device steers, so picture and pointer move together.
     func drawPointer(at target: CFTimeInterval) {
         guard let session = session() else { return }
+        // The computer draws its own pointer into the picture for
+        // Computer's Pointer, once it says so: none is drawn here then.
+        let inPicture = !session.pointerDrawnHere()
+        if inPicture != pointerInPicture {
+            pointerInPicture = inPicture
+            showOrHidePointer()
+        }
         let drawn = session.pointerDrawn(timeMs: target * 1000).map { CGPoint(x: $0.x, y: $0.y) }
         guard drawn != drawnPointer else { return }
         let before = drawnPointer
@@ -1020,6 +1038,7 @@ final class StreamView: UIView, UIPointerInteractionDelegate, UIGestureRecognize
     }
 
     private func configureGestures() {
+        session()?.setPointerChoice(choice: TouchChoices.shared.pointer)
         let now = CACurrentMediaTime() * 1000
         feed.apply(feed.gestures.setSettings(settings: gestureSettings(), timeMs: now))
         if let deckFeed {

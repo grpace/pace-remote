@@ -197,6 +197,11 @@ object ExternalDisplay {
         shown?.view?.movePointer(x, y)
     }
 
+    /** The picture carries the computer's own pointer: none is drawn over it. */
+    fun setPointerInPicture(on: Boolean) {
+        shown?.view?.pointerInPicture = on
+    }
+
     /** The display's surface came or went. */
     private fun surfaceChanged(surface: Surface?) {
         holder?.externalSurface(surface)
@@ -365,6 +370,13 @@ class ExternalPictureView(
         super.onLayout(changed, left, top, right, bottom)
         sizeSurface()
     }
+
+    /** The picture carries the computer's own pointer: this draws none. */
+    var pointerInPicture = false
+        set(on) {
+            field = on
+            cursorView.alpha = if (on) 0f else 1f
+        }
 
     fun setCursor(cursor: CursorImage) {
         val bitmap = cursor.toBitmap() ?: return

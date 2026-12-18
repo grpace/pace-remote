@@ -421,6 +421,8 @@ done:
 #define GL_BGRA_EXT 0x80E1
 #define GL_EXTENSIONS_NAME 0x1F03
 #define GL_BLEND 0x0BE2
+#define GL_ONE 1
+#define GL_ONE_MINUS_SRC_ALPHA 0x0303
 #define GL_SCISSOR_TEST 0x0C11
 #define GL_PACK_ROW_LENGTH 0x0D02
 #define GL_ARRAY_BUFFER 0x8892
@@ -437,8 +439,9 @@ done:
 #define IMPORT_KEPT_NS 2000000000ll
 // The compare's tile, in canvas pixels each way.
 #define TILE 16
-// Painted test pictures (the bench's stand-in for a desktop).
-#define TEST_BUFFERS 4
+// Painted test pictures (the bench's stand-in for a desktop), and one
+// for its pointer.
+#define TEST_BUFFERS 5
 
 typedef struct {
     uint64_t ino;
@@ -448,6 +451,19 @@ typedef struct {
     GLuint texture;
     long long used; // monotonic nanoseconds
 } gpu_import;
+
+// One framebuffer to draw, named as pace_kms_egl_read() takes it, with the
+// rectangle `src` of it drawn into the canvas's rectangle `dst`. Unused
+// layers' descriptors are -1.
+typedef struct {
+    uint32_t width, height, fourcc;
+    int has_modifier;
+    uint64_t modifier;
+    int layers;
+    int fds[4];
+    uint32_t offsets[4], pitches[4];
+    uint32_t src[4], dst[4];
+} pace_kms_gpu_layer;
 
 typedef struct {
     void *bo;
@@ -484,6 +500,8 @@ typedef struct {
     void (*Viewport)(GLint, GLint, GLsizei, GLsizei);
     void (*ActiveTexture)(GLenum);
     void (*Disable)(GLenum);
+    void (*Enable)(GLenum);
+    void (*BlendFunc)(GLenum, GLenum);
     void (*ClearColor)(float, float, float, float);
     void (*Clear)(unsigned);
     void (*TexStorage2D)(GLenum, GLsizei, GLenum, GLsizei, GLsizei);
@@ -513,7 +531,7 @@ typedef struct {
 
     GLuint draw, compare, paint;
     GLint draw_canvas, draw_picture, draw_texel, draw_src, draw_dst, draw_turn, draw_taps,
-        draw_pq;
+        draw_pq, draw_alpha;
     GLint compare_canvas, compare_size, compare_a, compare_b, compare_dst;
     GLint paint_canvas, paint_time;
     int bgra_reads;
@@ -625,6 +643,7 @@ static const char *DRAW =
     "uniform int turn;\n"   // quarter turns clockwise that make it upright
     "uniform vec2 taps;\n"
     "uniform int pq;\n"
+    "uniform int alpha;\n" // 1: keeps its alpha, to be blended over the canvas
     "vec3 sdr(vec3 e) {\n"
     "  float m1 = 0.1593017578125; float m2 = 78.84375;\n"
     "  float c1 = 0.8359375; float c2 = 18.8515625; float c3 = 18.6875;\n"
@@ -652,7 +671,7 @@ static const char *DRAW =
     "  }\n"
     "  vec3 c = sum.rgb / (taps.x * taps.y);\n"
     "  if (pq == 1) c = sdr(c);\n"
-    "  gl_FragColor = vec4(c, 1.0);\n"
+    "  gl_FragColor = vec4(c, alpha == 1 ? sum.a / (taps.x * taps.y) : 1.0);\n"
     "}\n";
 
 // One tile of the region compared: 1 where the canvas and the scratch
@@ -801,6 +820,8 @@ pace_kms_gpu *pace_kms_gpu_open(const char *render_node, char *err, size_t err_l
     LOAD_GL(Viewport, "glViewport");
     LOAD_GL(ActiveTexture, "glActiveTexture");
     LOAD_GL(Disable, "glDisable");
+    LOAD_GL(Enable, "glEnable");
+    LOAD_GL(BlendFunc, "glBlendFunc");
     LOAD_GL(ClearColor, "glClearColor");
     LOAD_GL(Clear, "glClear");
     LOAD_GL(TexStorage2D, "glTexStorage2D");
@@ -847,6 +868,7 @@ pace_kms_gpu *pace_kms_gpu_open(const char *render_node, char *err, size_t err_l
     g->draw_turn = g->GetUniformLocation(g->draw, "turn");
     g->draw_taps = g->GetUniformLocation(g->draw, "taps");
     g->draw_pq = g->GetUniformLocation(g->draw, "pq");
+    g->draw_alpha = g->GetUniformLocation(g->draw, "alpha");
     g->compare_canvas = g->GetUniformLocation(g->compare, "canvas");
     g->compare_size = g->GetUniformLocation(g->compare, "size");
     g->compare_a = g->GetUniformLocation(g->compare, "a");
@@ -1101,53 +1123,91 @@ static float gpu_taps(uint32_t from, uint32_t to) {
     return (float)(n > 4 ? 4 : n);
 }
 
-// Draws the rectangle `src` (x, y, width, height) of a framebuffer (named
-// as pace_kms_egl_read() takes it) into the canvas's rectangle `dst`,
-// turned `turn` quarter turns clockwise, its light decoded from PQ when
-// `pq`. Without `compare`, `changed` is `dst`. With it, the framebuffer is
-// drawn into the scratch picture first and compared with the canvas, and
-// only the tiles that differ are copied in: `changed` is the box around
-// them, of no width when nothing did. Waits for nothing: the GPU has done
-// the drawing once pace_kms_gpu_finish() returns, or as a read of the
-// canvas starts. 0, or -1 with `err`.
-int pace_kms_gpu_draw(pace_kms_gpu *g, uint32_t width, uint32_t height, uint32_t fourcc,
-                       int has_modifier, uint64_t modifier, int layers, const int *fds,
-                       const uint32_t *offsets, const uint32_t *pitches, const uint32_t *src,
-                       const uint32_t *dst, int turn, int pq, int compare, uint32_t *changed,
-                       char *err, size_t err_len) {
+// Draws the rectangle `src` of a framebuffer into the bound target's
+// rectangle `dst`, turned `turn` quarter turns clockwise; blended over
+// what is there by its (premultiplied) alpha when `blend`.
+static int gpu_draw_one(pace_kms_gpu *g, const pace_kms_gpu_layer *l, int turn, int pq,
+                        int blend, char *err, size_t err_len) {
     pace_kms_egl *e = g->e;
-    changed[0] = changed[1] = changed[2] = changed[3] = 0;
-    if (!g->canvas.fbo || dst[2] == 0 || dst[3] == 0 || dst[0] + dst[2] > g->width ||
-        dst[1] + dst[3] > g->height || src[2] == 0 || src[3] == 0 ||
-        src[0] + src[2] > width || src[1] + src[3] > height) {
-        say(err, err_len, "a %ux%u rectangle does not fit the %ux%u picture", dst[2], dst[3],
-            g->width, g->height);
+    if (l->dst[2] == 0 || l->dst[3] == 0 || l->dst[0] + l->dst[2] > g->width ||
+        l->dst[1] + l->dst[3] > g->height || l->src[2] == 0 || l->src[3] == 0 ||
+        l->src[0] + l->src[2] > l->width || l->src[1] + l->src[3] > l->height) {
+        say(err, err_len, "a %ux%u rectangle does not fit the %ux%u picture", l->dst[2],
+            l->dst[3], g->width, g->height);
         return -1;
     }
-    if (gpu_enter(g, err, err_len)) return -1;
-    gpu_import *im = gpu_import_of(g, width, height, fourcc, has_modifier, modifier, layers, fds,
-                                   offsets, pitches, err, err_len);
+    gpu_import *im = gpu_import_of(g, l->width, l->height, l->fourcc, l->has_modifier,
+                                   l->modifier, l->layers, l->fds, l->offsets, l->pitches, err,
+                                   err_len);
     if (!im) return -1;
-    while (e->glGetError() != GL_NO_ERROR) {
-    }
     // Upright, the framebuffer's part is this many pixels across and down.
     int sideways = turn % 2 == 1;
-    uint32_t across = sideways ? src[3] : src[2], down = sideways ? src[2] : src[3];
-    e->BindFramebuffer(GL_FRAMEBUFFER, compare ? g->scratch_fbo : g->canvas.fbo);
-    g->Viewport(0, 0, (GLsizei)g->width, (GLsizei)g->height);
+    uint32_t across = sideways ? l->src[3] : l->src[2], down = sideways ? l->src[2] : l->src[3];
     g->UseProgram(g->draw);
     g->ActiveTexture(GL_TEXTURE0);
     e->BindTexture(GL_TEXTURE_EXTERNAL_OES, im->texture);
     g->Uniform1i(g->draw_picture, 0);
     g->Uniform2f(g->draw_canvas, (float)g->width, (float)g->height);
-    g->Uniform2f(g->draw_texel, 1.0f / (float)width, 1.0f / (float)height);
-    g->Uniform4f(g->draw_src, (float)src[0], (float)src[1], (float)src[2], (float)src[3]);
-    g->Uniform4f(g->draw_dst, (float)dst[0], (float)dst[1], (float)dst[2], (float)dst[3]);
+    g->Uniform2f(g->draw_texel, 1.0f / (float)l->width, 1.0f / (float)l->height);
+    g->Uniform4f(g->draw_src, (float)l->src[0], (float)l->src[1], (float)l->src[2],
+                 (float)l->src[3]);
+    g->Uniform4f(g->draw_dst, (float)l->dst[0], (float)l->dst[1], (float)l->dst[2],
+                 (float)l->dst[3]);
     g->Uniform1i(g->draw_turn, turn & 3);
-    g->Uniform2f(g->draw_taps, gpu_taps(across, dst[2]), gpu_taps(down, dst[3]));
+    g->Uniform2f(g->draw_taps, gpu_taps(across, l->dst[2]), gpu_taps(down, l->dst[3]));
     g->Uniform1i(g->draw_pq, pq ? 1 : 0);
-    gpu_quad(g, (float)dst[0], (float)dst[1], (float)dst[2], (float)dst[3]);
+    g->Uniform1i(g->draw_alpha, blend ? 1 : 0);
+    if (blend) {
+        g->Enable(GL_BLEND);
+        g->BlendFunc(GL_ONE, GL_ONE_MINUS_SRC_ALPHA);
+    }
+    gpu_quad(g, (float)l->dst[0], (float)l->dst[1], (float)l->dst[2], (float)l->dst[3]);
+    if (blend) g->Disable(GL_BLEND);
     e->BindTexture(GL_TEXTURE_EXTERNAL_OES, 0);
+    return 0;
+}
+
+// Draws the rectangle `src` (x, y, width, height) of a framebuffer (named
+// as pace_kms_egl_read() takes it) into the canvas's rectangle `dst`,
+// turned `turn` quarter turns clockwise, its light decoded from PQ when
+// `pq`, and then `over` (a pointer's image; may be NULL) blended over it,
+// turned the same way. Without `compare`, `changed` is `dst`. With it, they
+// are drawn into the scratch picture first and compared with the canvas,
+// and only the tiles that differ are copied in: `changed` is the box
+// around them, of no width when nothing did. Waits for nothing: the GPU
+// has done the drawing once pace_kms_gpu_finish() returns, or as a read of
+// the canvas starts. 0, or -1 with `err`.
+int pace_kms_gpu_draw(pace_kms_gpu *g, uint32_t width, uint32_t height, uint32_t fourcc,
+                       int has_modifier, uint64_t modifier, int layers, const int *fds,
+                       const uint32_t *offsets, const uint32_t *pitches, const uint32_t *src,
+                       const uint32_t *dst, int turn, int pq, int compare,
+                       const pace_kms_gpu_layer *over, uint32_t *changed, char *err,
+                       size_t err_len) {
+    pace_kms_egl *e = g->e;
+    changed[0] = changed[1] = changed[2] = changed[3] = 0;
+    if (!g->canvas.fbo) {
+        say(err, err_len, "the GPU has no picture to draw into");
+        return -1;
+    }
+    pace_kms_gpu_layer screen = {width, height, fourcc, has_modifier, modifier, layers,
+                                 {0}, {0}, {0}, {0}, {0}};
+    for (int i = 0; i < layers && i < 4; i++) {
+        screen.fds[i] = fds[i];
+        screen.offsets[i] = offsets[i];
+        screen.pitches[i] = pitches[i];
+    }
+    memcpy(screen.src, src, sizeof screen.src);
+    memcpy(screen.dst, dst, sizeof screen.dst);
+    if (gpu_enter(g, err, err_len)) return -1;
+    while (e->glGetError() != GL_NO_ERROR) {
+    }
+    e->BindFramebuffer(GL_FRAMEBUFFER, compare ? g->scratch_fbo : g->canvas.fbo);
+    g->Viewport(0, 0, (GLsizei)g->width, (GLsizei)g->height);
+    if (gpu_draw_one(g, &screen, turn, pq, 0, err, err_len) ||
+        (over && gpu_draw_one(g, over, turn, 0, 1, err, err_len))) {
+        e->BindFramebuffer(GL_FRAMEBUFFER, 0);
+        return -1;
+    }
     GLenum failed = e->glGetError();
     if (failed != GL_NO_ERROR) {
         e->BindFramebuffer(GL_FRAMEBUFFER, 0);

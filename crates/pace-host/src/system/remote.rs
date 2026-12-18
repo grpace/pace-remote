@@ -913,6 +913,13 @@ impl ScreenCapture for RemoteCapture {
         }
     }
 
+    fn draw_pointer(&mut self, on: bool) -> bool {
+        match self.conn.call(&Request::DrawPointer { on }, &[]) {
+            Ok(Reply::PointerDrawn(drawn)) => drawn,
+            _ => false,
+        }
+    }
+
     fn someone_here(&mut self) -> bool {
         let injected_ms = crate::display::join::since_input().map(|d| d.as_millis() as u64);
         match self.conn.call(&Request::SomeoneHere { injected_ms }, &[]) {

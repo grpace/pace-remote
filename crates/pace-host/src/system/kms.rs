@@ -23,7 +23,7 @@ use std::{
 };
 
 /// `fourcc` codes of the formats a desktop is drawn in.
-const XRGB8888: u32 = u32::from_le_bytes(*b"XR24");
+pub(super) const XRGB8888: u32 = u32::from_le_bytes(*b"XR24");
 const ARGB8888: u32 = u32::from_le_bytes(*b"AR24");
 const XBGR8888: u32 = u32::from_le_bytes(*b"XB24");
 const ABGR8888: u32 = u32::from_le_bytes(*b"AB24");

@@ -266,6 +266,7 @@ impl Session {
             focus_hints: false,
             gives_up: Default::default(),
             agent: None,
+            draw_pointer: false,
         });
     }
 

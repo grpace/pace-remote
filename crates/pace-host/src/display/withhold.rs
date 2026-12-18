@@ -357,6 +357,10 @@ impl<C: ScreenCapture> ScreenCapture for Withhold<C> {
         self.judge();
     }
 
+    fn draw_pointer(&mut self, on: bool) -> bool {
+        self.inner.draw_pointer(on)
+    }
+
     fn set_one_screen(&mut self, want: Option<super::one::Want>) {
         self.inner.set_one_screen(want);
         self.judge();

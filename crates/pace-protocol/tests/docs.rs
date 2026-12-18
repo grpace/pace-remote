@@ -167,6 +167,7 @@ fn control_messages() -> Vec<Control> {
             focus_hints: false,
             gives_up: pace_protocol::control::GivesUp::FrameRate,
             agent: Some("Claude Code".into()),
+            draw_pointer: false,
         },
         Control::Welcome {
             version: 3,
@@ -370,6 +371,8 @@ fn control_messages() -> Vec<Control> {
             blue: 1,
         },
         Control::FollowPointer { on: true },
+        Control::DrawPointer { on: true },
+        Control::PointerDrawn { drawn: true },
         Control::Microphone { on: true },
         Control::MicrophoneState {
             on: false,

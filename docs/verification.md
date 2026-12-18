@@ -216,6 +216,15 @@ session on Wayland: an NVIDIA RTX 3070, a 4K monitor at 150% and two
 portrait monitors at 100%. Each line needs a person at it. What has
 run there is in [Platform Status](platform-status.md#linux).
 
+- Computer's Pointer through the system service on the desk's NVIDIA
+  GPU: the iPhone in trackpad mode draws no pointer of its own, and the
+  picture carries the real one (each shape, its size, a monitor turned
+  upright, All Monitors), moving with no stale copy left behind. Only the
+  stand-in screen on this GPU (`ConsoleCapture::test`, its moving pointer
+  plane) was drawn with it, on the GPU and on the processor; the keeper's
+  real pointer plane needs root and the desk. Drawing it costs nothing
+  measurable on the GPU there and about 1 ms a read on the processor at
+  1080p.
 - The pointer's shape through the system service, from the iPhone's
   trackpad: move over a link, text and a window's edge, pause on each,
   then move on; the drawn hand, I-beam and arrows sit on the real

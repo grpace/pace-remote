@@ -346,6 +346,14 @@ pub trait ScreenCapture: Sized + Send + 'static {
     /// `monitors().privacy`, and `monitors_epoch` moves. They are shown
     /// again when the capture is dropped.
     fn set_privacy(&mut self, _on: bool) {}
+    /// Draws the pointer into the picture, or stops (a viewer that shows
+    /// the computer's own pointer, `Control::DrawPointer`). Returns whether
+    /// the picture carries it now: false where this capture cannot, and
+    /// the viewers then draw it themselves. While it does, a pointer that
+    /// moved is a change of the picture.
+    fn draw_pointer(&mut self, _on: bool) -> bool {
+        false
+    }
     /// One Screen (`crate::display::one`): the desktop keeps just the
     /// screen shown now, the others turned off, or (`None`) has them all
     /// back. Never fails the session: what came of it is in

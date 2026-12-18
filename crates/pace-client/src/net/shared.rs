@@ -231,6 +231,10 @@ pub struct Shared {
     /// The app says this session's picture is off its screen (a screen
     /// open behind another): the host sends it no video.
     pub stream_hidden: std::sync::atomic::AtomicBool,
+    /// Whether this device shows the computer's own pointer, drawn into the
+    /// picture (`crate::PointerChoice`), and whether the host said it does.
+    pub pointer_wanted: std::sync::atomic::AtomicBool,
+    pub pointer_in_picture: std::sync::atomic::AtomicBool,
     /// Whether this device shares its clipboard (the app's Settings).
     pub clipboard: pace_network::share::ClipboardSwitch,
     /// Who holds this device's clipboard for a large copy from the host

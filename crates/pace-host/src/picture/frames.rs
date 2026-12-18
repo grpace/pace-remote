@@ -964,8 +964,23 @@ fn capture_frames(
     let mut busy = Busy::default();
     let mut cadence = Cadence::default();
     let mut spread = 0u32;
+    // The viewers' wish for the pointer in the picture, as last looked at.
+    let mut pointer_seen = 0u32;
 
     while !stop.load(Ordering::Relaxed) {
+        // One load a turn; a viewer changes it rarely.
+        if let Some(wanted) = picture.pointer_wanted(&mut pointer_seen) {
+            let drawn = capture.draw_pointer(wanted);
+            tracing::info!(
+                "the pointer is {} the picture",
+                match (wanted, drawn) {
+                    (_, true) => "drawn into",
+                    (true, false) => "asked for in, but this capture cannot draw it into",
+                    (false, false) => "not drawn into",
+                }
+            );
+            picture.pointer_drawn(drawn);
+        }
         // A screen made for a viewer follows that viewer's screen: its
         // new size is told before a choice that shows it, and the resize
         // at the top of the next turn picks it up.

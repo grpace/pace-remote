@@ -177,13 +177,120 @@ fn picture(screen: &Screen) -> Option<&Plane> {
 
 /// Whether a screen in the picture is to be read again: it flipped to
 /// another framebuffer since it was read, or is due a comparison.
-fn due(drawn: &Drawn, screens: &[Screen]) -> bool {
-    let fb = screens
+fn due(drawn: &Drawn, screens: &[Screen], pointer: bool) -> bool {
+    let screen = screens.iter().find(|s| s.name == drawn.name);
+    let fb = screen.and_then(picture).map_or(0, |p| p.fb.id);
+    let moved = pointer && screen.and_then(pointer_key) != drawn.pointer;
+    fb != drawn.last_fb || moved || drawn.compared.elapsed() >= COMPARE
+}
+
+/// Where a screen's pointer plane is drawn in its upright picture, when it
+/// shows one there: its framebuffer, the part of it shown, and the
+/// rectangle it covers in the picture of `screen` turned `turn` quarter
+/// turns clockwise (the primary plane's pixels), cut to the screen.
+struct PointerPlace<'a> {
+    plane: &'a Plane,
+    src: (u32, u32, u32, u32),
+    upright: (u32, u32, u32, u32),
+}
+
+fn pointer_place(screen: &Screen, turn: u8) -> Option<PointerPlace<'_>> {
+    let shown = picture(screen)?;
+    let plane = screen.planes.iter().find(|p| p.kind == Kind::Pointer)?;
+    if plane.width == 0 || plane.height == 0 || plane.src.2 == 0 || plane.src.3 == 0 {
+        return None;
+    }
+    // Cut to the screen, in its own pixels, with the framebuffer's part
+    // cut alike.
+    let (sw, sh) = (screen.width as i64, screen.height as i64);
+    let (px, py) = (plane.x as i64, plane.y as i64);
+    let (pw, ph) = (plane.width as i64, plane.height as i64);
+    let (x0, y0) = (px.max(0), py.max(0));
+    let (x1, y1) = ((px + pw).min(sw), (py + ph).min(sh));
+    if x1 <= x0 || y1 <= y0 {
+        return None;
+    }
+    let scale = |v: i64, of: i64, by: u32| (v * by as i64 / of) as u32;
+    let src = (
+        plane.src.0 + scale(x0 - px, pw, plane.src.2),
+        plane.src.1 + scale(y0 - py, ph, plane.src.3),
+        scale(x1 - x0, pw, plane.src.2).max(1),
+        scale(y1 - y0, ph, plane.src.3).max(1),
+    );
+    // The screen's pixels as the primary plane's, which the picture is
+    // made of, then turned upright.
+    let (fw, fh) = (shown.src.2 as i64, shown.src.3 as i64);
+    let to = |v: i64, of: i64, by: i64| v * by / of.max(1);
+    let (ax, ay) = (to(x0, sw, fw), to(y0, sh, fh));
+    let (aw, ah) = (to(x1, sw, fw) - ax, to(y1, sh, fh) - ay);
+    if aw <= 0 || ah <= 0 {
+        return None;
+    }
+    let (ux, uy, uw, uh) = super::arrange::turned_rect(
+        turn,
+        (shown.src.2, shown.src.3),
+        (ax as i32, ay as i32, aw as u32, ah as u32),
+    );
+    Some(PointerPlace {
+        plane,
+        src,
+        upright: (ux.max(0) as u32, uy.max(0) as u32, uw, uh),
+    })
+}
+
+/// What tells one look at a screen's pointer from the next: its
+/// framebuffer and where it is.
+fn pointer_key(screen: &Screen) -> Option<(u32, i32, i32)> {
+    screen
+        .planes
         .iter()
-        .find(|s| s.name == drawn.name)
-        .and_then(picture)
-        .map_or(0, |p| p.fb.id);
-    fb != drawn.last_fb || drawn.compared.elapsed() >= COMPARE
+        .find(|p| p.kind == Kind::Pointer)
+        .map(|p| (p.fb.id, p.x, p.y))
+}
+
+/// The pointer's image read on the processor, upright: blended over the
+/// rows of a screen as they are handed to the picture.
+#[derive(Default)]
+struct CpuPointer {
+    /// Where it is in the upright screen: x, y, width, height.
+    at: (u32, u32, u32, u32),
+    /// Its pixels, BGRA with the color multiplied by alpha, as the plane
+    /// holds them.
+    pixels: Vec<u8>,
+    raw: Vec<u8>,
+    /// A row with the pointer blended in.
+    row: Vec<u8>,
+}
+
+impl CpuPointer {
+    /// Row `y` of the upright screen to hand on: `row` itself, or a copy
+    /// with the pointer blended over it.
+    fn over<'a>(&'a mut self, y: u32, row: &'a [u8]) -> &'a [u8] {
+        let (x0, y0, w, h) = self.at;
+        if self.pixels.is_empty() || y < y0 || y >= y0 + h {
+            return row;
+        }
+        self.row.clear();
+        self.row.extend_from_slice(row);
+        let from = ((y - y0) * w) as usize * 4;
+        let over = &self.pixels[from..from + w as usize * 4];
+        let start = x0 as usize * 4;
+        let Some(under) = self.row.get_mut(start..) else {
+            return &self.row;
+        };
+        for (d, s) in under
+            .as_chunks_mut::<4>()
+            .0
+            .iter_mut()
+            .zip(over.as_chunks::<4>().0)
+        {
+            let keep = 255 - s[3] as u32;
+            for c in 0..3 {
+                d[c] = (s[c] as u32 + (d[c] as u32 * keep + 127) / 255).min(255) as u8;
+            }
+        }
+        &self.row
+    }
 }
 
 /// Row `y` of a picture of `size` (four bytes a pixel, in `raw`) once
@@ -232,6 +339,9 @@ struct Drawn {
     /// The framebuffer last read, and when its pixels were last compared.
     last_fb: u32,
     compared: Instant,
+    /// Its pointer plane as last drawn into the picture, while the picture
+    /// carries the pointer.
+    pointer: Option<(u32, i32, i32)>,
 }
 
 /// Hands `raw`, a framebuffer of `size` read as it is (four bytes a
@@ -244,12 +354,13 @@ fn take_turned(
     size: (u32, u32),
     turn: u8,
     row: &mut Vec<u8>,
+    pointer: &mut CpuPointer,
 ) {
     let (width, height) = super::arrange::turned_size(turn, size);
     row.resize(width as usize * 4, 0);
     for y in 0..height {
         turn_row(raw, size, turn, y, row);
-        composite.take_row(i, y, row);
+        composite.take_row(i, y, pointer.over(y, row));
     }
 }
 
@@ -301,6 +412,10 @@ pub struct ConsoleCapture {
     /// A turned framebuffer read as it is, and one of its rows turned.
     raw: Vec<u8>,
     row: Vec<u8>,
+    /// Whether the picture carries the pointer (`draw_pointer`), and its
+    /// image as the processor blends it in.
+    pointer: bool,
+    cpu_pointer: CpuPointer,
     resized: bool,
     epoch: u32,
     /// What the console shows, since when, whether a picture of it has
@@ -401,6 +516,8 @@ impl ConsoleCapture {
             limit: None,
             raw: Vec::new(),
             row: Vec::new(),
+            pointer: false,
+            cpu_pointer: CpuPointer::default(),
             resized: false,
             epoch: 0,
             console,
@@ -538,6 +655,7 @@ impl ConsoleCapture {
                     turn: l.turn,
                     last_fb: 0,
                     compared: now,
+                    pointer: None,
                 })
             })
             .collect();
@@ -601,6 +719,10 @@ impl ConsoleCapture {
             return Ok(());
         };
         let (turn, src) = (drawn.turn, plane.src);
+        // The pointer, where the picture carries it: drawn over the screen
+        // as it is read, so a pointer that moved is a screen compared again.
+        let pointer = self.pointer.then(|| pointer_place(screen, turn)).flatten();
+        let pointer_key = self.pointer.then(|| pointer_key(screen)).flatten();
         if let Some(gpu) = self.gpu.as_mut() {
             let Some(dst) = self.composite.placed(i) else {
                 return Ok(());
@@ -608,17 +730,73 @@ impl ConsoleCapture {
             // A screen that flipped changed all over; one that did not is
             // compared, as it is drawn, with what it showed.
             let compare = compare && drawn.last_fb == plane.fb.id;
-            let changed = gpu.draw(screen, &plane.fb, files, src, dst, turn, compare)?;
+            let (uw, uh) = super::arrange::turned_size(turn, (src.2, src.3));
+            let over = pointer.and_then(|p| {
+                // The upright screen's pixels as the canvas holds them.
+                let (x, y, w, h) = p.upright;
+                let sx = |v: u32| (v as u64 * dst.width as u64 / uw.max(1) as u64) as u32;
+                let sy = |v: u32| (v as u64 * dst.height as u64 / uh.max(1) as u64) as u32;
+                let (x0, y0) = (sx(x), sy(y));
+                let (x1, y1) = (sx(x + w).min(dst.width), sy(y + h).min(dst.height));
+                (x1 > x0 && y1 > y0).then(|| super::gpu::Over {
+                    fb: &p.plane.fb,
+                    src: p.src,
+                    dst: Rect {
+                        x: dst.x + x0,
+                        y: dst.y + y0,
+                        width: x1 - x0,
+                        height: y1 - y0,
+                    },
+                })
+            });
+            let changed = gpu.draw(screen, &plane.fb, files, src, dst, turn, compare, over)?;
             (drawn.last_fb, drawn.compared) = (plane.fb.id, Instant::now());
+            drawn.pointer = pointer_key;
             if let Some(r) = changed {
                 self.drew = Some(self.drew.map_or(r, |d| d.union(r)));
             }
             return Ok(());
         }
+        // The pointer's image, read and turned upright first.
+        let cpu = &mut self.cpu_pointer;
+        cpu.pixels.clear();
+        if let Some(p) = &pointer {
+            let (w, h) = (p.src.2, p.src.3);
+            cpu.raw.clear();
+            let raw = &mut cpu.raw;
+            let read = self
+                .reader
+                .rows(screen, &p.plane.fb, files, p.src, |_, row| {
+                    raw.extend_from_slice(&row[..w as usize * 4])
+                });
+            // A pointer with no alpha of its own covers what is under it.
+            if p.plane.fb.format == super::kms::XRGB8888 {
+                for px in raw.as_chunks_mut::<4>().0 {
+                    px[3] = 255;
+                }
+            }
+            if read.is_ok() && p.upright.2 * p.upright.3 == w * h {
+                let (uw, uh) = (p.upright.2, p.upright.3);
+                cpu.pixels.resize(uw as usize * uh as usize * 4, 0);
+                for y in 0..uh {
+                    let at = (y * uw) as usize * 4;
+                    turn_row(
+                        &cpu.raw,
+                        (w, h),
+                        turn,
+                        y,
+                        &mut cpu.pixels[at..at + uw as usize * 4],
+                    );
+                }
+                cpu.at = p.upright;
+            } else if let Err(e) = read {
+                tracing::debug!("the pointer's image could not be read: {e:#}");
+            }
+        }
         let composite = &mut self.composite;
         let read = if turn == 0 {
             self.reader.rows(screen, &plane.fb, files, src, |y, row| {
-                composite.take_row(i, y, row)
+                composite.take_row(i, y, cpu.over(y, row))
             })
         } else {
             // Read as it is, then turned upright a row at a time.
@@ -631,12 +809,13 @@ impl ConsoleCapture {
                 raw[at..at + raw_stride].copy_from_slice(row);
             });
             if read.is_ok() {
-                take_turned(composite, i, &self.raw, size, turn, &mut self.row);
+                take_turned(composite, i, &self.raw, size, turn, &mut self.row, cpu);
             }
             read
         };
         read.map_err(|e| failure(format!("{e:#}")))?;
         (drawn.last_fb, drawn.compared) = (plane.fb.id, Instant::now());
+        drawn.pointer = pointer_key;
         self.composite.took(i);
         Ok(())
     }
@@ -733,7 +912,7 @@ impl ConsoleCapture {
             self.epoch = self.epoch.wrapping_add(1);
             return Ok(());
         }
-        if !self.drawn.iter().any(|d| due(d, &screens)) {
+        if !self.drawn.iter().any(|d| due(d, &screens, self.pointer)) {
             return Ok(());
         }
         let reading = Instant::now();
@@ -752,7 +931,7 @@ impl ConsoleCapture {
         self.screens = screens;
         // Only the screens that flipped, each at its own refresh rate.
         for i in 0..self.drawn.len() {
-            if due(&self.drawn[i], &self.screens)
+            if due(&self.drawn[i], &self.screens, self.pointer)
                 && let Err(e) = self.read(i, &files, true)
             {
                 if self.gpu.is_none() {
@@ -847,6 +1026,7 @@ impl ConsoleCapture {
                     inner.fit_within(limit)?;
                 }
                 inner.set_join(self.join.0, self.join.1, self.join.2);
+                inner.draw_pointer(self.pointer);
                 Ok(OwnerDesktop::new(self.owner.unwrap_or_default(), inner))
             });
         if let Err(e) = &opened {
@@ -1094,6 +1274,18 @@ impl ScreenCapture for ConsoleCapture {
         self.epoch
     }
 
+    fn draw_pointer(&mut self, on: bool) -> bool {
+        if on != self.pointer {
+            self.pointer = on;
+            // Each screen is drawn again whole, with the pointer or without.
+            for drawn in &mut self.drawn {
+                drawn.last_fb = 0;
+                drawn.pointer = None;
+            }
+        }
+        true
+    }
+
     fn show(&mut self, wanted: &Shown) -> anyhow::Result<bool> {
         self.wanted = Some(wanted.clone());
         if self.screens.is_empty() {
@@ -1302,6 +1494,10 @@ impl ScreenCapture for OwnerDesktop {
 
     fn set_viewer(&mut self, viewer: crate::platform::ViewerScreen) -> anyhow::Result<bool> {
         self.inner.set_viewer(viewer)
+    }
+
+    fn draw_pointer(&mut self, on: bool) -> bool {
+        self.inner.draw_pointer(on)
     }
 
     fn set_privacy(&mut self, on: bool) {
@@ -1570,7 +1766,9 @@ fn gpu_check(
         let started = Instant::now();
         const TIMES: u32 = 30;
         for _ in 0..TIMES {
-            gpu.draw(screen, &plane.fb, files, plane.src, whole, turn, false)?;
+            gpu.draw(
+                screen, &plane.fb, files, plane.src, whole, turn, false, None,
+            )?;
             gpu.finish()?;
         }
         let took = started.elapsed() / TIMES;
@@ -1947,7 +2145,15 @@ mod tests {
             let mut row = Vec::new();
             for (i, l) in laid.iter().enumerate() {
                 let size = (screens[i].width, screens[i].height);
-                take_turned(composite, i, &raws[i], size, l.turn, &mut row);
+                take_turned(
+                    composite,
+                    i,
+                    &raws[i],
+                    size,
+                    l.turn,
+                    &mut row,
+                    &mut CpuPointer::default(),
+                );
                 composite.took(i);
             }
         };
@@ -1986,7 +2192,15 @@ mod tests {
         for (i, l) in laid.iter().enumerate() {
             let size = (screens[i].width, screens[i].height);
             let raw = if i == center { &changed } else { &raws[i] };
-            take_turned(&mut composite, i, raw, size, l.turn, &mut row);
+            take_turned(
+                &mut composite,
+                i,
+                raw,
+                size,
+                l.turn,
+                &mut row,
+                &mut CpuPointer::default(),
+            );
             composite.took(i);
         }
         let m = laid[center].monitor.area();
@@ -2086,7 +2300,15 @@ mod tests {
         let mut one = Composite::keyed(&[(0, laid[right].monitor.area())], true);
         one.layout(Some(0), None);
         let size = (screens[right].width, screens[right].height);
-        take_turned(&mut one, 0, &raws[right], size, laid[right].turn, &mut row);
+        take_turned(
+            &mut one,
+            0,
+            &raws[right],
+            size,
+            laid[right].turn,
+            &mut row,
+            &mut CpuPointer::default(),
+        );
         one.took(0);
         assert_eq!((one.width(), one.height()), (108, 192));
         let grab = one.grab_all();

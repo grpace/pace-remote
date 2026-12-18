@@ -367,6 +367,16 @@ impl ScreenCapture for Capture {
         }
     }
 
+    fn draw_pointer(&mut self, on: bool) -> bool {
+        match self {
+            Self::X11(c) => c.draw_pointer(on),
+            Self::Wayland(c) => c.draw_pointer(on),
+            Self::Direct(c) => c.draw_pointer(on),
+            Self::Console(c) => c.draw_pointer(on),
+            Self::Owner(c) => c.draw_pointer(on),
+        }
+    }
+
     fn set_one_screen(&mut self, want: Option<crate::display::one::Want>) {
         // The owner's desktop does it, as it blanks for the privacy screen.
         if want.is_some()

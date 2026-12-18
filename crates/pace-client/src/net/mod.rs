@@ -620,6 +620,7 @@ async fn stream(
         focus_hints: options.focus_hints,
         gives_up: ask.gives_up,
         agent: options.agent.clone(),
+        draw_pointer: shared.pointer_wanted.load(Ordering::Relaxed),
     };
 
     // The fleet exchange comes first on every connection, a reconnect
@@ -942,6 +943,12 @@ async fn stream(
     }
     if shared.pointer.followed() {
         let _ = ctl_tx.try_send(Control::FollowPointer { on: true });
+    }
+    // Asked for in `Hello`, and again in case the app chose since it was
+    // said; the host answers either way.
+    shared.pointer_in_picture.store(false, Ordering::Relaxed);
+    if shared.pointer_wanted.load(Ordering::Relaxed) {
+        let _ = ctl_tx.try_send(Control::DrawPointer { on: true });
     }
 
     let to_decoder = frames.clone();
@@ -1318,6 +1325,9 @@ async fn stream(
                                 rgba,
                             });
                         }
+                    }
+                    Some(Control::PointerDrawn { drawn }) => {
+                        shared.pointer_in_picture.store(drawn, Ordering::Relaxed);
                     }
                     Some(Control::Rumble {
                         slot,

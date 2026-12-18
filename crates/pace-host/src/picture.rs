@@ -316,6 +316,11 @@ pub struct Picture {
     /// A viewer's last word on the privacy screen: 1 for on, 2 for off, 0
     /// for none since the capture thread looked.
     new_privacy: AtomicU32,
+    /// Moves when a viewer asks for the pointer in the picture or stops,
+    /// or leaves: the capture thread then looks at who asks.
+    pointer_asked: AtomicU32,
+    /// Whether the picture carries the pointer now, as the capture said.
+    pointer_drawn: watch::Sender<bool>,
     /// A viewer's last word on One Screen, for the capture thread: `None`
     /// for none since it looked, `Some(None)` for off. `one_news` says
     /// there is one without a lock.
@@ -543,6 +548,7 @@ impl Picture {
             decoded: AtomicU64::new(0),
             moved_us: AtomicU64::new(0),
             follows_pointer: AtomicBool::new(false),
+            draws_pointer: AtomicBool::new(false),
             hidden: AtomicBool::new(false),
             pointer_seq: AtomicU32::new(0),
             joined: Instant::now(),
@@ -677,6 +683,8 @@ impl Picture {
             new_fit: AtomicU64::new(0),
             new_screen: AtomicU64::new(0),
             new_privacy: AtomicU32::new(0),
+            pointer_asked: AtomicU32::new(0),
+            pointer_drawn: watch::Sender::new(false),
             new_one: Mutex::new(None),
             one_news: AtomicBool::new(false),
             one_by: Mutex::new(None),
@@ -1125,6 +1133,9 @@ impl Picture {
         };
         // Whatever it held down is let go, and nothing else.
         let _ = self.input.send(InputJob::Gone(viewer.id));
+        if viewer.draws_pointer.load(Ordering::Relaxed) {
+            self.pointer_asked.fetch_add(1, Ordering::Relaxed);
+        }
         // With the owner's devices gone, the picture may go to a guest's
         // own screen.
         if !empty {
@@ -2256,6 +2267,44 @@ impl Picture {
         Some(other.name.clone())
     }
 
+    /// `viewer` asks for the pointer drawn into the picture, or stops.
+    /// Returns what to tell it now: whether the picture carries it as
+    /// things stand (the capture thread may change that a moment later,
+    /// and it is told again then).
+    pub fn draw_pointer(&self, viewer: &Viewer, on: bool) -> Control {
+        if viewer.draws_pointer.swap(on, Ordering::Relaxed) != on {
+            self.pointer_asked.fetch_add(1, Ordering::Relaxed);
+        }
+        Control::PointerDrawn {
+            drawn: on && *self.pointer_drawn.borrow(),
+        }
+    }
+
+    /// Whether any viewer asks for the pointer in the picture, when that
+    /// may have changed since `seen`: for the capture thread, one load a
+    /// frame.
+    pub fn pointer_wanted(&self, seen: &mut u32) -> Option<bool> {
+        let now = self.pointer_asked.load(Ordering::Relaxed);
+        if now == *seen {
+            return None;
+        }
+        *seen = now;
+        Some(
+            self.lock_viewers()
+                .iter()
+                .any(|v| v.draws_pointer.load(Ordering::Relaxed)),
+        )
+    }
+
+    /// What the capture made of the viewers' wish (`pointer_wanted`).
+    pub fn pointer_drawn(&self, drawn: bool) {
+        self.pointer_drawn.send_if_modified(|was| {
+            let changed = *was != drawn;
+            *was = drawn;
+            changed
+        });
+    }
+
     /// The pointer's shape as `viewer` is to draw it, at the scale of the
     /// rung it rides, when that is not what it was last sent. `told` is
     /// its session's note of what it was sent.
@@ -2284,6 +2333,7 @@ impl Picture {
             monitors: self.monitors.subscribe(),
             here: self.here.subscribe(),
             upcoming: self.upcoming.subscribe(),
+            pointer_drawn: self.pointer_drawn.subscribe(),
         };
         // A viewer that just joined is told how each stands now, not only
         // what changes from here on. (Its `Welcome` carries the monitors.)
@@ -2428,6 +2478,8 @@ pub struct Follow {
     pub showing: watch::Receiver<Option<Control>>,
     pub monitors: watch::Receiver<Monitors>,
     pub here: watch::Receiver<u64>,
+    /// Whether the picture carries the pointer (`Control::PointerDrawn`).
+    pub pointer_drawn: watch::Receiver<bool>,
 }
 
 /// A device's name for the log and for other viewers.

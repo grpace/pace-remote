@@ -73,6 +73,10 @@ const WHOLE_AFTER_CHANGE: Duration = Duration::from_secs(2);
 const DEFAULT_FPS: u32 = 60;
 const MOST_FPS: u32 = 240;
 
+/// A pointer's image as the picture carries it: its width, height, hot
+/// spot and pixels (premultiplied BGRA).
+type PointerImage = (u32, u32, (i32, i32), Vec<u8>);
+
 /// One PipeWire stream and what of the picture it feeds.
 struct Feed {
     stream: Stream,
@@ -150,6 +154,16 @@ pub struct WaylandCapture {
     whole_until: Option<Instant>,
     /// The feed that last sent the pointer's image: only it may hide it.
     cursor_from: Option<usize>,
+    /// Whether the picture carries the pointer (`draw_pointer`), and the
+    /// pointer as the streams last said: its image (premultiplied BGRA,
+    /// with its hot spot) and where it is on the desktop.
+    draws_pointer: bool,
+    pointer_image: Option<PointerImage>,
+    pointer_at: Option<(i32, i32)>,
+    /// How many images the streams have said, and what the composite was
+    /// last given: so the pointer is handed over only when it changed.
+    pointer_images: u64,
+    pointer_laid: Option<(u64, (i32, i32))>,
     /// Time spent copying (and scaling) pictures into the composite, and
     /// how many buffers, since `copy_since`: logged now and then.
     copy_time: Duration,
@@ -313,6 +327,11 @@ impl WaylandCapture {
             unsaid: 0,
             unlisted: 0,
             cursor_from: None,
+            draws_pointer: false,
+            pointer_image: None,
+            pointer_at: None,
+            pointer_images: 0,
+            pointer_laid: None,
             copy_time: Duration::ZERO,
             copies: 0,
             copy_since: Instant::now(),
@@ -884,6 +903,66 @@ impl WaylandCapture {
             }
             _ => {}
         }
+        let moved = self.note_pointer(i, &f);
+        self.absorb_picture(i, f, info) || moved
+    }
+
+    /// Notes the pointer one buffer of feed `i` says of, for a picture that
+    /// carries it. Returns whether that changed the picture.
+    fn note_pointer(&mut self, i: usize, f: &RawFrame) -> bool {
+        if !self.draws_pointer {
+            return false;
+        }
+        match f.cursor {
+            1 => {
+                self.pointer_image = pointer_image(f);
+                self.pointer_images += 1;
+            }
+            2 if self.cursor_from.is_none_or(|from| from == i) => {
+                self.pointer_image = None;
+                self.pointer_images += 1;
+            }
+            _ => {}
+        }
+        match f.cursor_place {
+            1 => self.pointer_at = self.on_desktop(i, f.cursor_x, f.cursor_y),
+            2 if self.place_from.is_none_or(|from| from == i) => self.pointer_at = None,
+            _ => {}
+        }
+        self.lay_pointer()
+    }
+
+    /// Gives the composite the pointer as last said. Returns whether that
+    /// changed the picture.
+    fn lay_pointer(&mut self) -> bool {
+        let now = self
+            .pointer_at
+            .filter(|_| self.draws_pointer)
+            .map(|at| (self.pointer_images, at));
+        if now == self.pointer_laid {
+            return false;
+        }
+        self.pointer_laid = now;
+        let pointer = match (&self.pointer_image, self.pointer_at) {
+            (Some((w, h, hot, pixels)), Some((x, y))) if self.draws_pointer => {
+                Some(composite::Pointer {
+                    x: x - hot.0,
+                    y: y - hot.1,
+                    width: *w,
+                    height: *h,
+                    pixels: pixels.clone(),
+                })
+            }
+            _ => None,
+        };
+        let was = self.composite.changed();
+        self.composite.set_pointer(pointer);
+        !was && self.composite.changed()
+    }
+
+    /// Reads the picture of one lent buffer of feed `i`. Returns whether it
+    /// changed.
+    fn absorb_picture(&mut self, i: usize, f: RawFrame, info: stream::Info) -> bool {
         let feed = &mut self.feeds[i];
         // A compositor's damage says what changed since the buffer it sent
         // before. When one of those never arrived (PipeWire hands a slow
@@ -1527,6 +1606,65 @@ impl Drop for WaylandCapture {
     }
 }
 
+/// The pointer's image from a buffer's metadata, as the picture carries it:
+/// its size, hot spot and pixels, BGRA with the color multiplied by alpha
+/// as the compositor hands it.
+fn pointer_image(f: &RawFrame) -> Option<PointerImage> {
+    let (w, h) = (f.cursor_width, f.cursor_height);
+    let side = MAX_CURSOR_SIDE as u32;
+    if w == 0 || h == 0 || w > side || h > side || f.cursor_pixels.is_null() {
+        return None;
+    }
+    let swap = match f.cursor_format {
+        stream::FORMAT_RGBA => true,
+        stream::FORMAT_BGRA => false,
+        _ => return None,
+    };
+    let stride = (f.cursor_stride.max(0) as usize).max(w as usize * 4);
+    // SAFETY: as in `cursor_from`: the bitmap lies in the buffer's cursor
+    // metadata, lent with the buffer, `h` rows of `stride` bytes.
+    let src = unsafe { std::slice::from_raw_parts(f.cursor_pixels, stride * h as usize) };
+    let mut out = Vec::with_capacity((w * h * 4) as usize);
+    for row in src.chunks(stride).take(h as usize) {
+        for p in row[..w as usize * 4].as_chunks::<4>().0 {
+            out.extend_from_slice(&if swap { [p[2], p[1], p[0], p[3]] } else { *p });
+        }
+    }
+    Some((w, h, (f.cursor_hot_x, f.cursor_hot_y), out))
+}
+
+/// The shape the session last published, as the picture carries it, for a
+/// picture that starts carrying the pointer between shapes.
+fn last_image(session: &Sharing) -> Option<PointerImage> {
+    let state = session
+        .cursor
+        .state
+        .lock()
+        .unwrap_or_else(|e| e.into_inner());
+    let Some(Control::Cursor {
+        width,
+        height,
+        hot_x,
+        hot_y,
+        rgba,
+    }) = &state.1
+    else {
+        return None;
+    };
+    let mut out = Vec::with_capacity(rgba.len());
+    for p in rgba.as_chunks::<4>().0 {
+        let a = p[3] as u32;
+        let pre = |c: u8| ((c as u32 * a + 127) / 255) as u8;
+        out.extend_from_slice(&[pre(p[2]), pre(p[1]), pre(p[0]), p[3]]);
+    }
+    Some((
+        *width as u32,
+        *height as u32,
+        (*hot_x as i32, *hot_y as i32),
+        out,
+    ))
+}
+
 /// The pointer's shape from a buffer's metadata, as the viewer takes it.
 /// A hidden pointer is a transparent pixel.
 fn cursor_from(f: &RawFrame) -> Option<Control> {
@@ -1695,6 +1833,21 @@ impl ScreenCapture for WaylandCapture {
             self.swap = Some(true);
         }
         Ok(again)
+    }
+
+    fn draw_pointer(&mut self, on: bool) -> bool {
+        self.draws_pointer = on;
+        if !on {
+            self.pointer_image = None;
+            self.pointer_at = None;
+        }
+        // The image comes with the next shape the streams say: ask the
+        // compositor's latest of it by taking the shape already sent.
+        if on && self.pointer_image.is_none() {
+            self.pointer_image = last_image(&self.session);
+        }
+        self.lay_pointer();
+        on
     }
 
     fn set_privacy(&mut self, on: bool) {

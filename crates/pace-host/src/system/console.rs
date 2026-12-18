@@ -1283,7 +1283,7 @@ impl ScreenCapture for ConsoleCapture {
                 drawn.pointer = None;
             }
         }
-        true
+        on
     }
 
     fn show(&mut self, wanted: &Shown) -> anyhow::Result<bool> {

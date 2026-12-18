@@ -186,6 +186,9 @@ pub fn capture(input: &mut impl Read, out: &mut impl Write) -> anyhow::Result<()
     #[cfg(target_os = "linux")]
     crate::encode::dmabuf::shared_memory_only();
     let mut capture: Option<Capture> = None;
+    // Whether the service asked for the pointer in the picture: kept for a
+    // capture opened again.
+    let mut draws_pointer = false;
     let mut payload = Vec::new();
     // The capture's input and pointer follow this screen's session.
     let screen = screen();
@@ -201,7 +204,15 @@ pub fn capture(input: &mut impl Read, out: &mut impl Write) -> anyhow::Result<()
             }
             Request::OpenCapture => {
                 let reply = open(&mut capture, &screen);
+                if draws_pointer && let Some(c) = &mut capture {
+                    c.draw_pointer(true);
+                }
                 wire::send(out, &reply, &[])?;
+            }
+            Request::DrawPointer { on } => {
+                draws_pointer = on;
+                let drawn = capture.as_mut().is_some_and(|c| c.draw_pointer(on));
+                wire::send(out, &Reply::PointerDrawn(drawn), &[])?;
             }
             Request::Wait { ms } => {
                 let deadline = Instant::now() + Duration::from_millis(ms.into());

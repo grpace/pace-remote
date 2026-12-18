@@ -200,8 +200,8 @@ pub trait ScreenCapture: Sized + Send + 'static {
     /// pointer.
     fn area(&self) -> DesktopArea;
     /// Waits until the screen changes or `deadline` passes. Returns whether
-    /// it changed. A pointer that only moved is not a change: the pointer
-    /// is not in the picture.
+    /// it changed. A pointer that only moved is not a change, unless the
+    /// picture carries it (`draw_pointer`).
     fn wait_for_change(&mut self, deadline: Instant) -> anyhow::Result<bool>;
     /// Whether a grab reads the screen as it is when it is made, not as the
     /// last `wait_for_change` found it: looking for a change sooner then
@@ -348,9 +348,9 @@ pub trait ScreenCapture: Sized + Send + 'static {
     fn set_privacy(&mut self, _on: bool) {}
     /// Draws the pointer into the picture, or stops (a viewer that shows
     /// the computer's own pointer, `Control::DrawPointer`). Returns whether
-    /// the picture carries it now: false where this capture cannot, and
-    /// the viewers then draw it themselves. While it does, a pointer that
-    /// moved is a change of the picture.
+    /// the picture carries it now: false when off, and where this capture
+    /// cannot (the viewers then draw it themselves). While it does, a
+    /// pointer that moved is a change of the picture.
     fn draw_pointer(&mut self, _on: bool) -> bool {
         false
     }

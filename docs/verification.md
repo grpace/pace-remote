@@ -225,6 +225,13 @@ run there is in [Platform Status](platform-status.md#linux).
   real pointer plane needs root and the desk. Drawing it costs nothing
   measurable on the GPU there and about 1 ms a read on the processor at
   1080p.
+- Computer's Pointer on a real KDE or GNOME desktop on Wayland, and
+  through the system service's owner helper on one: the pointer blended
+  from the stream's cursor metadata, at a display scale other than 100%
+  and on a monitor turned upright. Only KWin's direct route in a private
+  headless KWin was run, through the helper's capture job (the pointer
+  shown where it was put, gone when off, no copy left behind as it
+  moved); the portal and Mutter routes share the code and were not run.
 - The pointer's shape through the system service, from the iPhone's
   trackpad: move over a link, text and a window's edge, pause on each,
   then move on; the drawn hand, I-beam and arrows sit on the real

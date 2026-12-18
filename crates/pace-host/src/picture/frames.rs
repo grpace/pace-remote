@@ -979,7 +979,7 @@ fn capture_frames(
                     (false, false) => "not drawn into",
                 }
             );
-            picture.pointer_drawn(drawn);
+            picture.pointer_drawn(wanted && drawn);
         }
         // A screen made for a viewer follows that viewer's screen: its
         // new size is told before a choice that shows it, and the resize

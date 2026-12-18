@@ -97,6 +97,9 @@ struct Screens {
     /// screen, applied again likewise.
     viewer: Option<crate::platform::ViewerScreen>,
     private: bool,
+    /// Whether the service asked for the pointer in the picture, applied
+    /// again likewise.
+    draws_pointer: bool,
     /// How a made screen joins the desktop, as last told, applied again
     /// likewise.
     join: (Option<pace_protocol::monitor::Join>, bool, bool),
@@ -153,6 +156,9 @@ impl Screens {
         }
         if self.private {
             capture.set_privacy(true);
+        }
+        if self.draws_pointer {
+            capture.draw_pointer(true);
         }
         if let Some(limit) = self.fit {
             capture.fit_within(limit)?;
@@ -525,6 +531,7 @@ fn capture(input: &mut impl Read, out: &mut Out) -> anyhow::Result<()> {
         fit: None,
         viewer: None,
         private: false,
+        draws_pointer: false,
         join: (None, false, false),
         desktop: None,
         tried: None,
@@ -794,6 +801,11 @@ fn capture(input: &mut impl Read, out: &mut Out) -> anyhow::Result<()> {
                 crate::display::join::told_input(injected_ms.map(std::time::Duration::from_millis));
                 let someone = screens.capture.as_mut().is_none_or(|c| c.someone_here());
                 wire::send(out, &Reply::SomeoneHere(someone), &[])?;
+            }
+            Request::DrawPointer { on } => {
+                screens.draws_pointer = on;
+                let drawn = screens.capture.as_mut().is_some_and(|c| c.draw_pointer(on));
+                wire::send(out, &Reply::PointerDrawn(drawn), &[])?;
             }
             Request::Privacy { on } => {
                 screens.private = on;

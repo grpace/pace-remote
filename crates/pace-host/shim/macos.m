@@ -197,6 +197,30 @@ static NSArray<SCWindow *> *marks_in(SCShareableContent *content) {
     return found;
 }
 
+// Whether every screen stream draws the pointer into its frames: the
+// viewer shows the computer's own (`pace_sck_shows_cursor`).
+static _Atomic int shows_cursor;
+
+// Draws the pointer into every screen stream's frames from now on, or
+// stops: the streams open now are changed in place, and those opened
+// later start so.
+void pace_sck_shows_cursor(int on) {
+    shows_cursor = on ? 1 : 0;
+    NSArray<FleetCapture *> *open;
+    @synchronized(marks_guard()) {
+        open = live_captures.allObjects;
+    }
+    for (FleetCapture *cap in open) {
+        pthread_mutex_lock(&cap->lock);
+        cap->config.showsCursor = on ? YES : NO;
+        pthread_mutex_unlock(&cap->lock);
+        [cap->stream updateConfiguration:cap->config
+                       completionHandler:^(NSError *e) {
+                         (void)e;
+                       }];
+    }
+}
+
 void pace_sck_exclude_marks(void) {
     [SCShareableContent getShareableContentExcludingDesktopWindows:NO
                                                onScreenWindowsOnly:NO
@@ -312,7 +336,7 @@ void *pace_sck_open(uint32_t display_id, uint32_t fps, uint32_t want_width, uint
             if (@available(macOS 14.0, *)) config.preservesAspectRatio = NO;
         }
         config.pixelFormat = kCVPixelFormatType_32BGRA;
-        config.showsCursor = NO;
+        config.showsCursor = shows_cursor ? YES : NO;
         config.minimumFrameInterval = CMTimeMake(1, (int32_t)(fps ? fps : 60));
         config.queueDepth = 5;
         config.colorSpaceName = kCGColorSpaceSRGB;

@@ -319,6 +319,82 @@ impl PointerWatcher for CursorWatcher {
     }
 }
 
+/// The pointer as a picture that carries it draws it (`draw_pointer`):
+/// its image read again only when the cursor handle changes.
+#[derive(Default)]
+pub struct InPicture {
+    handle: Option<(usize, bool)>,
+    hot: (i32, i32),
+    last: Option<crate::composite::Pointer>,
+}
+
+impl InPicture {
+    /// What changed of the pointer since the last look, its top left
+    /// corner in desktop pixels: `None` for nothing.
+    pub fn look(&mut self) -> Option<Look<'_>> {
+        let info = cursor_info().ok()?;
+        let showing = info.flags.0 & CURSOR_SHOWING.0 != 0 && !info.hCursor.is_invalid();
+        let handle = (info.hCursor.0 as usize, showing);
+        let (x, y) = (info.ptScreenPos.x, info.ptScreenPos.y);
+        if self.handle.replace(handle) != Some(handle) {
+            self.last = None;
+            if showing
+                && let Ok(watcher) = CursorWatcher::open()
+                && let Ok(Some(read)) = watcher.image()
+                && let Control::Cursor {
+                    width,
+                    height,
+                    hot_x,
+                    hot_y,
+                    rgba,
+                } = read.message
+            {
+                let mut pixels = Vec::with_capacity(rgba.len());
+                for p in rgba.as_chunks::<4>().0 {
+                    let a = p[3] as u32;
+                    let pre = |c: u8| ((c as u32 * a + 127) / 255) as u8;
+                    pixels.extend_from_slice(&[pre(p[2]), pre(p[1]), pre(p[0]), p[3]]);
+                }
+                self.hot = (hot_x as i32, hot_y as i32);
+                self.last = Some(crate::composite::Pointer {
+                    x: x - self.hot.0,
+                    y: y - self.hot.1,
+                    width: width as u32,
+                    height: height as u32,
+                    pixels,
+                });
+            }
+            return Some(match &self.last {
+                Some(p) => Look::Shape(p),
+                None => Look::Hidden,
+            });
+        }
+        let p = self.last.as_mut()?;
+        let at = (x - self.hot.0, y - self.hot.1);
+        if (p.x, p.y) == at {
+            return None;
+        }
+        (p.x, p.y) = at;
+        Some(Look::Moved(at))
+    }
+}
+
+impl InPicture {
+    /// The pointer as last looked at, when it shows.
+    pub fn last(&self) -> Option<&crate::composite::Pointer> {
+        self.last.as_ref()
+    }
+}
+
+/// What changed of the pointer ([`InPicture::look`]).
+pub enum Look<'a> {
+    /// A new image, at its place.
+    Shape(&'a crate::composite::Pointer),
+    /// The same image, its top left corner here now.
+    Moved((i32, i32)),
+    Hidden,
+}
+
 /// Where the pointer is, in desktop pixels.
 pub fn pointer_position() -> anyhow::Result<(i32, i32)> {
     let mut p = POINT::default();

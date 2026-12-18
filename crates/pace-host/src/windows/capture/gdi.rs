@@ -20,6 +20,9 @@ pub(super) struct GdiCapture {
     pub(super) mirror: Vec<u8>,
     pub(super) primed: bool,
     pub(super) pending: Option<Rect>,
+    /// The pointer drawn over each grab, in this capture's pixels, while
+    /// the picture carries it.
+    pub(super) over: Option<crate::composite::Pointer>,
     last_snap: Option<Instant>,
     pub(super) read_time: Duration,
     pub(super) buf: Vec<u8>,
@@ -100,6 +103,7 @@ impl GdiCapture {
                 mirror: vec![0; area.width as usize * area.height as usize * 4],
                 primed: false,
                 pending: None,
+                over: None,
                 last_snap: None,
                 read_time: Duration::ZERO,
                 buf: Vec::new(),
@@ -245,6 +249,9 @@ impl GdiCapture {
         for (i, y) in (r.y as usize..(r.y + r.height) as usize).enumerate() {
             self.buf[i * len..][..len]
                 .copy_from_slice(&self.mirror[y * row + r.x as usize * 4..][..len]);
+        }
+        if let Some(p) = &self.over {
+            crate::composite::blend_pointer(&mut self.buf, len, r, p);
         }
         Grab {
             rect: r,

@@ -84,6 +84,9 @@ pub(super) struct DxgiCapture {
     /// Changed since the last grab, in desktop image pixels.
     pub(super) pending: Option<Rect>,
     pub(super) buf: Vec<u8>,
+    /// The pointer drawn over each grab, in this capture's pixels, while
+    /// the picture carries it.
+    pub(super) over: Option<crate::composite::Pointer>,
     pub(super) dirty: Vec<RECT>,
     moves: Vec<DXGI_OUTDUPL_MOVE_RECT>,
     /// When duplication last failed in a way that passes, to retry later.
@@ -162,6 +165,7 @@ impl DxgiCapture {
             refresh: true,
             pending: None,
             buf: Vec::new(),
+            over: None,
             dirty: Vec::new(),
             moves: Vec::new(),
             unavailable_since: None,
@@ -721,6 +725,9 @@ impl DxgiCapture {
                 // SAFETY: mapped above.
                 unsafe { self.context.Unmap(staging, 0) };
             }
+        }
+        if let Some(p) = &self.over {
+            crate::composite::blend_pointer(&mut self.buf, len, r, p);
         }
         Ok(Grab {
             rect: r,

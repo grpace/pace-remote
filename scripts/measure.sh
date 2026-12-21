@@ -97,8 +97,7 @@
 #              first frame went, and "first_pictures" each one's first
 #              pictures, stage by stage.
 # --picture    have the measured viewer choose this picture preset
-#              (balanced, work, games, sharp-text, smooth-motion,
-#              save-data), as from its Session Bar. Games asks for the
+#              (balanced, work, games, save-data), as from its Session Bar. Games asks for the
 #              present after a loss where Work asks for every frame.
 # --vsync      have the measured viewer wait for the display's refresh, as
 #              its --vsync does; with a preset that favors motion its

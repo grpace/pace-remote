@@ -265,8 +265,8 @@ pub struct ConnectArgs {
     #[arg(long, hide = true, value_delimiter = ',')]
     pub simulate_redial_at: Vec<f32>,
     /// Testing only: open with this picture preset, as if it had been
-    /// chosen in the Session Bar (balanced, work, games, sharp-text,
-    /// smooth-motion, save-data), to measure what each asks.
+    /// chosen in the Session Bar (balanced, work, games,
+    /// save-data), to measure what each asks.
     #[arg(long, hide = true, value_parser = picture_preset)]
     pub picture: Option<pace_client::PicturePreset>,
 }

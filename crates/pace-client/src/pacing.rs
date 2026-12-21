@@ -32,10 +32,10 @@
 //!   platform paces to (a display link held at 60 while 120 come), and the
 //!   first after a still screen.
 //!
-//! It is on for the presets that favor motion (Games, Smooth Motion, and
+//! It is on for the presets that favor motion (Games, and
 //! Balanced above 60 frames a second: those that give up the picture's
 //! size first), where a picture a little later but evenly spaced is better
-//! than one on time and uneven; for Work and Sharp Text a picture is shown
+//! than one on time and uneven; for Work a picture is shown
 //! the moment it can be. A desktop window that does not wait for the
 //! refresh (the viewer's default) or a variable-refresh display has no
 //! refresh to lock to, and presents at once.

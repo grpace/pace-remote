@@ -156,7 +156,7 @@ impl App {
             widgets::menu_divider(ui);
             widgets::menu_group_heading(ui, "Picture");
             let _ = widgets::menu_row(ui, widgets::MenuRow::new("Balanced").check(true));
-            let _ = widgets::menu_row(ui, widgets::MenuRow::new("Sharp Text").check(false));
+            let _ = widgets::menu_row(ui, widgets::MenuRow::new("Save Data").check(false));
             let _ = widgets::menu_row(ui, widgets::MenuRow::new("Picture").choice("Balanced"));
             widgets::menu_divider(ui);
             let _ = widgets::menu_row(ui, widgets::MenuRow::new("Remove studio…").danger());

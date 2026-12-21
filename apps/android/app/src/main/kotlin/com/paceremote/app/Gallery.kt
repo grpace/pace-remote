@@ -110,7 +110,7 @@ fun GalleryScreen(model: AppModel) {
                             MenuRow("Browse Files", Icon.FOLDER, enabled = false) {},
                             MenuRow("Picture", note = true, divided = true),
                             MenuRow("Balanced", checked = true) {},
-                            MenuRow("Sharp Text", checked = false) {},
+                            MenuRow("Save Data", checked = false) {},
                             MenuRow("Remove studio…", Icon.TRASH, danger = true, divided = true) {},
                         ),
                     )

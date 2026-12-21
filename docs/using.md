@@ -186,16 +186,14 @@ Settings' **Picture** is the preset for computers you have chosen none for:
 | Preset | Frame rate | Ceiling | On a slow link |
 |---|---|---|---|
 | Balanced | This device's setting: 60 on a computer, all the screen shows on a phone or tablet (120 on a ProMotion iPhone) | What the picture needs: 20 Mb/s for 1080p at 60, 28 at 120, 40 for 4K at 60 | Frame rate first; size first above 60 |
-| Work | 60 | 40 Mb/s | Frame rate first, so text stays sharp |
+| Work | 60 | 80 Mb/s | Frame rate first, so text stays sharp |
 | Games | As fast as the screen shows | 80 Mb/s | Size first, so motion stays smooth |
-| Sharp Text | 60, with twice Work's data a frame | 80 Mb/s | Frame rate first |
-| Smooth Motion | As fast as the screen shows | 50 Mb/s | Size first |
 | Save Data | 30 | 3 Mb/s | Frame rate first, and nothing sent only to test the network |
 
 **The size follows the frame rate.** Above 60 frames a second the computer
 sends a 1080p picture (about two million pixels, the screen's shape kept),
-so the presets for motion aim at 1080p at 120; at 60 or fewer it sends as
-much as your screen shows, so Work and Sharp Text aim at 4K at 60. A
+so Games aims at 1080p at 120; at 60 or fewer it sends as
+much as your screen shows, so Work aims at 4K at 60. A
 computer sends up to 120 frames a second unless its owner changes it (`pace
 share set fps`).
 
@@ -587,7 +585,7 @@ filter there too.
 
 **Viewer options** for `pace open`: `--vsync` waits for the display's
 refresh (`PACE_VSYNC=1` for the app's window, which otherwise shows a
-picture as it arrives, as the viewer does); with Games, Smooth Motion or
+picture as it arrives, as the viewer does); with Games or
 Balanced above 60 frames a second it also paces pictures to the refresh,
 so a jittery link's frames land one to a refresh, as the phone apps always
 do, `--decoder` picks a video decoder, `--codec` asks for one codec, `--bitrate` asks for a lower cap, `--my-size` and `--privacy` ask for

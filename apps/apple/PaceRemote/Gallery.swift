@@ -82,7 +82,7 @@ struct GalleryView: View {
                         Button {} label: { Label("Browse Files", systemImage: "folder") }.disabled(true)
                         Section("Picture") {
                             Button {} label: { Label("Balanced", systemImage: "checkmark") }
-                            Button("Sharp Text") {}
+                            Button("Save Data") {}
                         }
                         Button(role: .destructive) {} label: { Label("Remove studio…", systemImage: "trash") }
                     } label: {

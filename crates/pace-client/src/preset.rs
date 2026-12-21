@@ -13,10 +13,10 @@
 //!
 //! The size follows from the frame rate, on the host (`size_limit` in
 //! `pace-host`): above 60 frames a second the picture is held to a
-//! 1080p-class size, so the presets that favor motion (Games, Smooth Motion,
+//! 1080p-class size, so the presets that favor motion (Games,
 //! and Balanced on a phone or tablet whose screen shows 120) aim at 1080p at
 //! 120; at 60 or fewer it is as large as the screen shows, so those that
-//! favor quality (Work, Sharp Text) aim at 4K at 60.
+//! favor quality (Work) aim at 4K at 60.
 
 use std::time::{Duration, Instant};
 
@@ -119,13 +119,13 @@ pub enum PicturePreset {
     #[default]
     Balanced,
     /// Desktop work: text stays sharp, and the frame rate gives way first.
+    /// "Sharp Text", which 0.1.6 had beside it, is read as this.
+    #[serde(alias = "sharp_text")]
     Work,
-    /// Games: motion stays smooth, and the picture's size gives way first.
+    /// Games and video: motion stays smooth, and the picture's size gives
+    /// way first. 0.1.6's "Smooth Motion" is read as this.
+    #[serde(alias = "smooth_motion")]
     Games,
-    /// 60 frames a second with twice Work's data a frame: for reading.
-    SharpText,
-    /// As fast as this screen shows; the picture's size gives way first.
-    SmoothMotion,
     /// 30 frames a second and a low bitrate, with nothing sent only to test
     /// the network.
     SaveData,
@@ -155,14 +155,7 @@ pub struct PresetAsk {
 
 impl PicturePreset {
     /// Every preset, in the order a menu lists them.
-    pub const ALL: [Self; 6] = [
-        Self::Balanced,
-        Self::Work,
-        Self::Games,
-        Self::SharpText,
-        Self::SmoothMotion,
-        Self::SaveData,
-    ];
+    pub const ALL: [Self; 4] = [Self::Balanced, Self::Work, Self::Games, Self::SaveData];
 
     /// Its name in a menu, in Title Case.
     pub fn name(self) -> &'static str {
@@ -170,8 +163,6 @@ impl PicturePreset {
             Self::Balanced => "Balanced",
             Self::Work => "Work",
             Self::Games => "Games",
-            Self::SharpText => "Sharp Text",
-            Self::SmoothMotion => "Smooth Motion",
             Self::SaveData => "Save Data",
         }
     }
@@ -198,9 +189,7 @@ impl PicturePreset {
         let what = match self {
             Self::Balanced => "everyday use",
             Self::Work => "documents and code",
-            Self::Games => "games",
-            Self::SharpText => "reading and fine detail",
-            Self::SmoothMotion => "video and scrolling",
+            Self::Games => "games and video",
             Self::SaveData => {
                 return format!(
                     "For a metered connection: {gives}, and nothing sent only to test the network."
@@ -223,10 +212,8 @@ impl PicturePreset {
         let (max_fps, bitrate_kbps, gives_up, saves_data) = match self {
             Self::Balanced if device_fps > 60 => (device_fps, device_kbps, GivesUp::Size, false),
             Self::Balanced => (device_fps, device_kbps, GivesUp::FrameRate, false),
-            Self::Work => (60, 40_000, GivesUp::FrameRate, false),
+            Self::Work => (60, 80_000, GivesUp::FrameRate, false),
             Self::Games => (screen.max(60), 80_000, GivesUp::Size, false),
-            Self::SharpText => (60, 80_000, GivesUp::FrameRate, false),
-            Self::SmoothMotion => (screen.max(60), 50_000, GivesUp::Size, false),
             Self::SaveData => (30, 3_000, GivesUp::FrameRate, true),
         };
         PresetAsk {
@@ -271,17 +258,23 @@ pub fn picture_presets(screen_fps: u32) -> Vec<PresetInfo> {
     listed((screen_fps, 0, screen_fps))
 }
 
-/// The word an app keeps `preset` by in its settings ("sharp_text").
+/// The word an app keeps `preset` by in its settings ("save_data").
 #[uniffi::export]
 pub fn preset_key(preset: PicturePreset) -> String {
     preset.name().to_lowercase().replace(' ', "_")
 }
 
 /// The preset an app kept by its word ([`preset_key`]), however it is
-/// cased or joined (`sharpText`, `SHARP_TEXT`); `Balanced` for none.
+/// cased or joined (`saveData`, `SAVE_DATA`), 0.1.6's two others among
+/// them; `Balanced` for none.
 #[uniffi::export]
 pub fn preset_named(key: String) -> PicturePreset {
     let plain = |s: &str| s.to_lowercase().replace(['_', ' '], "");
+    match plain(&key).as_str() {
+        "sharptext" => return PicturePreset::Work,
+        "smoothmotion" => return PicturePreset::Games,
+        _ => {}
+    }
     PicturePreset::ALL
         .into_iter()
         .find(|p| plain(p.name()) == plain(&key))
@@ -313,7 +306,7 @@ pub struct GamesOffer {
 impl PicturePreset {
     /// Whether it already favors motion as a game wants.
     fn suits_games(self) -> bool {
-        matches!(self, Self::Games | Self::SmoothMotion)
+        self == Self::Games
     }
 
     /// The offer to change to Games from this preset, on a device that

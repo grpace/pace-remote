@@ -76,7 +76,7 @@ sit side by side.
 
 - **The picture.** Encoded on the GPU, up to 120 fps, in AV1, HEVC or
   H.264, across one monitor or all of them. **Picture** on a screen's bar
-  picks what it favors: Games for motion, Work or Sharp Text for reading.
+  picks what it favors: Games for motion, Work for text.
 - **After a restart too.** Sign in to a computer from the app, unlock its
   screen, or wake a sleeping one through another on its network.
 - **Guests.** Invite someone to one computer with a link or a QR code.

@@ -390,7 +390,7 @@ impl Shared {
 
     /// Whether the preset in use would rather have the present than every
     /// frame: one that gives up the picture's size before its frame rate
-    /// (Games, Smooth Motion, and Balanced on a screen that shows more
+    /// (Games, and Balanced on a screen that shows more
     /// than 60 frames a second). What a loss is answered by then
     /// (`pace_protocol::video::Reassembler::set_present_first`).
     pub fn present_first(&self) -> bool {

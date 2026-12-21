@@ -82,8 +82,8 @@ build needs an Apple developer account
   says "its picture is shown again" (the connection lived) or a new
   session (iOS had taken the socket; tried after a second).
 - The screen following the rate mid-session on a ProMotion iPhone and iPad:
-  Sharp Text to Games raising it to 120 Hz at once ("the screen is asked
-  for 120 Hz" in the log), back to Sharp Text lowering it to 60 ten seconds
+  Work to Games raising it to 120 Hz at once ("the screen is asked
+  for 120 Hz" in the log), back to Work lowering it to 60 ten seconds
   later, and a host held at 60 (`pace share set fps 60`) doing the same.
 - Trackpad steering at the screen's full rate on a ProMotion iPhone, against
   a host held at 60 (`pace share set fps 60`), a still desktop and moving
@@ -148,7 +148,7 @@ build needs an Apple developer account
 
 - HEVC 4:4:4 on an M-series iPad, 4:2:0 elsewhere; the log's "decode:
   H.264 recovery frames:" line; no copy per frame at 120 Hz (Instruments);
-  Smooth Motion at 120 frames a second; frames waiting while the decoder
+  Games at 120 frames a second; frames waiting while the decoder
   is remade or the app comes back.
 - The sharp scaler: decoder-to-screen time against `-PaceScaler linear`, a
   pinch over small text, a real external display.
@@ -648,10 +648,10 @@ has never been installed.
   (`adb shell ps -T -o NI,CMD` during a session): linted for Android, not run.
 - Picture set to Balanced on a 120 Hz phone: it asks for 120 (`asking 120
   fps` in its log) and the computer sends 1920x1080, Statistics showing
-  about 120 fps; Sharp Text asks for 60.
-- The panel following the rate mid-session on a 120 Hz phone: Sharp Text to
+  about 120 fps; Work asks for 60.
+- The panel following the rate mid-session on a 120 Hz phone: Work to
   Games logging `panel: asked for 120.0 fps` and the panel at 120 (Developer
-  Options' refresh rate overlay), back to 60 ten seconds after Sharp Text
+  Options' refresh rate overlay), back to 60 ten seconds after Work
   (built for the emulator, never run).
 - Trackpad steering on a 120 Hz phone against a host sending 60: the
   panel at 120 while a finger steers (`panel: asked for 120.0 fps`, the
@@ -668,7 +668,7 @@ has never been installed.
 - A picture shown at once now goes to its surface with the present time. It
   went with one that counts the phone's sleep, hours ahead, which Android
   documents as never dropping a late picture. On a phone that has slept,
-  Work or Sharp Text over a busy Wi-Fi link: `dumpsys SurfaceFlinger
+  Work over a busy Wi-Fi link: `dumpsys SurfaceFlinger
   --latency` on the picture's layer, the wait from its third column to its
   second (the emulator showed the hour's error gone, its load hid the
   wait).
@@ -708,7 +708,7 @@ has never been installed.
   on the deck's keys, Gboard's height above the crease.
 - The sharp scaler: `adb logcat -s pace`'s `present:` lines at 0.75x, 1.5x
   and 2x; the switch between the direct path and the presenter on a pinch;
-  Smooth Motion on a 90 or 120 Hz panel.
+  Games on a 90 or 120 Hz panel.
 - The camera: a join code and an invite scanned, flashlight, haptic.
 - Networks: a real tailnet; computers found on the local network and
   opened with no Tailscale; the built-in Tailscale across Wi-Fi and
@@ -1066,7 +1066,7 @@ machine, a shaped link (`pace-relay`) and an X server's framebuffer.
   beside Sunshine and Moonlight. To check: the host's log says "pacing
   each frame gently", and `PACE_RATE_TRACE=FILE` shows `gentle=` each tick.
 - **The present first after a loss** (`Reassembler::set_present_first`,
-  the Games and Smooth Motion presets, Balanced at 120): run with the
+  the Games preset, Balanced at 120): run with the
   desktop viewer and OpenH264's recovery frames through `pace-relay`
   (`scripts/measure.sh --picture games --relay "rate=20000 delay=20
   loss=5"`). Not with NVENC's or VideoToolbox's recovery frames, a host

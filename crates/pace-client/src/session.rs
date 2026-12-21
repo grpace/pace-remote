@@ -1588,7 +1588,7 @@ impl Session {
 
     /// Whether pictures are paced to the display's refresh (`PresentPacer`):
     /// for the presets that favor motion, the ones that give up the
-    /// picture's size first (Games, Smooth Motion, and Balanced above 60
+    /// picture's size first (Games, and Balanced above 60
     /// frames a second). Asked again when the preset changes.
     /// `PACE_SMOOTH_PRESENT=0` or `1` says so instead of the preset, to
     /// compare the two (the phones' debug builds set it from a launch

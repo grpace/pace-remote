@@ -1112,6 +1112,11 @@ owner's session, the iOS simulator and the Android emulator.
 
 ### Linux Stand-Ins and the Lab's Virtual Machines
 
+- The Session Bar's **Picture**, **Statistics** and **Keep in View** in the app
+  and the viewer on a Mac and on Windows (run on Linux; on Windows linted
+  only), and for a guest on any desktop; **Use Games** from a controller
+  rather than a locked mouse; taps on the same in the iPhone and iPad
+  panels, which were drawn in the simulator and not pressed.
 - **The console's GPU not answering:** run in the KDE lab VM with
   `PACE_TEST_GPU=stall` through the system service: a device's probe and a
   guest's (with a user signed in) got the picture about

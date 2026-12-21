@@ -170,7 +170,10 @@ pub async fn start(
         let (conn, args, stop) = (conn.clone(), args.clone(), stop.clone());
         std::thread::Builder::new()
             .name("audio".into())
-            .spawn(move || run(conn, &args, &stop, gate, opened_tx))
+            .spawn(move || {
+                pace_network::frame_path::raise(pace_network::frame_path::Work::Sound);
+                run(conn, &args, &stop, gate, opened_tx)
+            })
     };
     let started = match thread {
         Ok(thread) => match opened.await {

@@ -7,6 +7,7 @@ mod conn;
 pub mod door;
 pub mod exchange;
 pub mod fleet;
+pub mod frame_path;
 pub mod guest;
 pub mod handover;
 mod identity;
@@ -494,6 +495,7 @@ pub fn host_threads() -> usize {
 
 fn pool_runtime(slot: usize) -> &'static tokio::runtime::Runtime {
     POOL[slot].runtime.get_or_init(|| {
+        let worker = std::sync::Once::new();
         // One worker of the multi-threaded kind, not the current-thread
         // kind: it needs no thread of the caller's to drive it, and
         // `block_in_place` stays allowed.
@@ -501,7 +503,12 @@ fn pool_runtime(slot: usize) -> &'static tokio::runtime::Runtime {
             .worker_threads(1)
             .thread_name(format!("pace-quic-{slot}"))
             // Its log lines are written by another thread (`log`).
-            .on_thread_start(log::queue_on_this_thread)
+            .on_thread_start(move || {
+                log::queue_on_this_thread();
+                // The runtime starts its worker first; those after it are
+                // for slow work.
+                worker.call_once(|| frame_path::raise(frame_path::Work::Picture));
+            })
             .enable_all()
             .build()
             .expect("a QUIC thread starts")

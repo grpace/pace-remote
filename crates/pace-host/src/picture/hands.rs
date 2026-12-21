@@ -300,6 +300,7 @@ impl InputThread {
         let thread = std::thread::Builder::new()
             .name("input".into())
             .spawn(move || {
+                pace_network::frame_path::raise(pace_network::frame_path::Work::Picture);
                 let mut input = match Input::for_screen(&screen, area) {
                     Ok(mut input) => {
                         input.set_area(area, pieces);

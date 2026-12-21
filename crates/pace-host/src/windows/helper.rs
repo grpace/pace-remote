@@ -55,6 +55,12 @@ type Out = BufWriter<std::io::Stdout>;
 pub fn run(job: HelperJob) -> anyhow::Result<()> {
     let mut input = std::io::stdin();
     let mut out = BufWriter::with_capacity(1 << 16, std::io::stdout());
+    use pace_network::frame_path::{Work, raise};
+    match job {
+        HelperJob::Capture | HelperJob::Input => raise(Work::Picture),
+        HelperJob::Sound => raise(Work::Sound),
+        _ => {}
+    }
     let served = match job {
         HelperJob::Capture => capture(&mut input, &mut out),
         HelperJob::Input => inject(&mut input, &mut out),

@@ -62,11 +62,18 @@ zbus = { version = "5.19.0", default-features = false, features = ["async-io", "
 core-foundation = "0.10.1"
 security-framework-sys = "2.17.0"
 
+[target.'cfg(target_os = "macos")'.dependencies]
+# App Nap, kept off while a session runs (`frame_path`).
+objc2 = "0.6.5"
+objc2-foundation = { version = "0.3.2", default-features = false, features = ["std", "NSObject", "NSProcessInfo", "NSString"] }
+
 [target.'cfg(windows)'.dependencies]
 windows = { version = "0.62.2", features = [
     "Win32_Foundation",
     "Win32_NetworkManagement_IpHelper",
     "Win32_NetworkManagement_Ndis",
+    # Wi-Fi's streaming mode, while a session runs (`frame_path`).
+    "Win32_NetworkManagement_WiFi",
     "Win32_Networking_WinSock",
     "Win32_Security",
     "Win32_Security_Authorization",

@@ -798,6 +798,13 @@ pub fn capture_loop(
     mut plan: EncoderPlan,
     picture: &Picture,
 ) -> anyhow::Result<()> {
+    // Encoding in software is a processor's whole work, which the game on
+    // this computer has as much right to.
+    if plan.pick.kind.hardware() {
+        pace_network::frame_path::raise(pace_network::frame_path::Work::Picture);
+    } else {
+        pace_network::frame_path::prompt();
+    }
     pin(&capture, &mut encoder);
     let mut encoder = Some(encoder);
     let mut low = None;

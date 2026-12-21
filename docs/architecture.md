@@ -535,6 +535,40 @@ a watchdog says which stage is producing nothing, in the log and in `host_stats`
 - **Left alone on purpose.** QUIC migration (the tailnet address does not change) and 0-RTT (a
   resumed session would skip the certificate exchange that decides who is admitted).
 
+### Ahead of Other Traffic and Other Programs
+
+Two things delay a packet or a frame that are neither the network's rate
+nor the codec's work: a queue it waits in behind a download, and a
+processor busy with something else.
+
+**The mark.** Every packet of a connection is marked as real-time video
+(DSCP CS4), which Wi-Fi carries in its video class, ahead of bulk traffic,
+at this computer's radio and at an access point that passes it on. Video,
+sound, input and a file dropped on the session share one connection and
+often one packet, so they share the mark: marked differently they would
+overtake each other, and QUIC takes an overtaken packet for a lost one.
+Inside the connection a file goes last. The terminal and SFTP are SSH, on
+sockets of their own, and are not marked. `pace_network::mark` says how each
+system is told, and why it is this value.
+
+| Path | What Wi-Fi and the network see |
+|---|---|
+| Local Network, or open to the internet | The mark. Most internet providers clear it at their edge, which harms nothing |
+| The built-in Tailscale | The mark: the node sets it on its own packets, SSH included, since one tunnel carries both |
+| The Tailscale app | No mark. The packet on the air is Tailscale's, which it sends unmarked, and Pace Remote's is encrypted inside it |
+
+A network that drops marked packets does not break a connection. The
+handshake goes unmarked, and an end that hears nothing acknowledged for a
+second goes on without the mark: two or three seconds in all, once, as each
+end finds out in turn.
+
+**The threads** a picture, a key press or a sound passes through, on both
+ends, ask to run soon after they wake, and not for a larger share of the
+processor: a host shares the computer with the game it streams. None takes a
+real-time class, in which a fault can hang the machine, and a host that
+encodes in software asks for no priority over the game at all.
+`pace_network::frame_path` says what each system is asked for.
+
 ### Reaching a Computer
 
 #### For Humans

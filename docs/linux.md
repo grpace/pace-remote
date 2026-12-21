@@ -440,6 +440,21 @@ account. Adding a screen works on it, and `pace share off` removes it
 along with sharing. A computer that already has a desktop is told to use
 `pace share on` instead.
 
+## Wi-Fi and Busy Computers
+
+**Power saving.** Many laptops let the Wi-Fi radio sleep between packets,
+and a click or a frame that arrives meanwhile waits for it to wake. `pace
+doctor` says whether yours does (**Wi-Fi Power Saving**) and how to turn it
+off. Pace Remote never changes it: on a battery it may be worth having.
+
+**Priority.** The threads that carry the picture, input and sound ask the
+kernel to run soon after they wake (a short time slice, on Linux 6.12 and
+later) and a few steps ahead of other programs (nice -5, and -10 for
+sound). The system service is allowed the second by its unit
+(`LimitNICE`). A host or viewer you run yourself asks RealtimeKit, which
+desktops have for their sound server; without it they run at the usual
+priority. A host that encodes in software takes no priority over the game.
+
 ## The System Service
 
 For a computer nobody sits at. After a restart it is on your tailnet

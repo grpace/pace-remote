@@ -1388,6 +1388,13 @@ has, so neither its encode time nor what it costs the picture could be
 read. The driver's own mode stays, which splits the frames it judges
 worth it. Worth a measurement on an RTX 4080 or newer.
 
+**Not adopted either:** the system service's capture following the screen as
+X11's does (a frame as its picture comes, looked for every millisecond), for
+a screen at the stream's rate or slower. Three pairs in turn each with
+`PACE_TEST_CONSOLE` at 97, 120 and 240 Hz, streamed at 120, load 14 to 40: no
+better at the median or p99 in any, and one pair of single runs before them
+had read as p99 84 against 26 ms.
+
 **Transport**
 
 12. **One thread for a connection.** A stream is about 1,800 packets a

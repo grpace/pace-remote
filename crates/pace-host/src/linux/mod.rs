@@ -356,6 +356,12 @@ impl ScreenCapture for Capture {
         }
     }
 
+    fn pace(&mut self, fps: u32) {
+        if let Self::Direct(c) = self {
+            c.pace(fps);
+        }
+    }
+
     fn sized_for(&self, limit: (u32, u32)) -> (u32, u32) {
         match self {
             Self::X11(c) => c.sized_for(limit),

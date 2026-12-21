@@ -973,6 +973,11 @@ only ([packaging](../packaging/README.md#other-processors)).
 <a id="fuzzing"></a><a id="measuring"></a>Numbers so far are from one
 machine, a shaped link (`pace-relay`) and an X server's framebuffer.
 
+- 120 frames a second from a wlroots desktop with a 120 Hz monitor or faster
+  (Hyprland, Sway): its capture is now told the stream's rate, where it took
+  every stream for 60 and waited 7 ms before asking for a picture. Not run
+  since: `scripts/versus.sh --host-display hypr --fps 120 --scene motion
+  --product pace`.
 - A light screen's rate over a real radio (every host, a phone as viewer): the
   bursts that tell a radio's slots from a slow path
   ([protocol.md, 7.8](protocol.md#78-receiver-reports)) ran in the

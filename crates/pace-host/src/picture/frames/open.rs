@@ -625,6 +625,8 @@ impl EncoderPlan {
             ..
         } = prepared;
         encoder.attach();
+        #[cfg(target_os = "macos")]
+        encoder.follow(&capture.link());
         capture.set_direct(encoder.direct())?;
         pin(capture, &mut encoder);
         tracing::info!("{words}");

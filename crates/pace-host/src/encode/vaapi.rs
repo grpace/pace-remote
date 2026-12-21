@@ -217,6 +217,7 @@ unsafe extern "C" {
         err: *mut c_char,
         errlen: usize,
     ) -> c_int;
+    fn pace_va_dmabuf_ready(enc: *mut RawEnc, err: *mut c_char, errlen: usize) -> c_int;
     fn pace_va_dmabuf_convert(
         enc: *mut RawEnc,
         fd: c_int,
@@ -947,7 +948,7 @@ impl Vaapi {
         {
             let mut vaapi = Self::open_with(device, config, true)?;
             vaapi.reader = Some(slot.reader(*beside));
-            match vaapi.pull() {
+            match vaapi.pull().and_then(|()| vaapi.ready()) {
                 // The trial's frames may be drawn over it: the first real
                 // frame converts the whole picture again.
                 Ok(()) => {
@@ -1186,20 +1187,31 @@ impl Vaapi {
         self.reader.is_some()
     }
 
+    /// Starts what converts the first DMA-BUF, where that is still to come:
+    /// an encoder opened beside another for a new size.
+    fn ready(&mut self) -> anyhow::Result<()> {
+        let mut err = [0 as c_char; ERR_LEN];
+        // SAFETY: a live encoder and a writable buffer of the stated length.
+        if unsafe { pace_va_dmabuf_ready(self.enc.0, err.as_mut_ptr(), ERR_LEN) } != 0 {
+            bail!("{}", message(&err));
+        }
+        Ok(())
+    }
+
     /// Converts the capture's newest DMA-BUF into the picture encoded, on
     /// the GPU, when it changed since the last.
     fn pull(&mut self) -> anyhow::Result<()> {
         let Some(reader) = self.reader.as_mut() else {
             return Ok(());
         };
-        let Some((b, _)) = reader.take() else {
-            return Ok(());
-        };
-        let started = Instant::now();
         let source = self
             .config
             .scaled_from()
             .unwrap_or((self.config.width, self.config.height));
+        let Some((b, _)) = reader.take(source) else {
+            return Ok(());
+        };
+        let started = Instant::now();
         if (b.width, b.height) != source {
             reader.again();
             bail!(
@@ -1387,6 +1399,9 @@ impl Vaapi {
     /// Encodes the picture as it stands.
     pub fn encode(&mut self, force_key: bool) -> anyhow::Result<Encoded<'_>> {
         if let Err(e) = self.pull() {
+            if self.reader.as_ref().is_some_and(Reader::beside) {
+                return Err(e);
+            }
             self.refuse(format!("{e:#}"));
         }
         if self.refused {

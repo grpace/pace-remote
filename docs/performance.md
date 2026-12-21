@@ -482,6 +482,7 @@ changes 60 times a second:
 |---|---|---|---|
 | A picture preset (Work and Sharp Text in turn), longest wait for a frame | 67 to 84 ms, a reconnect: the computer saw the device leave and come back | 26 to 35 ms, no reconnect: the frame interval's own jitter | 8 changes each, `pace-client`'s probe example |
 | Another monitor of the same size, longest wait for a frame | 160 to 216 ms (median 172), NVENC opened again | 28 to 39 ms (median 34), the encoder goes on | 6 switches each, `pace open` with `PACE_VIEW_FRAME_TRACE` |
+| The system service's picture at another size for the network, longest wait between two frames of the host's | 271 to 1097 ms (6 changes), NVENC opened again in place | 11 to 58 ms (8 changes), opened beside | 2026-12-21, load 37 to 75; `PACE_TEST_CONSOLE=2560x1440@120`, `scripts/measure.sh --fps 120 --picture games`, a link stepped from 60 to 2.2 Mb/s and back. Opening beside took 548 to 801 ms, the stream going on; the change itself 2 to 4 |
 | A tab hidden behind the Fleet page: app / host CPU, % of a core | 220 / 4 with it in front; the stream went on behind | 9 / 0 hidden, sent nothing | the app at 1300x885 on llvmpipe |
 | The hidden tab shown again: the host told / first frame | (never stopped) | 9 ms after the click / 21 to 26 ms after the word | host log, probe |
 | A viewer window started to its first picture | 1.70 to 3.43 s (1.67 to 3.20 before connecting) | 0.45 to 1.41 s (0.43 to 1.36 before connecting) | 3 opens each, `pace open studio` |

@@ -754,6 +754,14 @@ static uint32_t va_fourcc_of(uint32_t drm) {
     }
 }
 
+// Starts the video processor the first DMA-BUF is converted with, before
+// there is one: an encoder opened for a new size ahead of the capture's
+// first picture of that size. 0, or -1 with `err` filled.
+int pace_va_dmabuf_ready(struct pace_va_enc *e, char *err, size_t errlen) {
+    e->v->last_error[0] = 0;
+    return vpp_start(e, err, errlen);
+}
+
 // Converts the capture's newest picture, a DMA-BUF of `width` by
 // `height` (DRM format `fourcc`, layout `modifier`, one plane at `offset`,
 // `pitch` bytes a row), into the picture encoded (`dst_w` by `dst_h`,

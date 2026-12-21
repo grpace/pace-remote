@@ -95,6 +95,7 @@ unsafe extern "C" {
         err: *mut c_char,
         errlen: usize,
     ) -> c_int;
+    fn pace_nvenc_dmabuf_ready(enc: *mut RawNvenc, err: *mut c_char, errlen: usize) -> c_int;
     fn pace_nvenc_dmabuf_copy(
         enc: *mut RawNvenc,
         fd: c_int,
@@ -234,7 +235,7 @@ impl Nvenc {
             let mut nvenc = Self::open_with(config, true)?;
             if !matches!(nvenc.scaling, Scaling::Cpu(_)) {
                 nvenc.reader = Some(slot.reader(*beside));
-                match nvenc.pull() {
+                match nvenc.pull().and_then(|()| nvenc.ready()) {
                     // The trial's frames may be drawn over it: the first
                     // real frame copies the whole picture again.
                     Ok(()) => {
@@ -360,13 +361,28 @@ impl Nvenc {
         unsafe { pace_nvenc_rest(self.raw) }
     }
 
+    /// Makes what the first DMA-BUF needs, where that is still to come: an
+    /// encoder opened beside another for a new size.
+    fn ready(&mut self) -> anyhow::Result<()> {
+        let mut err = [0 as c_char; ERR_LEN];
+        // SAFETY: a live encoder and a writable buffer of the stated length.
+        if unsafe { pace_nvenc_dmabuf_ready(self.raw, err.as_mut_ptr(), ERR_LEN) } != 0 {
+            anyhow::bail!("{}", message(&err));
+        }
+        Ok(())
+    }
+
     /// Copies what changed in the capture's newest DMA-BUF into the
     /// picture, on the GPU.
     fn pull(&mut self) -> anyhow::Result<()> {
         let Some(reader) = self.reader.as_mut() else {
             return Ok(());
         };
-        let Some((b, r)) = reader.take() else {
+        let source = self
+            .config
+            .scaled_from()
+            .unwrap_or((self.config.width, self.config.height));
+        let Some((b, r)) = reader.take(source) else {
             return Ok(());
         };
         let mut err = [0 as c_char; ERR_LEN];

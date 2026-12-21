@@ -471,7 +471,10 @@ studio is an example computer, laptop an example device.
   tab in front and 9% with it hidden, its computer 4% and 0.
 - **A smaller picture on purpose:** Games (about 1080p above 60 frames a
   second), a lower rung on a slow link, or all monitors fitted to the
-  encoder send a picture smaller than the computer's screen. It is drawn
+  encoder send a picture smaller than the computer's screen. A step from one
+  size to the next, down on a link that slows and up again after, takes one
+  frame's time and never stops the picture, the Linux system service's
+  included. It is drawn
   as large as that screen in the tab, full screen and the viewer's window,
   so a preset changes the detail and never the size. In 0.1.0 a desktop
   tab showed Games' picture one to one, a small rectangle in a large black

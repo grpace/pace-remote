@@ -1303,6 +1303,9 @@ It covers every change the host can wait with: format and codec, H.264's profile
 the network and for a viewer's screen, and the second encode, which opens, reopens and closes
 without holding the first. What the capture makes of a new size is worked out ahead
 (`ScreenCapture::sized_for`); a wrong guess costs the encoder opened for it and nothing else.
+A capture that keeps its picture on the GPU and draws it at the size sent (the Linux system
+service's) has no picture of the new size until the change: the encoder opened beside leaves
+the ones of the old size alone, and has everything else it needs made and tried by then.
 The black picture never comes from an encoder that reads the screen in place, since a guest may
 not be allowed to see what is on it. Three things still stop the picture: the host's screen
 itself changing size, which leaves nothing to send meanwhile; an encoder that would not open

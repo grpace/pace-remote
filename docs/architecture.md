@@ -356,7 +356,11 @@ on a path that is not full, so parity follows the loss there too.
 **Rate control is delay-based** (`pace-host`'s `rate` and `steer`, `pace_network`'s `pace`).
 Loss-based controllers fill a cellular link's queue before they back off. The controller
 owns one number, the target for everything the session sends, between `min-bitrate`
-(300 kb/s) and the cap (`bitrate`, 20 Mb/s).
+(300 kb/s) and the cap. The cap is the owner's `bitrate` where they chose one. On `auto`, the
+default, it is what full-screen motion needs at the picture's full size and frame rate
+(`session::Motion::enough_kbps`, [measured](performance.md#bits-for-motion)), worked out again
+when either changes; a preset may ask for more, up to 100 Mb/s, and a guest gets 20 Mb/s at
+most.
 
 - **What it reads**, ten times a second: the viewer's receiver reports
   ([protocol.md, 7.8](protocol.md#78-receiver-reports)), QUIC's round trip and losses, and
@@ -1307,6 +1311,9 @@ It covers every change the host can wait with: format and codec, H.264's profile
 the network and for a viewer's screen, and the second encode, which opens, reopens and closes
 without holding the first. What the capture makes of a new size is worked out ahead
 (`ScreenCapture::sized_for`); a wrong guess costs the encoder opened for it and nothing else.
+A capture that keeps its picture on the GPU and draws it at the size sent (the Linux system
+service's) has no picture of the new size until the change: the encoder opened beside leaves
+the ones of the old size alone, and has everything else it needs made and tried by then.
 The black picture never comes from an encoder that reads the screen in place, since a guest may
 not be allowed to see what is on it. Three things still stop the picture: the host's screen
 itself changing size, which leaves nothing to send meanwhile; an encoder that would not open

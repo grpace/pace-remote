@@ -53,6 +53,11 @@ build needs an Apple developer account
 
 - First run, Join a Fleet by camera, a session in HEVC, the terminal,
   Files, Recent Activity, Fleet and Settings as tabs.
+- A session opened with the phone held upright: the computer's log says
+  the full size once (`streaming 1920x1080`, or 1904x1072 on a shape that
+  fits so), with no second size a moment later. The core's side ran on
+  Linux (`probe ... display=1260x2736 upright`), not a phone's; the same on
+  an Android phone.
 - Picture set to Balanced on a ProMotion iPhone: it asks
   for 120 and the computer sends 1920x1080, Statistics showing about 120
   fps, the Settings row saying "Up to 120 frames a second at 1080p, for
@@ -909,7 +914,14 @@ pace doctor bench --console-test 3840x2160 --encoder vaapi
   processor (`--fit 1280x720`); HEVC 4:4:4 on Intel Ice Lake and newer.
 - **A change of the stream with VA-API,** the new encoder opened beside
   the one in use, reading DMA-BUFs lent to it on another thread
-  (`dmabuf::Reader`, `beside`) before it reads the capture's own.
+  (`dmabuf::Reader`, `beside`) before it reads the capture's own; and a
+  change of size in the system service's picture, where there is none of
+  the new size to read until then. `PACE_TEST_CONSOLE=2560x1440@120
+  scripts/measure.sh --encoder vaapi --fps 120 --full-resolution
+  --picture games --relay "rate=60000 delay=5" --relay-steps
+  "6:rate=2200;13:rate=60000" --trace-dir DIR`: the host's log has no
+  `opened in its place`, and `frames.trace` no wait of 100 ms where the
+  picture's size changes.
 - **VA-API reading a Wayland screencast's DMA-BUFs** on AMD and Intel (KDE
   and GNOME): the log's `through PipeWire (DMA-BUFs, read by the encoder on
   the GPU)`, colors against the same screen through memory
@@ -1276,6 +1288,13 @@ owner's session, the iOS simulator and the Android emulator.
   refresh, and drawings without a new picture held to one a refresh.
   Linted on the Mac; the same code ran on Linux through Vulkan.
 
+- **A change of size on a still screen:** ScreenCaptureKit may send nothing
+  at the new size, and the capture then starts another stream, which the
+  encoder opened beside now takes its frames from (`Encoder::follow`).
+  Linted on the Mac, never run. A viewer's window made smaller
+  while nothing moves on the Mac: the log's `the capture started again at`,
+  and the picture goes on. How long the capture itself takes to change size
+  (`pace_sck_set_size` waits for its first frame) was not measured.
 - **VideoToolbox's power efficiency off and its pixel transfer marked
   real-time:** the builder that added them reports both taken on the M1
   Pro; not run again since, and no encode time before and after.

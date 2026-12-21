@@ -497,7 +497,9 @@ viewer):
   sends.
 - **Frame rate** is `max_fps` limited to between 1 and the host's own
   limit. **Bitrate** is the host's setting when `bitrate_kbps` is 0, and
-  otherwise the smaller of the two.
+  otherwise the smaller of the two. A host whose owner set none works it
+  out from the picture's size and frame rate, and may raise or lower it when
+  they change.
 - **Size.** A host sends no more pixels than fit in `display`: it
   scales its screen down to the widest width, in steps of 16, whose
   height at the same shape (to the nearest 8) fits. Sizes are even.

@@ -308,6 +308,15 @@ from what a person would notice most to what only a measurement shows.
   sessions open on one device two share a thread, and then it would
   show in the other's picture. Move the lookup and the exchange's
   writes to a blocking thread if that ever matters.
+- The second encode, for the devices on slower links, when the first changes
+  size on a capture that draws at the size sent (the Linux system service's,
+  a Mac's): it reads the same picture, so it closes and opens again beside
+  the new first, and those devices get nothing until it has. Open both ahead
+  and change them at the same frame.
+- A Mac's capture at a new size: the capture thread waits for
+  ScreenCaptureKit's first frame at it (`pace_sck_set_size`), up to three
+  seconds on a still screen, where every other part of the change is made
+  beside. Measure it, and go on with the old size until that frame comes.
 - A host's callers past its threads (half the processors, four at most)
   share them, and are placed by how many connections a thread has, not
   by how much each sends. Measure a host with eight viewers at 1080p and

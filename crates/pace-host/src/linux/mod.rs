@@ -97,6 +97,10 @@ impl ScreenCapture for Capture {
                 },
             };
         }
+        if let Some((size, fps)) = crate::system::console::test_screen() {
+            let console = ConsoleCapture::test(size, crate::system::console::TEST_FORMAT, fps)?;
+            return Ok(Self::Console(Box::new(console)));
+        }
         Ok(match screen.backend() {
             Backend::X11 => Self::X11(Box::new(X11Capture::for_screen(screen)?)),
             Backend::Wayland if direct::wanted() => {

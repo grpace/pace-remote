@@ -167,10 +167,16 @@ const LENT: u32 = 1 << 31;
 
 impl Reader {
     /// The newest picture and what changed in it since this reader last
-    /// took one, or `None` when nothing did.
-    pub fn take(&mut self) -> Option<(Buffer, Rect)> {
+    /// took one, or `None` when nothing did. `size` is what its encoder
+    /// takes: one opened beside another for a new size is there before the
+    /// capture's first picture of that size, and the pictures until then
+    /// are not its own.
+    pub fn take(&mut self, size: (u32, u32)) -> Option<(Buffer, Rect)> {
         let mut s = self.slot.state();
         let mut current = s.current?;
+        if self.beside.is_some() && (current.width, current.height) != size {
+            return None;
+        }
         if let Some(held) = &mut self.beside {
             // SAFETY: the capture has this descriptor open while the buffer
             // is the slot's newest, which the lock held here keeps it.

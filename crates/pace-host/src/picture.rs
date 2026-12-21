@@ -45,7 +45,7 @@ use crate::{
         policy::{self, Band, Ends, Sample, Switcher},
     },
     platform::{DesktopArea, Monitors, Pointer, PointerWatcher, Shown, ViewerScreen},
-    session::StreamSettings,
+    session::{Motion, StreamSettings},
     steer::{self, Knobs, Wants},
 };
 use anyhow::Context;
@@ -295,6 +295,10 @@ pub struct Picture {
     /// answers where a recovery frame cannot; or 0
     /// (`Picture::ask_recovery`).
     want_recover: AtomicU64,
+    /// The highest ceiling any viewer is steered under, in kb/s
+    /// (`Picture::follow_ceilings`): what the capture thread opens an
+    /// encoder at.
+    ceiling_kbps: AtomicU32,
     /// Whether each rung's encoder (main, low) made a recovery frame the
     /// last time one was asked for: a request is then expected to be
     /// answered, and what the answer skips is not sent meanwhile
@@ -462,10 +466,46 @@ impl Picture {
             .unwrap_or(self.settings.max_fps);
         let kbps = viewers
             .iter()
-            .map(|v| self.settings.cap_for(v.bitrate_asked(), v.guest.is_some()))
+            .map(|v| self.cap_of(v))
             .min()
-            .unwrap_or(self.settings.bitrate_kbps);
+            .unwrap_or(crate::session::ASKED_CEILING_KBPS);
         (fps, kbps)
+    }
+
+    /// The most `viewer` is sent of the picture as it is now.
+    fn cap_of(&self, viewer: &Viewer) -> u32 {
+        let motion = Motion {
+            pixels: self.wants.pixels.load(Ordering::Relaxed),
+            fps: viewer.max_fps().clamp(1, self.settings.max_fps),
+        };
+        self.settings
+            .cap_for(viewer.bitrate_asked(), viewer.guest.is_some(), motion)
+    }
+
+    /// Steers each viewer to the ceiling of the picture as it is now: one
+    /// whose size or frame rate changed needs other bits. A change
+    /// under a tenth is let be, as each has the steering look at the path
+    /// again.
+    fn follow_ceilings(&self, viewers: &[Arc<Viewer>]) {
+        for v in viewers {
+            let (cap, was) = (self.cap_of(v), v.cap_kbps.load(Ordering::Relaxed));
+            if cap.abs_diff(was) * 10 > was {
+                v.cap_kbps.store(cap, Ordering::Relaxed);
+                v.knobs.ask(steer::Asked {
+                    cap_kbps: cap,
+                    floor_kbps: self.settings.min_bitrate_kbps.min(cap),
+                    max_fps: v.max_fps().clamp(1, self.settings.max_fps),
+                    gives_up: v.gives_up(),
+                });
+            }
+        }
+        if let Some(most) = viewers
+            .iter()
+            .map(|v| v.cap_kbps.load(Ordering::Relaxed))
+            .max()
+        {
+            self.ceiling_kbps.store(most, Ordering::Relaxed);
+        }
     }
 
     /// A viewer for `asking`, and its steering, for a picture of `pixels`.
@@ -478,9 +518,11 @@ impl Picture {
         (steer::Plan, crate::rate::Controller, crate::rate::Ladder),
     ) {
         let fps = asking.offer.max_fps.clamp(1, self.settings.max_fps);
-        let cap = self
-            .settings
-            .cap_for(asking.offer.bitrate_kbps, asking.guest.is_some());
+        let cap = self.settings.cap_for(
+            asking.offer.bitrate_kbps,
+            asking.guest.is_some(),
+            Motion { pixels, fps },
+        );
         // Rate control (crate::steer): one target for everything this
         // viewer is sent, steered from its path between the floor and the
         // cap, and spent on the encoder, parity, frame rate and size.
@@ -523,6 +565,7 @@ impl Picture {
             knobs,
             asked_fps: AtomicU32::new(asking.offer.max_fps),
             asked_kbps: AtomicU32::new(asking.offer.bitrate_kbps),
+            cap_kbps: AtomicU32::new(cap),
             asked_gives_up_size: AtomicBool::new(asking.offer.gives_up == GivesUp::Size),
             offer: asking.offer,
             display: AtomicU64::new(
@@ -655,10 +698,8 @@ impl Picture {
             .display
             .map(|d| frames::within(d, asking.view, monitors.shown == Shown::Fitted))
             .map(|[w, h]| (w, h));
-        let (fps, kbps) = (
-            asking.offer.max_fps.clamp(1, settings.max_fps),
-            settings.cap_for(asking.offer.bitrate_kbps, asking.guest.is_some()),
-        );
+        let fps = asking.offer.max_fps.clamp(1, settings.max_fps);
+        let kbps = opened.plan.bitrate_kbps;
         let pixels = made.sent.0 as u64 * made.sent.1 as u64;
         let shape = frames::PointerShape::default();
         // The picture's first scale, before the pointer's first shape.
@@ -676,6 +717,7 @@ impl Picture {
             },
             want_key: AtomicBool::new(false),
             want_recover: AtomicU64::new(0),
+            ceiling_kbps: AtomicU32::new(kbps),
             answers: [AtomicBool::new(true), AtomicBool::new(true)],
             low: Low::default(),
             owners_here: AtomicBool::new(false),
@@ -1630,7 +1672,8 @@ impl Picture {
     pub fn asked(&self, viewer: &Viewer, max_fps: u32, bitrate_kbps: u32, gives_up: GivesUp) {
         viewer.set_asked(max_fps, bitrate_kbps, gives_up);
         let fps = max_fps.clamp(1, self.settings.max_fps);
-        let cap = self.settings.cap_for(bitrate_kbps, viewer.guest.is_some());
+        let cap = self.cap_of(viewer);
+        viewer.cap_kbps.store(cap, Ordering::Relaxed);
         viewer.knobs.ask(steer::Asked {
             cap_kbps: cap,
             floor_kbps: self.settings.min_bitrate_kbps.min(cap),
@@ -1732,6 +1775,7 @@ impl Picture {
         let low_owners = viewers.iter().any(|v| v.guest.is_none() && v.aim() == LOW);
         self.low.owners.store(low_owners, Ordering::Relaxed);
 
+        self.follow_ceilings(&viewers);
         put_together(
             &self.wants,
             viewers.iter().filter(|v| leads(v) && v.aim() == MAIN),

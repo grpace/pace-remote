@@ -5,9 +5,11 @@
 //! A preset sets the frame rate asked for, the ceiling on the bitrate, and
 //! what the host gives up first when the link cannot carry it: the frame
 //! rate (text stays sharp) or the size (motion stays smooth). A computer
-//! never sends more than its owner allows (`pace share set bitrate`); a
-//! ceiling above the default takes effect where the owner left it at its
-//! default.
+//! never sends more than its owner allows (`pace share set bitrate`). Where
+//! the owner set nothing, Balanced leaves the ceiling to the computer, which
+//! works it out from the picture's size and frame rate
+//! (`Motion::enough_kbps` in `pace-host`: 20 Mb/s for 1080p at 60, 40 for 4K
+//! at 60), and the others, Save Data aside, name one no lower than that.
 //!
 //! The size follows from the frame rate, on the host (`size_limit` in
 //! `pace-host`): above 60 frames a second the picture is held to a
@@ -127,9 +129,12 @@ impl PicturePreset {
     /// What it does, as a sentence under its name.
     pub fn says(self) -> &'static str {
         match self {
-            Self::Balanced => "As this device's settings ask.",
+            Self::Balanced => {
+                "As this device's settings ask, with the data a picture of its size and frame \
+                    rate needs."
+            }
             Self::Work => {
-                "60 frames a second at up to 4K, up to 30 Mb/s. On a slow connection the frame \
+                "60 frames a second at up to 4K, up to 40 Mb/s. On a slow connection the frame \
                     rate drops first, so text stays sharp."
             }
             Self::Games => {
@@ -137,7 +142,7 @@ impl PicturePreset {
                     On a slow connection the picture gets smaller first, so motion stays smooth."
             }
             Self::SharpText => {
-                "60 frames a second at up to 4K, with twice Work's data a frame, up to 60 Mb/s. \
+                "60 frames a second at up to 4K, with twice Work's data a frame, up to 80 Mb/s. \
                     Best for reading."
             }
             Self::SmoothMotion => {
@@ -163,9 +168,9 @@ impl PicturePreset {
         let (max_fps, bitrate_kbps, gives_up, saves_data) = match self {
             Self::Balanced if device_fps > 60 => (device_fps, device_kbps, GivesUp::Size, false),
             Self::Balanced => (device_fps, device_kbps, GivesUp::FrameRate, false),
-            Self::Work => (60, 30_000, GivesUp::FrameRate, false),
+            Self::Work => (60, 40_000, GivesUp::FrameRate, false),
             Self::Games => (screen.max(60), 80_000, GivesUp::Size, false),
-            Self::SharpText => (60, 60_000, GivesUp::FrameRate, false),
+            Self::SharpText => (60, 80_000, GivesUp::FrameRate, false),
             Self::SmoothMotion => (screen.max(60), 50_000, GivesUp::Size, false),
             Self::SaveData => (30, 3_000, GivesUp::FrameRate, true),
         };

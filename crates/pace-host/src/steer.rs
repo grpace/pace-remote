@@ -36,6 +36,13 @@ use std::{
 };
 use tokio::sync::mpsc;
 
+/// The share of its ceiling under which a stream that the network holds at
+/// its full size and frame rate is said to be reduced: above it the picture
+/// scores within a point and a half of VMAF of the ceiling's
+/// (docs/performance.md, "Bits for Motion"), and a warning would name a
+/// difference nobody sees.
+const SEEN_REDUCED: f64 = 0.7;
+
 /// How often the controller runs.
 const TICK: Duration = Duration::from_millis(100);
 
@@ -450,6 +457,8 @@ pub async fn run(
     let mut lossy = Gentle::default();
     // The frame rate agreed, until a new picture preset changes it.
     let mut max_fps = plan.shape.max_fps;
+    let mut gives_up = plan.shape.gives_up;
+    let mut cap_kbps = plan.cap_kbps;
     let mut fixed = Spend {
         encoder_kbps: knobs.encoder_kbps.load(Ordering::Relaxed),
         fps: knobs.fps.load(Ordering::Relaxed),
@@ -582,7 +591,15 @@ pub async fn run(
         // A new picture preset: a new cap, frame rate and rungs, taken at
         // once from what the path carries now.
         let asked = knobs.take_asked();
+        let reshaped = asked.filter(|a| a.max_fps != max_fps || a.gives_up != gives_up);
         if let Some(a) = asked {
+            cap_kbps = a.cap_kbps;
+            controller.set_cap(a.cap_kbps, a.floor_kbps);
+            if reshaped.is_none() {
+                tracing::debug!("up to {} kb/s from here", a.cap_kbps);
+            }
+        }
+        if let Some(a) = reshaped {
             tracing::info!(
                 "the viewer chose another picture preset: up to {} fps and {} kb/s, giving up \
                  the {} first",
@@ -594,7 +611,7 @@ pub async fn run(
                 }
             );
             max_fps = a.max_fps;
-            controller.set_cap(a.cap_kbps, a.floor_kbps);
+            gives_up = a.gives_up;
             ladder.set_shape(a.max_fps, a.gives_up);
         }
         let d = controller.update(&t);
@@ -660,7 +677,8 @@ pub async fn run(
         // Said at once, and unsaid only once it has lasted
         // (`rate::Reduced`).
         let lower = s.fps < max_fps || s.scale < 100;
-        let reduced = said.update(t.t, d.limited || lower);
+        let less = d.limited && (d.target_kbps as f64) < SEEN_REDUCED * cap_kbps as f64;
+        let reduced = said.update(t.t, less || lower);
         knobs.publish(&d, &s, reduced);
         // A decoder or an encoder that cannot keep up lowers the frame
         // rate over a path with room: nothing queues there, and gentle

@@ -401,7 +401,11 @@ owns one number, the target for everything the session sends, between `min-bitra
   for a viewer that reads its datagrams late, whose trains read fast, and a frame larger than
   the rest ([performance.md](performance.md#findings), finding 15). The start never passes a
   reading, and three readings of 1.25 times the limit mean the path got faster. Readings that disagree (jitter, a radio's stall)
-  decide nothing.
+  decide nothing, and neither do those of a light screen, whose frames are a few datagrams
+  that a radio's slots spread out: what the host sends has to come near a reading, or a
+  **burst** of 40 ms at that rate has to agree (`Controller::burst`). Bursts also ask again
+  about a limit that was found, after 1 s, 2 s and so on, so one that was a moment's does not
+  hold a screen that sends too little to disprove it.
 - **Proof.** The target never exceeds 1.5 times the most the viewer received in a report over
   the last two minutes, so the first scroll after an idle stretch cannot send a burst the path
   never carried.

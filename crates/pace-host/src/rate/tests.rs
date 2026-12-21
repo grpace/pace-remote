@@ -110,6 +110,7 @@ impl Path {
                 delay_us: Some(delay_us + jitter),
                 stalled: false,
                 train_kbps: train,
+                burst_kbps: None,
                 unrated: false,
             }),
             rtt: Duration::from_secs_f64((2.0 * self.base_ms + queue_ms) / 1000.0),
@@ -393,6 +394,7 @@ fn an_app_limited_sender_does_not_climb_past_the_known_limit() {
                 delay_us: Some(10_000),
                 stalled: false,
                 train_kbps: None,
+                burst_kbps: None,
                 unrated: false,
             }),
             rtt: Duration::from_millis(40),
@@ -417,6 +419,7 @@ fn reported(t: Duration, kbps: u32, delay_ms: Option<f64>, stalled: bool) -> Tic
             delay_us: delay_ms.map(|d| (d * 1000.0) as i64),
             stalled,
             train_kbps: None,
+            burst_kbps: None,
             unrated: false,
         }),
         rtt: Duration::from_millis(20),
@@ -674,6 +677,7 @@ fn lossy(t: Duration, sent: u32, loss: f64, queue_ms: f64) -> Tick {
             delay_us: Some(((10.0 + queue_ms) * 1000.0) as i64),
             stalled: false,
             train_kbps: None,
+            burst_kbps: None,
             unrated: false,
         }),
         rtt: Duration::from_millis(20),
@@ -931,4 +935,263 @@ fn a_loss_long_after_the_last_is_held_as_the_first_was() {
     assert!(gentle.update(Duration::from_secs(111), 0.02));
     assert!(gentle.update(Duration::from_secs(141), 0.0));
     assert!(!gentle.update(Duration::from_secs(142), 0.0));
+}
+
+/// A radio, frame by frame: a path of `capacity` that now and then
+/// delivers nothing for a while and then all it held at once, behind which
+/// is no queue of the stream's making.
+struct Radio {
+    capacity: fn(f64) -> f64,
+    fps: f64,
+    /// When the stalls are: start and length, seconds.
+    stalls: Vec<(f64, f64)>,
+    /// The share of the target the screen uses, as a function of time.
+    uses: fn(f64) -> f64,
+    /// How long a radio spreads a frame's datagrams beyond their time on
+    /// the link, seconds: the slots it waits for between them.
+    spread: f64,
+    /// The viewer reads bursts (a release after 0.1.6).
+    answers: bool,
+    /// When the link is free again after the last frame.
+    free_at: f64,
+    /// Frames on their way: sent, arrival of the first and last datagram,
+    /// kilobits.
+    flying: VecDeque<(f64, f64, f64, f64)>,
+    frames: u64,
+}
+
+impl Radio {
+    fn new(capacity: fn(f64) -> f64, uses: fn(f64) -> f64, stalls: Vec<(f64, f64)>) -> Self {
+        Self {
+            capacity,
+            fps: 120.0,
+            stalls,
+            uses,
+            spread: 0.0,
+            answers: true,
+            free_at: 0.0,
+            flying: VecDeque::new(),
+            frames: 0,
+        }
+    }
+
+    /// Stalls of 60 to 240 ms, about every other second.
+    fn stalls(seconds: f64) -> Vec<(f64, f64)> {
+        let mut dice = 0x9e37_79b9_7f4a_7c15u64;
+        let mut roll = || {
+            dice ^= dice << 13;
+            dice ^= dice >> 7;
+            dice ^= dice << 17;
+            (dice % 1_000) as f64 / 1_000.0
+        };
+        let mut at = 3.0;
+        let mut stalls = Vec::new();
+        while at < seconds {
+            stalls.push((at, 0.06 + 0.18 * roll()));
+            at += 0.8 + 2.4 * roll();
+        }
+        stalls
+    }
+
+    /// Runs the controller for `seconds`; the targets by time, and the
+    /// queue the stream itself stood in the path, in ms.
+    fn run(&mut self, c: &mut Controller, seconds: f64) -> Vec<(f64, u32, f64)> {
+        let tick = TICK.as_secs_f64();
+        let mut trace = Vec::new();
+        let mut probe = 0.0;
+        let (mut heard, mut spell) = (0.0f64, false);
+        let mut burst: Option<u32> = None;
+        for n in 1..(seconds / tick) as u64 {
+            let t = n as f64 * tick;
+            let kbps = c.target_kbps() as f64 * (self.uses)(t);
+            let mut sent = 0.0;
+            while (self.frames as f64) / self.fps < t {
+                let at = self.frames as f64 / self.fps;
+                self.frames += 1;
+                let size = (kbps + probe) / self.fps;
+                sent += size;
+                let capacity = (self.capacity)(at);
+                let mut starts = self.free_at.max(at);
+                if let Some(&(from, len)) = self
+                    .stalls
+                    .iter()
+                    .find(|&&(from, len)| starts >= from && starts < from + len)
+                {
+                    starts = from + len;
+                }
+                let ends = starts + size / capacity;
+                self.free_at = ends;
+                self.flying
+                    .push_back((at, starts + 0.005, ends + 0.005, size));
+            }
+            let (mut kbit, mut delay, mut trains) = (0.0, f64::INFINITY, Vec::new());
+            while let Some(&(at, first, last, size)) = self.flying.front()
+                && last <= t
+            {
+                self.flying.pop_front();
+                kbit += size;
+                delay = delay.min(first - at);
+                // A frame leaves at eight times the target at most.
+                let paced = size / (8.0 * c.target_kbps() as f64);
+                trains.push(size / ((last - first).max(paced) + self.spread));
+                if last - heard >= 0.15 {
+                    spell = true;
+                }
+                heard = last;
+            }
+            trains.sort_by(f64::total_cmp);
+            let silent = self.flying.front().map_or(0.0, |f| t - f.0.max(heard));
+            let quiet = silent > 0.045;
+            let any = kbit > 0.0;
+            // The viewer's reports cross the same radio.
+            let up = !self
+                .stalls
+                .iter()
+                .any(|&(from, len)| t >= from && t < from + len);
+            let d = c.update(&Tick {
+                t: Duration::from_secs_f64(t),
+                report: up.then(|| Feedback {
+                    received_kbps: (kbit / tick) as u32,
+                    peak_kbps: (kbit / tick) as u32,
+                    delay_us: any.then_some((delay * 1e6) as i64),
+                    stalled: false,
+                    train_kbps: trains.get(trains.len() / 2).map(|&k| k as u32),
+                    burst_kbps: burst.take(),
+                    unrated: false,
+                }),
+                rtt: Duration::from_millis(12),
+                min_rtt: Duration::from_millis(8),
+                sent_kbps: (sent / tick) as u32,
+                sent_packets: (sent / 9.6).ceil() as u64,
+                lost_packets: 0,
+                backlog: Duration::ZERO,
+                silent: Duration::from_secs_f64(silent.max(0.0)),
+                outage_ended: std::mem::take(&mut spell),
+                quiet,
+                acked: any,
+            });
+            probe = c
+                .probe(Duration::from_secs_f64(t))
+                .map_or(0.0, |p| p.kbps as f64);
+            if let Some(kbps) = c.burst(Duration::from_secs_f64(t))
+                && self.answers
+            {
+                let kbit = (kbps as f64 * 0.04).clamp(8.0 * 9.6, 32.0 * 9.6);
+                burst = Some((kbit / (kbit / (self.capacity)(t) + self.spread)) as u32);
+            }
+            let queue = if any { delay * 1000.0 - 5.0 } else { 0.0 };
+            trace.push((t, d.target_kbps, queue));
+        }
+        trace
+    }
+}
+
+/// The mean target from `from` on, and the share of the time it was under
+/// half of `cap`.
+fn held(trace: &[(f64, u32, f64)], from: f64, cap: f64) -> (f64, f64) {
+    let after: Vec<f64> = trace
+        .iter()
+        .filter(|r| r.0 >= from)
+        .map(|r| r.1 as f64)
+        .collect();
+    let low = after.iter().filter(|&&k| k < 0.5 * cap).count();
+    (
+        after.iter().sum::<f64>() / after.len() as f64,
+        low as f64 / after.len() as f64,
+    )
+}
+
+#[test]
+fn a_radios_stalls_leave_a_busy_stream_its_rate() {
+    let mut c = controller();
+    let mut radio = Radio::new(|_| 200_000.0, |_| 1.0, Radio::stalls(60.0));
+    let (mean, low) = held(&radio.run(&mut c, 60.0), 3.0, 20_000.0);
+    assert!(mean > 18_000.0, "mean {mean}");
+    assert!(low < 0.01, "under half {low}");
+}
+
+#[test]
+fn a_radios_stalls_do_not_strand_a_screen_that_turns_quiet() {
+    // Busy for ten seconds, then a page that hardly changes, and at 40 s
+    // busy again.
+    let mut c = controller();
+    let uses = |t: f64| if (10.0..40.0).contains(&t) { 0.1 } else { 1.0 };
+    let mut radio = Radio::new(|_| 200_000.0, uses, Radio::stalls(60.0));
+    let (mean, low) = held(&radio.run(&mut c, 60.0), 3.0, 20_000.0);
+    assert!(mean > 17_000.0, "mean {mean}");
+    assert!(low < 0.05, "under half {low}");
+}
+
+#[test]
+fn a_radio_that_spreads_small_frames_is_no_slow_path() {
+    // A screen that sends a tenth of its target over a path with room: its
+    // frames are a few datagrams, and the radio's slots set the time
+    // between them.
+    let mut c = controller();
+    let uses = |t: f64| if t < 5.0 { 1.0 } else { 0.1 };
+    let mut radio = Radio::new(|_| 200_000.0, uses, Vec::new());
+    radio.spread = 0.004;
+    let (mean, low) = held(&radio.run(&mut c, 30.0), 3.0, 20_000.0);
+    assert!(mean > 18_000.0, "mean {mean}");
+    assert!(low < 0.01, "under half {low}");
+}
+
+#[test]
+fn a_limit_that_was_a_moments_does_not_hold_a_light_screen() {
+    // The path carries 3 Mb/s for two seconds, then as much as before,
+    // while the screen turns nearly still: nothing it sends shows that.
+    // With a viewer that reads bursts, and with one that does not.
+    for answers in [true, false] {
+        let mut c = controller();
+        let capacity = |t: f64| {
+            if (8.0..10.0).contains(&t) {
+                3_000.0
+            } else {
+                200_000.0
+            }
+        };
+        let uses = |t: f64| if t < 10.0 { 1.0 } else { 0.05 };
+        let mut radio = Radio::new(capacity, uses, Vec::new());
+        radio.spread = 0.003;
+        radio.answers = answers;
+        let trace = radio.run(&mut c, 40.0);
+        let cut = trace.iter().any(|r| r.0 > 8.0 && r.1 < 5_000);
+        assert!(cut, "the slow moment was followed");
+        let back = trace.iter().find(|r| r.0 > 10.5 && r.1 >= 15_000);
+        let most = if answers { 14.0 } else { 20.0 };
+        assert!(back.is_some_and(|r| r.0 < most), "back at {back:?}");
+    }
+}
+
+#[test]
+fn a_slow_path_still_holds_a_light_screen() {
+    // The other side of it: 3 Mb/s for good, a light screen that turns
+    // busy at 20 s. The bursts say so, and the first busy moment does not
+    // go out at a rate the path never showed.
+    let mut c = controller();
+    let uses = |t: f64| if t < 20.0 { 0.1 } else { 1.0 };
+    let mut radio = Radio::new(|_| 3_000.0, uses, Vec::new());
+    radio.spread = 0.003;
+    let trace = radio.run(&mut c, 40.0);
+    let worst = trace.iter().filter(|r| r.0 > 20.0).map(|r| r.2);
+    let worst = worst.fold(0.0, f64::max);
+    assert!(worst < 150.0, "queued {worst} ms");
+}
+
+#[test]
+fn a_start_on_a_slow_path_stops_at_its_first_readings() {
+    // A screen that uses half its target while the start climbs, then all
+    // of it: the frames' readings hold the climb, though what is sent is
+    // far below them.
+    let mut c = controller();
+    let uses = |t: f64| if t < 1.0 { 0.35 } else { 1.0 };
+    let mut radio = Radio::new(|_| 5_000.0, uses, Vec::new());
+    radio.fps = 60.0;
+    let trace = radio.run(&mut c, 10.0);
+    let worst = trace.iter().map(|r| r.2).fold(0.0, f64::max);
+    let top = trace.iter().map(|r| r.1).max().unwrap();
+    assert!(
+        worst < 40.0 && top < 5_000,
+        "queued {worst} ms, up to {top}"
+    );
 }

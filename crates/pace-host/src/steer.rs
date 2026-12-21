@@ -439,6 +439,8 @@ pub async fn run(
     let mut probing: Option<(Instant, u32)> = None;
     // What the last probe task sent, in kbps, once it is done.
     let mut probe_sent: Option<Arc<AtomicU32>> = None;
+    // A burst was sent whose reading has not come.
+    let mut burst_out = false;
     let mut metered = plan.metered;
     // Whether the stream is said to be reduced (`rate::Reduced`); and what
     // the pacer goes by: whether the network is why, and whether the path
@@ -478,8 +480,16 @@ pub async fn run(
         // The slower reading when two reports came in one tick.
         let mut train: Option<u32> = None;
         decoding.clear();
+        let mut burst_kbps = None;
         while let Ok(r) = reports.try_recv() {
             any = true;
+            let at_once = (r.interval_us as u64) < pace_protocol::report::REPORT_EVERY_US * 9 / 10;
+            // Sent at once for a burst: its train, and no frame's.
+            if at_once && r.train_kbps > 0 && burst_out {
+                burst_out = false;
+                burst_kbps = Some(r.train_kbps);
+                continue;
+            }
             // Every report that covers an interval says how the decoder
             // kept up in it, the start probe's at-once report aside.
             if r.interval_us > 0 {
@@ -501,7 +511,7 @@ pub async fn run(
             // carries. Nor do its bytes belong in a rate: beside the
             // reports from before the session's first frame, they made
             // the first tick read a few hundred kilobits a second.
-            if (r.interval_us as u64) < pace_protocol::report::REPORT_EVERY_US * 9 / 10 {
+            if at_once {
                 continue;
             }
             rated = true;
@@ -518,6 +528,7 @@ pub async fn run(
             delay_us: delay,
             stalled,
             train_kbps: train,
+            burst_kbps,
             unrated: !rated,
         });
 
@@ -631,8 +642,12 @@ pub async fn run(
             probe_sent = Some(sent.clone());
             tokio::spawn(send_probe(conn.clone(), p, knobs.newest(), sent));
         }
-        let wire_kbps = match probing {
-            Some((until, kbps)) if now < until => d.target_kbps.max(kbps),
+        let burst = controller.burst(t.t);
+        let wire_kbps = match (probing, burst) {
+            // Out as fast as QUIC lets it, or its own pace would be what
+            // the viewer reads.
+            (_, Some(_)) => d.target_kbps.max(BURST_PACE_KBPS),
+            (Some((until, kbps)), _) if now < until => d.target_kbps.max(kbps),
             _ => d.target_kbps,
         };
         // With `adaptive` off, the bitrate, parity and frame rate stay
@@ -685,7 +700,13 @@ pub async fn run(
         sent_pixels = made.pixels;
         ladder.set_host(host.update(frames, made.busy_us, max_fps));
         rate.set_kbps(wire_kbps);
-        rate.set_burst(Pacer::loose_burst(knobs));
+        rate.set_burst(match burst {
+            Some(_) => START_PROBE_BURST,
+            None => Pacer::loose_burst(knobs),
+        });
+        if let Some(kbps) = burst {
+            burst_out = send_train(&conn, knobs.newest(), burst_datagrams(kbps));
+        }
         // A target held near what an idle screen uses says nothing about
         // the path, so the next connection does not start from it.
         if d.state != PathState::Outage && !d.held {
@@ -741,9 +762,12 @@ pub async fn run(
                 made.busy_us as f64 / 1000.0,
                 s.host as u8,
                 knobs.gentle.load(Ordering::Relaxed) as u8,
-                probe_done.map_or(String::new(), |(asked, sent)| format!(
-                    " probe={asked}/{sent}"
-                )),
+                match (probe_done, burst, burst_kbps) {
+                    (Some((asked, sent)), ..) => format!(" probe={asked}/{sent}"),
+                    (_, Some(kbps), _) => format!(" burst={kbps}"),
+                    (_, _, Some(kbps)) => format!(" crossed={kbps}"),
+                    _ => String::new(),
+                },
                 if report.is_some_and(|r| r.stalled) {
                     " stalled"
                 } else {
@@ -1123,18 +1147,35 @@ impl StartProbe {
     }
 }
 
-/// Sends the start probe: one frame's worth of datagrams numbered far
-/// behind any frame, with no capture time, handed to QUIC at once.
+/// The rate QUIC's window is opened to for the tick that sends a burst.
+const BURST_PACE_KBPS: u32 = 100_000;
+
+/// How many datagrams a burst sized by `kbps` is (`rate::BURST_LEN`).
+fn burst_datagrams(kbps: u32) -> usize {
+    let bytes = kbps as f64 * 125.0 * crate::rate::BURST_LEN.as_secs_f64();
+    let (least, most) = crate::rate::BURST_DATAGRAMS;
+    ((bytes / 1200.0).ceil() as u32).clamp(least, most) as usize
+}
+
+/// Sends the start probe: `START_PROBE_LEN` at the start rate.
 fn send_start_probe(conn: &Conn, start_kbps: u32) -> bool {
+    let max = conn.max_datagram_size().unwrap_or(1100);
+    let count =
+        ((start_kbps as f64 * 125.0 * START_PROBE_LEN.as_secs_f64()) / max as f64).ceil() as usize;
+    send_train(conn, (0, 0), count.max(8))
+}
+
+/// Sends `count` datagrams cut from one payload as a frame's are, numbered
+/// far behind any frame, with no capture time, handed to QUIC at once: the
+/// viewer reads how fast they crossed.
+fn send_train(conn: &Conn, (stream, newest_frame): (u16, u32), count: usize) -> bool {
     let max = conn.max_datagram_size().unwrap_or(1100);
     let Some(payload) = max.checked_sub(HEADER_LEN) else {
         return false;
     };
-    let count =
-        ((start_kbps as f64 * 125.0 * START_PROBE_LEN.as_secs_f64()) / max as f64).ceil() as usize;
     let meta = FrameMeta {
-        stream: 0,
-        frame: 0u32.wrapping_sub(1 << 30),
+        stream,
+        frame: newest_frame.wrapping_sub(1 << 30),
         keyframe: false,
         reduced: false,
         format: pace_protocol::control::Format::H264_420,
@@ -1142,8 +1183,8 @@ fn send_start_probe(conn: &Conn, start_kbps: u32) -> bool {
         host_us: 0,
         recovers_from: None,
     };
-    let mut packets = Vec::with_capacity(count.max(8));
-    Packetizer::new(0).packetize(meta, &vec![0u8; count.max(8) * payload], max, &mut packets);
+    let mut packets = Vec::with_capacity(count);
+    Packetizer::new(0).packetize(meta, &vec![0u8; count * payload], max, &mut packets);
     packets
         .into_iter()
         .all(|packet| conn.send_datagram(packet).is_ok())

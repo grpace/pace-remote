@@ -939,6 +939,12 @@ only ([packaging](../packaging/README.md#other-processors)).
 <a id="fuzzing"></a><a id="measuring"></a>Numbers so far are from one
 machine, a shaped link (`pace-relay`) and an X server's framebuffer.
 
+- A light screen's rate over a real radio (every host, a phone as viewer): the
+  bursts that tell a radio's slots from a slow path
+  ([protocol.md, 7.8](protocol.md#78-receiver-reports)) ran in the
+  controller's model and through `pace-relay` only. On a phone over Wi-Fi and
+  cellular, leave a still desktop open for a few minutes: the host's log should
+  not say "reduced for the network" while the queue reads near 0.
 - **NVENC's rate control said outright** (no lookahead or AQ,
   `lowDelayKeyFrameScale` 1, no filler data: what its ultra-low-latency
   tuning chooses anyway): written while this machine's NVIDIA driver

@@ -1035,6 +1035,9 @@ async fn stream(
                         // takes it too.
                         if !loss.drop_one() && !sound.as_ref().is_some_and(|s| s.feed(&datagram)) {
                             reports.on_datagram(&datagram, now_micros());
+                            if let Some(report) = reports.take_probe(now_micros()) {
+                                let _ = conn.send_datagram(report.encode());
+                            }
                             reassembler.push(&datagram, arrived);
                         }
                         arrived

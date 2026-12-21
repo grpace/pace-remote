@@ -235,6 +235,39 @@ const TRAIN_FASTER: f64 = 1.25;
 const RELEASE_JUDGED: Duration = Duration::from_secs(5);
 const RELEASE_DISTRUST: Duration = Duration::from_secs(60);
 
+/// A train says what the path carries only as finely as the radio lets
+/// it: a light screen's frame at 120 a second is five datagrams, and a few
+/// milliseconds between two of them, which is a radio's slots and no
+/// queue, read as 5 to 10 Mb/s on a path that carries hundreds. Those
+/// readings agree with each other as well as a slow path's do. So a train
+/// binds the target only where the stream itself comes near it, within
+/// this many times what the host sends; or where a burst says the same.
+const TRAIN_USED: f64 = 1.3;
+/// A burst: datagrams no viewer shows, sent at once, as many as the rate
+/// in question carries in this long, between these many. Long enough that
+/// what a radio puts between two datagrams is small beside it, and on a
+/// path that really is that slow, a queue of as long, once.
+pub const BURST_LEN: Duration = Duration::from_millis(40);
+pub const BURST_DATAGRAMS: (u32, u32) = (8, 32);
+/// A burst that nothing answered by then was lost.
+const BURST_LOST: Duration = Duration::from_millis(1000);
+/// How long what a burst read stands for the trains of a light screen.
+const BURST_STANDS: Duration = Duration::from_secs(30);
+/// A limit is asked about again this long after it was found, and each
+/// time it stands, after twice as long, up to `RECHECK_MOST`. Without it a
+/// limit that was a moment's (a radio's stall in two probes, a handover)
+/// held a screen that sends little for good: what it sends says nothing of
+/// what the path carries, and the target does not climb on a guess.
+const RECHECK_FIRST: Duration = Duration::from_secs(1);
+const RECHECK_MOST: Duration = Duration::from_secs(32);
+/// Where no burst can ask (a viewer that does not read them, a link that
+/// costs by the byte), the limit is let go of instead, no sooner than
+/// this: what the path has proven still bounds the target.
+const RECHECK_BLIND: Duration = Duration::from_secs(4);
+/// Bursts unanswered in a row, with none ever answered, that say the
+/// viewer does not read them (0.1.6 and before).
+const BURSTS_UNREAD: u8 = 3;
+
 /// One tick's worth of what the host knows about the path.
 #[derive(Debug, Clone, Copy, Default)]
 pub struct Tick {
@@ -290,6 +323,8 @@ pub struct Feedback {
     /// path's rate when it is the limit, and at least this otherwise.
     /// `None` when no frame was long enough to tell.
     pub train_kbps: Option<u32>,
+    /// How fast the last burst ([`Controller::burst`]) crossed.
+    pub burst_kbps: Option<u32>,
     /// No report covered a whole interval (the one sent at once for the
     /// start probe, the empty ones of a silence): the viewer was heard,
     /// and `received_kbps` and `peak_kbps` are not rates.
@@ -447,6 +482,15 @@ struct Probing {
     sent: Option<f64>,
 }
 
+/// What a burst under way asks.
+#[derive(Debug, Clone, Copy, PartialEq)]
+enum Asks {
+    /// Whether a light screen's trains read the path or the radio.
+    Trains,
+    /// Whether the limit still stands.
+    Limit,
+}
+
 impl Baseline {
     fn add(&mut self, t: Duration, delay: i64) {
         let s = t.as_secs();
@@ -570,6 +614,18 @@ pub struct Controller {
     released: Option<(Duration, f64)>,
     /// No release before then (`RELEASE_DISTRUST`).
     no_release_until: Option<Duration>,
+    /// The burst under way: when it was sent, and what it asks.
+    burst: Option<(Duration, Asks)>,
+    /// What the last one read, and when.
+    burst_read: Option<(Duration, f64)>,
+    /// Whether any was ever answered, and how many in a row were not.
+    bursts_answered: bool,
+    bursts_unanswered: u8,
+    /// When the limit is asked about next, how long after that again, and
+    /// whether one burst has already read the path faster.
+    recheck_at: Option<Duration>,
+    recheck_gap: Duration,
+    recheck_faster: bool,
 }
 
 impl Controller {
@@ -635,6 +691,13 @@ impl Controller {
             proof_from: None,
             released: None,
             no_release_until: None,
+            burst: None,
+            burst_read: None,
+            bursts_answered: false,
+            bursts_unanswered: 0,
+            recheck_at: None,
+            recheck_gap: RECHECK_FIRST,
+            recheck_faster: false,
         }
     }
 
@@ -808,6 +871,9 @@ impl Controller {
             {
                 self.awaiting_video = None;
                 self.proof_from = Some(tick.t + after);
+            }
+            if let Some(kbps) = report.burst_kbps {
+                self.read_burst(tick.t, kbps as f64);
             }
             self.last_report = Some(tick.t);
             self.reports_seen = true;
@@ -1144,7 +1210,7 @@ impl Controller {
         let Some(rate) = self.path_rate() else {
             return;
         };
-        if rate >= TRAIN_BINDING * self.target {
+        if rate >= TRAIN_BINDING * self.target || !self.binds(rate) {
             return;
         }
         let ceiling = self.cruise(rate).max(self.floor);
@@ -1159,6 +1225,129 @@ impl Controller {
         }
         if self.target > ceiling {
             self.target = ceiling;
+        }
+    }
+
+    /// Whether a train's `rate` is the path's word and not the radio's
+    /// (`TRAIN_USED`).
+    fn binds(&self, rate: f64) -> bool {
+        // Now, not smoothed: a screen that just turned quiet sent plenty in
+        // the last second, and its small frames would bind by that.
+        let sent = self.sent_last[0].max(self.sent_last[1]);
+        rate < TRAIN_USED * sent
+            || self
+                .burst_stands()
+                .is_some_and(|read| read < TRAIN_SPREAD * rate)
+    }
+
+    /// Whether a train's `rate` is known to be the radio's: a burst showed
+    /// the path faster; or, where none can be asked, the limit was let go
+    /// of and the stream comes nowhere near the reading.
+    fn outdone(&self, rate: f64) -> bool {
+        self.burst_stands()
+            .is_some_and(|read| read >= TRAIN_SPREAD * rate)
+            || (!self.can_burst() && self.released.is_some() && !self.binds(rate))
+    }
+
+    /// What the last burst read, while it stands.
+    fn burst_stands(&self) -> Option<f64> {
+        let now = self.last_t?;
+        self.burst_read
+            .filter(|&(at, _)| now.saturating_sub(at) < BURST_STANDS)
+            .map(|(_, kbps)| kbps)
+    }
+
+    /// Whether a burst can be asked and read: not over a link that costs
+    /// by the byte, nor of a viewer that never answered one.
+    fn can_burst(&self) -> bool {
+        !self.metered && (self.bursts_answered || self.bursts_unanswered < BURSTS_UNREAD)
+    }
+
+    /// Whether to send a burst now, and the rate it is sized by, kilobits
+    /// per second (`BURST_LEN`): call once per tick, after `update`. What
+    /// it read comes back as `Feedback::burst_kbps`.
+    pub fn burst(&mut self, t: Duration) -> Option<u32> {
+        if let Some((at, _)) = self.burst {
+            if t.saturating_sub(at) < BURST_LOST {
+                return None;
+            }
+            self.burst = None;
+            self.bursts_unanswered = self.bursts_unanswered.saturating_add(1);
+        }
+        if !self.adaptive
+            || !self.reports_seen
+            || self.awaiting_video.is_some()
+            || self.probing.is_some()
+            || self.state == PathState::Outage
+            || self.state == PathState::Backing
+            || self.queue_ms >= QUEUE_LOW_MS
+        {
+            return None;
+        }
+        if self.limit_at.is_none() || self.target >= 0.9 * self.cap {
+            self.recheck_at = None;
+            self.recheck_faster = false;
+        } else if t
+            >= *self.recheck_at.get_or_insert(
+                t + if self.can_burst() {
+                    self.recheck_gap
+                } else {
+                    self.recheck_gap.max(RECHECK_BLIND)
+                },
+            )
+        {
+            if self.no_release_until.is_some_and(|until| t < until) {
+                return None;
+            }
+            if self.can_burst() {
+                self.burst = Some((t, Asks::Limit));
+                return self.limit_at.map(|l| l.max(self.target) as u32);
+            }
+            // A stream that uses its target finds the path's rate by
+            // climbing.
+            if self.light() {
+                self.recheck_gap = (self.recheck_gap.max(RECHECK_BLIND) * 2).min(RECHECK_MOST);
+                self.release(t);
+            }
+            return None;
+        }
+        // A light screen's trains say the path is slow: is it?
+        if self.can_burst()
+            && self.burst_stands().is_none()
+            && let Some(rate) = self.path_rate()
+            && rate < TRAIN_BINDING * self.target
+            && !self.binds(rate)
+        {
+            self.burst = Some((t, Asks::Trains));
+            return Some(rate as u32);
+        }
+        None
+    }
+
+    /// A burst crossed the path at `kbps`.
+    fn read_burst(&mut self, t: Duration, kbps: f64) {
+        let Some((_, asks)) = self.burst.take() else {
+            return;
+        };
+        self.bursts_answered = true;
+        self.bursts_unanswered = 0;
+        self.burst_read = Some((t, kbps));
+        if asks == Asks::Trains {
+            return;
+        }
+        let Some(limit) = self.limit_at else {
+            return;
+        };
+        if kbps < TRAIN_FASTER * limit {
+            self.recheck_faster = false;
+            self.recheck_gap = (self.recheck_gap * 2).min(RECHECK_MOST);
+            self.recheck_at = Some(t + self.recheck_gap);
+        } else if !self.recheck_faster {
+            // Once may be a viewer that read them all late, at once.
+            self.recheck_faster = true;
+            self.recheck_at = Some(t + Duration::from_millis(200));
+        } else {
+            self.release(t);
         }
     }
 
@@ -1234,6 +1423,16 @@ impl Controller {
         if !fresh || self.light() || self.state == PathState::Backing {
             return;
         }
+        self.release(t);
+    }
+
+    /// Lets go of the limit: the target climbs as at the start.
+    fn release(&mut self, t: Duration) {
+        let Some(limit) = self.limit_at else {
+            return;
+        };
+        self.recheck_at = None;
+        self.recheck_faster = false;
         self.released = Some((t, limit));
         self.limit_at = None;
         self.limit_repeated = false;
@@ -1557,7 +1756,7 @@ impl Controller {
         // until the old readings age out.
         let trains = self
             .path_rate()
-            .filter(|&rate| rate < TRAIN_BINDING * self.target);
+            .filter(|&rate| rate < TRAIN_BINDING * self.target && self.binds(rate));
         if let Some(rate) = trains {
             delivered = delivered.max(rate.min(self.target));
         }
@@ -1625,6 +1824,10 @@ impl Controller {
                         .is_some_and(|l| (delivered / l - 1.0).abs() < SAME_LIMIT);
                     self.limit_at = Some(delivered);
                     self.limited = true;
+                    self.recheck_at = None;
+                    if !self.limit_repeated {
+                        self.recheck_gap = RECHECK_FIRST;
+                    }
                 }
                 // A cut for loss is taken back no higher than this one
                 // left the target.
@@ -1679,7 +1882,10 @@ impl Controller {
             // Nor past what the last frames' trains showed: on a path
             // slower than the climb, the first keyframe already measured
             // it.
-            if let Some(train) = self.train_now {
+            // Whatever the screen sends: a climb that waits for a burst to
+            // say the reading was the radio's costs a moment, one past a
+            // slow path's rate a queue.
+            if let Some(train) = self.train_now.filter(|&k| !self.outdone(k)) {
                 grown = grown.min(self.cruise(train));
             }
             self.target = grown.max(self.target).min(self.cap);
@@ -1707,7 +1913,7 @@ impl Controller {
             let grown = (self.target * STARTUP_GROWTH.powf(since))
                 .min(bound)
                 .min(self.cap);
-            let grown = match self.train_now {
+            let grown = match self.train_now.filter(|&k| !self.outdone(k)) {
                 Some(train) => grown.min(self.cruise(train).max(self.target)),
                 None => grown,
             };
@@ -2199,7 +2405,12 @@ impl Ladder {
         if self.rung > 0 && self.bpp(video, self.rung - 1) >= BPP_HIGH {
             let since = *self.high_since.get_or_insert(t);
             if t.saturating_sub(since) >= STEP_UP_AFTER {
-                self.rung -= 1;
+                // To the best rung the target affords, not by way of those
+                // between: each size on the way is a keyframe, and three
+                // seconds more of a small picture.
+                while self.rung > 0 && self.bpp(video, self.rung - 1) >= BPP_HIGH {
+                    self.rung -= 1;
+                }
                 self.high_since = None;
             }
         } else {

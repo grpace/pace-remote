@@ -8,6 +8,7 @@ mod audio_pipewire;
 mod audio_pulse;
 pub mod firewall;
 mod focus;
+pub mod wifi;
 
 use crate::{
     platform::{
@@ -35,6 +36,27 @@ use crate::{
 };
 use pace_protocol::{control::Control, input::InputEvent};
 use std::{sync::atomic::AtomicBool, time::Instant};
+
+/// Waits until one of `fds` has something, or for exactly `wait` (a second
+/// at most, as every caller looks around now and then). `poll` takes whole
+/// milliseconds, which is a sixteenth of a frame past a frame's slot.
+pub fn wait_any(fds: &mut [libc::pollfd], wait: std::time::Duration) {
+    let wait = wait.min(std::time::Duration::from_secs(1));
+    let wait = libc::timespec {
+        tv_sec: wait.as_secs() as libc::time_t,
+        tv_nsec: wait.subsec_nanos() as libc::c_long,
+    };
+    // SAFETY: valid pollfds with their number, a timespec that outlives the
+    // call, and no change to the signals let in.
+    unsafe {
+        libc::ppoll(
+            fds.as_mut_ptr(),
+            fds.len() as libc::nfds_t,
+            &wait,
+            std::ptr::null(),
+        )
+    };
+}
 
 /// Which display server to share.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, clap::ValueEnum)]

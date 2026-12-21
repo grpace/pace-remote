@@ -298,7 +298,10 @@ pub fn start(
     let thread = std::thread::Builder::new().name("gamepads".into()).spawn({
         let guest = guest.clone();
         let as_themselves = args.as_themselves;
-        move || run(pads, queue, control, rumble, guest, as_themselves)
+        move || {
+            pace_network::frame_path::raise(pace_network::frame_path::Work::Picture);
+            run(pads, queue, control, rumble, guest, as_themselves)
+        }
     });
     match thread {
         Ok(thread) => (

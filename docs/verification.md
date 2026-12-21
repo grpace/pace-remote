@@ -40,6 +40,8 @@ build needs an Apple developer account
 
 **The main paths, once each**
 
+- The mark, the socket's service type and the session threads' class on a
+  device: linted for iOS, not built into the app.
 - The built-in Tailscale, signed in earlier, on cellular: Settings,
   Tailscale, **Sign In With Tailscale** either connects or, within 30
   seconds, says it is signed in but couldn't reach the control server,
@@ -476,12 +478,25 @@ into an issue, whatever it says.
   on every desktop).
 - The privacy screen on Windows before 10 version 2004.
 
+- **Ahead of a game** (`pace_network::frame_path`): what the GPU's high
+  class for the host does for a stream of a game that fills the GPU, and
+  costs the game; Wi-Fi's streaming mode on a PC with Wi-Fi, on during a
+  session and off after it (`netsh wlan show interfaces`, and a ping's
+  spikes with and without). In the virtual machine the class was taken, by
+  an ordinary account, and there is no Wi-Fi there.
+- The built-in Tailscale's mark on Windows (`go/tailnet/node/mark_windows.go`):
+  vetted, not run.
+
 ## The Mac
 
 <a id="macos"></a>An M1 Pro MacBook on macOS 27 has run most of this
 platform ([Platform Status](platform-status.md#macos)). These need a person at
 it, its administrator's password, a signed build, or hardware it lacks.
 
+- App Nap kept off a host and a viewer in the background for a whole
+  session. (The mark, the socket's service type and the threads' class ran
+  in a small program on the Mac; the host and viewer were built and linted
+  there with them, and not run.)
 - Computer's Pointer on a Mac: ScreenCaptureKit's `showsCursor`, turned
   on in the streams open and those opened later, alone and through the
   system service. Built and linted on the Mac; not run (a capture there
@@ -613,6 +628,8 @@ it, its administrator's password, a signed build, or hardware it lacks.
 ([Platform Status](platform-status.md#android)). The arm64 build compiles and
 has never been installed.
 
+- The mark on a phone's packets and its session threads' priority
+  (`adb shell ps -T -o NI,CMD` during a session): linted for Android, not run.
 - Picture set to Balanced on a 120 Hz phone: it asks for 120 (`asking 120
   fps` in its log) and the computer sends 1920x1080, Statistics showing
   about 120 fps; Sharp Text asks for 60.
@@ -716,6 +733,11 @@ a person's own tailnet only when they ask.
 - A dozen terminal tabs opened in a few minutes over a direct and a
   relayed path; Connect All on a group; large files and a large clipboard
   copy over a slow or lossy link.
+- **The mark on a real radio:** that marked packets leave in Wi-Fi's video
+  class (a capture in monitor mode, or the access point's own counters),
+  from Linux, Windows, a Mac and a phone, and what it does for the picture
+  while another device downloads on the same Wi-Fi. That the mark itself
+  crosses a home router from Wi-Fi to Wi-Fi was seen.
 - Who is admitted across real machines: another Tailscale user's device, a
   tagged device, callers from several addresses against a host's limits.
 - Two admin devices changing the fleet at once from different networks;

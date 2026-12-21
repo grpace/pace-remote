@@ -153,6 +153,7 @@ pub(crate) fn start(
         async move {
             // The thread is this session's for as long as it runs.
             let _thread = thread;
+            let _streaming = pace_network::frame_path::Streaming::begin();
             let ending = run(
                 seat,
                 start,
@@ -670,6 +671,7 @@ fn deliver_frames(
     asks: mpsc::UnboundedSender<net::Ask>,
     h264_recovery: bool,
 ) {
+    pace_network::frame_path::raise(pace_network::frame_path::Work::Picture);
     let mut decoded = net::Decoded::default();
     let mut skip = keeping_up::Skip::default();
     while let Some(delivery) = rx.blocking_recv() {

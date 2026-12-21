@@ -1535,3 +1535,17 @@ worth it. Worth a measurement on an RTX 4080 or newer.
     by one to three milliseconds, so builds and products are only
     compared within alternating runs, with the load average beside
     them.
+34. **A busy computer delays the threads, not the work.** Host and viewer
+    on eight processors, 1080p motion at 60 frames a second, before and
+    after the frame path's threads asked to run soon after they wake
+    (a 0.5 ms slice and nice -5;
+    [architecture](architecture.md#ahead-of-other-traffic-and-other-programs)),
+    in alternating pairs. With eight busy loops on the same processors, four
+    pairs at loads of 43 to 63: end to end p50 14.9 to 10.3 ms, p90 61 to
+    34, p99 149 to 71, the later build ahead in all four. Without them,
+    three pairs at loads of 53 to 67 that other programs made: p50 14.8 to
+    9.7, p90 81 to 26, p99 184 to 73, ahead in two of three. The busy loops
+    got as much done beside either build (10% more in one pair, 2% less in
+    the other): the host's threads use about 6% of a processor, and only
+    start sooner. On a computer with nothing else to do there is nothing to
+    gain, and that was not measured.

@@ -218,6 +218,7 @@ pub async fn run(
     who: Who,
 ) -> anyhow::Result<()> {
     let conn = session.conn.clone();
+    let _streaming = pace_network::frame_path::Streaming::begin();
 
     let (mut ctl_send, mut ctl_recv) = tokio::time::timeout(HANDSHAKE_TIMEOUT, conn.accept_bi())
         .await

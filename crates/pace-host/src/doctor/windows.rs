@@ -6,6 +6,30 @@ use super::*;
 /// The name of the check on Pace Remote's optional display driver.
 pub(super) const DISPLAY_DRIVER: &str = "Display Driver";
 
+/// Whether the stream's packets can be marked (`pace_network::mark`).
+pub(super) fn marks() -> Check {
+    let available = pace_network::mark::flows::available();
+    Check {
+        name: "Network Priority",
+        purpose: "Having Wi-Fi carry the stream ahead of downloads",
+        ok: available.is_ok(),
+        required: false,
+        detail: match &available {
+            Ok(()) => "Windows can mark the stream's packets as video".to_owned(),
+            Err(why) => format!(
+                "Windows can't mark the stream's packets as video ({why}): they travel as any \
+                 others do"
+            ),
+        },
+        fix: available.is_err().then(|| {
+            "Windows Server has this as a feature: Install-WindowsFeature qWave, as an \
+             administrator. Elsewhere, check that the service \"Quality Windows Audio Video \
+             Experience\" isn't disabled."
+                .to_owned()
+        }),
+    }
+}
+
 /// Whether Pace Remote's display driver is here. Without it nothing is
 /// wrong: only a driver that is installed and not running needs fixing.
 pub(super) fn display_driver() -> Check {

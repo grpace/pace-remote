@@ -115,6 +115,9 @@ impl Bench {
             let thread = std::thread::Builder::new()
                 .name("encoders".into())
                 .spawn(move || {
+                    // An encoder on the CPU keeps the priority of the
+                    // thread that opened it.
+                    pace_network::frame_path::usual();
                     while let Ok(job) = waiting.recv() {
                         job();
                     }

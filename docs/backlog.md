@@ -513,12 +513,6 @@ for a page that holds still, and `--scene typing` for one typed into.
   extension, which quinn has) would take 20 ms off the same wait for
   less work, and nothing off its round trip; it was left out because a
   browser guest's QUIC answers that extension by its own draft.
-- **The Wi-Fi video class for the stream's packets (DSCP).** Marking the
-  socket does nothing today: quinn-udp sets the whole TOS byte of every
-  packet it sends to the ECN bits alone, Windows ignores the socket
-  option without a QoS policy, and a tailnet's outer packets carry no
-  mark either way. It would need quinn-udp to keep a DSCP beside its ECN
-  bits, and would reach only a computer opened on its local network.
 - The Games preset's answer to a loss
   ([performance.md](performance.md#findings), finding 20) beside
   Sunshine and Moonlight: `scripts/versus.sh` cannot choose a preset yet

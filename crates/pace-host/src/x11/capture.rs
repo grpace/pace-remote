@@ -1058,14 +1058,12 @@ impl ScreenCapture for X11Capture {
             if self.pointer.is_some() {
                 left = left.min(POINTER_EVERY);
             }
-            let mut fd = libc::pollfd {
+            let fd = libc::pollfd {
                 fd: self.conn.stream().as_raw_fd(),
                 events: libc::POLLIN,
                 revents: 0,
             };
-            let ms = left.as_millis().clamp(1, 1000) as i32;
-            // SAFETY: one valid pollfd; the fd belongs to the live connection.
-            unsafe { libc::poll(&mut fd, 1, ms) };
+            crate::linux::wait_any(&mut [fd], left);
         }
     }
 

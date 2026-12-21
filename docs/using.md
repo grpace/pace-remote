@@ -182,10 +182,10 @@ gives up:
 
 | Preset | Frame rate | Ceiling | On a slow link |
 |---|---|---|---|
-| Balanced | This device's setting: 60 on a computer, all the screen shows on a phone or tablet (120 on a ProMotion iPhone) | The computer's | Frame rate first; size first above 60 |
-| Work | 60 | 30 Mb/s | Frame rate first, so text stays sharp |
+| Balanced | This device's setting: 60 on a computer, all the screen shows on a phone or tablet (120 on a ProMotion iPhone) | What the picture needs: 20 Mb/s for 1080p at 60, 28 at 120, 40 for 4K at 60 | Frame rate first; size first above 60 |
+| Work | 60 | 40 Mb/s | Frame rate first, so text stays sharp |
 | Games | As fast as the screen shows | 80 Mb/s | Size first, so motion stays smooth |
-| Sharp Text | 60, with twice Work's data a frame | 60 Mb/s | Frame rate first |
+| Sharp Text | 60, with twice Work's data a frame | 80 Mb/s | Frame rate first |
 | Smooth Motion | As fast as the screen shows | 50 Mb/s | Size first |
 | Save Data | 30 | 3 Mb/s | Frame rate first, and nothing sent only to test the network |
 
@@ -200,9 +200,8 @@ A preset takes effect at once, without connecting again: the picture
 changes at its next keyframe, and nobody else viewing the computer sees
 you leave and come back.
 
-A ceiling above 20 Mb/s applies while the computer's owner has left `pace
-share set bitrate` at its default. A bitrate the owner chose is the limit for
-everyone, and a guest stays within the default.
+These ceilings apply while the computer's owner has left `pace share set
+bitrate` on `auto`. A bitrate the owner chose is the limit for everyone; on `auto` a guest is sent 20 Mb/s at most.
 
 | Shortcut | What it does |
 |---|---|

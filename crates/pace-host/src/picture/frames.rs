@@ -33,7 +33,7 @@ use crate::{
     platform::{
         Capture, Monitors, ScreenCapture, Shown, ViewerScreen, display_lost, is_local_failure,
     },
-    session::StreamSettings,
+    session::{Motion, StreamSettings},
 };
 use anyhow::{Context, anyhow, bail};
 use pace_protocol::{
@@ -968,6 +968,8 @@ fn capture_frames(
     let mut pointer_seen = 0u32;
 
     while !stop.load(Ordering::Relaxed) {
+        // What an encoder opened from here on may be told.
+        plan.bitrate_kbps = picture.ceiling_kbps.load(Ordering::Relaxed);
         // One load a turn; a viewer changes it rarely.
         if let Some(wanted) = picture.pointer_wanted(&mut pointer_seen) {
             let drawn = capture.draw_pointer(wanted);

@@ -501,6 +501,65 @@ p99 41 (27 to 46) against 81 (32 to 144), both within what the load moves
 them by. No `scripts/versus.sh` comparison was run for this: nothing on
 the path a frame takes changed.
 
+### Bits for Motion
+
+What the ceiling on the bitrate is worked out from (`Motion::enough_kbps`),
+measured 2026-12-21 on an RTX 3070 at the settings the host opens NVENC
+with (P1, ultra-low latency, CBR, one frame's VBV, a quarter-size first
+pass), through FFmpeg so that every row encodes the same frames. The
+pictures are a game's own: Unigine Heaven, recorded without loss in the lab
+at 1080p (240 frames taken as 120 a second, every other one of them as 60)
+and at 4K60 (150 frames, the smaller sizes scaled from it). VMAF is the
+mean over every sixth frame, with its 4K model for 4K; the second number is
+what 95% of frames score at least.
+
+| Picture, HEVC | 14 Mb/s | 20 Mb/s | 28 Mb/s | 40 to 45 Mb/s | 56 to 60 Mb/s | 80 Mb/s |
+|---|---|---|---|---|---|---|
+| 1080p, 60 fps | 92.2 / 87.3 | **93.9 / 90.5** | 95.0 / 92.5 | | | |
+| 1080p, 120 fps | | 92.8 / 88.7 | **94.1 / 91.7** | 95.4 / 93.6 | 96.0 / 94.3 | |
+| 720p60, from the 4K recording | **93.5 / 92.8** | | | | | |
+| 1080p60, from the 4K recording | 90.7 / 88.0 | **92.6 / 91.3** | | | | |
+| 1440p60, from the 4K recording | | 91.6 / 88.7 | **93.2 / 91.5** | | | |
+| 4K60 | | 91.4 / 86.6 | | **95.0 / 93.2** | 96.3 / 95.3 | 97.4 / 96.9 |
+
+In bold, about where the ceiling is: 20 Mb/s times the square root of the
+pixels a second, against 1080p at 60. Twice the frames take 1.33 times the
+bits for the same score, not twice; four times the pixels take twice. One
+20 Mb/s for everything left 1080p at 120 behind 1080p at 60, and 4K behind
+every smaller picture. On a harder picture, a detailed still panned at 840
+pixels a second, 20 Mb/s scored 86.2 at 60 frames a second, and at 120 a
+second 85.6 where 28 scored 88.6.
+
+**H.264 needs no more than HEVC here.** At 28 Mb/s the two scored 94.3 and
+94.1 on the game at 120 frames a second, 89.3 and 88.6 on the pan. HEVC's
+gain is at the low bitrates of a slow link ([finding 4](#findings)), below
+any ceiling, so the ceiling is the same for every codec. AV1, which this GPU
+does not make, was not measured.
+
+**What the bits cost the encoder:** 28 Mb/s in place of 20 took a 1080p
+frame at 120 a second 2.4 and 2.6 ms against 2.3 and 2.4 (two runs of each
+in turn, load 37). At 1440p60 the ceiling is now high enough for a link that
+carries it to count as having bits to spare for 4:4:4 (`encode/policy.rs`),
+where 20 Mb/s never was: 6.9 ms a frame against 3.6 in 4:2:0.
+
+**No other NVENC setting earns its place at 120 frames a second.** The game
+at 28 Mb/s, against 94.1 / 91.7 as it is:
+
+| Setting | VMAF |
+|---|---|
+| Preset P2; P3 | 94.1 / 91.9; 94.2 / 92.1 |
+| Spatial AQ, at its own strength; at 4 | 93.4 / 90.7; 93.8 / 91.5 |
+| Temporal AQ | 94.2 / 92.0 |
+| Weighted prediction | 94.1 / 92.0 |
+| First pass at full size; none | 94.2 / 92.2; 93.3 / 88.9 |
+| VBV of one frame and a half; of two | 93.9 / 91.4; 94.4 / 92.4 |
+
+P3 costs a 1080p frame 2.4 ms ([finding 3](#findings)) of the 8.3 it has. A
+VBV of two frames is the most any of them gave, 0.3, and lets one frame
+come out at twice its share, which then queues on the network. On the pan none
+moved the score by more than 0.4 for the better or the worse but spatial AQ,
+0.9 worse.
+
 ### Frame-Path and Client Receive Trim
 
 Measured on the same development machine (Intel i5-12600K, NVIDIA RTX 3070,

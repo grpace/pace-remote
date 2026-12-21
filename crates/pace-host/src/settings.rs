@@ -35,6 +35,11 @@ enum Kind {
         min: u64,
         max: u64,
     },
+    /// A number, or `auto` for one the host works out.
+    NumberOrAuto {
+        min: u64,
+        max: u64,
+    },
     Choice(fn() -> Vec<String>),
     /// A public IPv4 address and port, or `off`.
     PublicPlace,
@@ -166,12 +171,12 @@ pub const KEYS: &[Key] = &[
     },
     Key {
         name: "bitrate",
-        kind: Kind::Number {
+        kind: Kind::NumberOrAuto {
             min: 100,
             max: 1_000_000,
         },
-        default: || Value::from(20_000),
-        help: "highest video bitrate, kilobits per second",
+        default: || Value::from("auto"),
+        help: "highest video bitrate, kilobits per second (auto: by the picture's size and frame rate)",
         applies: Applies::NextSession,
     },
     Key {
@@ -294,6 +299,11 @@ pub fn parse(name: &str, text: &str) -> anyhow::Result<Value> {
             Ok(n) if (min..=max).contains(&n) => Ok(Value::from(n)),
             _ => bail!("{name} is a whole number from {min} to {max}, not {text:?}"),
         },
+        Kind::NumberOrAuto { .. } if text.eq_ignore_ascii_case("auto") => Ok(Value::from("auto")),
+        Kind::NumberOrAuto { min, max } => match text.parse::<u64>() {
+            Ok(n) if (min..=max).contains(&n) => Ok(Value::from(n)),
+            _ => bail!("{name} is auto, or a whole number from {min} to {max}, not {text:?}"),
+        },
         Kind::Choice(list) => {
             let list = list();
             match list.iter().find(|c| c.eq_ignore_ascii_case(text)) {
@@ -384,6 +394,11 @@ impl Resolved {
 
     pub fn number(&self, name: &str) -> u64 {
         self.value(name).as_u64().unwrap_or(0)
+    }
+
+    /// The number chosen, or `None` on `auto`.
+    pub fn number_or_auto(&self, name: &str) -> Option<u64> {
+        self.value(name).as_u64()
     }
 
     /// A public address and port, where one is set.

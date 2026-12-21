@@ -51,20 +51,50 @@ use std::{
 };
 use tokio::sync::mpsc;
 
-/// The most a viewer may ask for when the owner left `bitrate` at its
-/// default. A guest stays within the default.
+/// The most a viewer may ask for when the owner left `bitrate` on auto.
 pub const ASKED_CEILING_KBPS: u32 = 100_000;
+
+/// The most a guest is sent then, whatever its picture: it comes over the
+/// internet, on an upload its owner never said a guest may fill.
+const GUEST_MOST_KBPS: u32 = 20_000;
+
+/// A picture as its bitrate's ceiling is worked out from it: its pixels at
+/// full size and its frames a second.
+#[derive(Debug, Clone, Copy)]
+pub struct Motion {
+    pub pixels: u64,
+    pub fps: u32,
+}
+
+impl Motion {
+    /// The most the picture is sent at when nobody named a bitrate: what
+    /// full-screen motion needs to look as it does at 1080p, 60 frames a
+    /// second and 20 Mb/s, past which each bit buys less and less.
+    ///
+    /// It follows the square root of the pixels a second, as measured on a
+    /// game's own frames (docs/performance.md, "Bits for Motion"): pictures
+    /// closer together differ less, and a larger one of the same scene has
+    /// more even ground in each block. A frame at 120 a second is then
+    /// smaller than one at 60, and leaves as soon. The codec does not count:
+    /// at these bitrates NVENC's H.264 scored as its HEVC did.
+    pub fn enough_kbps(self) -> u32 {
+        const HD_60: f64 = 1920.0 * 1080.0 * 60.0;
+        let motion = self.pixels as f64 * self.fps as f64 / HD_60;
+        let kbps = 20_000.0 * motion.sqrt();
+        // Whole megabits: a picture a few pixels larger is no other picture.
+        (kbps / 1000.0).round().clamp(8.0, 60.0) as u32 * 1000
+    }
+}
 
 #[derive(Debug, Clone)]
 pub struct StreamSettings {
     pub screen: Screen,
     pub max_fps: u32,
-    /// The highest bitrate: what the rate controller may climb to.
-    pub bitrate_kbps: u32,
-    /// Whether the owner chose that highest bitrate. One left at the default
-    /// is only where a viewer starts: a viewer may ask for more, up to
+    /// The highest bitrate the owner chose: what the rate controller may
+    /// climb to, for everyone. `None` on auto: what the picture needs
+    /// ([`Motion::enough_kbps`]), and a viewer may ask for more, up to
     /// [`ASKED_CEILING_KBPS`].
-    pub bitrate_chosen: bool,
+    pub bitrate_kbps: Option<u32>,
     /// The lowest it may drop to.
     pub min_bitrate_kbps: u32,
     /// Whether the rate follows the network, or holds at the cap.
@@ -95,15 +125,18 @@ pub struct StreamSettings {
 }
 
 impl StreamSettings {
-    /// The most a viewer that asked for `asked` kilobits (0 for no opinion)
-    /// is sent. An owner's chosen `bitrate` is a limit for everyone; left at
-    /// its default, a device of the fleet may ask for more, and a guest not.
-    pub fn cap_for(&self, asked: u32, guest: bool) -> u32 {
-        match asked {
-            0 => self.bitrate_kbps,
-            asked if self.bitrate_chosen || guest => asked.min(self.bitrate_kbps),
-            asked => asked.min(ASKED_CEILING_KBPS),
-        }
+    /// The most a viewer of `motion` that asked for `asked` kilobits (0 for
+    /// no opinion) is sent. An owner's chosen `bitrate` is a limit for
+    /// everyone; on auto, a device of the fleet may ask for more than the
+    /// picture needs, and a guest not.
+    pub fn cap_for(&self, asked: u32, guest: bool, motion: Motion) -> u32 {
+        let most = match self.bitrate_kbps {
+            Some(chosen) => chosen,
+            None if guest => motion.enough_kbps().min(GUEST_MOST_KBPS),
+            None if asked > 0 => ASKED_CEILING_KBPS,
+            None => motion.enough_kbps(),
+        };
+        if asked == 0 { most } else { asked.min(most) }
     }
 }
 

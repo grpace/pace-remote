@@ -307,6 +307,18 @@ impl View<'_> {
                 self.redraw = true;
             }
         }
+        // Playing with a picture that favors something else.
+        if matches!(self.link, Link::Up)
+            && self.pictured
+            && (self.relative || self.notice.is_none())
+            && let Some(offer) = self.session.take_games_offer(self.relative)
+        {
+            self.notice = Notice::owned(vec![offer.text, offer.detail]).map(|n| Notice {
+                action: Some((Action::UseGames, offer.button)),
+                ..n
+            });
+            self.redraw = true;
+        }
         // The host's monitors, or the one shown, changed.
         if self.monitors_read.elapsed() >= Duration::from_millis(250) {
             self.monitors_read = Instant::now();
@@ -479,9 +491,10 @@ impl View<'_> {
             Link::Up if !self.pictured => {}
             Link::Up => {
                 self.reported.state("live", "");
-                let rtt_ms = self.session.rtt_us() as f32 / 1000.0;
-                let (bars, delay_ms) = self.recent.meter(rtt_ms, &self.host_rate);
-                self.reported.meter(bars, delay_ms);
+                let m = &self.measured;
+                if m.delay_ms > 0.0 {
+                    self.reported.meter(m.bars, m.delay_ms as f32);
+                }
             }
             Link::Reconnecting { reason, .. } => self.reported.state("reconnecting", reason),
             Link::Ended {

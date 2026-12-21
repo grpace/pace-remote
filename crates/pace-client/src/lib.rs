@@ -69,6 +69,7 @@ mod session;
 mod share;
 mod shell;
 mod sound;
+mod statistics;
 pub mod touch;
 mod touch_pad;
 mod trackpad;
@@ -127,7 +128,10 @@ pub use pointer_choice::{
     PointerChoice, PointerChoiceShown, PointerSetting, pointer_choice_key, pointer_choice_named,
     pointer_points_per_pixel, pointer_setting,
 };
-pub use preset::{PicturePreset, PresetInfo, picture_presets};
+pub use preset::{
+    GamesOffer, PicturePreset, PresetInfo, picture_default_says, picture_presets, preset_key,
+    preset_named,
+};
 pub use quick::{QuickKind, QuickLink, QuickTarget, quick_link, quick_link_missing};
 pub use reach::{HostCheck, NamedKind, Reach, device_role, named_kind, open_on_label};
 pub use records::*;
@@ -139,13 +143,14 @@ pub use running::UpcomingReady;
 pub(crate) use running::*;
 pub use said::{
     FilesHeld, Moment, SessionSwitch, SwitchWords, files_outcome_lines, files_progress_lines, says,
-    statistics_line, switch_words,
+    switch_words,
 };
 pub use session::*;
 pub use shell::{
     CellSpan, CursorKind, KeptShell, KeptShells, ScreenListener, SelectBy, TerminalGrid,
     TerminalLine, TerminalPhase, TerminalSession, TerminalStatus, TextRun,
 };
+pub use statistics::{Fact, PictureShown, Statistics, delay_words, quality_word};
 pub use touch_pad::{
     PadControl, PadControlKind, PadEdit, PadFold, PadLive, PadRoom, PillSpot, TouchGamepad,
 };

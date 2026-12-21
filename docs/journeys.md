@@ -339,8 +339,8 @@ studio is an example computer, laptop an example device.
   picture is turned down so this iPhone keeps up." / "This iPhone
   couldn't show every frame, so it gets 15 fps at 75% size. More comes
   back once it keeps up." The Meter stays the connection's grade: the
-  connection is not the cause, so it is not lowered. Statistics keeps
-  "Reduced so this device keeps up: 15 fps, 75% size".
+  connection is not the cause, so it is not lowered. Statistics has
+  the numbers ("15 of 60 fps").
 - **Failure:** still behind with the picture reduced for it: the mark's
   label becomes "Can't Keep Up", "This iPhone can't keep up with studio's
   picture." / "It skips ahead to stay current. Closing other apps may
@@ -354,8 +354,8 @@ studio is an example computer, laptop an example device.
   takes more back as it has room. The same gauge and "Lower Quality", with
   "studio's picture is turned down so studio keeps up." / "studio couldn't
   encode every frame in time, so it makes 34 fps. More comes back once it
-  keeps up."; the Meter is not lowered for it, and Statistics keeps
-  "Reduced so the computer's encoder keeps up: 34 fps".
+  keeps up."; the Meter is not lowered for it, and Statistics has the
+  numbers.
 - **Interruption:** the device freed (another app closed) gets the whole
   picture back in a few tries; one still slow is tried less often, up to
   once a minute.
@@ -363,7 +363,8 @@ studio is an example computer, laptop an example device.
   are said are `pace-client`'s, for the desktop app and viewer, iPhone,
   iPad and Android; the reduction is the host's, on every platform.
 - **The other person:** another device held down by this one's decoder
-  reads "Reduced so tablet keeps up: 15 fps" in its statistics, only where
+  reads "studio's picture is turned down so tablet keeps up." under its
+  gauge, only where
   there is no second encode to be had.
 
 ### Monitors, Added Screens and One Screen
@@ -516,19 +517,35 @@ studio is an example computer, laptop an example device.
   keyboard. The 0.1.0 viewer closed the bar as the pointer crossed the
   More menu's first divider, which made the menu unusable; the app's
   Picture row closed its menu instead of opening the presets in place.
-- **The More menu's Picture list** says under each preset what it gives
-  and gives up, before one is chosen, in the app and the viewer; then
-  Fit to Window and Actual Size. In a short window or at a larger scale,
-  the list scrolls inside the window. The wheel stays in the menu and
+- **Picture is a button on the bar** of the app and the viewer, as on the
+  phones: the goal is Games before a match starts, and in 0.1.6 it was five
+  steps away, the list hidden under a scroll at the fourth. Each preset says
+  what it is for, what it keeps on a slow connection and the numbers it asks
+  for on this device ([preset.rs] `says`); then Fit to Window and Actual
+  Size, only while the picture is smaller than the space. A long menu takes
+  the window's height before it scrolls. The wheel stays in the menu and
   keyboard focus brings the selected row into view. The viewer's Monitors
   map numbers its tiles as its rows name them.
+- **The keyboard goes back to the computer** once the pointer is done with
+  the bar: in 0.1.6's tab a press on any button of it, Mute included, kept
+  the keyboard, and what was typed next reached nothing.
+- **Playing on another preset**, the person is offered Games once for each
+  computer, at the first button of a controller or as a locked mouse is
+  let go (a locked one can press nothing)
+  ([session.rs] `take_games_offer`): "Playing a game?", **Use Games**.
+- **How it goes while playing**: Statistics' **Keep in View** leaves one line
+  over the picture, remembered for the computer ([statistics.rs]). The delay
+  it and the bar say is the picture's, "– ms" until one has moved, never the
+  round trip in its place.
 - **While updating devices one at a time**, changing Picture keeps the
   session open when the computer supports it. With a 0.1.0 computer, a
   preset change reconnects automatically. Resizing the window never
   forces a reconnect.
 - **Which buttons, in what order** ([bar.rs], `session_bar`): the core
   decides for every phone and tablet, and a controller's focus walks the
-  same order. Held in the hand, Keyboard and Trackpad lead. Stood up like a
+  same order. Held in the hand, Keyboard and Trackpad
+  lead, then Picture and Monitors: upright, a phone shows four before the
+  row scrolls, and in 0.1.6 Picture was three pages of it away. Stood up like a
   laptop, the deck is both, so neither is offered, and the bar leads with
   what the deck can't do: Monitors, Mute, Picture, Guests, Statistics. At
   the largest text sizes only the first four or five fit before the row
@@ -542,7 +559,7 @@ studio is an example computer, laptop an example device.
 - **Choices in the panel:** Monitors and Picture open under the row, in
   the panel itself, the button that opened them lit and a second tap
   closing them; one taller than the room scrolls there with the row in
-  view. Picture lists the core's presets ([preset.rs] `picture_presets`)
+  view. Picture lists the core's presets ([preset.rs] `Session::picture_presets`)
   with each one's whole sentence, under "studio's Picture" and "Kept for
   studio on this device." ([labels.rs] `session_words`), so a person reads
   what Work or Games gives up before choosing, and what each aims at: the
@@ -564,11 +581,16 @@ studio is an example computer, laptop an example device.
   or the panel. A first-time hint (Drag to see the rest) waits its turn
   (`WaitingNotice`): never over a notice being read.
 - **The picture turned down** ([picture_state.rs], `Session::picture_state`):
-  the gauge beside the delay, "Lower Quality" beside it for five seconds
-  as it begins, once for each computer and cause while the app runs (a
+  the gauge beside the delay, "Lower Quality" for five seconds as it begins
+  (on a desktop in the corner's chip, so the bar's buttons never move under
+  the pointer; in full screen that is all of it), once for each computer and
+  cause while the app runs (a
   link that flaps, a reconnect or a fold don't cue it again; the mark
-  stays five seconds past the cause, so it doesn't flash). Its words, in
-  the open bar on the phones and under the pointer on a desktop, name the
+  stays five seconds past the cause, so it doesn't flash). A connection's
+  limit shows once it costs frames, size, or over half the bits asked and
+  enough to see (`shows`): the host says "reduced" of any rate a tenth under
+  the ceiling, so Games on Wi-Fi that carries 50 of its 80 Mb/s would wear
+  the mark for good. Its words, in the open bar on the phones and under the pointer on a desktop, name the
   real cause: what the connection carries ("turned down to fit the
   connection" / "The connection carries about 9.9 Mb/s, so the picture is
   less sharp."), never "slow", since the delay beside it may be low;
@@ -595,7 +617,7 @@ studio is an example computer, laptop an example device.
   the connection carries.
 - **Words:** its switches (Typing, Terminal Keyboard, Paste Presses, Share
   the Clipboard, Use My Microphone) and the statistics line say the same on
-  every phone and tablet ([said.rs] `switch_words`, `statistics_line`), and
+  every phone and tablet ([said.rs] `switch_words`), and
   every button's and menu row's name is the core's on the desktop too
   ([labels.rs] `session_words`). Share the Clipboard is for this session
   alone on every app; Settings keep the default for the next
@@ -1012,6 +1034,9 @@ studio is an example computer, laptop an example device.
   "That computer isn't taking guests there"; "You weren't let in", with
   why ("its owner didn't answer in 2 minutes and may not have seen you
   ask…").
+- **The picture:** a guest picks a preset as the owner's devices do, on
+  every app: the friend with the controller is who wants Games. It lasts
+  for the visit, and its bitrate stays within the computer's own.
 - **Drops and rejoins:** it reconnects by itself for 90 s, then says the
   computer hasn't let it back in. **Your Visit Ended** (a notice on a
   device with its own fleet) offers **Join Again** for 15 minutes, never
@@ -1460,6 +1485,7 @@ conditions it ran under.
 [running.rs]: ../crates/pace-client/src/running.rs
 [said.rs]: ../crates/pace-client/src/said.rs
 [labels.rs]: ../crates/pace-client/src/labels.rs
+[statistics.rs]: ../crates/pace-client/src/statistics.rs
 [session.rs]: ../crates/pace-client/src/session.rs
 [SessionScreen.swift]: ../apps/apple/PaceRemote/SessionScreen.swift
 [share.rs]: ../crates/pace-client/src/share.rs

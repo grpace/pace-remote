@@ -6,6 +6,14 @@ use super::*;
 use std::ops::ControlFlow;
 
 impl View<'_> {
+    /// A picture preset, chosen for this computer.
+    fn choose_preset(&mut self, preset: pace_client::PicturePreset) {
+        self.session.set_picture_preset(preset);
+        let mouse = !self.relative;
+        self.notice = Notice::owned(says(Moment::PictureChosen { preset, mouse }));
+        self.redraw = true;
+    }
+
     /// What comes from outside the window: the microphone following what
     /// the computer answered, and the app's Disconnect and Focus. `Break`
     /// ends the session.
@@ -86,9 +94,7 @@ impl View<'_> {
             }
             Action::Preset(i) => {
                 if let Some(preset) = pace_client::PicturePreset::ALL.get(i as usize) {
-                    self.session.set_picture_preset(*preset);
-                    self.notice =
-                        Notice::owned(vec![format!("{}: {}", preset.name(), preset.says())]);
+                    self.choose_preset(*preset);
                 }
             }
             Action::Size(size) => {
@@ -96,8 +102,12 @@ impl View<'_> {
                 self.session.set_picture_size(size);
                 self.redraw = true;
             }
-            // Kept by the bar.
-            Action::PictureMenu => {}
+            Action::UseGames => self.choose_preset(pace_client::PicturePreset::Games),
+            Action::KeepStatistics => {
+                let kept = self.session.statistics_kept();
+                self.session.set_statistics_kept(!kept);
+                self.redraw = true;
+            }
             Action::CopyForAi => {
                 let text = self.session.for_ai();
                 self.copy_for_ai(&text);

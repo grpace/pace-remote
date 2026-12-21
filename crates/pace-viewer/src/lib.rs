@@ -22,7 +22,6 @@ pub mod events;
 pub mod gamepad;
 #[cfg(target_os = "macos")]
 pub mod mac_touch;
-pub mod meter;
 pub mod metered;
 pub mod motion;
 pub mod openh264;

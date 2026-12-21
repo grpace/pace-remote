@@ -90,6 +90,12 @@ pub enum Moment {
     /// The session came back after a drop; `codec`, when its picture is
     /// now encoded another way.
     Reconnected { host: String, codec: Option<String> },
+    /// A picture preset was chosen; `mouse`, where this device has one to
+    /// lock to the picture.
+    PictureChosen {
+        preset: crate::PicturePreset,
+        mouse: bool,
+    },
     /// The mouse was locked to the picture, or let go.
     MouseLocked { on: bool },
     /// Lock the Mouse did nothing, and why, in this platform's words.
@@ -243,6 +249,17 @@ pub fn says(moment: Moment) -> Vec<String> {
             lines.extend(codec.map(|c| format!("It now encodes with {c}.")));
             lines
         }
+        PictureChosen { preset, mouse } => {
+            let mut lines = one(format!("Picture: {}", preset.name()));
+            // What a game wants next, and nothing on the screen says.
+            if mouse && preset == crate::PicturePreset::Games {
+                lines.push(
+                    "Ctrl+Alt+Shift+R locks the mouse, for a game that turns the view with it."
+                        .into(),
+                );
+            }
+            lines
+        }
         MouseLocked { on: true } => two(
             "The mouse is locked to the picture, for games and 3D programs.".into(),
             "Ctrl+Alt+Shift+G releases it. Ctrl+Alt+Shift+R turns it off.".into(),
@@ -347,75 +364,6 @@ pub fn files_outcome_lines(outcome: crate::FilesOutcome, host: String) -> Vec<St
         lines.push(rest);
     }
     lines
-}
-
-/// The statistics line a phone's or a tablet's Session Bar shows for the
-/// session with `host`, from its latest `stats`: `sound` while its sound
-/// plays here, `encoder` as the computer named it, `picture` while one
-/// shows. A screen where nothing changes sends no frames, which is said
-/// in a sentence rather than zeros that read as stalled.
-#[uniffi::export]
-pub fn statistics_line(
-    stats: crate::SessionStats,
-    host: String,
-    sound: bool,
-    encoder: String,
-    picture: bool,
-) -> String {
-    let s = stats;
-    let joined = |parts: &[&str]| {
-        parts
-            .iter()
-            .filter(|p| !p.is_empty())
-            .copied()
-            .collect::<Vec<_>>()
-            .join(" \u{b7} ")
-    };
-    let round_trip = format!("Round Trip {:.0} ms", s.rtt_ms);
-    let still = s.fps < 0.5 && !s.reduced && s.rtt_ms > 0.0 && picture;
-    let mut line = if still {
-        joined(&[&s.path_label, &round_trip])
-    } else {
-        let delay = if s.latency_p50_ms > 0.0 {
-            format!("Delay {:.0} ms", s.latency_p50_ms)
-        } else {
-            "Delay \u{2013}".to_owned()
-        };
-        // A reduced stream says more than the rate it replaces.
-        let rate = if s.reduced {
-            s.reduced_words.clone()
-        } else if s.video_kbps >= 1000.0 {
-            format!("{:.0} fps \u{b7} {:.1} Mb/s", s.fps, s.video_kbps / 1000.0)
-        } else {
-            format!("{:.0} fps \u{b7} {:.0} kb/s", s.fps, s.video_kbps)
-        };
-        joined(&[&s.path_label, &s.codec_label, &delay, &round_trip, &rate])
-    };
-    let sound = if sound {
-        format!(
-            "Sound {} frames, {} underruns",
-            s.audio_frames, s.audio_underruns
-        )
-    } else {
-        String::new()
-    };
-    let encoder = if encoder.is_empty() {
-        encoder
-    } else {
-        format!("Encoder {encoder}")
-    };
-    let still = if still {
-        format!("Nothing on {host}'s screen is changing, so no frames are sent.")
-    } else {
-        String::new()
-    };
-    for part in [sound, encoder, s.reduced_detail, s.codec_note, still] {
-        if !part.is_empty() {
-            line.push_str(" \u{b7} ");
-            line.push_str(&part);
-        }
-    }
-    line
 }
 
 /// A switch or choice in a phone's or a tablet's Session Bar, or

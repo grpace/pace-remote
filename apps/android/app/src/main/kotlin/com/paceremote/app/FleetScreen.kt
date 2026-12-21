@@ -985,15 +985,14 @@ fun SettingsScreen(model: AppModel, workspace: Workspace, dockClearance: Boolean
                 val rate = Settings.screenRate(context)
                 SettingsRow(
                     "Picture",
-                    when (Settings.picture) {
-                        Settings.Picture.BALANCED ->
-                            if (rate > 60) "Up to $rate frames a second at 1080p, for motion."
-                            else "60 frames a second, for text and motion alike."
-                        Settings.Picture.SHARP_TEXT -> "60 frames a second at full size, for reading."
-                        Settings.Picture.SMOOTH_MOTION -> "This screen's $rate frames a second, if allowed."
-                    },
+                    uniffi.pace_client.pictureDefaultSays(Settings.picture, rate.toUInt()),
                 ) {
-                    Select(Settings.Picture.entries, Settings.picture, { it.shown }, { Settings.set(context, it) }, label = "Picture")
+                    val presets = remember(rate) { uniffi.pace_client.picturePresets(rate.toUInt()) }
+                    Select(
+                        presets.map { it.preset }, Settings.picture,
+                        { preset -> presets.first { it.preset == preset }.name },
+                        { Settings.set(context, it) }, label = "Picture",
+                    )
                 }
                 SettingsRow(
                     "Video Codec",

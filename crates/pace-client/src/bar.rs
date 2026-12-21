@@ -107,22 +107,25 @@ pub fn session_bar(shape: BarShape) -> Vec<BarTool> {
             Mouse,
         ]
     } else {
+        // Upright, a phone shows four before the row scrolls: what every
+        // session starts with, then what makes it look and play better,
+        // then the rest.
         &[
             FullScreen,
             Keyboard,
             Trackpad,
+            Picture,
+            Monitors,
             TouchController,
+            Sound,
+            Statistics,
             Mouse,
             Send,
             Seat,
             Terminal,
-            Sound,
-            Monitors,
             Display,
             Here,
-            Picture,
             Controllers,
-            Statistics,
         ]
     };
     order

@@ -103,12 +103,12 @@ impl Recent {
         }
     }
 
-    /// Closes a one-second window. Frames given up on mark ten seconds as
-    /// troubled.
-    pub(super) fn tick(&mut self, now: Instant, given_up: u64) {
+    /// Closes a one-second window: whether one closed. Frames given up on
+    /// mark ten seconds as troubled.
+    pub(super) fn tick(&mut self, now: Instant, given_up: u64) -> bool {
         let elapsed = now - self.since;
         if elapsed < Duration::from_secs(1) {
-            return;
+            return false;
         }
         self.fps = self.frames as f32 / elapsed.as_secs_f32();
         if self.delay_n > 0 {
@@ -131,96 +131,12 @@ impl Recent {
         }
         self.given_up = given_up;
         (self.since, self.frames, self.delay_sum, self.delay_n) = (now, 0, 0.0, 0);
+        true
     }
 
-    /// How good the link is, 0 (excellent) to 3 (poor). With a host that
-    /// has a rate controller, the controller's view of the path (the queue
-    /// it measures, the loss, whether it had to reduce the stream)
-    /// decides; until the host says, the round trip does.
-    fn level(&self, rtt_ms: f32, host: &HostRate) -> usize {
-        pace_viewer::meter::level(
-            rtt_ms,
-            host.rate,
-            host.held_by.is_some(),
-            self.trouble_until.is_some_and(|t| Instant::now() < t),
-        )
-    }
-
-    /// The Statistics panel's facts, a line each as "Name\tValue", then
-    /// what the stream was reduced for as a sentence, when it is.
-    #[allow(clippy::too_many_arguments)]
-    pub(super) fn words(
-        &self,
-        rtt_ms: f32,
-        host: &HostRate,
-        path: &str,
-        codec: &str,
-        encoder: &str,
-        drawn: Option<Drawn>,
-        picture: (u32, u32),
-    ) -> String {
-        let level = self.level(rtt_ms, host);
-        let quality = pace_viewer::meter::word(level);
-        let delay = self.delay_ms.unwrap_or(rtt_ms);
-        let fps = if self.fps < 0.5 {
-            "Screen Idle".to_owned()
-        } else {
-            format!("{:.0} fps", self.fps)
-        };
-        // Under 10 ms a tenth matters: a round trip on one network is
-        // often under one.
-        let ms = |v: f32| {
-            if v < 10.0 {
-                format!("{v:.1} ms")
-            } else {
-                format!("{v:.0} ms")
-            }
-        };
-        let (delay, rtt) = (ms(delay), ms(rtt_ms));
-        let path_row = if path.is_empty() {
-            String::new()
-        } else {
-            format!("\nPath\t{path}")
-        };
-        let mut text = format!(
-            "Connection\t{quality}{path_row}\nDelay\t{delay}\nRound Trip\t{rtt}\n\
-             Frame Rate\t{fps}\nBitrate\t{}\nCodec\t{codec}\nPicture\t{}x{}",
-            bitrate(host.sent_kbps),
-            picture.0,
-            picture.1
-        );
-        // What the host encodes with, from hosts that say: a GPU's
-        // encoder, or the software one.
-        if !encoder.is_empty() {
-            text.push_str("\nEncoder\t");
-            text.push_str(encoder);
-        }
-        // How this viewer puts each picture on the screen: what its CPU
-        // use turns on.
-        if let Some(drawn) = drawn {
-            text.push_str("\nDrawn\t");
-            text.push_str(drawn.label());
-        }
-        if let Some(reduced) = host.reduced_words() {
-            for line in [reduced.line, reduced.held] {
-                if !line.is_empty() {
-                    text.push('\n');
-                    text.push_str(&line);
-                }
-            }
-        }
-        if let Some(note) = &host.codec_note {
-            text.push('\n');
-            text.push_str(note);
-        }
-        text
-    }
-
-    /// The Meter's lit bars (4 is excellent) and the delay, as `words`
-    /// says them.
-    pub(super) fn meter(&self, rtt_ms: f32, host: &HostRate) -> (u8, f32) {
-        let level = self.level(rtt_ms, host);
-        (4 - level.min(3) as u8, self.delay_ms.unwrap_or(rtt_ms))
+    /// Frames were given up on lately.
+    pub(super) fn troubled(&self) -> bool {
+        self.trouble_until.is_some_and(|t| Instant::now() < t)
     }
 }
 
@@ -237,7 +153,7 @@ impl Drawn {
     /// For the Statistics panel.
     pub(super) fn label(self) -> &'static str {
         match self {
-            Self::Gpu => "From the GPU",
+            Self::Gpu => "Hardware",
             Self::Memory => "Through Memory",
         }
     }
@@ -258,12 +174,6 @@ pub(super) struct HostRate {
 }
 
 impl HostRate {
-    /// What the stream was reduced for, when it is
-    /// (`pace_client::keeping_up::reduced_words`).
-    fn reduced_words(&self) -> Option<pace_client::keeping_up::ReducedWords> {
-        pace_client::keeping_up::reduced_words(self.rate, self.held_by.as_deref())
-    }
-
     /// Takes a report. Returns a notice to show when the picture has just
     /// left the codec this viewer asked for. That it was turned down, or
     /// this device can't keep up with it, is the picture's state
@@ -328,5 +238,50 @@ impl Notice {
             until: now + Duration::from_millis(ms.into()),
             action: None,
         })
+    }
+}
+
+/// What Statistics and the Meter say, from the core's numbers, read once a
+/// second (`Session::stats` counts from one reading to the next).
+#[derive(Default)]
+pub(super) struct Measured {
+    /// The Meter's lit bars, 4 the best; 0 before the first reading.
+    pub(super) bars: u8,
+    /// The delay, as every app says it.
+    pub(super) delay: String,
+    pub(super) delay_ms: f64,
+    /// Statistics' facts, a line each as "Name\tValue", then its notes.
+    pub(super) facts: String,
+    /// The line Keep in View keeps over the picture.
+    pub(super) brief: String,
+}
+
+impl View<'_> {
+    /// Reads how the session goes, once a second.
+    pub(super) fn measure(&mut self) {
+        let stats = self.session.stats();
+        let level = pace_client::quality_level(stats.clone(), self.recent.troubled());
+        let shown = pace_client::PictureShown {
+            width: self.video_size.0,
+            height: self.video_size.1,
+            decoder: self.drawn.map_or("", Drawn::label).to_owned(),
+        };
+        let delay = pace_client::delay_words(stats.clone());
+        let delay_ms = stats.delay_ms;
+        let said = self.session.statistics(stats, level, shown);
+        let facts = said
+            .facts
+            .iter()
+            .map(|f| format!("{}\t{}", f.name, f.value));
+        let facts: Vec<_> = facts.chain(said.notes).collect();
+        let kept = self.session.statistics_kept() && said.brief != self.measured.brief;
+        self.redraw |= kept || self.bar.is_open();
+        self.measured = Measured {
+            bars: 4 - level.min(3),
+            delay,
+            delay_ms,
+            facts: facts.join("\n"),
+            brief: said.brief,
+        };
     }
 }

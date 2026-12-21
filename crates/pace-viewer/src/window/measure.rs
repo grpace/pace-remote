@@ -65,7 +65,9 @@ impl View<'_> {
     /// to the decoder to be used again.
     pub(super) fn account(&mut self, frame: Option<Decoded>, on_gpu: bool, now: Instant) {
         let session = self.session;
-        self.recent.tick(now, session.recovery().frames_given_up);
+        if self.recent.tick(now, session.recovery().frames_given_up) {
+            self.measure();
+        }
         if self.watching_glass {
             glass::take(&mut self.on_glass);
             for &(captured, shown) in &self.on_glass {
@@ -177,8 +179,8 @@ impl View<'_> {
         let sent = match host_rate.rate {
             Some(rate) => format!(
                 "{} sent, target {} at {} fps{}",
-                bitrate(host_rate.sent_kbps),
-                bitrate(rate.target_kbps),
+                pace_client::keeping_up::bitrate(host_rate.sent_kbps),
+                pace_client::keeping_up::bitrate(rate.target_kbps),
                 rate.fps,
                 match (rate.reduced, rate.decoder, rate.encoder) {
                     (_, true, _) => ", reduced for this decoder",
@@ -187,7 +189,10 @@ impl View<'_> {
                     (false, false, false) => "",
                 }
             ),
-            None => format!("{} sent", bitrate(host_rate.sent_kbps)),
+            None => format!(
+                "{} sent",
+                pace_client::keeping_up::bitrate(host_rate.sent_kbps)
+            ),
         };
         tracing::info!(
             "{:.0} fps, {sent}, end to end p50 {:.1} ms p99 {:.1} ms (host {:.1}, network {:.1}, decode {:.1}, present {:.1}); \

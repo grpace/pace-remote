@@ -44,7 +44,6 @@ use pace_viewer::{
     audio::{Audio, Sound},
     decode::Backend,
     events::{Bridge, Event as Said},
-    meter,
     pipeline::{self, Control, Decoding, Fresh},
 };
 use picture::Planes;
@@ -249,6 +248,8 @@ enum NoticeAct {
     Restored(monitors::RestoredAction),
     /// Puts right a guest that sees nothing.
     Guest(pace_client::GuestFix),
+    /// The Games picture, offered as play begins.
+    UseGames,
 }
 
 /// What the person asked of a screen, for the app to do.
@@ -392,8 +393,8 @@ pub struct Screen {
     pub capture: bool,
     /// The mouse is locked to the picture, for games and 3D programs.
     pub mouse_locked: bool,
-    /// The More menu shows the picture presets.
-    picture_open: bool,
+    /// What Statistics shows, as of the last second.
+    statistics: pace_client::Statistics,
     /// Fit to Window or Actual Size, as chosen for this computer (`None`:
     /// `monitors::fills` decides), read once the computer answered.
     size_choice: Option<monitors::PictureSize>,
@@ -412,6 +413,9 @@ pub struct Screen {
     /// button takes the keyboard, and it stays until Escape or a choice.
     pub bar_keys: bool,
     bar_focus_due: bool,
+    /// The pointer pressed the bar, or a menu of it is open: the picture
+    /// gets the keyboard back after (`give_keys_back`).
+    bar_used: bool,
     /// Reconnect Now was pressed on the Waiting banner, at this time: its
     /// button is busy for the attempt.
     quiet_retry: Option<Instant>,
@@ -611,7 +615,7 @@ impl Screen {
             had_keyboard: false,
             capture: false,
             mouse_locked: false,
-            picture_open: false,
+            statistics: Default::default(),
             size_choice: None,
             size_read: false,
             filled: false,
@@ -620,6 +624,7 @@ impl Screen {
             bar_closed_at: None,
             bar_keys: false,
             bar_focus_due: false,
+            bar_used: false,
             quiet_retry: None,
             full_screen: false,
             capture_before_full: None,
@@ -717,15 +722,10 @@ impl Screen {
         }
     }
 
-    /// The delay in words, while there is one to say.
+    /// The delay in words, while live: the core's, the same in every app.
     pub fn delay_words(&self) -> Option<String> {
-        let (_, delay) = self.meter()?;
-        let ms = delay.as_secs_f64() * 1000.0;
-        Some(if ms < 10.0 {
-            format!("{ms:.1} ms")
-        } else {
-            format!("{ms:.0} ms")
-        })
+        let stats = self.stats.as_ref().filter(|_| self.live())?;
+        Some(pace_client::delay_words(stats.clone()))
     }
 
     /// The delay, only while the link is slow enough to matter (the Meter
@@ -785,7 +785,16 @@ impl Screen {
         )
     }
 
-    /// Fit to Window or Actual Size, chosen in the More menu: remembered
+    /// A picture preset, chosen for this computer.
+    fn choose_preset(&mut self, preset: pace_client::PicturePreset) {
+        if let Some(session) = &self.session {
+            session.set_picture_preset(preset);
+        }
+        let mouse = self.types() && !self.mouse_locked;
+        self.say(says(Moment::PictureChosen { preset, mouse }));
+    }
+
+    /// Fit to Window or Actual Size, chosen in the Picture menu: remembered
     /// for this computer, in this app and its viewer alike.
     pub fn choose_size(&mut self, size: monitors::PictureSize) {
         self.size_choice = Some(size);
@@ -857,7 +866,7 @@ impl Screen {
             stats.rtt_ms
         };
         Some((
-            4 - self.level(stats).min(3) as u8,
+            4 - self.level(stats).min(3),
             Duration::from_secs_f64(delay.max(0.0) / 1000.0),
         ))
     }
@@ -868,23 +877,23 @@ impl Screen {
         let Some(stats) = self.stats.as_ref().filter(|_| self.live()) else {
             return String::new();
         };
-        let word = meter::word(self.level(stats));
+        let word = pace_client::quality_word(self.level(stats));
         match self.delay_words() {
             Some(delay) => format!(
                 "{word} \u{b7} Delay {delay} \u{b7} Round Trip {:.0} ms",
                 stats.rtt_ms
             ),
-            None => word.to_owned(),
+            None => word,
         }
     }
 
     /// The core's grade, the same in every app: the path, then the delay
     /// the bar shows beside the word.
-    fn level(&self, stats: &SessionStats) -> usize {
+    fn level(&self, stats: &SessionStats) -> u8 {
         pace_client::quality_level(
             stats.clone(),
             self.troubled_until.is_some_and(|t| Instant::now() < t),
-        ) as usize
+        )
     }
 
     /// The picture's rectangle at this device's zoom, for `view`, where
@@ -1060,6 +1069,10 @@ impl Screen {
                 return None;
             }
             NoticeAct::Guest(pace_client::GuestFix::ChooseScreens) => return Some(Act::Guests),
+            NoticeAct::UseGames => {
+                self.choose_preset(pace_client::PicturePreset::Games);
+                return None;
+            }
         };
         match action {
             monitors::RestoredAction::ShowOwn => {
@@ -1592,6 +1605,24 @@ impl Screen {
                 self.say(vec![format!("{note}.")]);
             }
             self.codec_note_was = said.codec_note.clone();
+            // Playing with a picture that favors something else.
+            if live
+                && (self.mouse_locked || self.notice.is_none())
+                && let Some(offer) = session.take_games_offer(self.mouse_locked)
+            {
+                self.say(vec![offer.text, offer.detail]);
+                self.notice_action = Some((NoticeAct::UseGames, offer.button));
+            }
+            let decoder = self.control.started().map_or("", |s| match s.backend {
+                pace_viewer::decode::Backend::Software => "Software",
+                _ => "Hardware",
+            });
+            let shown = pace_client::PictureShown {
+                width: self.picture[0] as u32,
+                height: self.picture[1] as u32,
+                decoder: decoder.to_owned(),
+            };
+            self.statistics = session.statistics(stats.clone(), self.level(&stats), shown);
             // For measurements: the time from the host's capture to the
             // window presenting the picture.
             tracing::debug!(
@@ -1823,6 +1854,7 @@ fn start(
             take_over: what.take_over,
             wake: what.wake,
             second_screen: what.second_screen,
+            picture: None,
             asked_codec: codec_asked.map(Into::into),
         },
         Native {

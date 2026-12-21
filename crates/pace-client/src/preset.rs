@@ -115,7 +115,7 @@ impl HeldScreen {
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize, uniffi::Enum)]
 #[serde(rename_all = "snake_case")]
 pub enum PicturePreset {
-    /// As this device's own settings ask.
+    /// This device's own frame rate, and the computer's own ceiling.
     #[default]
     Balanced,
     /// Desktop work: text stays sharp, and the frame rate gives way first.
@@ -176,33 +176,38 @@ impl PicturePreset {
         }
     }
 
-    /// What it does, as a sentence under its name.
-    pub fn says(self) -> &'static str {
-        match self {
-            Self::Balanced => {
-                "As this device's settings ask, with the data a picture of its size and frame \
-                    rate needs."
-            }
-            Self::Work => {
-                "60 frames a second at up to 4K, up to 40 Mb/s. On a slow connection the frame \
-                    rate drops first, so text stays sharp."
-            }
-            Self::Games => {
-                "As fast as this screen shows (120 at 1080p, or 60 at up to 4K), up to 80 Mb/s. \
-                    On a slow connection the picture gets smaller first, so motion stays smooth."
-            }
-            Self::SharpText => {
-                "60 frames a second at up to 4K, with twice Work's data a frame, up to 80 Mb/s. \
-                    Best for reading."
-            }
-            Self::SmoothMotion => {
-                "As fast as this screen shows (120 at 1080p, or 60 at up to 4K), up to 50 Mb/s. \
-                    On a slow connection the picture gets smaller first."
-            }
-            Self::SaveData => {
-                "30 frames a second, at most 3 Mb/s, and nothing sent only to test the network."
-            }
+    /// What it is for, what it gives and what it gives up first, under
+    /// its name: from what it asks on this device (`ask`), so the numbers
+    /// are the ones in effect.
+    pub fn says(self, ask: PresetAsk) -> String {
+        // The host holds a picture above 60 to a 1080p-class size (above).
+        let fps = ask.max_fps;
+        let mut gives = format!("{fps} fps");
+        gives += match self {
+            Self::SaveData => "",
+            _ if fps > 60 => " at 1080p",
+            _ => " at up to 4K",
+        };
+        if ask.bitrate_kbps > 0 {
+            gives += &format!(", up to {} Mb/s", ask.bitrate_kbps / 1000);
         }
+        let keeps = match ask.gives_up {
+            GivesUp::FrameRate => "text sharp",
+            GivesUp::Size => "motion smooth",
+        };
+        let what = match self {
+            Self::Balanced => "everyday use",
+            Self::Work => "documents and code",
+            Self::Games => "games",
+            Self::SharpText => "reading and fine detail",
+            Self::SmoothMotion => "video and scrolling",
+            Self::SaveData => {
+                return format!(
+                    "For a metered connection: {gives}, and nothing sent only to test the network."
+                );
+            }
+        };
+        format!("For {what}: keeps {keeps} on a slow connection. {gives}.")
     }
 
     /// What this preset asks for on a device whose own settings asked for
@@ -244,15 +249,92 @@ impl PicturePreset {
     }
 }
 
-/// Every preset, in the order a menu lists them.
-#[uniffi::export]
-pub fn picture_presets() -> Vec<PresetInfo> {
+/// Every preset, in the order a menu lists them, as each reads on this
+/// device: its own frame rate and bitrate, and the most its screen shows
+/// (`ConnectOptions`).
+pub(crate) fn listed((fps, kbps, screen): (u32, u32, u32)) -> Vec<PresetInfo> {
     PicturePreset::ALL
         .into_iter()
         .map(|preset| PresetInfo {
             preset,
             name: preset.name().to_owned(),
-            says: preset.says().to_owned(),
+            says: preset.says(preset.ask(fps, kbps, screen)),
         })
         .collect()
+}
+
+/// The presets for a Settings page, before any computer is open, on a
+/// device whose screen shows up to `screen_fps`: the default for each
+/// computer none was chosen for (`ConnectOptions::picture`).
+#[uniffi::export]
+pub fn picture_presets(screen_fps: u32) -> Vec<PresetInfo> {
+    listed((screen_fps, 0, screen_fps))
+}
+
+/// The word an app keeps `preset` by in its settings ("sharp_text").
+#[uniffi::export]
+pub fn preset_key(preset: PicturePreset) -> String {
+    preset.name().to_lowercase().replace(' ', "_")
+}
+
+/// The preset an app kept by its word ([`preset_key`]), however it is
+/// cased or joined (`sharpText`, `SHARP_TEXT`); `Balanced` for none.
+#[uniffi::export]
+pub fn preset_named(key: String) -> PicturePreset {
+    let plain = |s: &str| s.to_lowercase().replace(['_', ' '], "");
+    PicturePreset::ALL
+        .into_iter()
+        .find(|p| plain(p.name()) == plain(&key))
+        .unwrap_or_default()
+}
+
+/// What Settings' Picture says under its label: what `preset` gives on a
+/// screen of `screen_fps`, and whose choice comes first.
+#[uniffi::export]
+pub fn picture_default_says(preset: PicturePreset, screen_fps: u32) -> String {
+    format!(
+        "{} A choice made in a computer's Session Bar comes first there.",
+        preset.says(preset.ask(screen_fps, 0, screen_fps))
+    )
+}
+
+/// Games, offered once for each computer as play begins on it with a
+/// preset that favors something else: a notice with one button. Nobody
+/// playing goes looking for a preset, and it is what makes a game smooth.
+#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
+pub struct GamesOffer {
+    pub text: String,
+    /// What the button would do.
+    pub detail: String,
+    /// The button's words.
+    pub button: String,
+}
+
+impl PicturePreset {
+    /// Whether it already favors motion as a game wants.
+    fn suits_games(self) -> bool {
+        matches!(self, Self::Games | Self::SmoothMotion)
+    }
+
+    /// The offer to change to Games from this preset, on a device that
+    /// asks as `ask` does; `None` where Games would change little, or
+    /// data is being saved on purpose.
+    pub(crate) fn games_offer(self, (fps, kbps, screen): (u32, u32, u32)) -> Option<GamesOffer> {
+        if self.suits_games() || self == Self::SaveData {
+            return None;
+        }
+        let games = Self::Games.ask(fps, kbps, screen);
+        Some(GamesOffer {
+            text: "Playing a game?".into(),
+            detail: if games.max_fps > self.ask(fps, kbps, screen).max_fps {
+                format!(
+                    "The Games picture runs at {} frames a second and keeps motion smooth.",
+                    games.max_fps
+                )
+            } else {
+                "The Games picture keeps motion smooth.".into()
+            },
+            button: "Use Games".into(),
+        })
+    }
 }

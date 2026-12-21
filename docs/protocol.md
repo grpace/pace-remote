@@ -765,10 +765,10 @@ The `rate` object of `host_stats`:
 | `loss_percent` | f32 | yes | Share of packets lost lately, percent |
 | `scale_percent` | u8 | yes | The picture's size, percent of the size agreed (each side): 100 unless the host scaled it down for the network |
 
-A viewer shows these as they are ("Reduced to fit the connection: 2.1
-Mb/s, 30 fps", or with `decoder`, "Reduced so this device keeps up: 12
-fps", or with `encoder`, "Reduced so the computer's encoder keeps up: 34
-fps") and may grade the connection from `queue_ms` and `loss_percent`:
+A viewer says what was turned down and for whom (the connection, or with
+`decoder` the device, or with `encoder` the computer itself), and may leave
+out a `reduced` that costs neither frames nor size nor enough bits to see:
+it is said of any target held a tenth under its ceiling. It may grade the connection from `queue_ms` and `loss_percent`:
 a reduction with `decoder` or `encoder`, or one `held_by` names another
 device for, says nothing of this viewer's connection.
 The stream's real size still comes from the decoded video.

@@ -153,6 +153,8 @@ struct HubState {
     pacer: Pacer,
     /// The chord that makes a controller move the pointer.
     pointer: PadPointer,
+    /// A button has been pressed on one, in this session.
+    used: bool,
     /// The slot the touch gamepad holds (`touch_pad`), while it is shown.
     touch: Option<u8>,
     /// What the host answered on this connection; `None` while there is
@@ -326,6 +328,7 @@ impl Hub {
 
     pub fn state(&self, slot: u8, state: ControllerState) {
         let mut s = self.state.locked();
+        s.used |= state.buttons != 0 || state.left_trigger > 0 || state.right_trigger > 0;
         let state = s.pointer.seen(slot, state, Instant::now());
         s.pacer.update(slot, wire_state(state));
         drop(s);
@@ -388,6 +391,14 @@ impl Hub {
     pub fn slots(&self) -> u8 {
         let s = self.state.locked();
         s.answer.as_ref().map_or(0, GamepadAnswer::slots)
+    }
+
+    /// A controller of this device's, a real one or the one drawn on the
+    /// screen, has been used on a host that takes it: one only left
+    /// plugged in is not play.
+    pub fn playing(&self) -> bool {
+        let s = self.state.locked();
+        s.used && s.answer.as_ref().is_some_and(|a| a.slots() > 0)
     }
 
     /// Why the host takes no controllers, when it said.

@@ -376,6 +376,7 @@ pub(super) async fn run(
         codecs_444,
         codecs_hw,
         codec_asked: options.asked_codec.map(Codec::from),
+        picture: options.picture,
         scaled_hevc,
         h264_recovery,
         h264_baseline,

@@ -1392,7 +1392,7 @@ each receiver report carries how many it finished and how long frames have waite
 a decoder may hold (protocol section 7.8). The host reads what a decoder that stays behind
 finishes as the most it shows, in pixels a second, and its ladder sends that viewer 0.8 of it,
 by frame rate before size (or size first for a viewer that gives up size first), with the
-statistics saying "Reduced so this device keeps up". After a few seconds of keeping up it tries
+picture's state saying so ([journeys](journeys.md#a-device-that-cant-keep-up)). After a few seconds of keeping up it tries
 twice as much, waiting longer after each try that fails. Meanwhile the viewer never asks for a
 keyframe because it is behind: once a frame has waited half a second for the decoder to take it,
 it drops what waits and asks for a frame that skips it, as after a loss, and once it is still behind with the picture
@@ -1432,7 +1432,7 @@ in the way its decoder and SDL's renderer allow:
 
 **The copying path stays** wherever this is unavailable, and is taken by itself on any
 failure: the log says why, the host is asked for a keyframe, and pictures come through system
-memory. The Session Bar's Statistics has a Drawn line, and `--stats-json` counts each way.
+memory. The Session Bar's Statistics says Through Memory beside Decoder, and `--stats-json` counts each way.
 
 **A GPU decoder's start, bridged in software** (`pace-viewer`'s `pipeline`, the desktop viewer and
 the app's tabs on Linux, Windows and macOS). Decoders are opened and tried before connecting,

@@ -405,12 +405,15 @@ impl Screen {
             }
         }
         self.ask_main(&ctx);
+        self.kept_statistics(ui, area);
         // The picture's state, while the bar that carries its mark is
         // away: a chip at the corner, never a notice over the picture.
+        // Its label shows there as it begins, the bar open or not; in full
+        // screen that is all of it, so nothing stays over a game.
         self.chip_rect = None;
-        if self.bar_rect.is_none()
-            && let Some((state, cue)) = self.state_shown()
-            && let Some((rect, clicked)) = state_chip(ui, area, state, cue)
+        if let Some((state, cue)) = self.state_shown()
+            && (cue || self.bar_rect.is_none() && !self.full_screen)
+            && let Some((rect, clicked)) = state_chip(ui, area, state, cue, self.bar_rect)
         {
             self.chip_rect = Some(rect);
             // A click on it opens the bar, where its mark stays.
@@ -680,6 +683,29 @@ impl Screen {
         }
     }
 
+    /// Once the pointer is done with the bar (a button pressed, a menu
+    /// closed), the keyboard is the picture's again, as it was: a press on
+    /// a button takes the focus, and what was typed next went nowhere until
+    /// the picture was clicked. A bar opened from the keyboard keeps it,
+    /// and so does a question the press led to.
+    fn give_keys_back(&mut self, ctx: &egui::Context) {
+        let menu = egui::Popup::is_any_open(ctx);
+        let pressed = ctx.input(|i| {
+            i.pointer.any_pressed()
+                && i.pointer
+                    .interact_pos()
+                    .is_some_and(|at| self.bar_rect.is_some_and(|bar| bar.contains(at)))
+        });
+        self.bar_used |= pressed || (menu && self.bar_open);
+        let down = ctx.input(|i| i.pointer.any_down() || i.pointer.any_released());
+        if self.bar_keys {
+            self.bar_used = false;
+        } else if self.bar_used && !menu && !down && self.asking_main.is_none() {
+            self.bar_used = false;
+            ctx.memory_mut(|m| m.request_focus(self.widget()));
+        }
+    }
+
     /// The bar that floats over a screen shown alone, as the viewer's
     /// Session Bar does: how the link is doing, then what can be done with
     /// it, Disconnect last and apart. The tab already says the name and
@@ -703,6 +729,7 @@ impl Screen {
         {
             self.toggle_bar_keys();
         }
+        self.give_keys_back(&ctx);
         let open = self.bar_wanted(&ctx, area);
         // It arrives from the picture's top edge, traveling its last 4
         // points down, and leaves with a fade (brand/README.md, "Motion").
@@ -753,12 +780,12 @@ impl Screen {
                     .x
             }
         };
-        // The picture's state beside the Meter, while it lasts.
-        let state = self.state_shown().map(|(state, cue)| (state.clone(), cue));
-        let state_w = state.as_ref().map_or(0.0, |(state, cue)| {
-            state_mark_width(ui, state, *cue) + space::S1
-        });
-        let lead_w = lead_w + state_w;
+        // The picture's state beside the Meter, while it lasts. Its place
+        // is kept while there is none: the bar is centered, so a mark that
+        // came or went would move every button under a pointer on its way
+        // to one, just as the connection turns bad.
+        let state = self.state_shown().map(|(state, _)| state.clone());
+        let lead_w = lead_w + space::S1 + size::ICON;
         let step = size::ICON_BUTTON + space::S1;
         // Guests watching this computer, for its owner to see at once.
         let chip = pace_client::guest_chip(self.here.clone());
@@ -774,9 +801,9 @@ impl Screen {
         // The game controllers connected here, while there are some.
         let pads = crate::pads::connected();
         let has_stats = self.live() && self.stats.is_some();
-        // Full Screen, Pop Out, Capture Keys, Mute and More, less what
-        // this session has none of.
-        let buttons = 5 + usize::from(choosable) + usize::from(pads > 0) + usize::from(has_stats)
+        // Full Screen, Pop Out, Capture Keys, Mute, Picture and More, less
+        // what this session has none of.
+        let buttons = 6 + usize::from(choosable) + usize::from(pads > 0) + usize::from(has_stats)
             - 2 * usize::from(guest)
             - usize::from(!self.types())
             - usize::from(self.second_screen);
@@ -837,9 +864,15 @@ impl Screen {
                     widgets::text(ui, *word, Type::Status, p.muted);
                 }
             }
-            if let Some((state, cue)) = &state {
-                ui.add_space(space::S1);
-                state_mark(ui, state, *cue, Sense::hover());
+            ui.add_space(space::S1);
+            match &state {
+                Some(state) => {
+                    state_mark(ui, state, false, Sense::hover());
+                }
+                // The same room, to the spacing after it.
+                None => {
+                    ui.allocate_exact_size(Vec2::splat(size::ICON), Sense::hover());
+                }
             }
             if !chip.is_empty() {
                 ui.add_space(space::S1);
@@ -907,6 +940,12 @@ impl Screen {
                 widgets::menu(&button)
                     .show(|ui| widgets::menu_fits(ui, anchor, |ui| self.monitors_menu(ui)));
             }
+            // What the picture favors, one press from the bar, as the
+            // phones have it.
+            let button = IconButton::new(Icon::Settings, &w.picture).show(ui);
+            let anchor = button.rect;
+            widgets::menu(&button)
+                .show(|ui| widgets::menu_fits(ui, anchor, |ui| self.picture_menu(ui, area)));
             // The game controllers connected here, as the window's bar
             // and the phones show them: only while there are some.
             if pads > 0 {
@@ -926,15 +965,12 @@ impl Screen {
                     });
             }
             let more = IconButton::new(Icon::More, &w.more).show(ui);
-            // Each row that acts closes the menu itself; the Picture row
-            // opens its presets in place, so a click inside keeps it.
-            widgets::menu(&more)
-                .close_behavior(egui::PopupCloseBehavior::CloseOnClickOutside)
-                .show(|ui| {
-                    if widgets::menu_fits(ui, more.rect, |ui| self.more_menu(ui)) {
-                        act = Some(Act::Guests);
-                    }
-                });
+            widgets::menu(&more).show(|ui| {
+                if widgets::menu_fits(ui, more.rect, |ui| self.more_menu(ui)) {
+                    act = Some(Act::Guests);
+                    self.bar_used = false;
+                }
+            });
             if self.bar_focus_due {
                 self.bar_focus_due = false;
                 match first {
@@ -1198,7 +1234,7 @@ impl Screen {
                     },
                 ),
                 _ => widgets::menu_hint(ui, &menu.one_screen_sized_hint),
-            }
+            };
         }
     }
 
@@ -1293,47 +1329,6 @@ impl Screen {
         // On a touchscreen: the trackpad, the touch controller and its
         // layout.
         self.touch_rows(ui);
-        // What this computer's picture is asked to favor, remembered for it.
-        if let Some(session) = self.session.clone() {
-            widgets::menu_divider(ui);
-            let now = session.picture_preset();
-            let presets = pace_client::picture_presets();
-            let shown = presets
-                .iter()
-                .find(|i| i.preset == now)
-                .map_or("", |i| &i.name);
-            // Its name, and the choice at the right as a value: a row
-            // that opens the choices, not a sentence.
-            let row = MenuRow::new(&w.picture).choice(shown);
-            if widgets::menu_row(ui, row).clicked() {
-                self.picture_open = !self.picture_open;
-            }
-            if self.picture_open {
-                // What each gives and gives up, under its name, before it
-                // is chosen.
-                for info in &presets {
-                    let row = MenuRow::new(&info.name).check(info.preset == now);
-                    if widgets::menu_row(ui, row).clicked() {
-                        session.set_picture_preset(info.preset);
-                        self.say(vec![format!("{}: {}", info.name, info.says)]);
-                        self.picture_open = false;
-                        ui.close();
-                    }
-                    widgets::menu_hint(ui, &info.says);
-                }
-            }
-            // A picture smaller than the tab: as large as the tab allows,
-            // or one of its pixels on one of this screen's, remembered for
-            // this computer.
-            widgets::menu_divider(ui);
-            for size in [monitors::PictureSize::Fit, monitors::PictureSize::Actual] {
-                let on = (size == monitors::PictureSize::Fit) == self.filled;
-                if widgets::menu_row(ui, MenuRow::new(size.label()).check(on)).clicked() {
-                    self.choose_size(size);
-                    ui.close();
-                }
-            }
-        }
         // Here Now: the other devices that have this computer open, and
         // a way to end their sessions (one left open in another room).
         if self.live() && !self.here.is_empty() {
@@ -1365,127 +1360,109 @@ impl Screen {
         guests
     }
 
-    /// Statistics popover on the Session Bar: live connection diagnostics
-    /// separated from the More actions menu, with right-aligned monospace
-    /// numbers and plain-English decoder labels.
-    fn statistics_menu(&self, ui: &mut Ui) {
-        let p = theme::palette(ui.ctx());
-        let Some(stats) = self.stats.as_ref().filter(|_| self.live()) else {
+    /// What this computer's picture favors, remembered for it: the core's
+    /// presets, each with what it is for and what it gives and gives up;
+    /// then how a picture smaller than `area` is drawn. One larger is
+    /// fitted into it either way, so there is nothing to choose.
+    fn picture_menu(&mut self, ui: &mut Ui, area: Rect) {
+        let Some(session) = self.session.clone() else {
             return;
         };
-        let said = self
-            .session
-            .as_ref()
-            .map(|s| s.host_said())
-            .unwrap_or_default();
-        let ms = |v: f64| {
-            if v < 10.0 {
-                format!("{v:.1} ms")
-            } else {
-                format!("{v:.0} ms")
+        let now = session.picture_preset();
+        for info in &session.picture_presets() {
+            let row = MenuRow::new(&info.name).check(info.preset == now);
+            if widgets::menu_described(ui, row, &info.says) {
+                self.choose_preset(info.preset);
+                ui.close();
             }
-        };
-        let stream = self.control.started().map_or_else(String::new, |s| {
-            format!("{} {}", s.codec.label(), s.chroma.label())
-        });
-        let decoder = self.control.started().map_or_else(String::new, |s| {
-            if s.backend == pace_viewer::decode::Backend::Software {
-                "Software".to_owned()
-            } else {
-                "Hardware".to_owned()
+        }
+        let room = area.size() * ui.ctx().pixels_per_point();
+        if self.full[0] as f32 >= room.x || self.full[1] as f32 >= room.y {
+            return;
+        }
+        widgets::menu_divider(ui);
+        for size in [monitors::PictureSize::Fit, monitors::PictureSize::Actual] {
+            let on = (size == monitors::PictureSize::Fit) == self.filled;
+            if widgets::menu_row(ui, MenuRow::new(size.label()).check(on)).clicked() {
+                self.choose_size(size);
+                ui.close();
             }
-        });
-        let mut facts: Vec<(&str, String, bool)> = vec![(
-            "Connection",
-            meter::word(self.level(stats)).to_owned(),
-            false,
-        )];
-        if !stats.path_label.is_empty() {
-            facts.push(("Path", stats.path_label.clone(), false));
         }
-        facts.extend([
-            // The delay the bar says, from the same frames.
-            (
-                "Delay",
-                self.meter()
-                    .map_or_else(|| ms(stats.delay_ms), |(_, d)| ms(d.as_secs_f64() * 1000.0)),
-                true,
-            ),
-            ("Round Trip", ms(stats.rtt_ms), true),
-            (
-                "Frame Rate",
-                if stats.fps < 0.5 {
-                    "Screen Idle".to_owned()
-                } else {
-                    format!("{:.0} fps", stats.fps)
-                },
-                stats.fps >= 0.5,
-            ),
-            ("Bitrate", meter::bitrate(said.sent_kbps), true),
-            ("Codec", stream, false),
-            (
-                "Picture",
-                format!("{} × {}", self.picture[0], self.picture[1]),
-                true,
-            ),
-        ]);
-        if !self.encoder.is_empty() {
-            facts.push(("Encoder", self.encoder.clone(), false));
+    }
+
+    /// Statistics, under its button: the core's facts, one to a line, why
+    /// the picture is less than it could be while it is, and Keep in View.
+    fn statistics_menu(&mut self, ui: &mut Ui) {
+        let p = theme::palette(ui.ctx());
+        if !self.live() {
+            return;
         }
-        if !decoder.is_empty() {
-            facts.push(("Decoder", decoder, false));
-        }
-        ui.set_min_width(248.0);
+        // Its longest fact on one line: "1920 × 1080 of 3840 × 2160".
+        ui.set_min_width(300.0);
         ui.add_space(space::S1);
         ui.spacing_mut().item_spacing.y = space::S1;
-        for (fact, value, numeric) in facts {
+        // A fact is read, not pressed: a line of text tall.
+        let press = std::mem::replace(&mut ui.spacing_mut().interact_size.y, 0.0);
+        for fact in &self.statistics.facts {
             ui.horizontal(|ui| {
                 ui.add_space(space::S3);
-                widgets::text(ui, fact, Type::Small, p.muted);
+                widgets::text(ui, &fact.name, Type::Small, p.muted);
                 ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                     ui.add_space(space::S3);
-                    widgets::text(
-                        ui,
-                        value,
-                        if numeric { Type::Code } else { Type::Small },
-                        p.text,
-                    );
+                    let set = if fact.number { Type::Code } else { Type::Small };
+                    widgets::text(ui, &fact.value, set, p.text);
                 });
             });
         }
-        // What the picture was reduced for, and the device whose slower
-        // link holds it there for both.
-        let reduced = pace_client::keeping_up::reduced_words(said.rate, said.held_by.as_deref());
-        for words in reduced.into_iter().flat_map(|r| [r.line, r.held]) {
-            if words.is_empty() {
-                continue;
-            }
-            ui.add_space(space::S1);
-            ui.horizontal(|ui| {
-                ui.add_space(space::S3);
-                widgets::text(ui, words, Type::Small, p.muted);
-                ui.add_space(space::S3);
-            });
+        let state = self.picture_state.iter();
+        let state = state.flat_map(|s| [(&s.title, p.text), (&s.detail, p.muted)]);
+        let notes = self.statistics.notes.iter().map(|note| (note, p.muted));
+        for (words, ink) in state.chain(notes) {
+            egui::Frame::NONE
+                .inner_margin(egui::Margin::symmetric(space::S3 as i8, 0))
+                .show(ui, |ui| {
+                    ui.set_max_width(ui.available_width().max(300.0));
+                    widgets::text(ui, words, Type::Small, ink);
+                });
         }
-        // The picture is not in the codec Settings asks for, and why.
-        if let Some(note) = &said.codec_note {
-            ui.add_space(space::S1);
-            ui.horizontal(|ui| {
-                ui.add_space(space::S3);
-                widgets::text(ui, note, Type::Small, p.muted);
-                ui.add_space(space::S3);
-            });
+        ui.spacing_mut().interact_size.y = press;
+        let Some(session) = self.session.clone() else {
+            return;
+        };
+        widgets::menu_divider(ui);
+        let kept = session.statistics_kept();
+        let row = MenuRow::new(&pace_client::bar_words().keep_statistics).check(kept);
+        if widgets::menu_row(ui, row).clicked() {
+            session.set_statistics_kept(!kept);
         }
         // How it goes, for an assistant or a bug report.
-        if let Some(session) = &self.session {
-            ui.add_space(space::S1);
-            ui.horizontal(|ui| {
-                ui.add_space(space::S3);
-                let id = Id::unique(("statistics-for-ai", self.id));
-                widgets::copy_for_ai(ui, id, || session.for_ai());
-            });
-        }
+        ui.horizontal(|ui| {
+            ui.add_space(space::S3);
+            let id = Id::unique(("statistics-for-ai", self.id));
+            widgets::copy_for_ai(ui, id, || session.for_ai());
+        });
         ui.add_space(space::S1);
+    }
+
+    /// Statistics' one line at the top left of `area`, while Keep in View
+    /// is on: in a game, how it goes without a hand off the controls. It
+    /// takes no pointer, and it changes once a second, so it draws no
+    /// frame of its own.
+    fn kept_statistics(&self, ui: &Ui, area: Rect) {
+        let kept = self.session.as_ref().is_some_and(|s| s.statistics_kept());
+        if !kept || !self.live() || self.statistics.brief.is_empty() {
+            return;
+        }
+        let p = theme::palette(ui.ctx());
+        let g = widgets::galley(ui, &self.statistics.brief, Type::Code, p.text);
+        let rect = Rect::from_min_size(
+            area.min + Vec2::splat(space::S2),
+            vec2(g.size().x + space::S2 * 2.0, size::CONTROL_INLINE),
+        );
+        ui.painter()
+            .rect_filled(rect, corner(radius::KEY), p.surface.gamma_multiply(0.85));
+        let at = pos2(rect.left() + space::S2, rect.center().y - g.size().y / 2.0);
+        ui.painter().galley(at, g, p.text);
     }
 }
 
@@ -1775,6 +1752,7 @@ fn state_mark(
 
 /// The picture state's chip at the top right of `area`, 8 from its edges,
 /// on the bar's surface: where the bar's mark is while the bar is away.
+/// Not where it would lie over the open `bar`, in a narrow window.
 /// Over the picture, it takes the pointer (for its words) and a click,
 /// which opens the bar: whether it was clicked.
 fn state_chip(
@@ -1782,6 +1760,7 @@ fn state_chip(
     area: Rect,
     state: &pace_client::PictureState,
     cue: bool,
+    bar: Option<Rect>,
 ) -> Option<(Rect, bool)> {
     let p = theme::palette(ui.ctx());
     let pad = space::S2;
@@ -1791,7 +1770,7 @@ fn state_chip(
         pos2(area.right() - space::S2 - w, area.top() + space::S2),
         vec2(w, h),
     );
-    if !area.contains_rect(rect) {
+    if !area.contains_rect(rect) || bar.is_some_and(|bar| bar.intersects(rect)) {
         return None;
     }
     ui.painter().add(

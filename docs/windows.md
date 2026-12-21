@@ -233,8 +233,8 @@ pace open <name> --duration 30 --stats-json copy.json --present copy 2> copy.log
 ```
 
 A good result: `gpu.log` ends with `pictures are drawn straight from the GPU
-that decodes them`, the Session Bar's Statistics says **Drawn: From the
-GPU**, `frames_from_gpu` is nearly all of `frames_presented`, and
+that decodes them`, the Session Bar's Statistics says **Decoder: Hardware** (not
+Through Memory), `frames_from_gpu` is nearly all of `frames_presented`, and
 `decode_ms` and `present_ms` are lower than in `copy.json`. Open an issue
 with the four files, your GPU and its driver version.
 

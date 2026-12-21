@@ -21,7 +21,6 @@ use pace_viewer::{
     cursor::sized_cursor,
     decode::{ColorInfo, PresentDevice, VulkanDevice, VulkanPresenter},
     events::Event as Said,
-    meter::bitrate,
     motion::{self, Kind, Tween},
     pipeline::Started,
 };
@@ -622,6 +621,10 @@ struct View<'a> {
     /// (`Outcome::again`).
     again: Option<bool>,
     host_rate: HostRate,
+    /// How the session goes, read once a second, for the Meter and
+    /// Statistics; and the presets as each reads on this device.
+    measured: Measured,
+    presets: Vec<pace_client::PresetInfo>,
     /// The picture's state while it is less than it could be
     /// (`Session::picture_state`), until when its label shows as it
     /// begins, where its chip was last drawn, and whether the pointer is
@@ -817,7 +820,9 @@ impl View<'_> {
         if look.moving || look.settling.is_some() {
             by(self.motion_drawn + Duration::from_millis(8));
         }
-        if look.overlay {
+        // Not for what is over it and needs no clock: its last drawing is
+        // long past on a still screen, and the loop would never sleep.
+        if look.clocked {
             by(self.overlay_drawn + look.every);
         }
         if let Some(n) = &self.notice {

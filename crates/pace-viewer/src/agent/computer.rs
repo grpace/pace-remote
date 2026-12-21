@@ -301,6 +301,7 @@ impl Computer {
                 take_over: false,
                 wake: o.wake,
                 second_screen: false,
+                picture: None,
                 asked_codec: codec_asked.map(Into::into),
             },
             Native {

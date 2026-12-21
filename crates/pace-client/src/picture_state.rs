@@ -54,6 +54,30 @@ pub enum PictureCause {
     Behind,
 }
 
+/// Bits a pixel under which a moving picture starts to look soft, in
+/// HEVC: 1080p at 60 frames a second on 10 Mb/s, at 120 on 20.
+const SOFT_BITS: f64 = 0.08;
+
+/// Whether what the host says of its rate is anything a person could see.
+/// It says "reduced" of every bitrate held a tenth under its ceiling, which
+/// is right for its pacer and wrong for a person: Games on Wi-Fi that
+/// carries 50 of its 80 Mb/s looks the same as on a cable, and a mark that
+/// says "Lower Quality" all evening is noise that hides the evening it is
+/// true. So a connection's limit shows once it costs frames or size, or
+/// leaves under half the bits `asked` and few for the pixels it draws. A
+/// limit of a decoder's or an encoder's always costs frames or size.
+pub(crate) fn shows(rate: &RateState, agreed_fps: u32, asked_kbps: u32, size: (u32, u32)) -> bool {
+    if !rate.reduced {
+        return false;
+    }
+    if rate.decoder || rate.encoder || rate.scale_percent < 100 || rate.fps < agreed_fps {
+        return true;
+    }
+    let pixels = f64::from(size.0) * f64::from(size.1) * f64::from(rate.fps.max(1));
+    let bits = f64::from(rate.target_kbps) * 1000.0;
+    rate.target_kbps < asked_kbps / 2 && bits < SOFT_BITS * pixels
+}
+
 /// The picture's state, while it is less than it could be.
 #[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
 pub struct PictureState {

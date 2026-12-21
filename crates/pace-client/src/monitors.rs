@@ -165,6 +165,17 @@ pub struct Asked {
     /// The picture preset chosen for this computer.
     #[serde(default)]
     pub preset: crate::preset::PicturePreset,
+    /// It was chosen, `Balanced` included: until one is, the device's own
+    /// default holds (`ConnectOptions::picture`).
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub preset_chosen: bool,
+    /// Games was offered as play began here (`Session::take_games_offer`):
+    /// it is offered once for each computer.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub games_offered: bool,
+    /// Statistics' line stays over the picture (Keep in View).
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub statistics: bool,
     /// How a screen made for this device joins the computer's desktop.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub join: Option<Join>,
@@ -867,6 +878,25 @@ pub fn fills_well(own: [u32; 2], display: [u32; 2]) -> bool {
     (0.98..=1.02).contains(&shape) && (0.8..=1.25).contains(&scale)
 }
 
+/// The size in pixels of what the computer shows now, before it is made
+/// smaller to send: a monitor's, or all of them as one picture. `None` for
+/// a screen added at this device's size.
+pub(crate) fn shown_size(list: &Monitors) -> Option<(u32, u32)> {
+    match &list.shown {
+        Shown::All => {
+            let d = list.desktop();
+            Some((d.width, d.height))
+        }
+        Shown::Monitor(id) => list
+            .monitors
+            .iter()
+            .find(|m| &m.id == id)
+            .map(|m| (m.width, m.height)),
+        Shown::Fitted => None,
+    }
+    .filter(|&(w, h)| w > 0 && h > 0)
+}
+
 /// The offer for a computer whose picture is `list.shown`, going full
 /// screen on a display of `display` pixels, if there is one to make: the
 /// computer can add a screen, the picture is not one already, and the
@@ -875,19 +905,8 @@ pub fn fit_offer(host: &str, list: &Monitors, display: [u32; 2]) -> Option<FitOf
     if list.shown == Shown::Fitted || !list.can_fit() || display.contains(&0) {
         return None;
     }
-    let own = match &list.shown {
-        Shown::All => {
-            let d = list.desktop();
-            [d.width, d.height]
-        }
-        Shown::Monitor(id) => list
-            .monitors
-            .iter()
-            .find(|m| &m.id == id)
-            .map(|m| [m.width, m.height])?,
-        Shown::Fitted => return None,
-    };
-    if own.contains(&0) || fills_well(own, display) {
+    let own = <[u32; 2]>::from(shown_size(list)?);
+    if fills_well(own, display) {
         return None;
     }
     Some(FitOffer {

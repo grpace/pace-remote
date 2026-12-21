@@ -62,13 +62,6 @@ Most noticeable first. Each names the platforms it is for.
   release builds: the Android release key's fingerprint and the release
   App ID.
 
-- **A black picture after the Android app is shown again** (Android). Seen
-  on the emulator against the Linux system service, on the computer's own
-  monitors and on a second screen alike: leave a session for the computer
-  list and come back, and the picture stays black (the pointer still
-  drawn) until something on the computer's screen changes. The log says
-  `BLASTBufferQueue ... rejecting buffer` with the old surface's size; the
-  decoder or the surface's size is not set again on the way back.
 - **The pointer's shape over a second screen made through the Linux system
   service** (Linux hosts). The service reads the pointer's image from the
   graphics card, and a made screen has none there, so the device keeps
@@ -121,10 +114,6 @@ Most noticeable first. Each names the platforms it is for.
   device turns Use My Microphone off, the microphone goes, and a program
   recording from it stops hearing it even after the device turns it on
   again. It could stay, silent, while a program records from it.
-- **The phones' "1x real time" hint** (iPhone and iPad). The decoder asks
-  VideoToolbox for it, which lets it use a low-power mode; on the Mac the
-  hint cost 1.2 ms of decode at the mean and 3.5 ms at p99. Measure it on
-  a real iPhone and iPad, and drop it there too if it costs.
 - **Finding a computer before connecting** (every platform) took 1.2 s on
   a stand-in machine with no Tailscale to ask, and is most of a tab's
   start there. Measure it on a real tailnet.
@@ -238,9 +227,6 @@ from what a person would notice most to what only a measurement shows.
   its rate control modes or adaptive quantization tightened it.
   The same spread was not measured for AMF, Media Foundation,
   VideoToolbox or VA-API.
-- Frame pacing on the iPhone and iPad: a picture goes to the display
-  layer to show at once, and a ProMotion screen is held at the session's
-  rate; presenting on the display's own beat is not built.
 - Frame pacing: a waitable swap chain on Windows, presentation timing on
   Linux; 120 Hz and variable refresh; each kept only if it measures
   better for delay and evenness. A display link on a Mac measured worse
@@ -308,6 +294,15 @@ from what a person would notice most to what only a measurement shows.
   sessions open on one device two share a thread, and then it would
   show in the other's picture. Move the lookup and the exchange's
   writes to a blocking thread if that ever matters.
+- The second encode, for the devices on slower links, when the first changes
+  size on a capture that draws at the size sent (the Linux system service's,
+  a Mac's): it reads the same picture, so it closes and opens again beside
+  the new first, and those devices get nothing until it has. Open both ahead
+  and change them at the same frame.
+- A Mac's capture at a new size: the capture thread waits for
+  ScreenCaptureKit's first frame at it (`pace_sck_set_size`), up to three
+  seconds on a still screen, where every other part of the change is made
+  beside. Measure it, and go on with the old size until that frame comes.
 - A host's callers past its threads (half the processors, four at most)
   share them, and are placed by how many connections a thread has, not
   by how much each sends. Measure a host with eight viewers at 1080p and
@@ -504,12 +499,6 @@ for a page that holds still, and `--scene typing` for one typed into.
   extension, which quinn has) would take 20 ms off the same wait for
   less work, and nothing off its round trip; it was left out because a
   browser guest's QUIC answers that extension by its own draft.
-- **The Wi-Fi video class for the stream's packets (DSCP).** Marking the
-  socket does nothing today: quinn-udp sets the whole TOS byte of every
-  packet it sends to the ECN bits alone, Windows ignores the socket
-  option without a QoS policy, and a tailnet's outer packets carry no
-  mark either way. It would need quinn-udp to keep a DSCP beside its ECN
-  bits, and would reach only a computer opened on its local network.
 - The Games preset's answer to a loss
   ([performance.md](performance.md#findings), finding 20) beside
   Sunshine and Moonlight: `scripts/versus.sh` cannot choose a preset yet

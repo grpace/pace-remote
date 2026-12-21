@@ -646,6 +646,9 @@ final class StreamView: UIView, UIPointerInteractionDelegate, UIGestureRecognize
         if window != nil { refresh.hold(fps: fps) }
     }
 
+    /// How often the screen refreshes now, while the picture is in a window.
+    var screenRunsAt: Double? { window == nil ? nil : refresh.runsAt }
+
     override func didMoveToWindow() {
         super.didMoveToWindow()
         if window != nil {
@@ -1382,6 +1385,8 @@ final class RefreshRate {
     var onFrame: ((CFTimeInterval, CFTimeInterval) -> Void)?
     /// The stream's rate, as `hold` was last asked.
     private var fps = 60
+    /// How often the screen refreshes, as the last frame's times say.
+    private(set) var runsAt: Double?
     /// Until when the screen runs at its fastest for a steering finger, 0
     /// while none steers.
     private var steeringUntil: CFTimeInterval = 0
@@ -1405,6 +1410,8 @@ final class RefreshRate {
                     owner.steeringUntil = 0
                     owner.ask()
                 }
+                let period = link.targetTimestamp - link.timestamp
+                owner.runsAt = period > 0 ? 1 / period : nil
                 owner.onFrame?(link.timestamp, link.targetTimestamp)
             }
         }
@@ -1444,7 +1451,10 @@ final class RefreshRate {
     private func ask() {
         let top = Float(UIScreen.main.maximumFramesPerSecond)
         let range =
-            steeringUntil > 0
+            // At the screen's fastest it takes no less: given 60 to choose
+            // from, a screen that has been still goes there, and every other
+            // picture is lost until it comes back up.
+            steeringUntil > 0 || rate(fps) == top
             ? CAFrameRateRange(minimum: top, maximum: top, preferred: top)
             : CAFrameRateRange(minimum: min(rate(fps), 60), maximum: rate(fps), preferred: rate(fps))
         link?.preferredFrameRateRange = range
@@ -1453,6 +1463,7 @@ final class RefreshRate {
     func release() {
         link?.invalidate()
         link = nil
+        runsAt = nil
         steeringUntil = 0
     }
 

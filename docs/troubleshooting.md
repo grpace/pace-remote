@@ -17,6 +17,8 @@ advice.
 | Reached | Says each way the computer listens now. A warning means it is open to the internet: `pace share set open-to-internet off` when you do not need that |
 | Guests on IPv6 | Whether an invite for someone elsewhere can use IPv6 here as well as IPv4 |
 | Firewall, Windows Firewall, macOS Firewall | This computer's own firewall keeps callers out. On Linux, firewalld or ufw doesn't let in the guest port (or, with Local Network or Open to the Internet on, the screen's port), and it names the command that does. On Windows, run `pace share firewall --add` in a command prompt run as administrator. On a Mac, set `pace-host` to Allow incoming connections in System Settings, Network, Firewall, Options |
+| Wi-Fi Power Saving | On Linux, the Wi-Fi radio sleeps between packets, so input and pictures can wait tens of milliseconds for it. It names the command that turns that off; Pace Remote never changes it. Not shown on a cable |
+| Network Priority | Windows can't mark the stream's packets as video, so Wi-Fi carries them as any others. On Windows Server, add the qWave feature |
 | Tailscale Key Expiry | The computer drops off the tailnet when its key expires. Turn off key expiry for it in Tailscale's admin console |
 | Tailscale Updates | Run `sudo tailscale set --auto-update` |
 | Tailscale Tags | A tagged computer has no owner, so your tailnet's access rules decide who reaches it. Make sure they let only your own devices in |

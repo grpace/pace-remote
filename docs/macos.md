@@ -308,6 +308,10 @@ logs stay in `/Library/Logs/Pace Remote/`.
   decode ([performance](performance.md#findings)).
 - **Input:** a PC keyboard's Ctrl stays Control, and its Windows key is
   Command. The Mac's own mouse and keyboard keep working during a session.
+- **Ahead of other work:** while a session runs, App Nap leaves the host and
+  the viewer alone, and their frame threads are in macOS's class for what a
+  person is interacting with. Neither keeps the Mac awake. The sockets name
+  their traffic as screen sharing, from which macOS chooses the Wi-Fi class.
 - **Clipboard:** text and images, with an image copied as TIFF sent as PNG.
 - **Sound:** ScreenCaptureKit's system audio, under the screen's permission.
   A viewer's microphone the other way is an audio plug-in an administrator

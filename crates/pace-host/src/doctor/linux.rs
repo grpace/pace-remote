@@ -41,6 +41,36 @@ pub(super) fn playstation_pads(data_dir: &Path) -> Check {
     }
 }
 
+/// Whether Wi-Fi sleeps between packets; nothing on a computer that is on
+/// a cable. Said and never changed: on a laptop's battery it may be worth it.
+pub(super) fn wifi() -> Option<Check> {
+    let found = crate::linux::wifi::power_saving();
+    let (name, saving) = found.iter().find(|(_, saving)| *saving).or(found.first())?;
+    Some(Check {
+        name: "Wi-Fi Power Saving",
+        purpose: "Keeping the picture and input even: a radio that sleeps between packets hears \
+                  a click late",
+        ok: !saving,
+        required: false,
+        detail: if *saving {
+            format!(
+                "on for {name}: input and pictures can wait tens of milliseconds for the radio \
+                 to wake"
+            )
+        } else {
+            format!("off for {name}")
+        },
+        fix: saving.then(|| {
+            format!(
+                "Until the next restart: sudo iw dev {name} set power_save off. To keep it off \
+                 where NetworkManager runs Wi-Fi: nmcli connection modify NETWORK \
+                 802-11-wireless.powersave 2, with your network's name, then connect again. A \
+                 cable is better still."
+            )
+        }),
+    })
+}
+
 /// Screen capture and input through X11, or on Wayland through the
 /// desktop portal.
 pub(super) fn screen_and_input(screen: &Screen) -> Vec<Check> {

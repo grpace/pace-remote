@@ -51,7 +51,8 @@ pub(super) enum Command {
         /// settings file (`pace share`) for this run.
         #[arg(long)]
         fps: Option<u32>,
-        /// Highest video bitrate, in kilobits per second (20000).
+        /// Highest video bitrate, in kilobits per second. Without it, what
+        /// the picture's size and frame rate need.
         #[arg(long)]
         bitrate: Option<u32>,
         /// Lowest video bitrate the stream drops to on a slow network,

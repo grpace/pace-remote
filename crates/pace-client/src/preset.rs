@@ -5,9 +5,11 @@
 //! A preset sets the frame rate asked for, the ceiling on the bitrate, and
 //! what the host gives up first when the link cannot carry it: the frame
 //! rate (text stays sharp) or the size (motion stays smooth). A computer
-//! never sends more than its owner allows (`pace share set bitrate`); a
-//! ceiling above the default takes effect where the owner left it at its
-//! default.
+//! never sends more than its owner allows (`pace share set bitrate`). Where
+//! the owner set nothing, Balanced leaves the ceiling to the computer, which
+//! works it out from the picture's size and frame rate
+//! (`Motion::enough_kbps` in `pace-host`: 20 Mb/s for 1080p at 60, 40 for 4K
+//! at 60), and the others, Save Data aside, name one no lower than that.
 //!
 //! The size follows from the frame rate, on the host (`size_limit` in
 //! `pace-host`): above 60 frames a second the picture is held to a
@@ -56,6 +58,56 @@ impl PanelRate {
             self.lower_since = None;
         }
         self.asked
+    }
+}
+
+/// A screen that refreshes slower than pictures come, and what the
+/// session asked of the computer before that was known
+/// (`Session::screen_runs_at`).
+#[derive(Debug, Default)]
+pub(crate) struct HeldScreen {
+    /// How many times in a row it was seen slower.
+    slower: u32,
+    /// The device's frame rate, bitrate and screen rate
+    /// (`Shared::device_ask`) from before.
+    full: Option<(u32, u32, u32)>,
+}
+
+impl HeldScreen {
+    /// The screen runs at `hz` while `coming` pictures a second arrive:
+    /// what to ask of the computer instead of `ask`, once more have come
+    /// than it shows for a few seconds. Fewer say nothing: a screen may
+    /// rest while its picture is still.
+    pub(crate) fn runs_at(
+        &mut self,
+        hz: f64,
+        coming: f64,
+        ask: (u32, u32, u32),
+    ) -> Option<(u32, u32, u32)> {
+        /// Longer than a screen takes to change its rate.
+        const SEEN: u32 = 3;
+        if self.full.is_some() || hz <= 0.0 || coming < 1.25 * hz {
+            self.slower = 0;
+            return None;
+        }
+        self.slower += 1;
+        if self.slower < SEEN {
+            return None;
+        }
+        let shows = (hz.round() as u32).max(60);
+        // Every preset asks for 60 whatever the screen.
+        if ask.0.max(ask.2) <= shows {
+            return None;
+        }
+        self.slower = 0;
+        self.full = Some(ask);
+        Some((ask.0.min(shows), ask.1, shows))
+    }
+
+    /// What was asked before, when the screen was held.
+    pub(crate) fn let_go(&mut self) -> Option<(u32, u32, u32)> {
+        self.slower = 0;
+        self.full.take()
     }
 }
 
@@ -171,9 +223,9 @@ impl PicturePreset {
         let (max_fps, bitrate_kbps, gives_up, saves_data) = match self {
             Self::Balanced if device_fps > 60 => (device_fps, device_kbps, GivesUp::Size, false),
             Self::Balanced => (device_fps, device_kbps, GivesUp::FrameRate, false),
-            Self::Work => (60, 30_000, GivesUp::FrameRate, false),
+            Self::Work => (60, 40_000, GivesUp::FrameRate, false),
             Self::Games => (screen.max(60), 80_000, GivesUp::Size, false),
-            Self::SharpText => (60, 60_000, GivesUp::FrameRate, false),
+            Self::SharpText => (60, 80_000, GivesUp::FrameRate, false),
             Self::SmoothMotion => (screen.max(60), 50_000, GivesUp::Size, false),
             Self::SaveData => (30, 3_000, GivesUp::FrameRate, true),
         };

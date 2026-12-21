@@ -7,26 +7,30 @@
 //! never seen) and the next refresh shows nothing new: at 60 or 120 frames
 //! a second that reads as judder, though every frame came. [`Pacer`] holds
 //! an early picture back just long enough that each one lands on its own
-//! refresh, evenly, as it was captured.
+//! refresh, as far after the last as the host captured them apart.
 //!
-//! - **How long it holds** follows the jitter it measures: the pictures'
-//!   arrivals are matched to an even clock, and the hold is about twice
-//!   their mean distance from it, so a clean link (loopback, a cable) is
-//!   held about nothing and a Wi-Fi link half a frame to a frame and a
-//!   half, and never more than 25 ms. A picture never waits more than
-//!   [`MOST_HELD_FRAMES`] frames (34 ms at most): one that would wait
-//!   longer replaces the one before it instead, so a burst after a stall
-//!   costs frames, never latency.
+//! - **How long it holds** follows what the link does. Each picture's lag,
+//!   from its capture to its decoding here, is compared with the least of
+//!   the last [`LAGS`]: a picture is due when three in four of them would
+//!   have come, never more than half a frame after the quickest would. A
+//!   clean link holds nothing.
 //! - **Which refresh** comes from the display's own clock where the
 //!   platform says it ([`Pacer::vsync`]: a Mac's and an iPhone's display
 //!   link, Android's Choreographer, a desktop window's swap that waits for
-//!   the refresh): a picture is due at a refresh, the one after the last
-//!   picture's when it can be, so a stream at the display's rate keeps one
-//!   picture to each refresh.
-//! - **A late picture** is shown at once, and a picture that need not wait
-//!   is too: with the pacer on, a clean link presents exactly as without.
-//!   So is every picture while they come faster than the refresh the
-//!   platform paces to (a display link held at 30 while 40 come).
+//!   the refresh): as many refreshes after the last picture's as they were
+//!   captured apart, when it can be, so a stream at the display's rate
+//!   keeps one picture to each refresh.
+//! - **A delay is given back.** One late picture moves those after it a
+//!   refresh on, and at the display's own rate nothing would ever bring
+//!   them back: once most pictures would have made the refresh before
+//!   theirs, one is dropped and the rest are a refresh sooner.
+//! - **After a stall the newest picture shows at once.** A radio silent for
+//!   100 ms hands over all it held together. Those pictures are late by
+//!   their capture times, so each is due at once, the last to be decoded is
+//!   the one seen, and none of them counts toward the hold.
+//! - So is every picture while they come faster than the refresh the
+//!   platform paces to (a display link held at 60 while 120 come), and the
+//!   first after a still screen.
 //!
 //! It is on for the presets that favor motion (Games, Smooth Motion, and
 //! Balanced above 60 frames a second: those that give up the picture's
@@ -38,39 +42,35 @@
 //!
 //! Times are nanoseconds on whatever monotonic clock the caller uses
 //! (`System.nanoTime()`, `CACurrentMediaTime()`, an `Instant`'s offset),
-//! the same in every call.
+//! the same in every call. Capture times are the host's own, in
+//! microseconds: only how they differ from one another counts.
 
 use std::sync::{Arc, Mutex};
 
 use pace_network::lock::Locked;
 
-/// The most a picture waits, in frames: past this the one before it is
-/// dropped instead.
-pub const MOST_HELD_FRAMES: f64 = 2.0;
 /// The most the hold aims at, in frames, however bad the jitter.
-const MOST_HOLD_FRAMES: f64 = 1.5;
-/// Nor, at a low frame rate, more than this long: a 30 frames a second
-/// stream on a bad link would otherwise wait 50 ms.
-const MOST_HOLD_NS: f64 = 25_000_000.0;
-/// Nor does a picture wait longer than this.
-const MOST_HELD_NS: f64 = 34_000_000.0;
-/// How far each arrival moves the even clock toward it: slow enough that
-/// jitter does not move it, fast enough to follow the host's own clock.
-const CLOCK_FOLLOWS: f64 = 1.0 / 16.0;
-/// How fast the jitter's measure follows a change in the link: about half
-/// a second at 60 frames a second.
-const JITTER_FOLLOWS: f64 = 1.0 / 32.0;
-/// The hold is this many times the mean distance from the even clock:
-/// about the 95th percentile of normal jitter, and all of uniform jitter.
-const HOLD_PER_JITTER: f64 = 2.0;
-/// Jitter under this is the decoder's and the system's own, held for
-/// nothing.
-const JITTER_FLOOR_NS: f64 = 1_000_000.0;
-/// A wait between pictures longer than this many frames is a still
-/// screen, or a stall: the next picture starts the clock again.
+const MOST_HOLD_FRAMES: f64 = 0.5;
+/// The lags remembered: half a second at 120 frames a second, a second at
+/// 60. Long enough that one quick picture in a few frames is there, short
+/// enough to follow a link that changed.
+const LAGS: usize = 64;
+/// A picture this many frames later than the quickest was held up by a
+/// stall, not by jitter, up to `STALLED_NS`.
+const STALLED_FRAMES: f64 = 3.0;
+const STALLED_NS: f64 = 50_000_000.0;
+/// This many such pictures in a row are no stall: the way to the host is
+/// longer now, and the lags start over.
+const SLOWER_WAY: u32 = 32;
+/// Pictures captured more than this many frames apart: the screen was
+/// still, and the next one waits for nothing.
 const GAP_FRAMES: f64 = 3.0;
+/// How many more pictures could have made the refresh before theirs than
+/// could not, by `EARLY_BY` of a refresh, before one is dropped for it.
+const GIVE_BACK_AFTER: u32 = 8;
+const EARLY_BY: f64 = 0.1;
 
-/// How many of the latest times between pictures the interval is the
+/// How many of the latest times between captures the interval is the
 /// median of.
 const GAPS: usize = 31;
 
@@ -103,26 +103,62 @@ impl Refresh {
     }
 }
 
+/// The last `N` of something measured per picture.
+#[derive(Debug, Clone)]
+struct Last<const N: usize> {
+    kept: [f64; N],
+    count: usize,
+    next: usize,
+}
+
+impl<const N: usize> Default for Last<N> {
+    fn default() -> Self {
+        Self {
+            kept: [0.0; N],
+            count: 0,
+            next: 0,
+        }
+    }
+}
+
+impl<const N: usize> Last<N> {
+    fn push(&mut self, value: f64) {
+        self.kept[self.next] = value;
+        self.next = (self.next + 1) % N;
+        self.count = (self.count + 1).min(N);
+    }
+
+    /// The value `quarters` of the way from the least to the most; `None`
+    /// before the first.
+    fn at(&self, quarters: usize) -> Option<f64> {
+        let mut sorted = self.kept;
+        let kept = &mut sorted[..self.count];
+        let i = self.count.checked_sub(1)? * quarters / 4;
+        Some(*kept.select_nth_unstable_by(i, f64::total_cmp).1)
+    }
+}
+
 /// When each picture is shown. One per stream, used from one thread at a
 /// time (`PresentPacer` is the shared one).
 #[derive(Debug, Default)]
 pub struct Pacer {
     on: bool,
     refresh: Option<Refresh>,
-    /// The time between pictures: the median of the last few, so a
-    /// picture the host skipped or two that came together do not move it;
-    /// 0 before two came.
-    interval: f64,
-    gaps: [f64; GAPS],
-    gaps_kept: usize,
-    next_gap: usize,
-    last_arrival: Option<i64>,
-    /// When the last picture would have arrived on an even clock.
-    even: f64,
-    /// The mean distance of arrivals from that clock.
-    jitter: f64,
+    /// The times between captures.
+    gaps: Last<GAPS>,
+    /// Each picture's time from its capture to its decoding, less `lag_of`.
+    lags: Last<LAGS>,
+    /// The first picture's: the two clocks have nothing to do with each
+    /// other, and what is left once it is taken off is small.
+    lag_of: Option<i64>,
+    /// Pictures held up by a stall, in a row.
+    stalled: u32,
+    last_capture: Option<i64>,
     /// When the last picture was due.
     last_due: Option<f64>,
+    /// How many more pictures lately could have made the refresh before
+    /// theirs than could not.
+    early: u32,
 }
 
 impl Pacer {
@@ -182,129 +218,100 @@ impl Pacer {
         self.refresh = None;
     }
 
-    /// What the pacer holds a picture for now, in milliseconds: for a log.
-    pub fn hold_ms(&self) -> f64 {
-        if !self.on {
-            return 0.0;
-        }
-        self.hold() / 1e6
-    }
-
-    fn hold(&self) -> f64 {
-        let frame = self.frame();
-        let hold = (HOLD_PER_JITTER * self.jitter - JITTER_FLOOR_NS).max(0.0);
-        if frame > 0.0 {
-            hold.min(MOST_HOLD_FRAMES * frame).min(MOST_HOLD_NS)
-        } else {
-            0.0
-        }
-    }
-
-    /// One frame: the time between pictures, or the refresh's period
-    /// before that is known.
+    /// One frame: the median time between captures, so a picture the host
+    /// skipped does not move it, or the refresh's period before that is
+    /// known.
     fn frame(&self) -> f64 {
-        if self.interval > 0.0 {
-            self.interval
-        } else {
-            self.refresh.map_or(0.0, |r| r.period)
-        }
+        self.gaps
+            .at(2)
+            .or(self.refresh.map(|r| r.period))
+            .unwrap_or(0.0)
     }
 
-    /// A picture was decoded at `now`: when to show it. A time at or
-    /// before `now` means at once. With the display's refresh known, the
-    /// time is a refresh's.
-    pub fn arrived(&mut self, now: i64) -> i64 {
+    /// A picture captured at `capture_us` on the host's clock was decoded
+    /// at `now`: when to show it. A time at or before `now` means at once.
+    /// With the display's refresh known, the time is a refresh's.
+    pub fn arrived(&mut self, now: i64, capture_us: u64) -> i64 {
         if !self.on {
             return now;
         }
+        // The host's word, so nothing here overflows on it.
+        let capture = (capture_us as i64).wrapping_mul(1000);
         let a = now as f64;
         let gap = self
-            .last_arrival
-            .replace(now)
-            .map(|last| (now - last) as f64);
+            .last_capture
+            .replace(capture)
+            .map(|last| capture.wrapping_sub(last) as f64);
         let frame = self.frame();
-        let fresh = match gap {
-            None => true,
-            Some(gap) => frame > 0.0 && gap > GAP_FRAMES * frame,
+        let moving = gap.filter(|&g| g > 0.0 && (frame == 0.0 || g <= GAP_FRAMES * frame));
+        if let Some(gap) = moving {
+            self.gaps.push(gap);
+        }
+        let frame = self.frame();
+
+        let lag = now.wrapping_sub(capture);
+        let lag = lag.wrapping_sub(*self.lag_of.get_or_insert(lag)) as f64;
+        let held_up = self
+            .lags
+            .at(0)
+            .is_some_and(|least| lag > least + (STALLED_FRAMES * frame).min(STALLED_NS));
+        if held_up {
+            self.stalled += 1;
+            if self.stalled < SLOWER_WAY {
+                return self.at_once(now);
+            }
+            self.lags = Last::default();
+        }
+        self.stalled = 0;
+        self.lags.push(lag);
+        let Some(gap) = moving else {
+            return self.at_once(now);
         };
-        if let Some(gap) = gap.filter(|&g| g > 0.0 && !fresh) {
-            self.gaps[self.next_gap] = gap;
-            self.next_gap = (self.next_gap + 1) % GAPS;
-            self.gaps_kept = (self.gaps_kept + 1).min(GAPS);
-            let mut sorted = self.gaps;
-            let kept = &mut sorted[..self.gaps_kept];
-            kept.sort_unstable_by(f64::total_cmp);
-            self.interval = kept[kept.len() / 2];
+        if self.refresh.is_some_and(|r| frame < 0.9 * r.period) {
+            // Each held for a refresh would only be dropped for the next.
+            return self.at_once(now);
         }
-        if fresh {
-            // The first picture, or the first after a still screen: it is
-            // shown at once, and the clock starts from it.
-            self.even = a;
-            self.last_due = Some(a);
-            return now;
-        }
-        let interval = self.frame();
-        if self.refresh.is_some_and(|r| interval < 0.9 * r.period) {
-            // Pictures come faster than the refresh that paces them (a
-            // display link held at 30 while 40 come): each is shown at
-            // once, the newest winning, as a picture held for a refresh
-            // would only be dropped.
-            self.even = a;
-            self.last_due = Some(a);
-            return now;
-        }
-        // Where an even clock says this picture would have come, and how
-        // far it is from that.
-        let mut expected = self.even + interval;
-        let mut off = a - expected;
-        if off > 0.5 * interval {
-            // The host skipped pictures: the clock moves on by as many.
-            let skipped = (off / interval).round();
-            expected += skipped * interval;
-            off -= skipped * interval;
-        }
-        self.even = expected + CLOCK_FOLLOWS * off;
-        self.jitter += (off.abs() - self.jitter) * JITTER_FOLLOWS;
-        let hold = self.hold();
-        let most = a + (MOST_HELD_FRAMES * interval).min(MOST_HELD_NS);
-        // Due a hold after the even clock, never before it came, never
-        // later than the most a picture waits.
-        let mut due = (self.even + hold).clamp(a, most);
+
+        // Due when most would have come, never before this one did.
+        let least = self.lags.at(0).unwrap_or(lag);
+        let hold = (self.lags.at(3).unwrap_or(lag) - least).min(MOST_HOLD_FRAMES * frame);
+        let mut due = (a + (least + hold - lag)).max(a);
         if let Some(refresh) = self.refresh {
-            due = self.on_refresh(refresh, a, due, most);
+            due = self.on_refresh(refresh, a, due, gap);
         }
         self.last_due = Some(due);
         due as i64
     }
 
-    /// `due` moved onto a refresh: the one after the last picture's, a
-    /// frame on, when this picture is in time for it and that keeps it
-    /// near `due`, so jitter cannot put two pictures on one refresh and
-    /// none on the next; else the first refresh at or after `due`.
-    fn on_refresh(&self, refresh: Refresh, a: f64, due: f64, most: f64) -> f64 {
-        let mut own = refresh.after(due);
-        if own > most {
-            // Never past the most a picture waits: the refresh before.
-            own = (own - refresh.period).max(a);
-        }
-        let Some(last) = self.last_due else {
+    fn at_once(&mut self, now: i64) -> i64 {
+        self.last_due = Some(now as f64);
+        self.early = 0;
+        now
+    }
+
+    /// `due` moved onto a refresh: as many after the last picture's as they
+    /// were captured apart (`gap`), when this picture is in time for it and
+    /// that is near `due`, so jitter cannot put two pictures on one refresh
+    /// and none on the next; else the first refresh at or after `due`.
+    fn on_refresh(&mut self, refresh: Refresh, a: f64, due: f64, gap: f64) -> f64 {
+        let own = refresh.after(due);
+        let steps = (gap / refresh.period).round().max(1.0);
+        let next = refresh.nearest(self.last_due.unwrap_or(a) + steps * refresh.period);
+        if next < a || (next - own).abs() >= 1.5 * refresh.period {
+            self.early = 0;
             return own;
-        };
-        let step = (self.frame() / refresh.period).round().max(1.0);
-        let next = refresh.nearest(last + step * refresh.period);
-        let near = (next - own).abs() <= 1.5 * refresh.period;
-        if near && next >= a && next <= most {
+        }
+        let before = next - refresh.period;
+        if before < due + EARLY_BY * refresh.period {
+            self.early = self.early.saturating_sub(1);
             return next;
         }
-        // Never on the last picture's refresh while the next one is in
-        // reach: the last would never be seen. The frame rate changed (the
-        // host stepped down or up), and the interval has yet to follow.
-        let after_last = refresh.nearest(last) + refresh.period;
-        if own < after_last && after_last <= most {
-            after_last
-        } else {
-            own
+        self.early += 1;
+        if self.early <= GIVE_BACK_AFTER {
+            return next;
         }
+        self.early = 0;
+        before
     }
 }
 
@@ -338,14 +345,10 @@ impl PresentPacer {
         self.inner.locked().vsync(at_ns, period_ns);
     }
 
-    /// A picture decoded at `now_ns`: when to show it (at once when it is
-    /// not after `now_ns`).
-    pub fn arrived(&self, now_ns: i64) -> i64 {
-        self.inner.locked().arrived(now_ns)
-    }
-
-    /// What a picture is held for now, in milliseconds.
-    pub fn hold_ms(&self) -> f64 {
-        self.inner.locked().hold_ms()
+    /// A picture captured at `capture_us` (`VideoFrame::capture_us`) was
+    /// decoded at `now_ns`: when to show it (at once when it is not after
+    /// `now_ns`).
+    pub fn arrived(&self, now_ns: i64, capture_us: u64) -> i64 {
+        self.inner.locked().arrived(now_ns, capture_us)
     }
 }

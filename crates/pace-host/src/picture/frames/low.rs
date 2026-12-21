@@ -248,6 +248,8 @@ pub(super) fn tend_low(
                 want, mut encoder, ..
             } = *prepared;
             encoder.attach();
+            #[cfg(target_os = "macos")]
+            encoder.follow(&capture.link());
             // Both are handed the picture the same way: uploaded, or read
             // where the capture keeps it.
             if encoder.direct() == main.direct() {

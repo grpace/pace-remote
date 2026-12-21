@@ -436,7 +436,7 @@ class StreamView(context: Context) : FrameLayout(context) {
                 if (whole) onSurface?.invoke(textureSurface)
             }
 
-            override fun onSurfaceTextureSizeChanged(texture: SurfaceTexture, width: Int, height: Int) = spot.resized()
+            override fun onSurfaceTextureSizeChanged(texture: SurfaceTexture, width: Int, height: Int) = spot.resized(width, height)
 
             override fun onSurfaceTextureDestroyed(texture: SurfaceTexture): Boolean {
                 if (whole) onSurface?.invoke(null)
@@ -466,7 +466,7 @@ class StreamView(context: Context) : FrameLayout(context) {
                 if (!whole) onSurface?.invoke(holder.surface)
             }
 
-            override fun surfaceChanged(holder: SurfaceHolder, format: Int, width: Int, height: Int) = spot.resized()
+            override fun surfaceChanged(holder: SurfaceHolder, format: Int, width: Int, height: Int) = spot.resized(width, height)
 
             override fun surfaceDestroyed(holder: SurfaceHolder) {
                 if (!whole) onSurface?.invoke(null)

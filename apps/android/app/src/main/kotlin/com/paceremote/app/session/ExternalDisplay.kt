@@ -305,7 +305,7 @@ class ExternalPictureView(
         addView(idle, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT))
         surfaceView.holder.addCallback(object : SurfaceHolder.Callback {
             override fun surfaceCreated(holder: SurfaceHolder) = onSurface(holder.surface)
-            override fun surfaceChanged(holder: SurfaceHolder, format: Int, width: Int, height: Int) = spot.resized()
+            override fun surfaceChanged(holder: SurfaceHolder, format: Int, width: Int, height: Int) = spot.resized(width, height)
             override fun surfaceDestroyed(holder: SurfaceHolder) = onSurface(null)
         })
         spot.onThrough = { sharp = it }

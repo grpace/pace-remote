@@ -401,7 +401,7 @@ impl WaylandCapture {
                 }
                 break;
             }
-            self.pump(50)?;
+            self.pump(Duration::from_millis(50))?;
         }
         Ok(())
     }
@@ -730,11 +730,11 @@ impl WaylandCapture {
     }
 
     /// Runs every stream's loop once without waiting and takes what they
-    /// filled; when nothing came, waits up to `timeout_ms` for any of them.
+    /// filled; when nothing came, waits up to `wait` for any of them.
     /// Returns whether the picture changed.
-    fn pump(&mut self, timeout_ms: i32) -> anyhow::Result<bool> {
+    fn pump(&mut self, wait: Duration) -> anyhow::Result<bool> {
         let mut changed = self.drain_all()?;
-        if changed || timeout_ms <= 0 {
+        if changed || wait.is_zero() {
             return Ok(changed);
         }
         self.waits.clear();
@@ -743,15 +743,7 @@ impl WaylandCapture {
             events: libc::POLLIN,
             revents: 0,
         }));
-        // SAFETY: `waits` holds one valid pollfd per live stream loop, and
-        // its length is passed.
-        unsafe {
-            libc::poll(
-                self.waits.as_mut_ptr(),
-                self.waits.len() as libc::nfds_t,
-                timeout_ms,
-            )
-        };
+        crate::linux::wait_any(&mut self.waits, wait);
         changed |= self.drain_all()?;
         Ok(changed)
     }
@@ -1958,12 +1950,7 @@ impl ScreenCapture for WaylandCapture {
     fn wait_for_change(&mut self, deadline: Instant) -> anyhow::Result<bool> {
         loop {
             let left = deadline.saturating_duration_since(Instant::now());
-            let ms = if left.is_zero() {
-                0
-            } else {
-                left.as_millis().clamp(1, 1000) as i32
-            };
-            let changed = self.pump(ms)?;
+            let changed = self.pump(left)?;
             let paused = self.feeds.iter().filter(|f| f.paused).count();
             if paused > self.paused_seen && self.one.asked().is_some() {
                 self.reopen_own();

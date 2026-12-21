@@ -474,7 +474,10 @@ impl Handoff {
         out.bytes = fresh.bytes;
         out.received_us = fresh.received_us;
         out.decoded_us = now_micros();
-        out.due_ns = self.pacer.locked().arrived(pacing_ns());
+        out.due_ns = self
+            .pacer
+            .locked()
+            .arrived(pacing_ns(), fresh.meta.capture_us);
 
         let mut waiting = self.latest.locked();
         waiting.push_back(out);
@@ -910,6 +913,8 @@ fn connect(
     #[cfg(not(windows))]
     let shell = window::Shell::open(&args, opened, decoders_device.wait())?;
 
+    // This thread shows the pictures.
+    pace_network::frame_path::raise(pace_network::frame_path::Work::Picture);
     // Nothing is shown until the host has answered: the window stays
     // hidden.
     let mut patience = Duration::from_secs(15);

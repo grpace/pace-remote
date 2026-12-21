@@ -147,6 +147,8 @@ A cell grades the feature's main path, with the same grades as above.
 | Zooming a tile in Side by Side | Built: a touchscreen's pinch, in the app's tabs and tiles | Built: a touchscreen's pinch, in the app's tabs and tiles | Built: the trackpad's pinch, in the app's tabs and tiles | Built | Lab, one screen forced to a tile |
 | A screen at another size drawn through a sharp filter, so small text stays crisp | Lab (a window of its own through Vulkan and OpenGL; the app's tabs) | Hardware (Direct3D 11 window and wgpu app tab on NVIDIA); Built (AMD, Intel) | Lab, a window of its own; Built, the app's tabs | Lab (the iPad simulator) | Lab (phone and tablet emulators) |
 | The panel switched to the stream's rate | n/a | n/a | n/a | Built: a ProMotion screen held at the session's rate while the picture shows, not run on one | Built: the call runs in the emulator, a real panel not tried |
+| No video sent while the app is out of sight, and a picture at once on coming back | n/a | n/a | n/a | Lab (iPhone simulator) | Lab |
+| The Wi-Fi radio kept awake in a session | n/a | n/a | n/a | No: iOS has no such setting for an app | Built: the lock is held in the emulator, a real radio not tried |
 | A warning before the built-in Tailscale's key expires | Lab | Built | Built | Lab, words only | Lab, words only |
 | Files | Lab | Lab | Hardware | Lab | Lab |
 | Dropping files on a screen | Lab | Lab | Built | Built (iPad) | Lab (tablet) |
@@ -201,6 +203,7 @@ in [verification.md](verification.md).
 |---|---|
 | The stream: NVENC (H.264, HEVC, 4:4:4) and OpenH264, Vulkan Video and NVDEC, loss recovery and recovery frames, codec choice and a forced codec, a second encode for slower devices, several devices at once | Stand-in machines behind `pace-relay`, and to a MacBook over real Wi-Fi |
 | The picture kept on the GPU (DMA-BUFs into NVENC), and its fall back to shared memory | A private headless KWin 6.8 |
+| The system service's picture changing size under a session, the new encoder opened beside the one in use | `PACE_TEST_CONSOLE` with `scripts/measure.sh` over a link that slows and recovers (NVENC on the RTX 3070, a stand-in screen, not a real monitor's framebuffer) |
 | The system service's console drawn on the GPU into NVENC: one monitor scaled, 4K unscaled, turned a quarter each way, 8-bit, 10-bit and half-float framebuffers, the picture compared with the processor's reading, beside Unigine Heaven | `pace-host bench --console-test` (the service's capture against a stand-in screen on the RTX 3070, not a real monitor's framebuffer) |
 | X11: a screen the viewer's size, the privacy screen and its watcher after a killed host, an added screen that cannot be made, a made screen kept across a dropped connection | Xvnc, and an Xorg with the dummy driver |
 | `wlr-screencopy` on a thread of its own: 60 new pictures a second at 60 where it read 30, monitors added, removed and resized during a session, a screen made for the viewer with the privacy screen, a monitor put to sleep and woken, the damage audit; a change from HEVC 4:2:0 to 4:4:4 with no pause there and on KWin's DMA-BUFs | Hyprland 0.57 in a private headless session (`scripts/versus.sh --host-display hypr`), KWin 6.8 |
@@ -230,6 +233,8 @@ in [verification.md](verification.md).
 | A viewer window closed and the app quit while decoding with NVDEC, at random moments (the window's close, SIGTERM, SIGINT; before and after the first picture): 60 closes of the viewer and 50 of the app with a tab open, 34 of them with the GPU's memory nearly full, each ending within 3 s, none hung or crashed; Vulkan Video the same, 15 closes; a decoder close made slower than the viewer waits ended at the wait without exit handlers | Stand-in machines (X11), Vulkan hidden for the app's NVDEC |
 | A session's labels in the core's words (`session_words`, `files_words`, `terminal_words`, `running_words`): the app's Session Bar tooltips and More menu, Share the Clipboard turned off for one session with its hint and notice (Settings left on), the viewer's More menu and the same switch, a Files tab's row menu ("Delete Documents…", "Open Terminal Here") and an empty folder, a terminal's menu and Find ("4 of 4", "No Matches"), Running Terminals and its End question | Stand-in machines (X11) |
 | What a session says, in the core's words (`pace_client::says`): in the app's tab, studio's one monitor at Next Monitor, "No sound", Capture Keys on and off, Lock the Mouse, both let go, studio's clipboard sharing turned off and on there, Here Now, Disconnect Others (its "Disconnecting tablet…" replaced at once by "tablet disconnected from studio."), "Reconnected to studio." after a host restart, a download's line in the Files drawer; in the viewer's window, the outcome of files sent with `--send-files` | Stand-in machines (X11) |
+| Packets marked as video, read off the wire in a network namespace: the handshake unmarked and all after it CS4 with ECN beside it, both ways, IPv4 and IPv6; the built-in Tailscale's own packets the same; a network that drops every marked packet (the first picture 3.4 s after connecting, then 57 frames a second); beside a 0.1.6 host and a 0.1.6 viewer; over home Wi-Fi to a Mac, the mark intact | Stand-in machines, a private headscale |
+| The frame path's threads at nice -5 with a 0.5 ms slice, allowed directly and through RealtimeKit; `pace doctor`'s Wi-Fi Power Saving beside what `iw` says | Stand-in machines, an Intel Wi-Fi card |
 
 ### Windows
 
@@ -274,6 +279,7 @@ Linux computers over a tailnet or a port forward.
 | Touch | Synthetic touches: the touch controller and Edit Layout in the app's tab and the viewer |
 | The built-in Tailscale | Signing in against a private control server, moving to the service, the sign-in screen through it after a restart |
 | The connected sign | `pace-host sign --example`: the icon, its menu and Disconnect |
+| Packets marked as video (CS5, ECN beside it, read with `pktmon`), and unmarked again after; frame threads in the Multimedia Class Scheduler (priority 12 to 15); the GPU's high class | A small program around the same code, as the system account and as an ordinary one |
 
 Built and linted, and not run on Windows: Local Network and Open to the
 Internet, several devices on one computer, the second encode for slower
@@ -301,6 +307,7 @@ is in [verification.md](verification.md#the-mac).
 | Pace Remote Microphone | Installed and removed, a tone from a windowless viewer recorded 60 to 80 ms later, a program with no key refused, through the service too |
 | The connected sign | The menu bar item with a viewer and an SSH login, each ended from it |
 | Touch and controllers | The touch rows forced on and worked by mouse; `pace doctor` and a session saying why no controller is made without Apple's entitlement |
+| Ahead of other work | The mark (CS4, ECN beside it) and the frame threads' class, in a small program around the same code |
 
 Built and not run on a Mac: several screens at once, groups, several
 displays, typing at the login window (macOS drops it), the app dragged to

@@ -307,20 +307,79 @@ impl Session {
     /// open behind another is sent no video, so neither the host nor the
     /// link does work for it; shown again, it starts from a keyframe.
     pub fn set_stream_hidden(&self, hidden: bool) {
-        use std::sync::atomic::Ordering;
-        if self.shared.stream_hidden.swap(hidden, Ordering::Relaxed) == hidden {
+        let was = self.shared.unseen();
+        self.shared.stream_hidden.store(hidden, Ordering::Relaxed);
+        self.shared.tell_unseen(was);
+    }
+
+    /// The app left the device's screen, or came back to it. Away, the
+    /// computer sends no video: nothing shows it, and once the system
+    /// suspends the app nothing would even take it in, which the computer
+    /// would read as a link that stopped. Back, the picture starts from a
+    /// keyframe, a session waiting to reconnect tries at once, and one
+    /// whose connection the system dropped meanwhile, so that nothing is
+    /// heard on it within a second, connects again without waiting for
+    /// it to time out.
+    pub fn set_away(&self, away: bool) {
+        /// A round trip on a phone's slowest link, its radio just woken.
+        const HEARD_WITHIN: Duration = Duration::from_secs(1);
+        let shared = self.shared.clone();
+        // A suspended app hears nothing: silence counts from now, or the
+        // session would say it is quiet, and drop what is typed, as it
+        // comes back.
+        let heard = now_micros();
+        let connected = shared.last_heard_us.load(Ordering::Relaxed) != 0;
+        if !away && connected {
+            shared.last_heard_us.store(heard, Ordering::Relaxed);
+        }
+        let was = shared.unseen();
+        let left = shared.away.swap(away, Ordering::Relaxed);
+        shared.tell_unseen(was);
+        if away {
             return;
         }
-        let tx = self.shared.to_host.locked().clone();
-        if let Some(tx) = tx
-            && let Err(tokio::sync::mpsc::error::TrySendError::Full(message)) =
-                tx.try_send(pace_protocol::control::Control::StreamHidden { hidden })
-        {
-            // Never dropped: a screen that came back would stay blank.
-            runtime().spawn(async move {
-                let _ = tx.send(message).await;
-            });
+        self.resume();
+        if !left || !connected {
+            return;
         }
+        runtime().spawn(async move {
+            tokio::time::sleep(HEARD_WITHIN).await;
+            if shared.last_heard_us.load(Ordering::Relaxed) == heard
+                && !shared.away.load(Ordering::Relaxed)
+            {
+                tracing::info!("nothing heard since the app came back: connecting again");
+                shared.redial.notify_waiters();
+            }
+        });
+    }
+
+    /// How fast the device's screen really refreshes now, told after each
+    /// `stats` while the picture shows. A screen held below the rate asked
+    /// of it (Low Power Mode, a hot phone, a setting) shows only some of
+    /// the pictures that come faster, unevenly: the computer is asked for
+    /// as many as it shows, until `screen_let_go`. True when that begins,
+    /// for the app's log.
+    pub fn screen_runs_at(&self, hz: f64) -> bool {
+        let coming = self.meter.locked().rates().0;
+        let mut ask = self.shared.device_ask.locked();
+        let Some(held) = self.shared.held_screen.locked().runs_at(hz, coming, *ask) else {
+            return false;
+        };
+        *ask = held;
+        drop(ask);
+        self.shared.tell_preset(false);
+        true
+    }
+
+    /// What may have held the screen back changed (Low Power Mode went off,
+    /// the device cooled, the app came back): all it shows is asked for
+    /// again.
+    pub fn screen_let_go(&self) {
+        let Some(full) = self.shared.held_screen.locked().let_go() else {
+            return;
+        };
+        *self.shared.device_ask.locked() = full;
+        self.shared.tell_preset(false);
     }
 
     /// Whether this device's link costs money by the byte: on iOS, the

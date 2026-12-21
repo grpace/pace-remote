@@ -95,8 +95,12 @@ pub struct Options {
     pub loss: (f32, f32),
     /// Where the host's sound goes; `None` when this session plays none.
     pub sound: Option<Arc<crate::sound::Sound>>,
-    /// The screen's physical pixels, landscape; `None` for no limit.
+    /// The screen's physical pixels; `None` for no limit.
     pub display: Option<[u32; 2]>,
+    /// The host hears them long side across, and which way the device is
+    /// held apart (`Hello::upright`): a phone, whose picture fills it held
+    /// either way.
+    pub landscape: bool,
     /// The screen's display scale, in percent (`Hello::scale`).
     pub scale: u32,
     /// Where it is remembered that this device asked a computer for a
@@ -507,14 +511,21 @@ async fn stream(
 
     let mut loss = LossSim::new(options.loss.0, options.loss.1);
     // A reconnect says the screen's size as it is now, not at connect.
-    let (display, scale, view) = {
+    let (display, upright, scale, view) = {
         let mut d = shared.display.locked();
         d.to_host = None;
         let size = d.latest.or(options.display);
         let scale = d.scale.unwrap_or(options.scale).max(25);
         d.told = size.map(|size| (size, scale));
         d.view_told = d.view;
-        (size, scale, d.view)
+        // A phone's stream view says its size as a screen made for it would
+        // stand until the computer says what it shows, often before this
+        // connects. Said so here, a picture of the computer's own monitor
+        // opened fitted to the phone's short side, and was made again at
+        // the right size a moment later.
+        let on_end = options.landscape && size.is_some_and(|[w, h]| h > w);
+        let across = size.map(|[w, h]| if on_end { [h, w] } else { [w, h] });
+        (across, options.upright || on_end, scale, d.view)
     };
     // What was chosen in this session, or else for this host before: a
     // monitor, a screen of this device's size, and the privacy screen.
@@ -626,7 +637,7 @@ async fn stream(
         show,
         privacy,
         join,
-        upright: options.upright,
+        upright,
         opens,
         metered,
         focus_hints: options.focus_hints,
@@ -953,7 +964,7 @@ async fn stream(
     }
     shared.mic.connected(conn.clone(), ctl_tx.clone());
     // A session opened behind another, or hidden while it reconnected.
-    if shared.stream_hidden.load(Ordering::Relaxed) {
+    if shared.unseen() {
         let _ = ctl_tx.try_send(Control::StreamHidden { hidden: true });
     }
     if shared.pointer.followed() {
@@ -1005,6 +1016,11 @@ async fn stream(
             let mut timing_set = Instant::now();
             let mut timing_warm = false;
             let mut last_request: Option<Instant> = None;
+            // The decoder waits for a keyframe, and how often it was asked
+            // for since it began to. Asked for again until one comes: a
+            // host takes a request soon after a keyframe to be about that
+            // one, and a still screen sends nothing more that would ask.
+            let mut key_owed: Option<u32> = None;
             let mut last_stats = reassembler.stats();
             // Recovery's next timer. Re-armed only when the deadline moves
             // earlier or after it fires, avoiding per-packet timer-wheel churn.
@@ -1050,6 +1066,9 @@ async fn stream(
                         // takes it too.
                         if !loss.drop_one() && !sound.as_ref().is_some_and(|s| s.feed(&datagram)) {
                             reports.on_datagram(&datagram, now_micros());
+                            if let Some(report) = reports.take_probe(now_micros()) {
+                                let _ = conn.send_datagram(report.encode());
+                            }
                             reassembler.push(&datagram, arrived);
                         }
                         arrived
@@ -1062,7 +1081,10 @@ async fn stream(
                     Some(ask) = decoder_asks.recv() => {
                         let now = Instant::now();
                         match ask {
-                            Ask::Keyframe => need_key = true,
+                            Ask::Keyframe => {
+                                need_key = true;
+                                key_owed.get_or_insert(0);
+                            }
                             Ask::Ready(id) => {
                                 let _ = ctl_tx.try_send(Control::UpcomingReady { id });
                             }
@@ -1166,7 +1188,12 @@ async fn stream(
                             // that skips it.
                             let meta = frame.meta;
                             match frames.try_send(Delivery::Frame(frame, now_micros())) {
-                                Ok(()) => shared.backlog.locked().arrived(meta.capture_us, now),
+                                Ok(()) => {
+                                    shared.backlog.locked().arrived(meta.capture_us, now);
+                                    if meta.keyframe {
+                                        key_owed = None;
+                                    }
+                                }
                                 Err(TrySendError::Full(_)) => {
                                     tracing::debug!(
                                         "the decoder is {FRAMES_WAITING} frames behind: \
@@ -1228,7 +1255,15 @@ async fn stream(
                         .store(s.frames_given_up, Ordering::Relaxed);
                     shared.recovered.store(s.recovered, Ordering::Relaxed);
                 }
-                if need_key && last_request.is_none_or(|t| t.elapsed() >= KEYFRAME_REQUEST_GAP) {
+                // Owed one, each wait is twice the last, to two seconds.
+                let gap = match key_owed {
+                    Some(asked) if !need_key => KEYFRAME_REQUEST_GAP * (1 << asked.min(3)),
+                    _ => KEYFRAME_REQUEST_GAP,
+                };
+                if (need_key || (key_owed.is_some() && !shared.unseen()))
+                    && last_request.is_none_or(|t| t.elapsed() >= gap)
+                {
+                    key_owed = key_owed.map(|asked| asked + 1);
                     last_request = Some(now);
                     shared.keyframe_requests.fetch_add(1, Ordering::Relaxed);
                     let _ = ctl_tx.try_send(Control::RequestKeyframe);
@@ -1466,6 +1501,8 @@ async fn stream(
     let ping_shared = shared.clone();
     let control_out = async move {
         let mut ping = tokio::time::interval(Duration::from_millis(500));
+        // A phone that slept does not say the pings it missed.
+        ping.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
         loop {
             let msg = tokio::select! {
                 Some(msg) = ctl_rx.recv() => msg,

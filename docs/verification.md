@@ -40,6 +40,8 @@ build needs an Apple developer account
 
 **The main paths, once each**
 
+- The mark, the socket's service type and the session threads' class on a
+  device: linted for iOS, not built into the app.
 - The built-in Tailscale, signed in earlier, on cellular: Settings,
   Tailscale, **Sign In With Tailscale** either connects or, within 30
   seconds, says it is signed in but couldn't reach the control server,
@@ -53,6 +55,11 @@ build needs an Apple developer account
 
 - First run, Join a Fleet by camera, a session in HEVC, the terminal,
   Files, Recent Activity, Fleet and Settings as tabs.
+- A session opened with the phone held upright: the computer's log says
+  the full size once (`streaming 1920x1080`, or 1904x1072 on a shape that
+  fits so), with no second size a moment later. The core's side ran on
+  Linux (`probe ... display=1260x2736 upright`), not a phone's; the same on
+  an Android phone.
 - Picture set to Balanced on a ProMotion iPhone: it asks
   for 120 and the computer sends 1920x1080, Statistics showing about 120
   fps, the Settings row saying "Up to 120 frames a second at 1080p, for
@@ -61,6 +68,19 @@ build needs an Apple developer account
   a ProMotion iPhone (Instruments' Display or the Core Animation FPS HUD), and
   the log's five-second line of decoder-to-screen time against a build
   without the display link, fitted and zoomed.
+- Games at 120 on a ProMotion iPhone over Wi-Fi, three minutes, then the
+  same launched with `-PaceSmoothPresent NO`: which feels better, and the
+  log's `decode:` lines from each (decode to shown p50 and p95, between
+  pictures p99). VideoToolbox is no longer told `_1xRealTimePlayback`, and
+  a paced picture's time names the refresh after the one it is handed over
+  by: both reasoned from Apple's documents, neither measured on a device.
+- Low Power Mode turned on in a session at 120: "the screen runs at 60 Hz
+  whatever it is asked" in Console within about four seconds, the computer
+  sending 60, and 120 again once it is off.
+- The app left for ten seconds and for two minutes in a session, and locked:
+  how long until a moving picture is back, and whether the computer's log
+  says "its picture is shown again" (the connection lived) or a new
+  session (iOS had taken the socket; tried after a second).
 - The screen following the rate mid-session on a ProMotion iPhone and iPad:
   Sharp Text to Games raising it to 120 Hz at once ("the screen is asked
   for 120 Hz" in the log), back to Sharp Text lowering it to 60 ten seconds
@@ -474,12 +494,25 @@ into an issue, whatever it says.
   on every desktop).
 - The privacy screen on Windows before 10 version 2004.
 
+- **Ahead of a game** (`pace_network::frame_path`): what the GPU's high
+  class for the host does for a stream of a game that fills the GPU, and
+  costs the game; Wi-Fi's streaming mode on a PC with Wi-Fi, on during a
+  session and off after it (`netsh wlan show interfaces`, and a ping's
+  spikes with and without). In the virtual machine the class was taken, by
+  an ordinary account, and there is no Wi-Fi there.
+- The built-in Tailscale's mark on Windows (`go/tailnet/node/mark_windows.go`):
+  vetted, not run.
+
 ## The Mac
 
 <a id="macos"></a>An M1 Pro MacBook on macOS 27 has run most of this
 platform ([Platform Status](platform-status.md#macos)). These need a person at
 it, its administrator's password, a signed build, or hardware it lacks.
 
+- App Nap kept off a host and a viewer in the background for a whole
+  session. (The mark, the socket's service type and the threads' class ran
+  in a small program on the Mac; the host and viewer were built and linted
+  there with them, and not run.)
 - Computer's Pointer on a Mac: ScreenCaptureKit's `showsCursor`, turned
   on in the streams open and those opened later, alone and through the
   system service. Built and linted on the Mac; not run (a capture there
@@ -611,6 +644,8 @@ it, its administrator's password, a signed build, or hardware it lacks.
 ([Platform Status](platform-status.md#android)). The arm64 build compiles and
 has never been installed.
 
+- The mark on a phone's packets and its session threads' priority
+  (`adb shell ps -T -o NI,CMD` during a session): linted for Android, not run.
 - Picture set to Balanced on a 120 Hz phone: it asks for 120 (`asking 120
   fps` in its log) and the computer sends 1920x1080, Statistics showing
   about 120 fps; Sharp Text asks for 60.
@@ -626,6 +661,24 @@ has never been installed.
   line ending in "low latency", "queued to shown" near a frame's decode
   time, Qualcomm, Tensor, Exynos and MediaTek at 60 and 120 Hz, AV1 and
   HEVC 4:4:4 where the hardware has them.
+- The Wi-Fi radio kept awake in a session (`dumpsys wifi | grep -A3
+  "Low latency"`, "wifi: the radio stays awake for the session" in the
+  log): pings to the phone from the computer, 50 a second, worst and p99
+  with a session open against none.
+- A picture shown at once now goes to its surface with the present time. It
+  went with one that counts the phone's sleep, hours ahead, which Android
+  documents as never dropping a late picture. On a phone that has slept,
+  Work or Sharp Text over a busy Wi-Fi link: `dumpsys SurfaceFlinger
+  --latency` on the picture's layer, the wait from its third column to its
+  second (the emulator showed the hour's error gone, its load hid the
+  wait).
+- The priorities of the threads a frame passes on Android 8 to 14 (`ps -T
+  -p PID -o TID,NI,CMD`): `pace-decoder` and `pace-present` at -8, and the
+  core's two, which Java names `Thread-N`, at -8 or less (run on Android 15
+  in the emulator).
+- Battery Saver turned on in a session on a 120 Hz phone: "panel: runs at
+  60.0 Hz whatever it is asked" and the computer sending 60, then 120 once
+  it is off.
 - A decoder that can't keep up on an old or throttled phone.
 - A change of the stream announced ahead: the log's "a decoder ahead of the
   change" and "the decoder started ahead takes over" on a size made smaller
@@ -714,6 +767,11 @@ a person's own tailnet only when they ask.
 - A dozen terminal tabs opened in a few minutes over a direct and a
   relayed path; Connect All on a group; large files and a large clipboard
   copy over a slow or lossy link.
+- **The mark on a real radio:** that marked packets leave in Wi-Fi's video
+  class (a capture in monitor mode, or the access point's own counters),
+  from Linux, Windows, a Mac and a phone, and what it does for the picture
+  while another device downloads on the same Wi-Fi. That the mark itself
+  crosses a home router from Wi-Fi to Wi-Fi was seen.
 - Who is admitted across real machines: another Tailscale user's device, a
   tagged device, callers from several addresses against a host's limits.
 - Two admin devices changing the fleet at once from different networks;
@@ -912,7 +970,14 @@ pace doctor bench --console-test 3840x2160 --encoder vaapi
   processor (`--fit 1280x720`); HEVC 4:4:4 on Intel Ice Lake and newer.
 - **A change of the stream with VA-API,** the new encoder opened beside
   the one in use, reading DMA-BUFs lent to it on another thread
-  (`dmabuf::Reader`, `beside`) before it reads the capture's own.
+  (`dmabuf::Reader`, `beside`) before it reads the capture's own; and a
+  change of size in the system service's picture, where there is none of
+  the new size to read until then. `PACE_TEST_CONSOLE=2560x1440@120
+  scripts/measure.sh --encoder vaapi --fps 120 --full-resolution
+  --picture games --relay "rate=60000 delay=5" --relay-steps
+  "6:rate=2200;13:rate=60000" --trace-dir DIR`: the host's log has no
+  `opened in its place`, and `frames.trace` no wait of 100 ms where the
+  picture's size changes.
 - **VA-API reading a Wayland screencast's DMA-BUFs** on AMD and Intel (KDE
   and GNOME): the log's `through PipeWire (DMA-BUFs, read by the encoder on
   the GPU)`, colors against the same screen through memory
@@ -942,6 +1007,17 @@ only ([packaging](../packaging/README.md#other-processors)).
 <a id="fuzzing"></a><a id="measuring"></a>Numbers so far are from one
 machine, a shaped link (`pace-relay`) and an X server's framebuffer.
 
+- 120 frames a second from a wlroots desktop with a 120 Hz monitor or faster
+  (Hyprland, Sway): its capture is now told the stream's rate, where it took
+  every stream for 60 and waited 7 ms before asking for a picture. Not run
+  since: `scripts/versus.sh --host-display hypr --fps 120 --scene motion
+  --product pace`.
+- A light screen's rate over a real radio (every host, a phone as viewer): the
+  bursts that tell a radio's slots from a slow path
+  ([protocol.md, 7.8](protocol.md#78-receiver-reports)) ran in the
+  controller's model and through `pace-relay` only. On a phone over Wi-Fi and
+  cellular, leave a still desktop open for a few minutes: the host's log should
+  not say "reduced for the network" while the queue reads near 0.
 - **NVENC's rate control said outright** (no lookahead or AQ,
   `lowDelayKeyFrameScale` 1, no filler data: what its ultra-low-latency
   tuning chooses anyway): written while this machine's NVIDIA driver
@@ -1278,6 +1354,13 @@ owner's session, the iOS simulator and the Android emulator.
   refresh, and drawings without a new picture held to one a refresh.
   Linted on the Mac; the same code ran on Linux through Vulkan.
 
+- **A change of size on a still screen:** ScreenCaptureKit may send nothing
+  at the new size, and the capture then starts another stream, which the
+  encoder opened beside now takes its frames from (`Encoder::follow`).
+  Linted on the Mac, never run. A viewer's window made smaller
+  while nothing moves on the Mac: the log's `the capture started again at`,
+  and the picture goes on. How long the capture itself takes to change size
+  (`pace_sck_set_size` waits for its first frame) was not measured.
 - **VideoToolbox's power efficiency off and its pixel transfer marked
   real-time:** the builder that added them reports both taken on the M1
   Pro; not run again since, and no encode time before and after.

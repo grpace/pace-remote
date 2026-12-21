@@ -364,6 +364,26 @@ fn take_turned(
     }
 }
 
+/// The stand-in screen `$PACE_TEST_CONSOLE` asks for ("2560x1440@120"): a
+/// whole session then shows it as the system service shows a monitor
+/// ([`ConsoleCapture::test`]), on the GPU, its size following the network
+/// and the viewers. Only for a stand-in host.
+pub fn test_screen() -> Option<((u32, u32), u32)> {
+    let asked = std::env::var("PACE_TEST_CONSOLE").ok()?;
+    if !pace_network::standin::only() {
+        return None;
+    }
+    let (size, fps) = asked.split_once('@').unwrap_or((&asked, "60"));
+    let (w, h) = size.split_once('x')?;
+    Some((
+        (w.parse().ok()?, h.parse().ok()?),
+        fps.parse::<u32>().ok()?.clamp(1, 360),
+    ))
+}
+
+/// The format of that screen: what most desktops scan out.
+pub const TEST_FORMAT: u32 = u32::from_le_bytes(*b"XR24");
+
 pub struct ConsoleCapture {
     /// The account the service was installed for: whose desktop this may
     /// show ([`super::policy`]). `None` for the bench's stand-in, which is

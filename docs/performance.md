@@ -482,6 +482,7 @@ changes 60 times a second:
 |---|---|---|---|
 | A picture preset (Work and Sharp Text in turn), longest wait for a frame | 67 to 84 ms, a reconnect: the computer saw the device leave and come back | 26 to 35 ms, no reconnect: the frame interval's own jitter | 8 changes each, `pace-client`'s probe example |
 | Another monitor of the same size, longest wait for a frame | 160 to 216 ms (median 172), NVENC opened again | 28 to 39 ms (median 34), the encoder goes on | 6 switches each, `pace open` with `PACE_VIEW_FRAME_TRACE` |
+| The system service's picture at another size for the network, longest wait between two frames of the host's | 271 to 1097 ms (6 changes), NVENC opened again in place | 11 to 58 ms (8 changes), opened beside | 2026-12-21, load 37 to 75; `PACE_TEST_CONSOLE=2560x1440@120`, `scripts/measure.sh --fps 120 --picture games`, a link stepped from 60 to 2.2 Mb/s and back. Opening beside took 548 to 801 ms, the stream going on; the change itself 2 to 4 |
 | A tab hidden behind the Fleet page: app / host CPU, % of a core | 220 / 4 with it in front; the stream went on behind | 9 / 0 hidden, sent nothing | the app at 1300x885 on llvmpipe |
 | The hidden tab shown again: the host told / first frame | (never stopped) | 9 ms after the click / 21 to 26 ms after the word | host log, probe |
 | A viewer window started to its first picture | 1.70 to 3.43 s (1.67 to 3.20 before connecting) | 0.45 to 1.41 s (0.43 to 1.36 before connecting) | 3 opens each, `pace open studio` |
@@ -499,6 +500,65 @@ of the runs' medians (7.7 to 11.5) against 9.3 (8.0 to 13.0) before, and
 p99 41 (27 to 46) against 81 (32 to 144), both within what the load moves
 them by. No `scripts/versus.sh` comparison was run for this: nothing on
 the path a frame takes changed.
+
+### Bits for Motion
+
+What the ceiling on the bitrate is worked out from (`Motion::enough_kbps`),
+measured 2026-12-21 on an RTX 3070 at the settings the host opens NVENC
+with (P1, ultra-low latency, CBR, one frame's VBV, a quarter-size first
+pass), through FFmpeg so that every row encodes the same frames. The
+pictures are a game's own: Unigine Heaven, recorded without loss in the lab
+at 1080p (240 frames taken as 120 a second, every other one of them as 60)
+and at 4K60 (150 frames, the smaller sizes scaled from it). VMAF is the
+mean over every sixth frame, with its 4K model for 4K; the second number is
+what 95% of frames score at least.
+
+| Picture, HEVC | 14 Mb/s | 20 Mb/s | 28 Mb/s | 40 to 45 Mb/s | 56 to 60 Mb/s | 80 Mb/s |
+|---|---|---|---|---|---|---|
+| 1080p, 60 fps | 92.2 / 87.3 | **93.9 / 90.5** | 95.0 / 92.5 | | | |
+| 1080p, 120 fps | | 92.8 / 88.7 | **94.1 / 91.7** | 95.4 / 93.6 | 96.0 / 94.3 | |
+| 720p60, from the 4K recording | **93.5 / 92.8** | | | | | |
+| 1080p60, from the 4K recording | 90.7 / 88.0 | **92.6 / 91.3** | | | | |
+| 1440p60, from the 4K recording | | 91.6 / 88.7 | **93.2 / 91.5** | | | |
+| 4K60 | | 91.4 / 86.6 | | **95.0 / 93.2** | 96.3 / 95.3 | 97.4 / 96.9 |
+
+In bold, about where the ceiling is: 20 Mb/s times the square root of the
+pixels a second, against 1080p at 60. Twice the frames take 1.33 times the
+bits for the same score, not twice; four times the pixels take twice. One
+20 Mb/s for everything left 1080p at 120 behind 1080p at 60, and 4K behind
+every smaller picture. On a harder picture, a detailed still panned at 840
+pixels a second, 20 Mb/s scored 86.2 at 60 frames a second, and at 120 a
+second 85.6 where 28 scored 88.6.
+
+**H.264 needs no more than HEVC here.** At 28 Mb/s the two scored 94.3 and
+94.1 on the game at 120 frames a second, 89.3 and 88.6 on the pan. HEVC's
+gain is at the low bitrates of a slow link ([finding 4](#findings)), below
+any ceiling, so the ceiling is the same for every codec. AV1, which this GPU
+does not make, was not measured.
+
+**What the bits cost the encoder:** 28 Mb/s in place of 20 took a 1080p
+frame at 120 a second 2.4 and 2.6 ms against 2.3 and 2.4 (two runs of each
+in turn, load 37). At 1440p60 the ceiling is now high enough for a link that
+carries it to count as having bits to spare for 4:4:4 (`encode/policy.rs`),
+where 20 Mb/s never was: 6.9 ms a frame against 3.6 in 4:2:0.
+
+**No other NVENC setting earns its place at 120 frames a second.** The game
+at 28 Mb/s, against 94.1 / 91.7 as it is:
+
+| Setting | VMAF |
+|---|---|
+| Preset P2; P3 | 94.1 / 91.9; 94.2 / 92.1 |
+| Spatial AQ, at its own strength; at 4 | 93.4 / 90.7; 93.8 / 91.5 |
+| Temporal AQ | 94.2 / 92.0 |
+| Weighted prediction | 94.1 / 92.0 |
+| First pass at full size; none | 94.2 / 92.2; 93.3 / 88.9 |
+| VBV of one frame and a half; of two | 93.9 / 91.4; 94.4 / 92.4 |
+
+P3 costs a 1080p frame 2.4 ms ([finding 3](#findings)) of the 8.3 it has. A
+VBV of two frames is the most any of them gave, 0.3, and lets one frame
+come out at twice its share, which then queues on the network. On the pan none
+moved the score by more than 0.4 for the better or the worse but spatial AQ,
+0.9 worse.
 
 ### Frame-Path and Client Receive Trim
 
@@ -721,38 +781,47 @@ GPU and Core Animation tracks ([verification](verification.md#a-real-iphone-or-i
 
 ### Present Pacing
 
-Pictures paced to the refresh (docs/architecture.md, "Present pacing"),
-measured December 2026 on one Linux machine under a load average of 21 to
-33 from other work, software encoding and decoding, a 480x270 moving
-pattern at 60 frames a second, Games, the viewer with `--vsync` on SDL's
-offscreen driver (whose refresh SDL imitates with a timer), one 20 s run
-each, `PACE_SMOOTH_PRESENT=0` then `1`:
+Pictures paced to the refresh ([architecture](architecture.md), "Present
+pacing"). The pacer's decisions on their own, in a simulation: pictures
+captured evenly, 8 ms and an exponential jitter on the way, 2.5 to 3 ms to
+decode, a screen that shows the newest picture at each refresh, 30 s at each
+of eight phases between the two clocks. "Age" is from the capture to the
+glass, averaged over every refresh; "uneven" counts the pictures shown more
+than 0.6 of a refresh from as far apart as they were captured. "Before" is the
+pacer of 0.1.6, which went by the arrivals alone:
 
-| Path | Pacing | Capture to presented p50/p90/p99 (ms) | Between pictures shown p50/p90/p99 (ms) |
+| Stream and path | At once | Before | Now |
 |---|---|---|---|
-| `pace-relay` delay=20 jitter=8 | off | 49.1 / 61.2 / 84.6 | 15.1 / 31.4 / 51.0 |
-| `pace-relay` delay=20 jitter=8 | on | 55.1 / 71.1 / 88.2 | 15.6 / 29.4 / 51.6 |
-| Loopback | off | 19.0 / 31.0 / 54.2 | 15.0 / 32.2 / 48.5 |
-| Loopback | on | 27.7 / 43.5 / 59.4 | 15.4 / 29.8 / 59.0 |
+| 120 on 120 Hz, 1 ms of jitter: age / shown / uneven | 15.9 ms / 94% / 5% | 21.4 ms / 100% / 0% | 17.9 ms / 99% / 2% |
+| 120 on 120 Hz, 2 ms | 17.0 ms / 88% / 10% | 22.8 ms / 99% / 1% | 20.6 ms / 98% / 4% |
+| 120 on 120 Hz, 1.5 ms and a silence of 50 to 150 ms every 2 s | 20.7 ms / 87% / 10% | 25.7 ms / 94% / 4% | 23.5 ms / 94% / 6% |
+| 60 on 60 Hz, the same silences | 23.5 ms / 92% / 4% | 36.3 ms / 96% / 2% | 27.6 ms / 96% / 3% |
+| 60 on 120 Hz, 2 ms | 21.1 ms / 100% / 24% | 31.7 ms / 100% / 1% | 24.7 ms / 100% / 5% |
 
-On this machine pacing added 6 to 9 ms and did not even out the pictures
-shown: the viewer itself presented only 50 to 57 a second, unevenly, so
-its own window, not the arrivals, set the spread, and "loopback" was not a
-clean link (arrivals off an even clock by about 5 ms from the load alone,
-which the pacer then held for). The pacer's decisions on their own, with
-a perfect 60 Hz display, from the arrival times this rig recorded: on the
-jittery path 892 of 983 pictures reached the screen without it and 958
-with it, the time between them at p90 falling from 33 to 17 ms, for 9 ms
-more delay on average; on a link with uniform ±8 ms jitter, 76% of
-pictures shown without it and 98% with it, every one a refresh apart at
-the p90, for 8 ms; with no jitter, nothing added. The iPhone app in the
-simulator (iPhone Air, 60 Hz, a guest session through `pace-relay`
-delay=20 jitter=8 to a Linux stand-in host encoding 1920x1080 in software
-at a load of 25 to 30) showed no drops and the same spacing either way
-(scheduled times between pictures p50 about 16 ms, p99 46 to 59 ms on,
-41 to 67 off), the host's own uneven frame rate setting both. Not
-measured: a real phone, Android, the app's tabs, a monitor whose refresh
-is not imitated ([verification](verification.md)).
+The real programs, on one Linux machine with other work running (load 14 to
+25), NVENC and `scripts/measure.sh --vsync --picture games --relay "delay=4
+jitter=6 spikes=1 spike_min=50 spike_max=150"`, 16 s each, before and now,
+then now and before. SDL's offscreen driver imitates the refresh with a
+timer:
+
+| Run | End to end p50 / p90 / p99 (ms) | Decoded to presented p50 / p90 (ms) | Pictures shown |
+|---|---|---|---|
+| Before | 17.7 / 37.4 / 119.5 | 2.3 / 20.4 | 754 |
+| Now | 16.4 / 30.4 / 125.1 | 1.8 / 8.2 | 853 |
+| Now | 13.0 / 21.7 / 111.1 | 0.3 / 7.6 | 856 |
+| Before | 13.9 / 32.0 / 91.9 | 2.0 / 19.4 | 849 |
+
+The old pacer kept a delay it had once taken, a refresh or more, for as long
+as the stream ran at the screen's rate, and played out what a silence had
+held up. Neither table says what a real phone does: nobody has measured one
+([verification](verification.md#a-real-iphone-or-ipad)).
+
+**VideoToolbox's "1x real time" hint**, on an M1 Pro (load 58, HEVC
+1920x1080, 22 KB a frame, three runs of each in turn): a frame decoded in
+2.0 to 2.2 ms at the median with it and 1.6 to 1.8 ms without, and 18 frames
+handed over together, as after 150 ms of silence at 120 a second, took 16 to
+21 ms with it and 13 to 16 ms without. The iPhone and iPad app no longer
+gives it.
 
 ## The App's Tabs
 
@@ -1328,6 +1397,13 @@ has, so neither its encode time nor what it costs the picture could be
 read. The driver's own mode stays, which splits the frames it judges
 worth it. Worth a measurement on an RTX 4080 or newer.
 
+**Not adopted either:** the system service's capture following the screen as
+X11's does (a frame as its picture comes, looked for every millisecond), for
+a screen at the stream's rate or slower. Three pairs in turn each with
+`PACE_TEST_CONSOLE` at 97, 120 and 240 Hz, streamed at 120, load 14 to 40: no
+better at the median or p99 in any, and one pair of single runs before them
+had read as p99 84 against 26 ms.
+
 **Transport**
 
 12. **One thread for a connection.** A stream is about 1,800 packets a
@@ -1475,3 +1551,17 @@ worth it. Worth a measurement on an RTX 4080 or newer.
     by one to three milliseconds, so builds and products are only
     compared within alternating runs, with the load average beside
     them.
+34. **A busy computer delays the threads, not the work.** Host and viewer
+    on eight processors, 1080p motion at 60 frames a second, before and
+    after the frame path's threads asked to run soon after they wake
+    (a 0.5 ms slice and nice -5;
+    [architecture](architecture.md#ahead-of-other-traffic-and-other-programs)),
+    in alternating pairs. With eight busy loops on the same processors, four
+    pairs at loads of 43 to 63: end to end p50 14.9 to 10.3 ms, p90 61 to
+    34, p99 149 to 71, the later build ahead in all four. Without them,
+    three pairs at loads of 53 to 67 that other programs made: p50 14.8 to
+    9.7, p90 81 to 26, p99 184 to 73, ahead in two of three. The busy loops
+    got as much done beside either build (10% more in one pair, 2% less in
+    the other): the host's threads use about 6% of a processor, and only
+    start sooner. On a computer with nothing else to do there is nothing to
+    gain, and that was not measured.

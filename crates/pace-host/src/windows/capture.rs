@@ -224,6 +224,7 @@ impl WinCapture {
     /// Desktop Duplication when it works here, GDI otherwise. Must run in
     /// the signed-in user's session (not as a service in session 0).
     pub fn open() -> anyhow::Result<Self> {
+        pace_network::frame_path::gpu_first();
         match Self::open_backend(Backend::DesktopDuplication) {
             Ok(capture) => Ok(capture),
             Err(e) => {

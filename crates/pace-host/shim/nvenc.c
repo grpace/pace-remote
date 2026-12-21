@@ -1426,6 +1426,54 @@ int pace_nvenc_invalidate(struct pace_nvenc *e, uint64_t from) {
     return rc;
 }
 
+// Makes the texture DMA-BUFs of `width` by `height` are copied into and has
+// NVENC take it as its input where it can: an encoder opened for a new size
+// before the first picture of that size has all of its own ready then. The
+// CUDA context must be current. Returns 0, or -1 with `err` filled.
+static int staging_ready(struct pace_nvenc *e, int width, int height, char *err, size_t errlen) {
+    if (gl_enter(e, err, errlen) != 0) return -1;
+    if (e->staged) return 0;
+    CUresult cr = make_staging(e, width, height);
+    if (cr) {
+        set_err(err, errlen, "CUDA would not read an OpenGL texture (CUDA error %d)", cr);
+        return -1;
+    }
+    // A picture encoded at its own size is read from the texture, if NVENC
+    // takes it; one scaled first is copied on for the kernel.
+    CUarray array = NULL;
+    if (!e->source && !map_staged(e, &array)) {
+        register_staged(e, array);
+        e->cuGraphicsUnmapResources(1, &e->staged, NULL);
+    }
+    return 0;
+}
+
+// Whether this machine's EGL and CUDA read DMA-BUFs: 0, or -1 with `err`
+// filled.
+static int can_import(struct pace_nvenc *e, char *err, size_t errlen) {
+    pthread_once(&egl.once, egl_open);
+    if (egl.ok && e->cuGraphicsGLRegisterImage && e->cuGraphicsMapResources &&
+        e->cuGraphicsUnmapResources && e->cuGraphicsSubResourceGetMappedArray &&
+        e->cuGraphicsUnregisterResource)
+        return 0;
+    set_err(err, errlen, "%s", egl.ok ? "CUDA cannot read OpenGL textures" : egl.why);
+    return -1;
+}
+
+// Gets the encoder ready for its first DMA-BUF, before there is one of its
+// size: what pace_nvenc_dmabuf_copy() makes once. Leaves the OpenGL context
+// current on this thread (pace_nvenc_rest()). Returns 0, or -1 with `err`
+// filled.
+int pace_nvenc_dmabuf_ready(struct pace_nvenc *e, char *err, size_t errlen) {
+    if (can_import(e, err, errlen)) return -1;
+    e->cuCtxPushCurrent(e->ctx);
+    int rc = staging_ready(e, e->source ? e->source_width : e->width,
+                           e->source ? e->source_height : e->height, err, errlen);
+    CUcontext dummy;
+    e->cuCtxPopCurrent(&dummy);
+    return rc;
+}
+
 // Imports the DMA-BUF `fd` (one plane of packed 4-byte pixels, `fourcc` a
 // DRM format, laid out as `modifier` says, `width` by `height`, `stride`
 // bytes a row from `offset`) once, and copies its pixels x..x+w, y..y+h on
@@ -1449,13 +1497,7 @@ int pace_nvenc_dmabuf_copy(struct pace_nvenc *e, int fd, uint32_t fourcc, uint64
                 target_w, target_h);
         return -1;
     }
-    pthread_once(&egl.once, egl_open);
-    if (!egl.ok || !e->cuGraphicsGLRegisterImage || !e->cuGraphicsMapResources ||
-        !e->cuGraphicsUnmapResources || !e->cuGraphicsSubResourceGetMappedArray ||
-        !e->cuGraphicsUnregisterResource) {
-        set_err(err, errlen, "%s", egl.ok ? "CUDA cannot read OpenGL textures" : egl.why);
-        return -1;
-    }
+    if (can_import(e, err, errlen)) return -1;
     struct stat st;
     if (fstat(fd, &st) != 0) {
         set_err(err, errlen, "the DMA-BUF is gone");
@@ -1464,21 +1506,7 @@ int pace_nvenc_dmabuf_copy(struct pace_nvenc *e, int fd, uint32_t fourcc, uint64
     uint64_t t0 = now_us();
     e->cuCtxPushCurrent(e->ctx);
     if (e->n_imports && e->imports[0].serial != serial) drop_imports(e);
-    if (gl_enter(e, err, errlen) != 0) goto fail;
-    CUresult cr = 0;
-    if (!e->staged) {
-        if ((cr = make_staging(e, width, height))) {
-            set_err(err, errlen, "CUDA would not read an OpenGL texture (CUDA error %d)", cr);
-            goto fail;
-        }
-        // A picture encoded at its own size is read from the texture, if
-        // NVENC takes it; one scaled first is copied on for the kernel.
-        CUarray array = NULL;
-        if (!e->source && !map_staged(e, &array)) {
-            register_staged(e, array);
-            e->cuGraphicsUnmapResources(1, &e->staged, NULL);
-        }
-    }
+    if (staging_ready(e, width, height, err, errlen)) goto fail;
     struct imported *im = NULL;
     for (int i = 0; i < e->n_imports && !im; i++)
         if (e->imports[i].fd == fd && e->imports[i].ino == st.st_ino) im = &e->imports[i];
@@ -1559,7 +1587,7 @@ int pace_nvenc_dmabuf_copy(struct pace_nvenc *e, int fd, uint32_t fourcc, uint64
         return 0;
     }
     CUarray array = NULL;
-    cr = map_staged(e, &array);
+    CUresult cr = map_staged(e, &array);
     if (cr) {
         set_err(err, errlen, "CUDA would not map the imported DMA-BUF (CUDA error %d)", cr);
         goto fail;

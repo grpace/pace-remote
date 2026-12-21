@@ -111,6 +111,15 @@ open it as a real TCP port: on every interface on macOS and Windows, and on
 loopback on Linux. `scripts/build-tailnet.sh` sets the tag for every platform,
 and a node built without it refuses to come up.
 
+## The Mark on Its Packets
+
+What the node sends is marked as real-time video (DSCP CS4), so Wi-Fi
+carries it ahead of bulk traffic. Pace Remote marks its own sockets on the
+other ways in, but here the packet on the air is the node's. Everything in
+the tunnel shares the mark, SSH too. `node/mark.go` says how, on each
+system. On a network that drops marked packets, Tailscale finds the direct
+path silent and uses its relay, over TCP, which is not marked.
+
 ## What It Does Not Do
 
 - It sends Tailscale no logs (`TS_NO_LOGS_NO_SUPPORT`).

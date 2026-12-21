@@ -129,7 +129,10 @@ impl Frames {
             fresh.picture,
             self.serial.fetch_add(1, Ordering::Relaxed) + 1,
         );
-        let due_ns = self.pacer.locked().arrived(pace_client::pacing_clock_ns());
+        let due_ns = self
+            .pacer
+            .locked()
+            .arrived(pace_client::pacing_clock_ns(), fresh.meta.capture_us);
         let mut waiting = self.latest.locked();
         waiting.push_back(Picture {
             planes,

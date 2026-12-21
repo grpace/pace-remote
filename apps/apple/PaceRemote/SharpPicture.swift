@@ -185,8 +185,30 @@ final class SharpPicture: @unchecked Sendable {
 
     private func draw() {
         lock.lock()
+        guard latest != nil, let size = geometry?.drawable, Self.renderer != nil else {
+            scheduled = false
+            lock.unlock()
+            return
+        }
+        lock.unlock()
+        if layer.drawableSize != size { layer.drawableSize = size }
+        // The wait for a drawable, up to a refresh, comes before the picture
+        // is chosen: the newest one there is once it ends is what is drawn.
+        let next = layer.nextDrawable()
+        lock.lock()
         scheduled = false
         guard let image = latest, let geometry else {
+            lock.unlock()
+            return
+        }
+        guard geometry.drawable == size else {
+            // Laid out anew meanwhile: drawn at that size.
+            scheduled = true
+            lock.unlock()
+            Self.queue.async { self.draw() }
+            return
+        }
+        guard let drawable = next else {
             lock.unlock()
             return
         }
@@ -194,12 +216,10 @@ final class SharpPicture: @unchecked Sendable {
         let reveal = revealing
         revealing = false
         lock.unlock()
-        guard let renderer = Self.renderer, let planes = renderer.planes(image) else {
+        guard let renderer = Self.renderer, let planes = renderer.planes(image),
+            let commands = renderer.queue.makeCommandBuffer()
+        else {
             // Not drawn: the display layer's own picture stays.
-            return
-        }
-        if layer.drawableSize != geometry.drawable { layer.drawableSize = geometry.drawable }
-        guard let drawable = layer.nextDrawable(), let commands = renderer.queue.makeCommandBuffer() else {
             return
         }
         let pass = MTLRenderPassDescriptor()

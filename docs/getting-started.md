@@ -295,7 +295,7 @@ chroma                 auto     default  chroma sampling to prefer
 encoder                auto     default  video encoder
 encoder-preset         auto     default  how long the GPU encoder may work on a frame: p1 is fastest (NVENC's auto), p3 spends more GPU time for fewer bits
 fps                    120      default  highest frame rate a viewer may ask for (above 60, a 1080p picture)
-bitrate                20000    default  highest video bitrate, kilobits per second
+bitrate                auto     default  highest video bitrate, kilobits per second (auto: by the picture's size and frame rate)
 min-bitrate            300      default  lowest video bitrate on a slow network, kilobits per second
 adaptive               on       default  follow the network: lower the bitrate, then frame rate, when it is slow
 agent-marks            on       default  while an AI agent uses this computer, outline what it looks at and mark where it points (its chip with Stop shows either way)

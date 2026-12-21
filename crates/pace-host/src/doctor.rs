@@ -132,6 +132,10 @@ pub fn run(
     checks.push(mac_firewall(data_dir));
     #[cfg(target_os = "linux")]
     checks.push(linux_firewall(data_dir));
+    #[cfg(target_os = "linux")]
+    checks.extend(wifi());
+    #[cfg(windows)]
+    checks.push(marks());
     let (encoder_checks, gpu_encoders) = encoders();
     checks.extend(encoder_checks);
     checks.push(audio());

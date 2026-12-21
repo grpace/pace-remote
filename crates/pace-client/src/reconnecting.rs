@@ -46,8 +46,13 @@ pub(crate) fn last_heard(shared: &net::Shared) -> SystemTime {
 }
 
 /// How long nothing has arrived from the computer: zero before anything
-/// could (`SessionStats::silent_ms`, and what input waits on).
+/// could (`SessionStats::silent_ms`, and what input waits on), and while
+/// the app is off the screen, where the system suspends it and it hears
+/// nothing whatever arrives.
 pub(crate) fn silent_for(shared: &net::Shared) -> Duration {
+    if shared.away.load(Ordering::Relaxed) {
+        return Duration::ZERO;
+    }
     match shared.last_heard_us.load(Ordering::Relaxed) {
         0 => Duration::ZERO,
         us => Duration::from_micros(pace_protocol::now_micros().saturating_sub(us)),

@@ -163,6 +163,16 @@ job is accepted and left alone.
   ([security](security.md#the-person-before-the-root-key-signs)). Files are under
   `%LOCALAPPDATA%\pace-remote`, so a roaming profile never copies a key.
 
+- **Ahead of other work, while a session runs.** The stream's packets are
+  marked as video through Windows' quality-of-service API (the only way it
+  takes a mark from a program), Wi-Fi is in the mode for streaming, where
+  it does not leave the channel to look for other networks, and Windows
+  does not slow the host or the viewer for being out of sight. All of it is
+  given back when the last session ends. The threads a picture, a key press
+  or a sound passes through join the Multimedia Class Scheduler, which
+  leaves the rest of the processor to other programs, and the GPU takes the
+  host's copy and encode of a frame before a game's drawing.
+
 ## Encoding on the GPU
 
 | GPU | Encoder | Codecs |

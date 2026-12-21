@@ -13,6 +13,7 @@ import android.opengl.GLES30
 import android.os.Build
 import android.os.Handler
 import android.os.HandlerThread
+import android.os.Process
 import android.os.SystemClock
 import android.util.Log
 import android.view.Surface
@@ -85,10 +86,16 @@ class Spot(private val ground: Int) {
         presenter?.redraw(this)
     }
 
-    /** The view's surface took a new size: the presenter draws again at it. */
-    fun resized() {
+    /** The view's surface took this size: the presenter draws again at it. */
+    fun resized(width: Int, height: Int) {
+        surface = width to height
         presenter?.redraw(this)
     }
+
+    /** The surface's size as the system last said it; zeros before it did. */
+    @Volatile
+    internal var surface = 0 to 0
+        private set
 
     internal fun through(on: Boolean) {
         com.paceremote.app.mainHandler.post { onThrough?.invoke(on) }
@@ -118,7 +125,7 @@ class Spot(private val ground: Int) {
  * Every GL call is on this presenter's own thread.
  */
 class Presenter private constructor() {
-    private val thread = HandlerThread("pace-present").apply { start() }
+    private val thread = HandlerThread("pace-present", Process.THREAD_PRIORITY_URGENT_DISPLAY).apply { start() }
     private val handler = Handler(thread.looper)
 
     private var display: EGLDisplay = EGL14.EGL_NO_DISPLAY
@@ -423,8 +430,20 @@ class Presenter private constructor() {
         redrawQueued = true
         handler.post {
             redrawQueued = false
-            if (from === spot && !drawQueued) draw(false)
+            if (from !== spot || drawQueued) return@post
+            draw(false)
+            // A buffer taken before the surface changed its size is still of
+            // the old one, and the system throws it away: on a still screen
+            // the picture would stay black. The next is of the new size.
+            var again = 0
+            while (again++ < BUFFERS && !atSize(from)) draw(false)
         }
+    }
+
+    /** Whether what was drawn last was of the size `spot`'s surface has. */
+    private fun atSize(spot: Spot): Boolean {
+        val (width, height) = spot.surface
+        return width <= 0 || window == EGL14.EGL_NO_SURFACE || (surfaceSize[0] == width && surfaceSize[1] == height)
     }
 
     private fun draw(fresh: Boolean) {
@@ -625,6 +644,9 @@ class Presenter private constructor() {
         private const val SAMPLES = 2048
         private const val PERIOD_NS = 5_000_000_000L
         private const val STALE_NS = 250_000_000L
+
+        /** More buffers than a surface has. */
+        private const val BUFFERS = 4
         private val SHRINKS = floatArrayOf(1f, 0.5f)
 
         /** A presenter, or null where this device's GPU cannot run one (the picture then goes straight to the view). */

@@ -489,7 +489,13 @@ enum Asks {
     Trains,
     /// Whether the limit still stands.
     Limit,
+    /// Whether the path carries more than it has proven.
+    More,
 }
+
+/// The most one burst raises the target by, in times of it: it says how
+/// fast a few datagrams crossed, and the next one is longer.
+const MORE_MOST: f64 = 4.0;
 
 impl Baseline {
     fn add(&mut self, t: Duration, delay: i64) {
@@ -626,6 +632,10 @@ pub struct Controller {
     recheck_at: Option<Duration>,
     recheck_gap: Duration,
     recheck_faster: bool,
+    /// When a burst may next ask whether the path carries more, and how
+    /// long after one that said no.
+    more_at: Option<Duration>,
+    more_gap: Duration,
 }
 
 impl Controller {
@@ -698,6 +708,8 @@ impl Controller {
             recheck_at: None,
             recheck_gap: RECHECK_FIRST,
             recheck_faster: false,
+            more_at: None,
+            more_gap: RECHECK_FIRST,
         }
     }
 
@@ -1234,10 +1246,19 @@ impl Controller {
         // Now, not smoothed: a screen that just turned quiet sent plenty in
         // the last second, and its small frames would bind by that.
         let sent = self.sent_last[0].max(self.sent_last[1]);
-        rate < TRAIN_USED * sent
-            || self
-                .burst_stands()
-                .is_some_and(|read| read < TRAIN_SPREAD * rate)
+        match self.burst_stands() {
+            // A burst is longer than a frame, so finer: what it read stands
+            // until a queue says the path is another by now.
+            Some(read) if self.queue_ms < QUEUE_RISING_MS => read < TRAIN_SPREAD * rate,
+            _ => rate < TRAIN_USED * sent,
+        }
+    }
+
+    /// Whether the stream comes near what its trains agree the path carries.
+    fn fills_path(&self) -> bool {
+        let sent = self.sent_last[0].max(self.sent_last[1]);
+        self.path_rate()
+            .is_some_and(|rate| rate < TRAIN_USED * sent)
     }
 
     /// Whether a train's `rate` is known to be the radio's: a burst showed
@@ -1299,6 +1320,12 @@ impl Controller {
             if self.no_release_until.is_some_and(|until| t < until) {
                 return None;
             }
+            if self.fills_path() {
+                // Its own frames measure the path (`release_a_faster_path`),
+                // and a burst would only queue behind them.
+                self.recheck_at = Some(t + self.recheck_gap);
+                return None;
+            }
             if self.can_burst() {
                 self.burst = Some((t, Asks::Limit));
                 return self.limit_at.map(|l| l.max(self.target) as u32);
@@ -1310,6 +1337,18 @@ impl Controller {
                 self.release(t);
             }
             return None;
+        }
+        // The target stands where the proof holds it, and a screen that uses
+        // more than half of it proves next to nothing beyond and is not
+        // probed (`probe`): it stayed at 3 Mb/s of 20 for as long as it
+        // sent 2.
+        if self.can_burst()
+            && self.held
+            && self.limit_at.is_none()
+            && self.more_at.is_none_or(|at| t >= at)
+        {
+            self.burst = Some((t, Asks::More));
+            return Some(self.target as u32);
         }
         // A light screen's trains say the path is slow: is it?
         if self.can_burst()
@@ -1332,8 +1371,24 @@ impl Controller {
         self.bursts_answered = true;
         self.bursts_unanswered = 0;
         self.burst_read = Some((t, kbps));
-        if asks == Asks::Trains {
-            return;
+        match asks {
+            Asks::Trains => return,
+            Asks::More => {
+                let more = (self.cruise_ratio * kbps).min(MORE_MOST * self.target);
+                if more > self.target {
+                    self.proven.add(t, more / STARTUP_AHEAD);
+                }
+                (self.more_at, self.more_gap) = if kbps >= TRAIN_FASTER * self.target {
+                    (Some(t), RECHECK_FIRST)
+                } else {
+                    (
+                        Some(t + self.more_gap),
+                        (self.more_gap * 2).min(RECHECK_MOST),
+                    )
+                };
+                return;
+            }
+            Asks::Limit => {}
         }
         let Some(limit) = self.limit_at else {
             return;
@@ -1810,6 +1865,7 @@ impl Controller {
                     clear: 0,
                 });
                 self.episode_cuts = self.episode_cuts.saturating_add(1);
+                self.burst_read = None;
                 if let Some((at, limit)) = self.released.take()
                     && t.saturating_sub(at) < RELEASE_JUDGED
                     && (delivered / limit - 1.0).abs() < SAME_LIMIT
@@ -1873,7 +1929,9 @@ impl Controller {
                 STARTUP_GROWTH_SLOW
             };
             let mut grown = self.target * growth.powf(since);
-            if !app_limited && self.latest_received > 0.0 {
+            // Where no burst has measured the path: that says more than what
+            // a screen happens to send, and the proof bounds it below.
+            if !app_limited && self.latest_received > 0.0 && self.burst_stands().is_none() {
                 grown = grown.min(STARTUP_AHEAD * self.latest_received);
             }
             if let Some(bound) = self.proof_bound() {

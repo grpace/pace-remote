@@ -1195,3 +1195,24 @@ fn a_start_on_a_slow_path_stops_at_its_first_readings() {
         "queued {worst} ms, up to {top}"
     );
 }
+
+#[test]
+fn a_screen_that_uses_most_of_its_target_is_not_held_there() {
+    // A screen that sends six tenths of whatever it is given, on a path with
+    // room: what it receives proves nine tenths of the target, never more,
+    // and it sends too much for a probe.
+    let mut c = controller();
+    let mut radio = Radio::new(|_| 200_000.0, |_| 0.6, Vec::new());
+    radio.spread = 0.003;
+    let trace = radio.run(&mut c, 10.0);
+    let there = trace.iter().find(|r| r.1 >= 18_000).map(|r| r.0);
+    assert!(there.is_some_and(|t| t < 3.0), "at the cap at {there:?}");
+    // And on one that carries 5 Mb/s it is not taken past that.
+    let mut c = controller();
+    let mut radio = Radio::new(|_| 5_000.0, |_| 0.6, Vec::new());
+    radio.spread = 0.003;
+    let trace = radio.run(&mut c, 20.0);
+    let worst = trace.iter().map(|r| r.2).fold(0.0, f64::max);
+    let top = trace.iter().map(|r| r.1).max().unwrap();
+    assert!(worst < 40.0 && top <= 8_000, "queued {worst}, up to {top}");
+}

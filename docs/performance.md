@@ -1494,6 +1494,24 @@ had read as p99 84 against 26 ms.
     146 for one in ten, 265 for one in a hundred): see the
     [backlog](backlog.md#input-redundancy).
 
+    **A light screen is most of a desktop, and was held at a slow link's
+    rate on a fast one.** At 120 frames a second its frames are about five
+    datagrams, and a few milliseconds of a radio's slots between them read
+    as 5 to 10 Mb/s; and a screen that used 50 to 67% of its target was
+    neither probed nor proved more. A burst of 40 ms settles both. 0.1.6
+    against this build, 2026-12-21, medians of three runs each in turn, 10 s
+    a run, NVENC, load 4 to 15:
+
+    | Path and screen | Rate, Mb/s | End to end p50 / p90 / p99, ms |
+    |---|---|---|
+    | No limit, 3 ms of jitter, a small window moving at 120 | 3.2, then 20.0 | 11.0 / 13.1 / 17.1, then 11.3 / 14.3 / 20.9 |
+    | 60 Mb/s that drops to 5, full-screen motion at 60 | 6.7, then 6.8 | 30.7 / 87.8 / 220.6, then 31.0 / 46.0 / 132.6 |
+    | 5 Mb/s throughout, the same | 4.0, then 4.1 | 43.3 / 50.2 / 55.5, then 43.8 / 50.7 / 60.9 |
+    | No limit, the same | 20.0 both | 13.6 / 24.5 / 33.5, then 13.4 / 24.0 / 31.3 |
+    | 40 to 120 ms stalls, the same | 20.0 both | 24.3 / 38.4 / 78.0, then 25.4 / 40.3 / 98.8 |
+
+    The last two did not move: a stream that ran well runs as it did.
+
 **Viewer**
 
 22. **Readback was most of the viewer.** The GPU decodes a frame in well

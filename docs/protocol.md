@@ -2543,7 +2543,13 @@ the reports, QUIC's round trip and lost packets, and what it sent.
   a frame's are, of the probes' frame number), sent at once, whose reading
   stands for 30 s. A burst also asks whether a limit still stands: a
   second after it was found, then after 2 s, 4 s and so on up to 32, and
-  two readings of 1.25 times the limit let go of it. A viewer that never
+  two readings of 1.25 times the limit let go of it; not while the stream
+  fills what its trains read, which measure the path themselves. And one
+  asks for more where the proof holds the target (below 1.5 times what the
+  viewer received): a screen that uses more than half its target gets no
+  probe, and would stay there. Its reading, times 0.85 and at most four
+  times the target, counts as proven; one under 1.25 times the target is
+  not asked again for a second, then two, and so on. A viewer that never
   answers one, or whose link is metered, is not asked: on a light screen
   the limit is let go of after 4 s, then 8, and so on.
 - **The start probe.** For a device it knows nothing of the path to (no

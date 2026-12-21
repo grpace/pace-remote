@@ -409,7 +409,8 @@ most.
   that a radio's slots spread out: what the host sends has to come near a reading, or a
   **burst** of 40 ms at that rate has to agree (`Controller::burst`). Bursts also ask again
   about a limit that was found, after 1 s, 2 s and so on, so one that was a moment's does not
-  hold a screen that sends too little to disprove it.
+  hold a screen that sends too little to disprove it, and raise the proof (below) for a screen
+  that sends too much to be probed and too little to prove more.
 - **Proof.** The target never exceeds 1.5 times the most the viewer received in a report over
   the last two minutes, so the first scroll after an idle stretch cannot send a burst the path
   never carried.

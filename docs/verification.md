@@ -1285,7 +1285,7 @@ owner's session, the iOS simulator and the Android emulator.
 - **A change of size on a still screen:** ScreenCaptureKit may send nothing
   at the new size, and the capture then starts another stream, which the
   encoder opened beside now takes its frames from (`Encoder::follow`).
-  Written on Linux, not built on a Mac. A viewer's window made smaller
+  Linted on the Mac, never run. A viewer's window made smaller
   while nothing moves on the Mac: the log's `the capture started again at`,
   and the picture goes on. How long the capture itself takes to change size
   (`pace_sck_set_size` waits for its first frame) was not measured.

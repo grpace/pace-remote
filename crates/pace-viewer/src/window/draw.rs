@@ -658,7 +658,7 @@ impl View<'_> {
                     // nobody to disconnect.
                     others: up && self.here.iter().any(|d| !d.guest && !d.owner),
                     guests: crate::report::watched() && args.guest.is_none(),
-                    picture: args.guest.is_none().then(|| session.picture_preset()),
+                    picture: session.picture_preset(),
                     here: if up { &self.here_lines } else { &[] },
                     touch: self
                         .touchscreen

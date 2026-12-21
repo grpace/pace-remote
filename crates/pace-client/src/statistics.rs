@@ -133,11 +133,7 @@ fn said(shared: &Shared, stats: SessionStats, level: u8, shown: PictureShown) ->
     let delay = delay_words(stats.clone());
     let bitrate = megabits(stats.video_kbps);
 
-    let mut facts = Vec::with_capacity(12);
-    // A guest chooses nothing of what the picture favors.
-    if shared.seat.locked().is_none() {
-        facts.push(fact("Preset", shared.preset_now().name().into(), false));
-    }
+    let mut facts = vec![fact("Preset", shared.preset_now().name().into(), false)];
     if let Some(own) = &own {
         let most = screen
             .filter(|&(w, h)| w > shown.width && h > shown.height)

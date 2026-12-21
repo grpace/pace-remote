@@ -24,8 +24,7 @@ pub enum Slot {
     Act(Action),
     /// The host's monitors, in a menu: shown only when there is a choice.
     Monitors,
-    /// What the picture favors, in a menu, as the phones' bars have it:
-    /// never for a guest, who chooses nothing of it.
+    /// What the picture favors, in a menu, as the phones' bars have it.
     Picture,
     /// How many game controllers are connected: shown only then.
     Controllers,
@@ -140,8 +139,6 @@ pub struct Extras {
     pub shape: MenuShape,
     /// The menu open is Picture's, not More's.
     pub menu_is_picture: bool,
-    /// Whether the Picture slot is shown.
-    pub picture: bool,
     /// The menu's rows as last drawn, and the whole menu: its padding,
     /// dividers and Here Now count as the menu too.
     pub menu_rows: Vec<Rect>,
@@ -221,7 +218,6 @@ impl Extras {
         match slot {
             Slot::Controllers => self.controllers,
             Slot::Monitors => self.monitors,
-            Slot::Picture => self.picture,
             Slot::Act(Action::Sound) => self.sound,
             _ => true,
         }
@@ -367,10 +363,6 @@ pub fn draw(p: &mut Painter, output: (f32, f32), state: &BarState, l: Layout) {
     l.extras.controllers = state.controllers > 0;
     l.extras.sound = !state.second_screen;
     l.extras.monitors = state.monitors.is_some();
-    l.extras.picture = state.picture.is_some();
-    if !l.extras.picture && l.extras.menu_is_picture {
-        l.extras.menu_open = false;
-    }
     if !l.extras.monitors {
         l.extras.monitor_menu_open = false;
     }
@@ -884,7 +876,7 @@ fn menu(
         others: state.others,
         displays: state.displays,
         mic: state.microphone.is_some(),
-        picture: state.picture.filter(|_| extras.menu_is_picture),
+        picture: extras.menu_is_picture.then_some(state.picture),
         filled: state.filled,
         touch: state.touch,
     };

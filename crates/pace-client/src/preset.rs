@@ -130,8 +130,12 @@ impl PicturePreset {
     pub fn says(self, ask: PresetAsk) -> String {
         // The host holds a picture above 60 to a 1080p-class size (above).
         let fps = ask.max_fps;
-        let size = if fps > 60 { "at 1080p" } else { "at up to 4K" };
-        let mut gives = format!("{fps} fps {size}");
+        let mut gives = format!("{fps} fps");
+        gives += match self {
+            Self::SaveData => "",
+            _ if fps > 60 => " at 1080p",
+            _ => " at up to 4K",
+        };
         if ask.bitrate_kbps > 0 {
             gives += &format!(", up to {} Mb/s", ask.bitrate_kbps / 1000);
         }

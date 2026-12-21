@@ -1632,7 +1632,7 @@ private fun BarPanel(
             val now = remember(shown) { model.picturePreset }
             ChoiceScroll(Modifier.weight(1f, fill = false)) {
                 PictureMenu(
-                    w, remember(shown) { model.picturePresets() }, now, editLayout = model.touchPad != null,
+                    w, remember(shown) { model.picturePresets() }, now, editLayout = model.touchPad != null, guest = model.guest != null,
                     choose = {
                         model.choosePreset(it)
                         fold()

@@ -1168,7 +1168,7 @@ private struct SessionBar: View {
         case .picture:
             content = AnyView(
                 PictureMenu(
-                    words: w, presets: model.picturePresets, chosen: model.picturePreset, editLayout: model.touchPad != nil,
+                    words: w, presets: model.picturePresets, chosen: model.picturePreset, editLayout: model.touchPad != nil, guest: model.guest != nil,
                     choose: { info in
                         model.setPicturePreset(info)
                         fold()

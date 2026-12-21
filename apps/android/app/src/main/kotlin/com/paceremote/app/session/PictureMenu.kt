@@ -49,6 +49,8 @@ fun PictureMenu(
     chosen: PicturePreset,
     /** The touch controller is up, so its layout can be edited. */
     editLayout: Boolean,
+    /** A guest's choice is for this visit: nothing is kept. */
+    guest: Boolean,
     choose: (PresetInfo) -> Unit,
     edit: () -> Unit,
 ) {
@@ -60,7 +62,7 @@ fun PictureMenu(
                 .padding(start = Kit.s8, end = Kit.s8, top = Kit.s8, bottom = Kit.s4)
                 .semantics { heading() },
         )
-        KitText(words.pictureHint, Type.small, Modifier.padding(start = Kit.s8, end = Kit.s8, bottom = Kit.s4), color = kit.muted)
+        if (!guest) KitText(words.pictureHint, Type.small, Modifier.padding(start = Kit.s8, end = Kit.s8, bottom = Kit.s4), color = kit.muted)
         for (info in presets) {
             PresetRow(info.name, info.says, info.preset == chosen) { choose(info) }
         }

@@ -83,6 +83,8 @@ struct PictureMenu: View {
     let chosen: PicturePreset
     /// The touch controller is up, so its layout can be edited.
     let editLayout: Bool
+    /// A guest's choice is for this visit: nothing is kept.
+    let guest: Bool
     let choose: (PresetInfo) -> Void
     let edit: () -> Void
     @Environment(\.accent) private var accent
@@ -95,11 +97,13 @@ struct PictureMenu: View {
                 .padding(.top, Kit.s8)
                 .padding(.bottom, Kit.s4)
                 .accessibilityAddTraits(.isHeader)
-            Text(words.pictureHint)
-                .kit(.small).foregroundStyle(Kit.muted)
-                .fixedSize(horizontal: false, vertical: true)
-                .padding(.horizontal, Kit.s8)
-                .padding(.bottom, Kit.s4)
+            if !guest {
+                Text(words.pictureHint)
+                    .kit(.small).foregroundStyle(Kit.muted)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .padding(.horizontal, Kit.s8)
+                    .padding(.bottom, Kit.s4)
+            }
             ForEach(presets, id: \.name) { info in
                 row(info.name, info.says, chosen: info.preset == chosen) { choose(info) }
             }

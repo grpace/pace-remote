@@ -1766,7 +1766,7 @@ is a live one:
   for tabs), Keyboard, Trackpad (phone),
   Send (phone), Sound, Monitors (only when the computer has more than
   one), Controllers (only while one is connected, with its count),
-  Picture (never for a guest), Statistics, More (desktop); and Disconnect
+  Picture, Statistics, More (desktop); and Disconnect
   last, set apart by a divider.
   A phone's and a tablet's buttons, and their order, are the core's for
   how the device is held (`pace_client::session_bar`): in the hand, Keyboard and Trackpad

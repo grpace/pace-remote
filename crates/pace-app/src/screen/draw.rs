@@ -804,7 +804,7 @@ impl Screen {
         // Full Screen, Pop Out, Capture Keys, Mute, Picture and More, less
         // what this session has none of.
         let buttons = 6 + usize::from(choosable) + usize::from(pads > 0) + usize::from(has_stats)
-            - 3 * usize::from(guest)
+            - 2 * usize::from(guest)
             - usize::from(!self.types())
             - usize::from(self.second_screen);
         let width = space::S3
@@ -941,13 +941,11 @@ impl Screen {
                     .show(|ui| widgets::menu_fits(ui, anchor, |ui| self.monitors_menu(ui)));
             }
             // What the picture favors, one press from the bar, as the
-            // phones have it: a guest chooses nothing of it.
-            if !guest {
-                let button = IconButton::new(Icon::Settings, &w.picture).show(ui);
-                let anchor = button.rect;
-                widgets::menu(&button)
-                    .show(|ui| widgets::menu_fits(ui, anchor, |ui| self.picture_menu(ui, area)));
-            }
+            // phones have it.
+            let button = IconButton::new(Icon::Settings, &w.picture).show(ui);
+            let anchor = button.rect;
+            widgets::menu(&button)
+                .show(|ui| widgets::menu_fits(ui, anchor, |ui| self.picture_menu(ui, area)));
             // The game controllers connected here, as the window's bar
             // and the phones show them: only while there are some.
             if pads > 0 {

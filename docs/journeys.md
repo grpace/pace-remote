@@ -1023,6 +1023,9 @@ studio is an example computer, laptop an example device.
   "That computer isn't taking guests there"; "You weren't let in", with
   why ("its owner didn't answer in 2 minutes and may not have seen you
   ask…").
+- **The picture:** a guest picks a preset as the owner's devices do, on
+  every app: the friend with the controller is who wants Games. It lasts
+  for the visit, and its bitrate stays within the computer's own.
 - **Drops and rejoins:** it reconnects by itself for 90 s, then says the
   computer hasn't let it back in. **Your Visit Ended** (a notice on a
   device with its own fleet) offers **Join Again** for 15 minutes, never

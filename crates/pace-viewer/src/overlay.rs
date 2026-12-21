@@ -581,9 +581,8 @@ pub struct BarState<'a> {
     /// The app that started this window draws Invite a Guest for this
     /// computer: the More menu offers Guests….
     pub guests: bool,
-    /// This computer's picture preset; `None` for a guest, who chooses
-    /// nothing of the picture.
-    pub picture: Option<pace_client::PicturePreset>,
+    /// This computer's picture preset.
+    pub picture: pace_client::PicturePreset,
     /// The presets, as each reads on this device.
     pub presets: &'a [pace_client::PresetInfo],
     /// Statistics' one line stays over the picture (Keep in View).

@@ -231,6 +231,12 @@ pub struct Shared {
     /// The app says this session's picture is off its screen (a screen
     /// open behind another): the host sends it no video.
     pub stream_hidden: std::sync::atomic::AtomicBool,
+    /// The app itself is off the device's screen (`Session::set_away`): no
+    /// video then either.
+    pub away: std::sync::atomic::AtomicBool,
+    /// Whether the screen runs slower than it can
+    /// (`Session::screen_runs_at`).
+    pub held_screen: Mutex<crate::preset::HeldScreen>,
     /// Whether this device shows the computer's own pointer, drawn into the
     /// picture (`crate::PointerChoice`), and whether the host said it does.
     pub pointer_wanted: std::sync::atomic::AtomicBool,
@@ -320,6 +326,31 @@ impl MeteredState {
 }
 
 impl Shared {
+    /// Nothing shows this session's picture: the host sends no video.
+    pub fn unseen(&self) -> bool {
+        use std::sync::atomic::Ordering;
+        self.stream_hidden.load(Ordering::Relaxed) || self.away.load(Ordering::Relaxed)
+    }
+
+    /// Tells the connected host whether the picture is seen, if that is
+    /// not what it was (`was`).
+    pub fn tell_unseen(&self, was: bool) {
+        let hidden = self.unseen();
+        if hidden == was {
+            return;
+        }
+        let tx = self.to_host.locked().clone();
+        if let Some(tx) = tx
+            && let Err(mpsc::error::TrySendError::Full(message)) =
+                tx.try_send(Control::StreamHidden { hidden })
+        {
+            // Never dropped: a screen that came back would stay blank.
+            crate::runtime().spawn(async move {
+                let _ = tx.send(message).await;
+            });
+        }
+    }
+
     /// The picture preset in use for the connected computer.
     pub fn preset_now(&self) -> crate::preset::PicturePreset {
         self.preset.locked().unwrap_or_default()

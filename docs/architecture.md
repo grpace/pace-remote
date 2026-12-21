@@ -1322,6 +1322,22 @@ owner names the codec, until someone has seen it work on the hardware.
 | Linux | FFmpeg: Vulkan Video or NVDEC | SDL window, from the GPU with Vulkan Video |
 | Windows | FFmpeg: D3D11VA (never run on a GPU) | SDL window, from the GPU with D3D11VA |
 
+**On a phone or tablet** what a game streamer needs of the system is asked for while a session
+is on screen, and given back after:
+
+- The threads a frame passes (the session's, the one that feeds the decoder, on Android the
+  decoder's and the presenter's) run at the priority of what a person is looking at
+  (`pace-client`'s `urgent.rs`: the user-interactive QoS class, `THREAD_PRIORITY_URGENT_DISPLAY`).
+- Android keeps the Wi-Fi radio listening (`WIFI_MODE_FULL_LOW_LATENCY`, or the high
+  performance lock before Android 10; `ScreenAwake`). iOS has no such thing to ask.
+- A 120 Hz screen is asked for 120 and nothing less while 120 frames come. Where the screen runs
+  slower anyway (Low Power Mode, Battery Saver, a hot phone, a setting), the app tells the core
+  what it measures once a second; when more pictures have come than it shows for three of
+  them, the computer is asked for no more than that, until what held it changes (`Session::screen_runs_at`, `screen_let_go`).
+- With the app out of sight the computer sends no video, as for a session open behind another
+  (`Session::set_away`). Back, the picture starts from a keyframe, and a connection nothing is
+  heard on within a second is made again rather than waited for.
+
 **A decoder that falls behind** (`pace-client`'s `keeping_up`, `pace-host`'s
 `rate::decoder`). A decoder slower than the frames that arrive is no fault of the network,
 and only the viewer sees it, so the viewer measures it in one place for every app: each frame
@@ -1433,11 +1449,15 @@ so neither was kept.
 **Present pacing (built).** Where the picture is shown on a known refresh (the phones always;
 the viewer with `--vsync`, the app's tabs with `PACE_VSYNC=1`) and the preset favors motion
 (Games, Smooth Motion, Balanced above 60 frames a second), each decoded picture is given a time
-by one pacer in `pace-client` (`pacing.rs`, `Pacer`, `PresentPacer` for the phones). It matches
-arrivals to an even clock, holds an early picture about twice their mean distance from it (so
-about nothing on a clean link, at most a frame and a half or 25 ms), puts each picture on the
-refresh after the last one's, never makes one wait more than two frames or 34 ms (the older one
-is dropped instead), and steps aside while pictures come faster than the refresh. Each platform
+by one pacer in `pace-client` (`pacing.rs`, `Pacer`, `PresentPacer` for the phones). It goes by
+when the host captured each picture: how much later than the quickest of the last 64 a picture
+comes is the link's jitter, and a picture is held until three in four would have come, at most
+half a frame (so nothing on a clean link). Each goes on the refresh as many after the last one's
+as they were captured apart; where most would have made the refresh before theirs, one is
+dropped and the rest come a refresh sooner, since at the screen's own rate a delay once taken
+would otherwise never leave. Pictures a stall held up are late by their capture times: each is
+shown at once, so the newest is on the glass as soon as it is decoded and the backlog is not
+played out. The pacer steps aside while pictures come faster than the refresh. Each platform
 hands the picture over with that time: the viewer and the app's tabs keep up to three decoded
 pictures and draw each half a refresh before its turn; Android releases it with a timestamp
 (`releaseOutputBuffer`, the refresh from Choreographer's frame timelines on Android 13 and

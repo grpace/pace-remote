@@ -59,6 +59,56 @@ impl PanelRate {
     }
 }
 
+/// A screen that refreshes slower than pictures come, and what the
+/// session asked of the computer before that was known
+/// (`Session::screen_runs_at`).
+#[derive(Debug, Default)]
+pub(crate) struct HeldScreen {
+    /// How many times in a row it was seen slower.
+    slower: u32,
+    /// The device's frame rate, bitrate and screen rate
+    /// (`Shared::device_ask`) from before.
+    full: Option<(u32, u32, u32)>,
+}
+
+impl HeldScreen {
+    /// The screen runs at `hz` while `coming` pictures a second arrive:
+    /// what to ask of the computer instead of `ask`, once more have come
+    /// than it shows for a few seconds. Fewer say nothing: a screen may
+    /// rest while its picture is still.
+    pub(crate) fn runs_at(
+        &mut self,
+        hz: f64,
+        coming: f64,
+        ask: (u32, u32, u32),
+    ) -> Option<(u32, u32, u32)> {
+        /// Longer than a screen takes to change its rate.
+        const SEEN: u32 = 3;
+        if self.full.is_some() || hz <= 0.0 || coming < 1.25 * hz {
+            self.slower = 0;
+            return None;
+        }
+        self.slower += 1;
+        if self.slower < SEEN {
+            return None;
+        }
+        let shows = (hz.round() as u32).max(60);
+        // Every preset asks for 60 whatever the screen.
+        if ask.0.max(ask.2) <= shows {
+            return None;
+        }
+        self.slower = 0;
+        self.full = Some(ask);
+        Some((ask.0.min(shows), ask.1, shows))
+    }
+
+    /// What was asked before, when the screen was held.
+    pub(crate) fn let_go(&mut self) -> Option<(u32, u32, u32)> {
+        self.slower = 0;
+        self.full.take()
+    }
+}
+
 /// What a person wants of a computer's picture.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize, uniffi::Enum)]
 #[serde(rename_all = "snake_case")]

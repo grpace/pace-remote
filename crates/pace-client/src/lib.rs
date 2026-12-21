@@ -74,6 +74,7 @@ mod touch_pad;
 mod trackpad;
 mod typing;
 mod update;
+mod urgent;
 mod waking;
 mod ways;
 
@@ -120,7 +121,7 @@ pub use open::{
     Fold, LaptopSplit, OpenItem, OpenKind, OpenSet, OpenView, OpenWords, Opened, PanelKind,
     laptop_split, on_external_says, open_words,
 };
-pub use pacing::{MOST_HELD_FRAMES, Pacer, PresentPacer, pacing_clock_ns};
+pub use pacing::{Pacer, PresentPacer, pacing_clock_ns};
 pub use phone_video::{RecoveryProbe, recovery_probes};
 pub use picture_state::{PictureCause, PictureState, state_cue_ms};
 pub use pointer_choice::{

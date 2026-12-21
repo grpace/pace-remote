@@ -147,6 +147,8 @@ A cell grades the feature's main path, with the same grades as above.
 | Zooming a tile in Side by Side | Built: a touchscreen's pinch, in the app's tabs and tiles | Built: a touchscreen's pinch, in the app's tabs and tiles | Built: the trackpad's pinch, in the app's tabs and tiles | Built | Lab, one screen forced to a tile |
 | A screen at another size drawn through a sharp filter, so small text stays crisp | Lab (a window of its own through Vulkan and OpenGL; the app's tabs) | Hardware (Direct3D 11 window and wgpu app tab on NVIDIA); Built (AMD, Intel) | Lab, a window of its own; Built, the app's tabs | Lab (the iPad simulator) | Lab (phone and tablet emulators) |
 | The panel switched to the stream's rate | n/a | n/a | n/a | Built: a ProMotion screen held at the session's rate while the picture shows, not run on one | Built: the call runs in the emulator, a real panel not tried |
+| No video sent while the app is out of sight, and a picture at once on coming back | n/a | n/a | n/a | Lab (iPhone simulator) | Lab |
+| The Wi-Fi radio kept awake in a session | n/a | n/a | n/a | No: iOS has no such setting for an app | Built: the lock is held in the emulator, a real radio not tried |
 | A warning before the built-in Tailscale's key expires | Lab | Built | Built | Lab, words only | Lab, words only |
 | Files | Lab | Lab | Hardware | Lab | Lab |
 | Dropping files on a screen | Lab | Lab | Built | Built (iPad) | Lab (tablet) |

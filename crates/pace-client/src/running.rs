@@ -153,6 +153,7 @@ pub(crate) fn start(
         async move {
             // The thread is this session's for as long as it runs.
             let _thread = thread;
+            crate::urgent::this_thread();
             let ending = run(
                 seat,
                 start,
@@ -675,6 +676,7 @@ fn deliver_frames(
     asks: mpsc::UnboundedSender<net::Ask>,
     h264_recovery: bool,
 ) {
+    crate::urgent::this_thread();
     let mut decoded = net::Decoded::default();
     let mut skip = keeping_up::Skip::default();
     while let Some(delivery) = rx.blocking_recv() {

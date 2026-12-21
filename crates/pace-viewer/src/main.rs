@@ -474,7 +474,10 @@ impl Handoff {
         out.bytes = fresh.bytes;
         out.received_us = fresh.received_us;
         out.decoded_us = now_micros();
-        out.due_ns = self.pacer.locked().arrived(pacing_ns());
+        out.due_ns = self
+            .pacer
+            .locked()
+            .arrived(pacing_ns(), fresh.meta.capture_us);
 
         let mut waiting = self.latest.locked();
         waiting.push_back(out);

@@ -507,7 +507,13 @@ fn pool_runtime(slot: usize) -> &'static tokio::runtime::Runtime {
                 log::queue_on_this_thread();
                 // The runtime starts its worker first; those after it are
                 // for slow work.
-                worker.call_once(|| frame_path::raise(frame_path::Work::Picture));
+                let mut first = false;
+                worker.call_once(|| first = true);
+                if first {
+                    frame_path::raise(frame_path::Work::Picture);
+                } else {
+                    frame_path::usual();
+                }
             })
             .enable_all()
             .build()

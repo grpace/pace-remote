@@ -34,7 +34,9 @@ pub enum Work {
 }
 
 /// Has the calling thread run soon after it wakes, for as long as it
-/// lives. Threads and programs it starts are not raised with it.
+/// lives. Threads and programs it starts are not raised with it, except
+/// under systemd's `RestrictRealtime`: those that do slow work ask for
+/// [`usual`].
 ///
 /// For a thread that waits most of the time. One that encodes in software
 /// asks for [`prompt`] alone.
@@ -48,9 +50,33 @@ pub fn prompt() {
     imp::prompt();
 }
 
+/// The program's own priority again, for a thread that does slow work and
+/// may have been started by one that is raised.
+pub fn usual() {
+    #[cfg(target_os = "linux")]
+    imp::usual();
+}
+
 #[cfg(target_os = "linux")]
 mod imp {
     use super::Work;
+    use std::sync::OnceLock;
+
+    /// The nice level the program was started at: what the first thread to
+    /// ask for anything had before it did.
+    fn started_at() -> i32 {
+        static NICE: OnceLock<i32> = OnceLock::new();
+        *NICE.get_or_init(own_nice)
+    }
+
+    pub(super) fn usual() {
+        let nice = started_at();
+        if own_nice() < nice {
+            // SAFETY: plain numbers; 0 is the calling thread. Going back
+            // up is always allowed.
+            unsafe { libc::setpriority(libc::PRIO_PROCESS, 0, nice) };
+        }
+    }
 
     /// Under PipeWire's own (-11): the desktop's sound goes first.
     fn nice(work: Work) -> i32 {
@@ -67,7 +93,7 @@ mod imp {
 
     pub(super) fn raise(work: Work) {
         prompt();
-        let nice = nice(work);
+        let nice = nice(work).min(started_at());
         // SAFETY: gettid has no arguments and cannot fail.
         let thread = unsafe { libc::gettid() };
         // A program someone started further ahead stays there.
@@ -87,6 +113,7 @@ mod imp {
     }
 
     pub(super) fn prompt() {
+        usual();
         // SAFETY: both calls are about the calling thread and take plain
         // numbers.
         unsafe {
@@ -100,8 +127,10 @@ mod imp {
         unsafe { libc::getpriority(libc::PRIO_PROCESS, 0 as libc::id_t) }
     }
 
-    /// Gives `thread` the short slice and `nice`. False when that nice
-    /// level is not allowed.
+    /// Gives `thread` the short slice and `nice`, or `nice` alone: systemd's
+    /// `RestrictRealtime`, which the package's system service has, refuses
+    /// `sched_setattr` whatever it asks for. False when that nice level is
+    /// not allowed.
     fn set(thread: libc::pid_t, nice: i32) -> bool {
         // SAFETY: zeros are a valid sched_attr.
         let mut attr: libc::sched_attr = unsafe { std::mem::zeroed() };
@@ -111,8 +140,12 @@ mod imp {
         attr.sched_flags = libc::SCHED_FLAG_RESET_ON_FORK as u64;
         attr.sched_nice = nice;
         attr.sched_runtime = SLICE_NS;
-        // SAFETY: a sched_attr of the size it names, read during the call.
-        unsafe { libc::syscall(libc::SYS_sched_setattr, thread, &raw const attr, 0u32) == 0 }
+        // SAFETY: a sched_attr of the size it names, read during the call;
+        // then plain numbers.
+        unsafe {
+            libc::syscall(libc::SYS_sched_setattr, thread, &raw const attr, 0u32) == 0
+                || libc::setpriority(libc::PRIO_PROCESS, thread as libc::id_t, nice) == 0
+        }
     }
 
     fn ask_rtkit(thread: libc::pid_t, nice: i32) -> zbus::Result<()> {

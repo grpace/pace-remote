@@ -172,8 +172,13 @@ mod imp {
             Work::Sound => -16,
         };
         prompt();
-        // SAFETY: plain numbers; 0 is the calling thread.
-        unsafe { libc::setpriority(libc::PRIO_PROCESS, 0, nice) };
+        // SAFETY: plain numbers; 0 is the calling thread. One the app's main
+        // thread made may have its higher level already.
+        unsafe {
+            if libc::getpriority(libc::PRIO_PROCESS, 0) > nice {
+                libc::setpriority(libc::PRIO_PROCESS, 0, nice);
+            }
+        }
     }
 
     // `sched_setattr` is left alone: an app that makes a system call its

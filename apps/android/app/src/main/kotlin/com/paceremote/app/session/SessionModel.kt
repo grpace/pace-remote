@@ -7,7 +7,9 @@ import android.content.Context
 import android.graphics.PointF
 import android.graphics.RectF
 import android.net.Uri
+import android.net.wifi.WifiManager
 import android.os.Build
+import android.os.PowerManager
 import android.util.Log
 import android.view.InputDevice
 import android.view.KeyEvent
@@ -923,8 +925,15 @@ class SessionModel(
     }
 
     /** Back in the foreground: a session waiting to reconnect tries at once. */
-    fun resumed() {
-        session?.resume()
+    /**
+     * The app left the screen, or came back: away, the computer sends no
+     * picture; back, one comes at once, and a session waiting to reconnect
+     * tries again (`Session::set_away`).
+     */
+    fun away(away: Boolean) {
+        if (!away) session?.screenLetGo()
+        session?.setAway(away)
+        if (!away) shownSince = System.currentTimeMillis()
     }
 
     private fun stateChanged(state: SessionState) {
@@ -1158,6 +1167,9 @@ class SessionModel(
     }
 
 
+    /** Battery Saver was on at the last look. */
+    private var savingPower = false
+
     private fun refreshStats() {
         followMicrophone()
         refreshMonitors()
@@ -1167,6 +1179,17 @@ class SessionModel(
         stats.panelFps.toFloat().takeIf { it > 0f && it != decoder.frameRate }?.let { decoder.frameRate = it }
         // Balanced paces its pictures only above 60 frames a second.
         session?.smoothPresents()?.let { decoder.smooth = it }
+        // Battery Saver, or the person's own setting, may hold the screen
+        // below what it can do.
+        val saving = context.getSystemService(PowerManager::class.java)?.isPowerSaveMode == true
+        if (saving != savingPower) {
+            savingPower = saving
+            session?.screenLetGo()
+        }
+        val hz = streamView?.display?.refreshRate
+        if (isShown && !projected && hz != null && session?.screenRunsAt(hz.toDouble()) == true) {
+            Log.i("pace", "panel: runs at $hz Hz whatever it is asked; asking the computer for no more")
+        }
         // Nothing heard for a few seconds: the core's banner. What the
         // preview held as it began is not known to have arrived, and what
         // was typed into it meanwhile was dropped: it empties both times,
@@ -1741,10 +1764,39 @@ fun MonitorList.monitorAt(x: Float, y: Float): MonitorInfo? {
 object ScreenAwake {
     private val holders = mutableSetOf<Any>()
 
+    /**
+     * Keeps the phone's Wi-Fi radio listening while a session is on screen.
+     * Left to save power, it sleeps between packets and hears the ones sent
+     * meanwhile only when it next wakes, up to 100 ms or more later, all
+     * together. The low latency mode (Android 10) works while the app is in
+     * front with the screen on; before it, the high performance one does
+     * the same.
+     */
+    private var radio: WifiManager.WifiLock? = null
+
+    private fun holdRadio() {
+        val on = foreground && holders.isNotEmpty()
+        val lock = radio ?: return
+        if (on == lock.isHeld) return
+        runCatching { if (on) lock.acquire() else lock.release() }
+            .onFailure { Log.w("pace", "wifi: the system wouldn't ${if (on) "keep the radio awake" else "let it rest"}: $it") }
+        Log.i("pace", "wifi: ${if (lock.isHeld) "the radio stays awake for the session" else "the radio may rest"}")
+    }
+
     /** The app's windows: each sets or clears its own keep-screen-on. */
     private val windows = mutableSetOf<(Boolean) -> Unit>()
 
-    fun addWindow(apply: (Boolean) -> Unit) {
+    fun addWindow(context: Context, apply: (Boolean) -> Unit) {
+        if (radio == null) {
+            @Suppress("DEPRECATION")
+            val mode = if (Build.VERSION.SDK_INT >= 29) WifiManager.WIFI_MODE_FULL_LOW_LATENCY else WifiManager.WIFI_MODE_FULL_HIGH_PERF
+            // A device with no Wi-Fi has no manager for it.
+            radio = runCatching {
+                context.applicationContext.getSystemService(WifiManager::class.java)
+                    ?.createWifiLock(mode, "PaceRemote:session")
+                    ?.apply { setReferenceCounted(false) }
+            }.getOrNull()
+        }
         windows.add(apply)
         apply(holders.isNotEmpty())
     }
@@ -1756,9 +1808,15 @@ object ScreenAwake {
     /** One of the app's windows is on screen. */
     @Volatile
     var foreground = false
+        set(value) {
+            field = value
+            holdRadio()
+        }
 
     fun hold(who: Any, on: Boolean) {
         val changed = if (on) holders.add(who) else holders.remove(who)
-        if (changed) for (window in windows) window(holders.isNotEmpty())
+        if (!changed) return
+        for (window in windows) window(holders.isNotEmpty())
+        holdRadio()
     }
 }

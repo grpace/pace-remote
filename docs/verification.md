@@ -68,6 +68,19 @@ build needs an Apple developer account
   a ProMotion iPhone (Instruments' Display or the Core Animation FPS HUD), and
   the log's five-second line of decoder-to-screen time against a build
   without the display link, fitted and zoomed.
+- Games at 120 on a ProMotion iPhone over Wi-Fi, three minutes, then the
+  same launched with `-PaceSmoothPresent NO`: which feels better, and the
+  log's `decode:` lines from each (decode to shown p50 and p95, between
+  pictures p99). VideoToolbox is no longer told `_1xRealTimePlayback`, and
+  a paced picture's time names the refresh after the one it is handed over
+  by: both reasoned from Apple's documents, neither measured on a device.
+- Low Power Mode turned on in a session at 120: "the screen runs at 60 Hz
+  whatever it is asked" in Console within about four seconds, the computer
+  sending 60, and 120 again once it is off.
+- The app left for ten seconds and for two minutes in a session, and locked:
+  how long until a moving picture is back, and whether the computer's log
+  says "its picture is shown again" (the connection lived) or a new
+  session (iOS had taken the socket; tried after a second).
 - The screen following the rate mid-session on a ProMotion iPhone and iPad:
   Sharp Text to Games raising it to 120 Hz at once ("the screen is asked
   for 120 Hz" in the log), back to Sharp Text lowering it to 60 ten seconds
@@ -645,6 +658,24 @@ has never been installed.
   line ending in "low latency", "queued to shown" near a frame's decode
   time, Qualcomm, Tensor, Exynos and MediaTek at 60 and 120 Hz, AV1 and
   HEVC 4:4:4 where the hardware has them.
+- The Wi-Fi radio kept awake in a session (`dumpsys wifi | grep -A3
+  "Low latency"`, "wifi: the radio stays awake for the session" in the
+  log): pings to the phone from the computer, 50 a second, worst and p99
+  with a session open against none.
+- A picture shown at once now goes to its surface with the present time. It
+  went with one that counts the phone's sleep, hours ahead, which Android
+  documents as never dropping a late picture. On a phone that has slept,
+  Work or Sharp Text over a busy Wi-Fi link: `dumpsys SurfaceFlinger
+  --latency` on the picture's layer, the wait from its third column to its
+  second (the emulator showed the hour's error gone, its load hid the
+  wait).
+- The priorities of the threads a frame passes on Android 8 to 14 (`ps -T
+  -p PID -o TID,NI,CMD`): `pace-decoder` and `pace-present` at -8, and the
+  core's two, which Java names `Thread-N`, at -8 or less (run on Android 15
+  in the emulator).
+- Battery Saver turned on in a session on a 120 Hz phone: "panel: runs at
+  60.0 Hz whatever it is asked" and the computer sending 60, then 120 once
+  it is off.
 - A decoder that can't keep up on an old or throttled phone.
 - A change of the stream announced ahead: the log's "a decoder ahead of the
   change" and "the decoder started ahead takes over" on a size made smaller

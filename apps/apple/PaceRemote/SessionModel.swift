@@ -262,7 +262,7 @@ final class SessionModel: ObservableObject, Identifiable {
     /// when the Meter shows the connection a step worse for it.
     private var givenUp: UInt64 = 0
     private var troubledUntil: Date?
-    private var foreground: NSObjectProtocol?
+    private var watching: [NSObjectProtocol] = []
     /// What to call the host: its fleet name once the host has said it.
     @Published private(set) var shownName: String
     /// What the host shares, once it said: (clipboard, files).
@@ -326,13 +326,37 @@ final class SessionModel: ObservableObject, Identifiable {
         self.terminalKeyboard = TerminalKeyboard.isOn(for: host.address)
         self.pasteKey = PasteKey.chosen(for: host.address)
         if case let .some(.some(id)) = MonitorChoice.remembered(for: host.address) { lastAlone = id }
-        // Back from the background: a session waiting to reconnect tries at
-        // once. One whose link died while the app was suspended notices
-        // within seconds and reconnects by itself.
-        foreground = NotificationCenter.default.addObserver(
-            forName: UIApplication.willEnterForegroundNotification, object: nil, queue: .main
-        ) { [weak self] _ in
-            Task { @MainActor in self?.session?.resume() }
+        // Out of sight, the computer sends no picture: iOS suspends the app
+        // within seconds and takes its decoder, and the computer would
+        // otherwise go on sending into a link that stopped answering. Back,
+        // a picture comes at once, and a session whose connection did not
+        // live through it connects again (`Session::set_away`).
+        let center = NotificationCenter.default
+        watching = [
+            center.addObserver(forName: UIApplication.didEnterBackgroundNotification, object: nil, queue: .main) {
+                [weak self] _ in
+                MainActor.assumeIsolated {
+                    self?.session?.setAway(away: true)
+                    self?.decoder.away()
+                }
+            },
+            center.addObserver(forName: UIApplication.willEnterForegroundNotification, object: nil, queue: .main) {
+                [weak self] _ in
+                MainActor.assumeIsolated {
+                    guard let self else { return }
+                    self.shownSince = Date()
+                    self.session?.screenLetGo()
+                    self.session?.setAway(away: false)
+                }
+            },
+        ]
+        // Low Power Mode and a hot phone hold a ProMotion screen at 60: as
+        // either changes, the screen is asked for its fastest again.
+        for name in [Notification.Name.NSProcessInfoPowerStateDidChange, ProcessInfo.thermalStateDidChangeNotification] {
+            watching.append(
+                center.addObserver(forName: name, object: nil, queue: .main) { [weak self] _ in
+                    MainActor.assumeIsolated { self?.session?.screenLetGo() }
+                })
         }
         // The path or the setting changed: the host hears at once, and a
         // reconnect's hello says it again.
@@ -363,7 +387,7 @@ final class SessionModel: ObservableObject, Identifiable {
     }
 
     deinit {
-        if let foreground { NotificationCenter.default.removeObserver(foreground) }
+        watching.forEach(NotificationCenter.default.removeObserver)
     }
 
     /// Whether the next connection ends every other device's session on
@@ -1104,6 +1128,9 @@ final class SessionModel: ObservableObject, Identifiable {
         codecNoteWas = stats.codecNote
         // The screen follows the rate the computer sends.
         streamView?.setPanelFps(Int(stats.panelFps))
+        if isShown, !projected, let hz = streamView?.screenRunsAt, session?.screenRunsAt(hz: hz) == true {
+            NSLog("picture: the screen runs at %.0f Hz whatever it is asked; asking the computer for no more", hz)
+        }
         // Balanced paces its pictures only above 60 frames a second.
         decoder.smooth = session?.smoothPresents() ?? false
         statsLine = statisticsLine(

@@ -50,6 +50,19 @@ final class VideoDecoder: @unchecked Sendable {
         }
     }
 
+    /// The app left the screen, and the system takes the hardware decoder
+    /// from it: its decoder is let go now, so the first picture back starts
+    /// a new one instead of failing in the old and asking for another
+    /// keyframe.
+    func away() {
+        lock.lock()
+        defer { lock.unlock() }
+        if let session { retire(session) }
+        session = nil
+        forgetNext()
+        waitingForKeyframe = true
+    }
+
     /// The size of the last picture decoded, zero before the first: for
     /// a view made after pictures began.
     var sizeNow: CGSize {
@@ -151,7 +164,7 @@ final class VideoDecoder: @unchecked Sendable {
     /// When each picture is shown. Its times are `CACurrentMediaTime()`'s
     /// (the host's clock), in nanoseconds, as the display link's are.
     private let pacer = PresentPacer(on: false)
-    /// The display link's last refresh on the glass and its period, 0
+    /// The display link's next refresh and its period, 0
     /// before one: pictures are paced only while it ticks. Under `out`.
     private var lastRefresh: CFTimeInterval = 0
     private var refreshPeriod: CFTimeInterval = 0
@@ -184,8 +197,9 @@ final class VideoDecoder: @unchecked Sendable {
 
     private static func nanos(_ t: CFTimeInterval) -> Int64 { Int64(t * 1e9) }
 
-    /// The display link says the next refresh is on the glass at
-    /// `target`, and one comes every `period`. Main thread.
+    /// The display link says the next refresh is at `target`, by when a
+    /// picture is handed over to be composed for the glass, and one comes
+    /// every `period`. Main thread.
     func refresh(at target: CFTimeInterval, period: CFTimeInterval) {
         out.lock()
         lastRefresh = target
@@ -543,8 +557,12 @@ final class VideoDecoder: @unchecked Sendable {
             started: clock_gettime_nsec_np(CLOCK_UPTIME_RAW))
         inFlight += 1
         out.unlock()
+        // Not told the pictures play at their own speed (`_1xRealTimePlayback`):
+        // the hint lets the decoder save power by taking longer over each,
+        // and over those that come together after a radio's silence
+        // (docs/performance.md, "Present Pacing").
         let status = VTDecompressionSessionDecodeFrame(
-            session!, sampleBuffer: sample, flags: [._EnableAsynchronousDecompression, ._1xRealTimePlayback],
+            session!, sampleBuffer: sample, flags: ._EnableAsynchronousDecompression,
             frameRefcon: UnsafeMutableRawPointer(bitPattern: slot + 1), infoFlagsOut: nil)
         guard status == noErr else {
             // Not taken: its slot is free again, unless its output came
@@ -591,14 +609,17 @@ final class VideoDecoder: @unchecked Sendable {
             return
         }
         // Paced only while the display link ticks: a picture on another
-        // display, or in a view out of its window, is shown at once. A
-        // picture due at a refresh is handed over for half a refresh
-        // before it, so the system shows it at that one and no other.
+        // display, or in a view out of its window, is shown at once. The
+        // pacer says by which refresh a picture is handed over; the system
+        // composes in the refresh after it and lights the glass at that
+        // one's end. The time given is half a refresh before then, so the
+        // system shows it there and no sooner: a picture held for its turn
+        // would otherwise take the place of the one before it.
         var at: CFTimeInterval = 0
         let now = CACurrentMediaTime()
         if paced, now - lastRefresh < 0.1 {
-            let due = Double(pacer.arrived(nowNs: Self.nanos(now))) / 1e9
-            if due - refreshPeriod / 2 > now { at = due - refreshPeriod / 2 }
+            let due = Double(pacer.arrived(nowNs: Self.nanos(now), captureUs: frame.captureUs)) / 1e9
+            if due > now { at = due + refreshPeriod / 2 }
         }
         show(image, reduced: frame.reduced, started: frame.started, at: at)
         out.unlock()
@@ -669,7 +690,8 @@ final class VideoDecoder: @unchecked Sendable {
                 Unmanaged.passUnretained(kCFBooleanTrue).toOpaque())
         }
         let renderer = layer.sampleBufferRenderer
-        if renderer.status == .failed { renderer.flush() }
+        // The system takes the layer's own resources while the app is away.
+        if renderer.status == .failed || renderer.requiresFlushToResumeDecoding { renderer.flush() }
         renderer.enqueue(sample)
     }
 

@@ -44,19 +44,26 @@ class Pacing {
         mainHandler.post { if (value) listen() else stop() }
     }
 
-    /** When a picture decoded now is due, in `System.nanoTime()`'s clock, or 0 to show it at once. */
-    fun dueNs(): Long {
+    /** When a picture decoded now, captured at `captureUs` on the computer, is due, in `System.nanoTime()`'s clock, or 0 to show it at once. */
+    fun dueNs(captureUs: Long): Long {
         if (!on) return 0
         val now = System.nanoTime()
-        val due = pacer.arrived(now)
+        val due = pacer.arrived(now, captureUs.toULong())
         val at = if (toGlassNs > 0) due + toGlassNs - periodNs / 2 else due
         return if (due <= now || at <= now) 0 else at
     }
 
-    /** Releases picture `index` to its surface, at its time. False when the codec refused it. */
-    fun release(codec: MediaCodec, index: Int): Boolean = runCatching {
-        val at = dueNs()
-        if (at > 0) codec.releaseOutputBuffer(index, at) else codec.releaseOutputBuffer(index, true)
+    /**
+     * Releases picture `index` to its surface, at its time. False when the
+     * codec refused it. One shown at once says now: with no time of its own
+     * a picture goes with its presentation time, which counts the device's
+     * sleep and so lies hours ahead of the clock surfaces go by, and a
+     * surface shows every picture whose time makes no sense to it, one a
+     * refresh. Those that come together after a radio's silence would then
+     * be played out, and the screen stay that far behind.
+     */
+    fun release(codec: MediaCodec, index: Int, captureUs: Long): Boolean = runCatching {
+        codec.releaseOutputBuffer(index, dueNs(captureUs).takeIf { it > 0 } ?: System.nanoTime())
     }.isSuccess
 
     // Main thread from here on.

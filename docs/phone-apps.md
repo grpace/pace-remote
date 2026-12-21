@@ -114,7 +114,9 @@ serves the Android app.
   mid-session, never below 60, where the pointer drawn on the device keeps
   up. It rises at once and falls only after the lower rate has held for
   ten seconds, so a host stepping down and back up for its network never
-  leaves the screen a step behind.
+  leaves the screen a step behind. At the screen's fastest nothing slower is
+  allowed; a screen that runs slower all the same (Low Power Mode, heat, Limit
+  Frame Rate) is measured, and the computer asked for only what it shows.
 - **The picture at another size.** One stream pixel on one screen pixel,
   the display layer shows the picture as it is. Fitted to a screen of
   another size, pinch-zoomed or on an external display, the picture is

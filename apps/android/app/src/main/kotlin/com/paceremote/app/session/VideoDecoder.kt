@@ -9,6 +9,7 @@ import android.graphics.SurfaceTexture
 import android.os.Build
 import android.os.Handler
 import android.os.HandlerThread
+import android.os.Process
 import android.os.SystemClock
 import android.util.Log
 import android.view.Surface
@@ -204,7 +205,8 @@ class VideoDecoder {
     var size = 0 to 0
         private set
 
-    private val thread = HandlerThread("pace-decoder").apply { start() }
+    /** Ahead of everything but sound: each picture waits for it to be shown. */
+    private val thread = HandlerThread("pace-decoder", Process.THREAD_PRIORITY_URGENT_DISPLAY).apply { start() }
     private val handler = Handler(thread.looper)
 
     /**
@@ -216,8 +218,12 @@ class VideoDecoder {
         set(value) {
             if (field == value) return
             field = value
-            synchronized(lock) { waitingForKeyframe = true }
-            if (!value) onKeyframeNeeded?.invoke()
+            // With no surface yet, the one that comes asks for the keyframe.
+            val drawable = synchronized(lock) {
+                waitingForKeyframe = true
+                surface?.isValid == true
+            }
+            if (!value && drawable) onKeyframeNeeded?.invoke()
         }
 
     /**
@@ -315,7 +321,9 @@ class VideoDecoder {
                     askKeyframe = true
                 }
             }
-            at?.through(running?.output?.via != null)
+            // With no decoder yet the view keeps its layout: the first
+            // picture says which path it takes, most often the last one's.
+            running?.let { at?.through(it.output.via != null) }
         }
         if (askKeyframe) onKeyframeNeeded?.invoke()
     }
@@ -498,6 +506,10 @@ class VideoDecoder {
             // Hidden, once it has a picture to come back to: a session
             // opened behind another still decodes its first one.
             if (hidden && shownOne) return false
+            // Nowhere to draw: the surface that comes asks for a keyframe,
+            // and one asked for now would be spent before it is there.
+            val surface = surface
+            if (surface == null || !surface.isValid) return false
             if (waitingForKeyframe && !frame.keyframe) {
                 // Pictures are coming but none can start the decoder: the
                 // keyframe asked for may have been dropped, so ask again.
@@ -508,8 +520,6 @@ class VideoDecoder {
                 }
                 return@synchronized null
             }
-            val surface = surface
-            if (surface == null || !surface.isValid) return false
             if (sets.isEmpty()) {
                 needKeyframe = true
                 return@synchronized null
@@ -626,6 +636,17 @@ class VideoDecoder {
             reduced = queuedReduced[i]
         }
         reduced
+    }
+
+    /** When the frame of presentation time `time` was captured; nothing is forgotten. */
+    private fun captureAt(time: Long): Long = synchronized(queued) {
+        var capture = 0L
+        for (n in 0 until queuedCount) {
+            val i = (queuedFirst + n) % QUEUED_KEPT
+            if (queuedTime[i] > time) break
+            capture = queuedCapture[i]
+        }
+        capture
     }
 
     /** The presenter drew the picture of presentation time `time`: it is on screen. */
@@ -812,6 +833,9 @@ class VideoDecoder {
         /** The newest picture waiting for the presenter to draw the last, or -1. */
         private var held = -1
 
+        /** When that one was captured. */
+        private var heldCapture = 0L
+
         // No lock here: `decode` waits on this queue.
         override fun onInputBufferAvailable(codec: MediaCodec, index: Int) {
             free.offer(index)
@@ -843,8 +867,8 @@ class VideoDecoder {
                 return
             }
             fresh = false
-            val shown = pacing.release(codec, index)
             val known = shownAt(info.presentationTimeUs)
+            val shown = pacing.release(codec, index, outCapture)
             // The first picture at a new size says the size, and whether
             // the host made this picture smaller: the frame it came from,
             // not the newest one queued.
@@ -877,22 +901,24 @@ class VideoDecoder {
                 runCatching { codec.releaseOutputBuffer(index, false) }
                 return
             }
+            val capture = captureAt(info.presentationTimeUs)
             // While the presenter is still drawing the last picture, only
             // the newest waits: an older one would only be drawn over.
             if (!through.free()) {
                 if (held >= 0) runCatching { codec.releaseOutputBuffer(held, false) }
                 held = index
+                heldCapture = capture
                 // Should the picture drawing never come back, the held one goes once it is stale.
                 handler.removeCallbacks(flushHeld)
                 handler.postDelayed(flushHeld, 300)
                 return
             }
-            give(index, through)
+            give(index, capture, through)
         }
 
-        private fun give(index: Int, through: Presenter) {
+        private fun give(index: Int, captureUs: Long, through: Presenter) {
             through.taken()
-            through.presentAtNs = pacing.dueNs()
+            through.presentAtNs = pacing.dueNs(captureUs)
             if (runCatching { mine.releaseOutputBuffer(index, true) }.isSuccess) {
                 shownOne = true
                 showed = true
@@ -956,7 +982,7 @@ class VideoDecoder {
             if (held < 0 || !through.free()) return
             val index = held
             held = -1
-            give(index, through)
+            give(index, heldCapture, through)
         }
 
         override fun onError(codec: MediaCodec, e: MediaCodec.CodecException) {
@@ -1037,12 +1063,13 @@ class VideoDecoder {
         @Volatile
         private var fullRateRefused = false
 
-        /** Vendors' own keys for "show each picture as it is decoded", from their published decoder extensions. */
+        /** Vendors' own keys for "show each picture as it is decoded": Qualcomm's, HiSilicon's, Samsung's, Amlogic's and MediaTek's. */
         private val LOW_LATENCY_KEYS = listOf(
             "vendor.qti-ext-dec-low-latency.enable",
             "vendor.hisi-ext-low-latency-video-dec.video-scene-for-low-latency-req",
             "vendor.rtc-ext-dec-low-latency.enable",
             "vendor.low-latency.enable",
+            "vdec-lowlatency",
         )
 
         private fun mime(kind: VideoCodec) = when (kind) {

@@ -949,7 +949,7 @@ async fn stream(
     }
     shared.mic.connected(conn.clone(), ctl_tx.clone());
     // A session opened behind another, or hidden while it reconnected.
-    if shared.stream_hidden.load(Ordering::Relaxed) {
+    if shared.unseen() {
         let _ = ctl_tx.try_send(Control::StreamHidden { hidden: true });
     }
     if shared.pointer.followed() {
@@ -1001,6 +1001,11 @@ async fn stream(
             let mut timing_set = Instant::now();
             let mut timing_warm = false;
             let mut last_request: Option<Instant> = None;
+            // The decoder waits for a keyframe, and how often it was asked
+            // for since it began to. Asked for again until one comes: a
+            // host takes a request soon after a keyframe to be about that
+            // one, and a still screen sends nothing more that would ask.
+            let mut key_owed: Option<u32> = None;
             let mut last_stats = reassembler.stats();
             // Recovery's next timer. Re-armed only when the deadline moves
             // earlier or after it fires, avoiding per-packet timer-wheel churn.
@@ -1061,7 +1066,10 @@ async fn stream(
                     Some(ask) = decoder_asks.recv() => {
                         let now = Instant::now();
                         match ask {
-                            Ask::Keyframe => need_key = true,
+                            Ask::Keyframe => {
+                                need_key = true;
+                                key_owed.get_or_insert(0);
+                            }
                             Ask::Ready(id) => {
                                 let _ = ctl_tx.try_send(Control::UpcomingReady { id });
                             }
@@ -1162,7 +1170,12 @@ async fn stream(
                             // that skips it.
                             let meta = frame.meta;
                             match frames.try_send(Delivery::Frame(frame, now_micros())) {
-                                Ok(()) => shared.backlog.locked().arrived(meta.capture_us, now),
+                                Ok(()) => {
+                                    shared.backlog.locked().arrived(meta.capture_us, now);
+                                    if meta.keyframe {
+                                        key_owed = None;
+                                    }
+                                }
                                 Err(TrySendError::Full(_)) => {
                                     tracing::debug!(
                                         "the decoder is {FRAMES_WAITING} frames behind: \
@@ -1224,7 +1237,15 @@ async fn stream(
                         .store(s.frames_given_up, Ordering::Relaxed);
                     shared.recovered.store(s.recovered, Ordering::Relaxed);
                 }
-                if need_key && last_request.is_none_or(|t| t.elapsed() >= KEYFRAME_REQUEST_GAP) {
+                // Owed one, each wait is twice the last, to two seconds.
+                let gap = match key_owed {
+                    Some(asked) if !need_key => KEYFRAME_REQUEST_GAP * (1 << asked.min(3)),
+                    _ => KEYFRAME_REQUEST_GAP,
+                };
+                if (need_key || (key_owed.is_some() && !shared.unseen()))
+                    && last_request.is_none_or(|t| t.elapsed() >= gap)
+                {
+                    key_owed = key_owed.map(|asked| asked + 1);
                     last_request = Some(now);
                     shared.keyframe_requests.fetch_add(1, Ordering::Relaxed);
                     let _ = ctl_tx.try_send(Control::RequestKeyframe);
@@ -1462,6 +1483,8 @@ async fn stream(
     let ping_shared = shared.clone();
     let control_out = async move {
         let mut ping = tokio::time::interval(Duration::from_millis(500));
+        // A phone that slept does not say the pings it missed.
+        ping.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
         loop {
             let msg = tokio::select! {
                 Some(msg) = ctl_rx.recv() => msg,

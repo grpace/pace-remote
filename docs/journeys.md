@@ -310,6 +310,12 @@ studio is an example computer, laptop an example device.
   the delay a tab's bar says is the presented picture's, as the window's
   is. Measured on a GPU-backed Xwayland and a headless KWin, not yet on a
   monitor.
+- **Interruption, on a phone:** the app out of sight, the computer sends
+  no picture (on Android its sound goes on); back, the last picture is there and a
+  new one comes a round trip later, or once the session has connected
+  again, tried after a second of hearing nothing.
+- **A radio that goes silent** for a moment shows the last picture, then
+  the newest at once, never the ones between played out ([pacing.rs]).
 
 ### A Device That Can't Keep Up
 
@@ -1439,6 +1445,7 @@ conditions it ran under.
 [network/web]: ../crates/pace-network/src/web.rs
 [open.rs]: ../crates/pace-client/src/open.rs
 [net/mod.rs]: ../crates/pace-client/src/net/mod.rs
+[pacing.rs]: ../crates/pace-client/src/pacing.rs
 [pace-cli wake.rs]: ../crates/pace-cli/src/wake.rs
 [pace-ssh words.rs]: ../crates/pace-ssh/src/words.rs
 [pace-ssh transfers.rs]: ../crates/pace-ssh/src/transfers.rs

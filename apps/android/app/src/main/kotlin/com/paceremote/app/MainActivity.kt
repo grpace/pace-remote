@@ -123,7 +123,7 @@ abstract class PaceWindow : FragmentActivity() {
                 intent.getIntExtra("PaceFoldCrease", 0).toDouble(),
             )
         }
-        ScreenAwake.addWindow(keepAwake)
+        ScreenAwake.addWindow(this, keepAwake)
         takeKeysFirst()
         setContent {
             PaceTheme {
@@ -188,8 +188,8 @@ abstract class PaceWindow : FragmentActivity() {
         app.windowsOnScreen++
         ScreenAwake.foreground = true
         ExternalDisplay.attach(this)
-        // Back in the foreground: a session waiting to reconnect tries at once.
-        for (session in workspace.screens.values) session.resumed()
+        // Back in the foreground: the pictures come again at once.
+        for (session in workspace.screens.values) session.away(false)
         TerminalStore.cameBack()
         model.reload()
         model.cameToFront()
@@ -211,6 +211,7 @@ abstract class PaceWindow : FragmentActivity() {
             session.streamView?.releaseAll()
             session.lockMouse(false)
             session.controllers.setActive(false)
+            session.away(true)
         }
         // The next use of the fleet's key asks again. A flow waiting on
         // something (a join code, an offer of the fleet's key) goes on: each

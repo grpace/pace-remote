@@ -781,38 +781,47 @@ GPU and Core Animation tracks ([verification](verification.md#a-real-iphone-or-i
 
 ### Present Pacing
 
-Pictures paced to the refresh (docs/architecture.md, "Present pacing"),
-measured December 2026 on one Linux machine under a load average of 21 to
-33 from other work, software encoding and decoding, a 480x270 moving
-pattern at 60 frames a second, Games, the viewer with `--vsync` on SDL's
-offscreen driver (whose refresh SDL imitates with a timer), one 20 s run
-each, `PACE_SMOOTH_PRESENT=0` then `1`:
+Pictures paced to the refresh ([architecture](architecture.md), "Present
+pacing"). The pacer's decisions on their own, in a simulation: pictures
+captured evenly, 8 ms and an exponential jitter on the way, 2.5 to 3 ms to
+decode, a screen that shows the newest picture at each refresh, 30 s at each
+of eight phases between the two clocks. "Age" is from the capture to the
+glass, averaged over every refresh; "uneven" counts the pictures shown more
+than 0.6 of a refresh from as far apart as they were captured. "Before" is the
+pacer of 0.1.6, which went by the arrivals alone:
 
-| Path | Pacing | Capture to presented p50/p90/p99 (ms) | Between pictures shown p50/p90/p99 (ms) |
+| Stream and path | At once | Before | Now |
 |---|---|---|---|
-| `pace-relay` delay=20 jitter=8 | off | 49.1 / 61.2 / 84.6 | 15.1 / 31.4 / 51.0 |
-| `pace-relay` delay=20 jitter=8 | on | 55.1 / 71.1 / 88.2 | 15.6 / 29.4 / 51.6 |
-| Loopback | off | 19.0 / 31.0 / 54.2 | 15.0 / 32.2 / 48.5 |
-| Loopback | on | 27.7 / 43.5 / 59.4 | 15.4 / 29.8 / 59.0 |
+| 120 on 120 Hz, 1 ms of jitter: age / shown / uneven | 15.9 ms / 94% / 5% | 21.4 ms / 100% / 0% | 17.9 ms / 99% / 2% |
+| 120 on 120 Hz, 2 ms | 17.0 ms / 88% / 10% | 22.8 ms / 99% / 1% | 20.6 ms / 98% / 4% |
+| 120 on 120 Hz, 1.5 ms and a silence of 50 to 150 ms every 2 s | 20.7 ms / 87% / 10% | 25.7 ms / 94% / 4% | 23.5 ms / 94% / 6% |
+| 60 on 60 Hz, the same silences | 23.5 ms / 92% / 4% | 36.3 ms / 96% / 2% | 27.6 ms / 96% / 3% |
+| 60 on 120 Hz, 2 ms | 21.1 ms / 100% / 24% | 31.7 ms / 100% / 1% | 24.7 ms / 100% / 5% |
 
-On this machine pacing added 6 to 9 ms and did not even out the pictures
-shown: the viewer itself presented only 50 to 57 a second, unevenly, so
-its own window, not the arrivals, set the spread, and "loopback" was not a
-clean link (arrivals off an even clock by about 5 ms from the load alone,
-which the pacer then held for). The pacer's decisions on their own, with
-a perfect 60 Hz display, from the arrival times this rig recorded: on the
-jittery path 892 of 983 pictures reached the screen without it and 958
-with it, the time between them at p90 falling from 33 to 17 ms, for 9 ms
-more delay on average; on a link with uniform ±8 ms jitter, 76% of
-pictures shown without it and 98% with it, every one a refresh apart at
-the p90, for 8 ms; with no jitter, nothing added. The iPhone app in the
-simulator (iPhone Air, 60 Hz, a guest session through `pace-relay`
-delay=20 jitter=8 to a Linux stand-in host encoding 1920x1080 in software
-at a load of 25 to 30) showed no drops and the same spacing either way
-(scheduled times between pictures p50 about 16 ms, p99 46 to 59 ms on,
-41 to 67 off), the host's own uneven frame rate setting both. Not
-measured: a real phone, Android, the app's tabs, a monitor whose refresh
-is not imitated ([verification](verification.md)).
+The real programs, on one Linux machine with other work running (load 14 to
+25), NVENC and `scripts/measure.sh --vsync --picture games --relay "delay=4
+jitter=6 spikes=1 spike_min=50 spike_max=150"`, 16 s each, before and now,
+then now and before. SDL's offscreen driver imitates the refresh with a
+timer:
+
+| Run | End to end p50 / p90 / p99 (ms) | Decoded to presented p50 / p90 (ms) | Pictures shown |
+|---|---|---|---|
+| Before | 17.7 / 37.4 / 119.5 | 2.3 / 20.4 | 754 |
+| Now | 16.4 / 30.4 / 125.1 | 1.8 / 8.2 | 853 |
+| Now | 13.0 / 21.7 / 111.1 | 0.3 / 7.6 | 856 |
+| Before | 13.9 / 32.0 / 91.9 | 2.0 / 19.4 | 849 |
+
+The old pacer kept a delay it had once taken, a refresh or more, for as long
+as the stream ran at the screen's rate, and played out what a silence had
+held up. Neither table says what a real phone does: nobody has measured one
+([verification](verification.md#a-real-iphone-or-ipad)).
+
+**VideoToolbox's "1x real time" hint**, on an M1 Pro (load 58, HEVC
+1920x1080, 22 KB a frame, three runs of each in turn): a frame decoded in
+2.0 to 2.2 ms at the median with it and 1.6 to 1.8 ms without, and 18 frames
+handed over together, as after 150 ms of silence at 120 a second, took 16 to
+21 ms with it and 13 to 16 ms without. The iPhone and iPad app no longer
+gives it.
 
 ## The App's Tabs
 

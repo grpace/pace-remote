@@ -8,6 +8,7 @@ mod audio_pipewire;
 mod audio_pulse;
 pub mod firewall;
 mod focus;
+pub mod wifi;
 
 use crate::{
     platform::{

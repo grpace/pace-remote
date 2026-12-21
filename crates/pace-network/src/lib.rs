@@ -17,6 +17,7 @@ pub mod lan;
 pub mod lock;
 pub mod log;
 pub mod machine;
+pub mod mark;
 mod name;
 pub mod node;
 mod pace;
@@ -221,8 +222,9 @@ fn provider() -> Arc<rustls::crypto::CryptoProvider> {
 }
 
 /// The transport for one connection. `rate` lets a viewing session's rate
-/// controller lead QUIC's congestion window (`pace`).
-fn transport(rate: RateHandle) -> quinn::TransportConfig {
+/// controller lead QUIC's congestion window (`pace`), and `path` marks its
+/// packets as video (`mark`).
+fn transport(rate: RateHandle, path: Arc<mark::Path>) -> quinn::TransportConfig {
     let mut t = quinn::TransportConfig::default();
     t.initial_mtu(PACKET_SIZE)
         .min_mtu(PACKET_SIZE)
@@ -239,7 +241,7 @@ fn transport(rate: RateHandle) -> quinn::TransportConfig {
         // retries sooner; on a long path it costs one spare packet.
         .initial_rtt(Duration::from_millis(100))
         .max_idle_timeout(Some(IDLE_TIMEOUT.try_into().expect("a valid idle timeout")))
-        .congestion_controller_factory(pace::Factory::for_rate(rate));
+        .congestion_controller_factory(mark::watching(pace::Factory::for_rate(rate), path));
     t
 }
 
@@ -248,9 +250,9 @@ fn transport(rate: RateHandle) -> quinn::TransportConfig {
 /// anything is bounded to about a megabyte. A guest needs two streams both
 /// ways and one of its own, and a browser three more for HTTP/3; the most
 /// it sends is its input.
-fn guest_transport(rate: RateHandle) -> quinn::TransportConfig {
+fn guest_transport(rate: RateHandle, path: Arc<mark::Path>) -> quinn::TransportConfig {
     const STREAMS: u32 = 8;
-    let mut t = transport(rate);
+    let mut t = transport(rate, path);
     t.max_concurrent_bidi_streams(STREAMS.into())
         .max_concurrent_uni_streams(STREAMS.into())
         .stream_receive_window((256u32 << 10).into())
@@ -309,6 +311,8 @@ fn udp_socket(addr: SocketAddr, device: Option<&str>) -> Result<std::net::UdpSoc
         // Best effort: the kernel clamps these to its configured maximum.
         let _ = socket.set_recv_buffer_size(SOCKET_BUFFER);
         let _ = socket.set_send_buffer_size(SOCKET_BUFFER);
+        #[cfg(any(target_os = "macos", target_os = "ios"))]
+        mark::service_type(&socket);
         socket.set_nonblocking(true)?;
         // IPv6 alone: the same port's IPv4 side is a listener of its own.
         if addr.is_ipv6() {
@@ -706,7 +710,19 @@ impl quinn::Runtime for OnQuicThread {
         sock: std::net::UdpSocket,
     ) -> io::Result<Arc<dyn quinn::AsyncUdpSocket>> {
         let _on = pool_runtime(self.home).enter();
-        quinn::TokioRuntime.wrap_udp_socket(sock)
+        #[cfg(unix)]
+        {
+            Ok(Arc::new(mark::Socket::new(sock)?))
+        }
+        #[cfg(not(unix))]
+        {
+            #[cfg(windows)]
+            let number = mark::flows::number(&sock);
+            let socket = quinn::TokioRuntime.wrap_udp_socket(sock)?;
+            #[cfg(windows)]
+            mark::flows::wrapped(&socket, number);
+            Ok(socket)
+        }
     }
 
     fn now(&self) -> std::time::Instant {
@@ -814,6 +830,7 @@ fn handshake_config(
     policy: ClientPolicy,
     refused: Arc<Mutex<Option<Fingerprint>>>,
     rate: RateHandle,
+    path: Arc<mark::Path>,
     guests: &Guests,
 ) -> Result<quinn::ServerConfig, NetError> {
     let verifier = pin::PinnedClients {
@@ -829,8 +846,8 @@ fn handshake_config(
     tls.alpn_protocols = vec![pace_protocol::ALPN.to_vec()];
     let app = Arc::new(QuicServerConfig::try_from(tls).map_err(tls_err)?);
     let (crypto, transport): (Arc<dyn quinn::crypto::ServerConfig>, _) = match guests {
-        Guests::None => (app, transport(rate)),
-        Guests::Apps => (app, guest_transport(rate)),
+        Guests::None => (app, transport(rate, path)),
+        Guests::Apps => (app, guest_transport(rate, path)),
         Guests::AndBrowsers(shown) => {
             // Nothing is asked of a browser in TLS and nothing of this
             // computer is told it there but the one certificate made for
@@ -845,7 +862,7 @@ fn handshake_config(
             let web = Arc::new(QuicServerConfig::try_from(tls).map_err(tls_err)?);
             (
                 Arc::new(web::tls::Choice { app, web }),
-                guest_transport(rate),
+                guest_transport(rate, path),
             )
         }
     };
@@ -1083,6 +1100,7 @@ impl Listener {
                     policy.clone(),
                     Arc::default(),
                     RateHandle::default(),
+                    Arc::default(),
                     &Guests::None,
                 )?,
                 identity,
@@ -1210,6 +1228,7 @@ impl Listener {
         // this handshake's own and not another's that overlapped it.
         let refused: Arc<Mutex<Option<Fingerprint>>> = Arc::default();
         let rate = RateHandle::default();
+        let path = Arc::<mark::Path>::default();
         let (gate, finished) = (self.gate.clone(), self.finished.clone());
         let browser = self.browser.clone();
         let knocks = self.knocks.clone();
@@ -1245,6 +1264,7 @@ impl Listener {
                 policy,
                 refused.clone(),
                 rate.clone(),
+                path.clone(),
                 &match &shown {
                     None => Guests::None,
                     Some((_, None)) => Guests::Apps,
@@ -1308,6 +1328,7 @@ impl Listener {
                     .await;
                     match opened {
                         Ok(Ok(web)) => {
+                            path.authenticated(conn.remote_address());
                             let conn = Conn::web(conn, web);
                             if browser
                                 .send(web::Browser { conn, rate, thread })
@@ -1330,6 +1351,7 @@ impl Listener {
                     }
                 }
                 Ok(Ok(conn)) => {
+                    path.authenticated(conn.remote_address());
                     let _ = finished.send(Session::new(conn, rate, thread)).await;
                 }
                 Ok(Err(e)) => {
@@ -1457,7 +1479,8 @@ async fn connect_on(
     let mut config =
         quinn::ClientConfig::new(Arc::new(QuicClientConfig::try_from(tls).map_err(tls_err)?));
     let rate = RateHandle::default();
-    config.transport_config(Arc::new(transport(rate.clone())));
+    let path = Arc::<mark::Path>::default();
+    config.transport_config(Arc::new(transport(rate.clone(), path.clone())));
 
     let local: SocketAddr = if addr.is_ipv6() {
         "[::]:0".parse().unwrap()
@@ -1484,7 +1507,10 @@ async fn connect_on(
         return Err(NetError::Unreachable(addr));
     }
     match connecting.await {
-        Ok(conn) => Session::new(conn, rate, thread),
+        Ok(conn) => {
+            path.authenticated(conn.remote_address());
+            Session::new(conn, rate, thread)
+        }
         Err(quinn::ConnectionError::TimedOut) => Err(NetError::Unreachable(addr)),
         Err(e) => Err(match trust {
             ServerTrust::Pinned(expected) if is_tls_alert(&e) => {

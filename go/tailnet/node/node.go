@@ -58,6 +58,7 @@ type Node struct {
 
 	mu        sync.Mutex
 	server    *tsnet.Server
+	unmark    context.CancelFunc // ends keepMarked
 	local     *local.Client
 	control   string
 	api       string
@@ -512,6 +513,9 @@ func (n *Node) up(req request, door bool) (response, error) {
 		n.doorServing = serving
 	}
 	n.server, n.local, n.control = server, lc, control
+	marking, unmark := context.WithCancel(context.Background())
+	n.unmark = unmark
+	go keepMarked(marking, server)
 	n.api, n.apiCred, n.socksCred = api, apiCred, socksCred
 	return n.stateLocked(door), nil
 }
@@ -522,6 +526,7 @@ func (n *Node) downLocked() {
 		n.doorServing = nil
 	}
 	if n.server != nil {
+		n.unmark()
 		n.server.Close()
 	}
 	n.server, n.local = nil, nil

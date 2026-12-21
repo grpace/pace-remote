@@ -262,12 +262,12 @@ impl<'a> Button<'a> {
                 Some((was, t)) => {
                     let mut old = painter.clone();
                     old.multiply_opacity(1.0 - t);
-                    paint_words(ui, &old, rect, x, lead, &was, fg);
+                    paint_words(ui, &old, rect, x, &was, fg);
                     let mut new = painter.clone();
                     new.multiply_opacity(t);
-                    paint_words(ui, &new, rect, x, lead, &words, fg);
+                    paint_words(ui, &new, rect, x, &words, fg);
                 }
-                None => paint_words(ui, &painter, rect, x, lead, &words, fg),
+                None => paint_words(ui, &painter, rect, x, &words, fg),
             }
             focus_ring(ui, &response, rect, radius::CONTROL);
         }
@@ -289,15 +289,10 @@ struct Words {
 }
 
 /// A button's icon (or spinner) and words, starting at `x`.
-fn paint_words(
-    ui: &Ui,
-    painter: &egui::Painter,
-    rect: Rect,
-    x: f32,
-    lead: f32,
-    words: &Words,
-    fg: Color32,
-) {
+fn paint_words(ui: &Ui, painter: &egui::Painter, rect: Rect, x: f32, words: &Words, fg: Color32) {
+    // Its own, not the button's: the words fading out as a spinner goes
+    // still stand after it.
+    let lead = size::ICON + space::S2;
     let mut x = x;
     let icon_rect = Rect::from_center_size(
         pos2(x + size::ICON / 2.0, rect.center().y),

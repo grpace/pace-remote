@@ -134,7 +134,12 @@ def pom_licenses(cache, group, artifact, version, depth=0):
     """The licenses a library's POM names, following its parents."""
     folder = cache / group / artifact / version
     poms = sorted(folder.glob(f"*/{artifact}-{version}.pom")) if folder.is_dir() else []
-    if not poms or depth > 5:
+    if not poms:
+        # Read as "no license named", a cache without them made a page that
+        # said so of a hundred libraries that name one.
+        unavailable(f"{group}:{artifact} {version}'s POM is not in the Gradle cache: in apps/android, "
+                    "GRADLE_USER_HOME=../../.deps/gradle ./gradlew --refresh-dependencies :app:dependencies")
+    if depth > 5:
         return []
     root = ET.parse(poms[0]).getroot()
     ns = {"m": root.tag[1:].split("}")[0]} if root.tag.startswith("{") else {"m": ""}

@@ -221,7 +221,9 @@ studio is an example computer, laptop an example device.
   their start, and the decoder opens while the computer answers, so the
   click is followed by the connection at once. A tab or window says its
   size in the session's first word, and the computer sends a picture that
-  size from the first frame. On the stand-in fleet a new viewer window had
+  size from the first frame; a phone or tablet says its screen long side
+  across however it is held, so a picture opened with it upright does not
+  start small and jump. On the stand-in fleet a new viewer window had
   its first picture 0.45 s after it started, where 0.1.0 took 1.7 s, 1.25
   s of it waiting for a local network answer it already had a place
   without ([ways.rs]).

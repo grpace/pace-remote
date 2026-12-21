@@ -384,14 +384,9 @@ pub(super) async fn run(
         remembered,
         loss,
         sound: shared.sound.clone(),
-        display: (options.display_width > 0 && options.display_height > 0).then(|| {
-            let (w, h) = (options.display_width, options.display_height);
-            if landscape {
-                [w.max(h), w.min(h)]
-            } else {
-                [w, h]
-            }
-        }),
+        display: (options.display_width > 0 && options.display_height > 0)
+            .then_some([options.display_width, options.display_height]),
+        landscape,
         scale: match options.display_scale {
             0 => 100,
             scale => scale,

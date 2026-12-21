@@ -357,7 +357,13 @@ pub async fn run(
             bitrate_kbps,
             gives_up,
         },
-        display: display.map(|[w, h]| [w, h].map(|side| side.max(SMALLEST_SCREEN))),
+        // Long side across from a device held upright, as `upright` has it. A
+        // phone of 0.1.6 says both that and its size on end: read as it
+        // stands, its picture opened at the size that fits its short side,
+        // and was made again a moment later.
+        display: display
+            .map(|[w, h]| if upright && h > w { [h, w] } else { [w, h] })
+            .map(|d| d.map(|side| side.max(SMALLEST_SCREEN))),
         scale,
         view: view.map(|v| v.map(|side| side.max(SMALLEST_SCREEN))),
         show,

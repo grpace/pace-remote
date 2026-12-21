@@ -44,7 +44,9 @@
 //! the host sends is printed), `still-pad` (a DualShock 4 that gives one
 //! motion reading the first time the host asks for motion and then lies
 //! still: what the host's controller reads after a reconnect), `type=TEXT` (types it as a phone's
-//! keyboard does), `display=WxH` (say this screen size; `scale=200` its scale), `fit` (ask for a
+//! keyboard does), `display=WxH` (say this screen size; `scale=200` its scale; `upright` says it again as a
+//! phone's stream view does: as given at once, then, once the host said what
+//! it shows, long side across), `fit` (ask for a
 //! screen that size), `show=ID` (show that monitor, a second in) and
 //! `click=X,Y` (click there, as fractions of the picture, three seconds
 //! in), `aim=X,Y;X,Y` (the pointer to each, four seconds apart). The
@@ -650,6 +652,14 @@ fn main() {
         },
         listener.clone(),
     );
+    if rest.iter().any(|a| a == "upright") {
+        session.set_display(display.0, display.1);
+        let session = session.clone();
+        std::thread::spawn(move || {
+            std::thread::sleep(Duration::from_secs(1));
+            session.set_display(display.0.max(display.1), display.0.min(display.1));
+        });
+    }
     let heard_wanted = rest.iter().any(|a| a == "heard");
     let mut heard: Option<(bool, f64, f64)> = None;
     let (others, moves) = (

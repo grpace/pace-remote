@@ -53,6 +53,11 @@ build needs an Apple developer account
 
 - First run, Join a Fleet by camera, a session in HEVC, the terminal,
   Files, Recent Activity, Fleet and Settings as tabs.
+- A session opened with the phone held upright: the computer's log says
+  the full size once (`streaming 1920x1080`, or 1904x1072 on a shape that
+  fits so), with no second size a moment later. The core's side ran on
+  Linux (`probe ... display=1260x2736 upright`), not a phone's; the same on
+  an Android phone.
 - Picture set to Balanced on a ProMotion iPhone: it asks
   for 120 and the computer sends 1920x1080, Statistics showing about 120
   fps, the Settings row saying "Up to 120 frames a second at 1080p, for

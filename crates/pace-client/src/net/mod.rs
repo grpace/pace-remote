@@ -67,6 +67,8 @@ pub struct Options {
     pub codecs_hw: Vec<Codec>,
     /// The one codec the person asked for (`Hello::codec_asked`).
     pub codec_asked: Option<Codec>,
+    /// The preset for a computer none was chosen for.
+    pub picture: Option<crate::preset::PicturePreset>,
     /// Whether HEVC from a host that scales its picture shows on this
     /// decoder (`Hello::scaled_hevc`).
     pub scaled_hevc: bool,
@@ -549,7 +551,17 @@ async fn stream(
             .or(asked
                 .fitted
                 .then_some(pace_protocol::monitor::Shown::Fitted));
-        let preset = *shared.preset.locked().get_or_insert(asked.preset);
+        // A preset chosen for this computer, else the device's default.
+        // One other than Balanced was chosen, whatever wrote it.
+        let chosen = asked.preset_chosen || asked.preset != Default::default();
+        let preset = *shared.preset.locked().get_or_insert(if chosen {
+            asked.preset
+        } else {
+            options.picture.unwrap_or_default()
+        });
+        shared
+            .statistics_kept
+            .store(asked.statistics, Ordering::Relaxed);
         // What the person chose in this session or for this one stands;
         // otherwise this is only what this device remembers, and what the
         // computer remembers comes first.
@@ -835,7 +847,7 @@ async fn stream(
                     chroma.label()
                 )));
             }
-            *shared.codec_label.locked() = codec.label().to_owned();
+            shared.streams(codec, chroma);
             Welcomed {
                 codec,
                 chroma,
@@ -872,6 +884,9 @@ async fn stream(
     *shared.decodes_hw.locked() = Some(options.codecs_hw.contains(&codec));
     *shared.stream_size.locked() = (info.width.max(1), info.height.max(1));
     shared.agreed_fps.store(info.fps, Ordering::Relaxed);
+    shared
+        .agreed_kbps
+        .store(info.bitrate_kbps, Ordering::Relaxed);
     // A host that sends fewer frames than were asked sends no more after a
     // preset that asks for more.
     shared.fps_most.store(
@@ -1123,7 +1138,10 @@ async fn stream(
                                 let stream =
                                     Delivery::Stream(new.codec, new.chroma, size, decoded.clone());
                                 match frames.try_send(stream) {
-                                    Ok(()) => shared.backlog.locked().clear(),
+                                    Ok(()) => {
+                                        shared.backlog.locked().clear();
+                                        shared.streams(new.codec, new.chroma);
+                                    }
                                     // Taken as the keyframe not handed
                                     // over, below: the next keyframe in
                                     // the new format tries again.

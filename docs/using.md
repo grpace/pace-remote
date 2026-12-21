@@ -168,17 +168,20 @@ that needs the Accessibility permission for Cmd+Tab. **Lock the Mouse**, in
 the tab's **More** menu or Ctrl+Alt+Shift+R, keeps the pointer in the picture
 and sends how far the mouse moves, for games and 3D programs.
 
-**Fit to Window** and **Actual Size**, in the Session Bar's **More** menu,
-decide how a computer's screen smaller than the space shows: as large as the
+**Fit to Window** and **Actual Size**, under the Session Bar's **Picture**
+button, decide how a computer's screen smaller than the space shows: as large as the
 space allows, or one of its pixels on one of this screen's, sharpest, with a
 border. Each is remembered for the computer, in the app and a window of its
-own alike. Until you choose, full screen and a window of its own fill, and
+own alike. They show only while the screen is
+smaller than the space: a larger one is always fitted into it. Until you choose, full screen and a window of its own fill, and
 a tab fills when the picture would grow by half or so (1.4 times).
 
-**Picture**, in the same menu on the desktop and on the Session Bar on a
-phone or tablet, is remembered for each computer, a window of its own included,
-and takes effect at once. Each preset says under its name what it gives and
-gives up:
+**Picture**, a button on the Session Bar on every device, is remembered for each computer, a window of its own included,
+and takes effect at once. Each preset says under its name what it is for, what it
+keeps on a slow connection, and the numbers it asks for from this device.
+Play a game controller on a computer with another preset, or lock the mouse
+and let it go, and **Use Games** is offered, once for each computer. On a phone or tablet,
+Settings' **Picture** is the preset for computers you have chosen none for:
 
 | Preset | Frame rate | Ceiling | On a slow link |
 |---|---|---|---|
@@ -231,13 +234,16 @@ needs.
 **The Session Bar.** Rest the pointer on the top edge of a screen. It
 shows the computer's name, a four-bar signal meter and the delay, then
 Full Screen, keyboard grab, Sound, Monitors, Controllers (while one is
-connected), Statistics, More (Send Ctrl+Alt+Del, Invite a Guest…, Move Window to
-Next Monitor, Lock the Mouse, Share the Clipboard, Use My Microphone,
-Picture, live connection diagnostics including **Path**—`LAN Direct`,
+connected), Picture (the presets), Statistics
+(what you get beside what you could, as "42 of 60 fps", then the delay, the
+connection and how the picture is made, with **Keep in View** to leave one
+line of it over the picture while you play, and **Path**—`LAN Direct`,
 `Tailscale Direct`, `Tailscale Relay`, `Tailscale` (on phones or built-in
 Tailscale without a local daemon API), `Direct`, or `Loopback`—codec,
 bitrate, and delay, with [Copy for
-AI](troubleshooting.md#asking-for-help) at their foot, and Here Now with Disconnect Others) and Disconnect. While
+AI](troubleshooting.md#asking-for-help) at their foot), More (Send Ctrl+Alt+Del, Invite a Guest…, Move Window to
+Next Monitor, Lock the Mouse, Share the Clipboard, Use My Microphone, and Here
+Now with Disconnect Others) and Disconnect. While
 it is closed, a small handle at the top middle of the picture shows where it
 is; click it to bring the bar down. Ctrl+Alt+Shift+M opens it from the
 keyboard, its first button taking the keys (Tab walks them, Escape gives them
@@ -529,7 +535,10 @@ lowering the bitrate before packets are lost, then the frame rate. A
 small gauge beside the Session Bar's delay (on a phone's pill too, and at
 the picture's top right corner on a desktop while the bar is away) marks
 the picture as turned down for as long as it is, with "Lower Quality"
-beside it for a few seconds as it begins; it never covers the picture.
+beside it for a few seconds as it begins; it never covers the picture. In
+full screen on a desktop those few seconds are all of it. It shows once the
+connection costs frames, size or enough bits to see, not for a picture a
+little under its preset's ceiling.
 Tap the bar open, or point at it on a desktop, for why: how much the
 connection carries now, or whose connection sets the picture. The same
 gauge shows when the computer itself is what can't keep up, encoding its
@@ -544,8 +553,8 @@ system marks as metered, or with `pace open --metered`, it starts at
 busy computer decoding in software, an older phone), the computer sends
 it fewer frames a second, then a smaller picture, until it keeps up: the
 Session Bar's gauge says it ("studio's picture is turned down so this
-device keeps up."), and the statistics "Reduced so this device keeps up:
-15 fps". The connection isn't blamed: the Meter stays its grade. A
+device keeps up."), and the statistics have
+the numbers ("15 of 60 fps"). The connection isn't blamed: the Meter stays its grade. A
 picture that has waited half a second to be decoded is skipped for the
 present instead of showing what is old. If it still can't keep up, the
 gauge's label reads "Can't Keep Up" ("This device can't keep up with

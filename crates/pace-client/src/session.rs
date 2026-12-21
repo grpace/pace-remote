@@ -1070,7 +1070,7 @@ impl Session {
     /// about once a second.
     pub fn picture_state(&self, host: String, device: String) -> Option<PictureState> {
         let s = &self.shared;
-        let rate = s.host.locked().rate;
+        let rate = s.rate_shown(s.host.locked().rate);
         let held_by = s.held_by.locked().clone();
         let behind = s.lagging.locked().behind(Instant::now());
         crate::picture_state::state(
@@ -1149,7 +1149,6 @@ impl Session {
         let delay_ms = meter.delay_ms(std::time::Instant::now());
         let mut sorted: Vec<u64> = meter.latency_us.iter().map(|(_, l)| *l).collect();
         sorted.sort_unstable();
-        let reduced = keeping_up::reduced_words(host.rate, s.held_by.locked().as_deref());
         let (device_fps, device_kbps, screen_fps) = *s.device_ask.locked();
         let panel_fps = meter.panel.next(
             host.rate.map_or(0, |r| r.fps),
@@ -1176,12 +1175,10 @@ impl Session {
             target_fps: host.rate.map_or(0, |r| r.fps),
             panel_fps,
             reduced: host.rate.is_some_and(|r| r.reduced),
-            link_reduced: host
-                .rate
-                .is_some_and(|r| r.reduced && !r.decoder && !r.encoder)
+            link_reduced: s
+                .rate_shown(host.rate)
+                .is_some_and(|r| !r.decoder && !r.encoder)
                 && s.held_by.locked().is_none(),
-            reduced_words: reduced.as_ref().map(|w| w.line.clone()).unwrap_or_default(),
-            reduced_detail: reduced.map(|w| w.held).unwrap_or_default(),
             scale_percent: host.rate.map_or(100, |r| r.scale_percent as u32),
             queue_ms: host.rate.map_or(0.0, |r| r.queue_ms as f64),
             loss_percent: host.rate.map_or(0.0, |r| r.loss_percent as f64),
@@ -1492,6 +1489,38 @@ impl Session {
         self.shared.preset_now()
     }
 
+    /// The presets for this session's Picture menu, as each reads on this
+    /// device.
+    pub fn picture_presets(&self) -> Vec<crate::PresetInfo> {
+        crate::preset::listed(*self.shared.device_ask.locked())
+    }
+
+    /// Games offered to someone playing: a game controller plays on the
+    /// computer, or the mouse was locked to its picture (`mouse_locked`
+    /// now) and is free again to press the button. Once for each computer on this device, never to a guest or on a
+    /// second screen, and not where the preset already favors motion. Ask
+    /// about once a second, while no notice is up or the mouse is locked; `set_picture_preset(Games)` is the yes.
+    pub fn take_games_offer(&self, mouse_locked: bool) -> Option<crate::GamesOffer> {
+        let played = &self.shared.mouse_played;
+        played.fetch_or(mouse_locked, Ordering::Relaxed);
+        // A locked mouse can press no button: asked once it is free.
+        if mouse_locked || !(played.load(Ordering::Relaxed) || self.shared.gamepads.playing()) {
+            return None;
+        }
+        if self.shared.seat.locked().is_some() {
+            return None;
+        }
+        let ask = *self.shared.device_ask.locked();
+        let offer = self.shared.preset_now().games_offer(ask)?;
+        let state = self.shared.monitors.locked();
+        let (screens, host) = state.screens.as_ref().filter(|_| !state.second_screen)?;
+        if screens.get(*host).games_offered {
+            return None;
+        }
+        screens.change(*host, |asked| asked.games_offered = true);
+        Some(offer)
+    }
+
     /// Whether the active picture preset prefers fast bilinear scaling over
     /// the extra sharp-filter shader pass (true for Games).
     pub fn prefers_bilinear(&self) -> bool {
@@ -1524,7 +1553,10 @@ impl Session {
         }
         *self.shared.preset.locked() = Some(preset);
         if let Some((screens, host)) = &self.shared.monitors.locked().screens {
-            screens.change(*host, |asked| asked.preset = preset);
+            screens.change(*host, |asked| {
+                asked.preset = preset;
+                asked.preset_chosen = true;
+            });
         }
         self.shared.tell_preset(true);
     }

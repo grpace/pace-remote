@@ -628,7 +628,7 @@ final class StreamView: UIView, UIPointerInteractionDelegate, UIGestureRecognize
     private let refresh = RefreshRate()
     /// The rate it is held at: what the session asks until the computer
     /// says what it sends (`SessionStats.panelFps`).
-    private var panelFps = Int(PictureChoice.shared.maxFps)
+    private var panelFps = PictureChoice.shared.screenRate
 
     /// The rate the screen is asked for changed: the preset changed, or
     /// the computer sends at another rate.

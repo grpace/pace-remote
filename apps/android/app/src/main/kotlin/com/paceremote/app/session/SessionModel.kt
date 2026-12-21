@@ -57,7 +57,9 @@ import uniffi.pace_client.FilesHeld
 import uniffi.pace_client.says
 import uniffi.pace_client.filesOutcomeLines
 import uniffi.pace_client.filesProgressLines
-import uniffi.pace_client.statisticsLine
+import uniffi.pace_client.PictureShown
+import uniffi.pace_client.Statistics
+import uniffi.pace_client.delayWords
 import uniffi.pace_client.KeyboardMove
 import uniffi.pace_client.MonitorInfo
 import uniffi.pace_client.PicturePreset
@@ -102,7 +104,16 @@ class SessionModel(
 ) {
     var phase by mutableStateOf<Phase>(Phase.Connecting())
         private set
-    var statsLine by mutableStateOf("")
+
+    /** The decoded picture's size, for Statistics. */
+    private var shownSize = 0 to 0
+
+    /** What Statistics shows, read once a second. */
+    var statistics by mutableStateOf(Statistics(emptyList(), emptyList(), ""))
+        private set
+
+    /** Statistics' one line stays over the picture (Keep in View): remembered for this computer. */
+    var statisticsKept by mutableStateOf(false)
         private set
 
     /** Null while there is a picture; otherwise the not-live panel's words (`Session.noPicture`). */
@@ -112,7 +123,8 @@ class SessionModel(
     /** The connection's quality and its delay, for the Meter. */
     var quality by mutableStateOf<Quality?>(null)
         private set
-    var delayMs by mutableStateOf<Int?>(null)
+    /** The delay every Session Bar shows, in the core's words. */
+    var delay by mutableStateOf<String?>(null)
         private set
     var keyboardUp by mutableStateOf(false)
         private set
@@ -428,6 +440,7 @@ class SessionModel(
         decoder.onKeyframeNeeded = { session?.requestKeyframe() }
         decoder.onDecodeFailed = { why -> session?.decodeFailed(why) }
         decoder.onPictureSize = { w, h, reduced ->
+            shownSize = w to h
             streamView?.setPicture(w, h, reduced)
             // Its first picture is here: one open behind another now asks
             // the computer to send nothing more.
@@ -446,9 +459,10 @@ class SessionModel(
             codecs444 = VideoDecoder.offered444(),
             h264Recovery = VideoDecoder.takesH264Recovery(),
             // As Settings, Sessions, Picture says: the next connection.
-            maxFps = Settings.maxFps(context),
+            maxFps = Settings.screenRate(context).toUInt(),
             bitrateKbps = 0u,
             screenFps = Settings.screenRate(context).toUInt(),
+            picture = Settings.picture,
             sound = true,
             // Physical pixels, the way round it is held: the core turns them
             // to landscape for the picture, and a screen made for this
@@ -470,7 +484,7 @@ class SessionModel(
         // The panel is asked for the rate the session asks, until the
         // computer says what it sends (`SessionStats.panelFps`).
         decoder.frameRate = options.maxFps.toFloat()
-        Log.i("pace", "picture: ${Settings.picture.shown}, asking ${options.maxFps} fps, codecs ${options.codecs}")
+        Log.i("pace", "picture: ${Settings.picture}, asking ${options.maxFps} fps, codecs ${options.codecs}")
         val asGuest = guest
         val session = if (asGuest != null) {
             device.connectGuest(asGuest.computer, asGuest.link, asGuest.name, options, Listener())
@@ -837,7 +851,7 @@ class SessionModel(
             BarItem.TRACKPAD -> toggleTrackpad()
             BarItem.MUTE -> toggleMute()
             BarItem.MONITORS -> nextMonitor()
-            BarItem.STATISTICS -> Settings.setShowStats(context, !Settings.showStats)
+            BarItem.STATISTICS -> keepStatistics(!statisticsKept)
             BarItem.LEAVE -> {
                 barUnfolded = false
                 leave()
@@ -1208,16 +1222,15 @@ class SessionModel(
             show(NoticeWords(stats.codecNote + ".", null))
         }
         codecNoteWas = stats.codecNote
-        statsLine = statisticsLine(stats, shownName, player != null, hostEncoder, noPicture == null)
         // Frames given up on mark ten seconds as troubled.
         val now = System.currentTimeMillis()
         if (stats.framesGivenUp > givenUp) troubledUntil = now + 10_000
         givenUp = stats.framesGivenUp
         if (stats.rttMs > 0) {
             quality = Quality.of(stats, now < troubledUntil)
-            // The one delay every Session Bar shows (SessionStats.delayMs).
-            delayMs = Math.round(if (stats.delayMs > 0) stats.delayMs else stats.rttMs).toInt()
+            delay = delayWords(stats)
         }
+        if (heard) readStatistics(stats)
         Log.d(
             "pace",
             "stats: latency p50 ${stats.latencyP50Ms} ms p95 ${stats.latencyP95Ms} ms, ${stats.fps} fps, " +
@@ -1227,6 +1240,30 @@ class SessionModel(
                 "${stats.audioFrames} frames, ${stats.audioUnderruns} underruns, delay ${stats.audioDelayMs} ms",
         )
     }
+
+    /** Keep in View, on or off, for this computer. */
+    fun keepStatistics(on: Boolean) {
+        session?.setStatisticsKept(on)
+        statisticsKept = on
+    }
+
+    /** What Statistics shows, and Games offered as play begins. */
+    private fun readStatistics(stats: uniffi.pace_client.SessionStats) {
+        val session = session ?: return
+        statisticsKept = session.statisticsKept()
+        val (width, height) = shownSize
+        val shown = PictureShown(width.toUInt(), height.toUInt(), "")
+        statistics = session.statistics(stats, uniffi.pace_client.qualityLevel(stats, System.currentTimeMillis() < troubledUntil), shown)
+        if (!mouseLocked && notice != null) return
+        val offer = session.takeGamesOffer(mouseLocked) ?: return
+        show(NoticeWords(offer.text, offer.detail, offer.button)) {
+            picturePresets().firstOrNull { it.preset == PicturePreset.GAMES }?.let { choosePreset(it) }
+        }
+    }
+
+    /** The presets, as each reads on this device. */
+    fun picturePresets(): List<PresetInfo> =
+        session?.picturePresets() ?: uniffi.pace_client.picturePresets(Settings.screenRate(context).toUInt())
 
     /** How the session goes, for Copy for AI under the statistics. */
     fun forAi(): String = session?.forAi() ?: ""
@@ -1394,7 +1431,7 @@ class SessionModel(
         decoder.preferBilinear = session?.prefersBilinear() == true
         decoder.smooth = session?.smoothPresents() == true
         presetShown++
-        tell(info.name, info.says)
+        tell(says(Moment.PictureChosen(info.preset, false)))
     }
 
     /**

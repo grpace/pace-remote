@@ -68,6 +68,8 @@ words!(
         edit_layout_hint: "Move and size each control.",
         controllers: "Controllers",
         statistics: "Statistics",
+        // Statistics' line stays over the picture with the bar away.
+        keep_statistics: "Keep in View",
         more: "More",
         reconnect: "Reconnect",
         disconnect: "Disconnect",

@@ -25,8 +25,10 @@ pub(super) struct Look {
     banner_up: bool,
     bar_shown: f32,
     banner_shown: f32,
-    /// Whether anything is drawn over the picture.
+    /// Whether anything is drawn over the picture, and whether any of it
+    /// is drawn again by the clock, with no picture or change to ask it.
     pub(super) overlay: bool,
+    pub(super) clocked: bool,
     /// Whether something is on its way in or out.
     pub(super) moving: bool,
     /// How often what is over the picture is drawn again, for its clock
@@ -115,12 +117,15 @@ impl View<'_> {
         if overlay && now - self.overlay_drawn >= every {
             self.redraw = true;
         }
-        // The picture state's chip is drawn with each picture and when it
-        // changes, and needs no clock. In full screen the picture stays
-        // alone, as it does without the keyboard's marker; the bar keeps
-        // the mark.
-        let overlay = overlay || (self.picture_state.is_some() && pass.live && !self.fullscreen);
+        // The picture state's chip and Statistics' line are drawn with each
+        // picture and when they change, and need no clock. In full screen
+        // the chip shows only as the state begins; the bar keeps the mark.
+        let clocked = overlay;
+        let cued = self.state_cue_until.is_some_and(|until| now < until);
+        let chip = self.picture_state.is_some() && (cued || !self.fullscreen);
+        let overlay = overlay || (pass.live && (chip || self.session.statistics_kept()));
         Look {
+            clocked,
             now,
             clock,
             leave,
@@ -559,20 +564,14 @@ impl View<'_> {
             let link = &self.link;
             let quiet = self.quiet;
             let session = self.session;
-            let rtt_ms = session.rtt_us() as f32 / 1000.0;
             let up = matches!(link, Link::Up) && !quiet;
             let quality = match link {
                 Link::Up if !quiet => {
-                    let path = session.path_label();
-                    let mut words = self.recent.words(
-                        rtt_ms,
-                        &self.host_rate,
-                        &path,
-                        &self.codec,
-                        &self.encoder,
-                        self.drawn,
-                        self.video_size,
-                    );
+                    let mut words = self.measured.facts.clone();
+                    // Why the picture is less than it could be.
+                    if let Some((state, _)) = picture_state {
+                        words.push_str(&format!("\n{}\n{}", state.title, state.detail));
+                    }
                     // Here Now: who else has it open.
                     let also = pace_client::here_now_label(self.here.clone());
                     if !also.is_empty() {
@@ -591,7 +590,12 @@ impl View<'_> {
                 Link::Reconnecting { banner, .. } => banner.chip.clone(),
                 Link::Ended { .. } => "Not Connected".to_owned(),
             };
-            let (meter, delay_ms) = self.recent.meter(rtt_ms, &self.host_rate);
+            // Before the first reading: the Meter unlit, no delay.
+            let delay = match self.measured.delay.as_str() {
+                "" => "\u{2013} ms",
+                delay => delay,
+            };
+            let own = self.window_for;
             // It arrives down from the top edge, and fades in
             // place as it leaves.
             painter.alpha = bar_shown;
@@ -632,8 +636,8 @@ impl View<'_> {
                         Link::Up | Link::Reconnecting { .. } => BarLink::Waiting,
                         Link::Ended { .. } => BarLink::Down,
                     },
-                    meter: up.then_some(meter),
-                    delay_ms: up.then_some(delay_ms),
+                    meter: up.then_some(self.measured.bars),
+                    delay: up.then_some(delay),
                     picture_state: picture_state.filter(|_| up),
                     // A guest chooses nothing of what the
                     // picture shows.
@@ -660,31 +664,57 @@ impl View<'_> {
                         .touchscreen
                         .present()
                         .then(|| (self.touchscreen.trackpad(), self.touchscreen.pad_shown())),
-                    filled: self.filled,
+                    presets: &self.presets,
+                    statistics_kept: session.statistics_kept(),
+                    filled: (own.0 < out_w && own.1 < out_h).then_some(self.filled),
                 },
             );
             (painter.alpha, painter.dy) = (1.0, 0.0);
-            self.state_chip = None;
+            // The state's label as it begins, beside the bar where there
+            // is room: in the bar it would move the buttons.
+            let bar_right = self.bar.right();
+            self.state_chip =
+                picture_state
+                    .filter(|(_, cue)| up && *cue)
+                    .and_then(|(state, cue)| {
+                        let over = self.over_state_chip;
+                        let output = (output.0, output.1);
+                        crate::session_bar::state_chip(
+                            &mut painter,
+                            output,
+                            state,
+                            cue,
+                            (bar_right, output.0),
+                            over,
+                        )
+                    });
         } else {
-            // While the bar is away: the keyboard's marker at the top
-            // right, and the picture's state left of it, never a notice
-            // over the picture.
+            // While the bar is away: Statistics' line at the top left,
+            // where it is kept, the keyboard's marker at the top right, and
+            // the picture's state left of it, never a notice over the
+            // picture. In full screen the state shows only as it begins.
+            let up = matches!(self.link, Link::Up) && !self.quiet;
+            if up && self.session.statistics_kept() && !self.measured.brief.is_empty() {
+                crate::session_bar::kept_statistics(&mut painter, &self.measured.brief);
+            }
             let right = if look.grabbed {
                 crate::session_bar::grabbed(&mut painter, output).x
             } else {
                 output.0
             };
-            let live = matches!(self.link, Link::Up) && !self.quiet && !self.fullscreen;
-            self.state_chip = picture_state.filter(|_| live).map(|(state, cue)| {
-                crate::session_bar::state_chip(
-                    &mut painter,
-                    output,
-                    state,
-                    cue,
-                    right,
-                    self.over_state_chip,
-                )
-            });
+            let full = self.fullscreen;
+            self.state_chip = picture_state
+                .filter(|(_, cue)| up && (*cue || !full))
+                .and_then(|(state, cue)| {
+                    crate::session_bar::state_chip(
+                        &mut painter,
+                        output,
+                        state,
+                        cue,
+                        (0.0, right),
+                        self.over_state_chip,
+                    )
+                });
         }
         self.asking_buttons = self
             .asking

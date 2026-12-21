@@ -657,7 +657,7 @@ private fun ScreenTile(workspace: Workspace, app: AppModel, item: OpenItem, mode
         ) {
             ScreenLamp(model)
             KitText(model.shownName, Type.label, maxLines = 1)
-            if (model.heard) model.delayMs?.let { ChangingText("$it ms", "000 ms", Type.code, color = kit.muted) }
+            if (model.heard) model.delay?.let { ChangingText(it, "000 ms", Type.code, color = kit.muted) }
             Spacer(Modifier.weight(1f))
             if (model.live) {
                 IconButton(Icon.KEYBOARD, if (model.keyboardUp) "Hide Keyboard" else "Show Keyboard", {

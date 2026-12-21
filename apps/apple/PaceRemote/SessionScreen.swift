@@ -229,6 +229,10 @@ struct SessionScreen: View {
             if model.projected {
                 OnExternalDisplay(name: model.shownName)
             }
+            if model.statisticsKept, case .connected = model.phase, model.quiet == nil, !model.statistics.brief.isEmpty {
+                KeptStatistics(line: model.statistics.brief)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+            }
             if let chip = model.dragChip, let session = model.session {
                 DragChipView(chip: chip, session: session) { model.dragChip = nil }
                     .padding(Kit.s16)
@@ -386,7 +390,7 @@ private struct OnExternalDisplay: View {
 
 /// The Session Bar on a phone (brand/README.md, "Session Bar"): folded to a
 /// small pill (its lamp and Meter with the delay, and Keyboard), unfolded
-/// by a tap into the computer's name, the switcher, the statistics, the
+/// by a tap into the computer's name, the switcher, the
 /// Terminal Keyboard and one row of buttons.
 ///
 /// The pill starts at the bottom center, 8 from the screen's edge: a thumb
@@ -728,7 +732,7 @@ private struct SessionBar: View {
         case .ended: return "Session Bar: \(model.shownName), ended"
         }
         if let quiet = model.quiet { return "Session Bar: \(model.shownName), \(quiet.chip)" }
-        let delay = model.delayMs.map { ", \($0) ms" } ?? ""
+        let delay = model.delay.map { ", \($0)" } ?? ""
         let state = model.pictureState.map { ", \($0.label)" } ?? ""
         return "Session Bar: \(model.shownName), \(model.quality?.word ?? "connecting")\(delay)\(state)"
     }
@@ -752,7 +756,7 @@ private struct SessionBar: View {
                         if let quality = model.quality { Meter(quality: quality) }
                         // Held at the width of its longest usual value, so
                         // the pill does not move as the delay gains a digit.
-                        Figure(text: model.delayMs.map { "\($0) ms" } ?? "")
+                        Figure(text: model.delay ?? "")
                             .foregroundStyle(Kit.text)
                         // The picture turned down, or not kept up with:
                         // marked here, its words in the open bar.
@@ -850,18 +854,6 @@ private struct SessionBar: View {
         if UIDevice.current.userInterfaceIdiom == .phone {
             GuestChip(model: model).padding(.horizontal, Kit.s8)
         }
-        if model.showStats && !model.statsLine.isEmpty {
-            facts(model.statsLine)
-                .kit(.small)
-                .foregroundStyle(Kit.muted)
-                // Whole at the largest text sizes, where the open bar
-                // scrolls; two lines otherwise.
-                .lineLimit(typeSize.isAccessibilitySize ? nil : 2)
-                .fixedSize(horizontal: false, vertical: true)
-                .padding(.horizontal, Kit.s8)
-                .accessibilityLabel("Statistics: \(model.statsLine)")
-            CopyButton(forAi: model.forAi)
-        }
         if live, let state = model.pictureState {
             // What the pill's mark means, always in view here: the
             // picture's state is never a notice over the picture.
@@ -916,7 +908,7 @@ private struct SessionBar: View {
                         .fixedSize(horizontal: false, vertical: true)
                 }
             }
-            .tint(accent.accent)
+            .toggleStyle(KitToggleStyle())
             .padding(.horizontal, Kit.s8)
             .frame(minHeight: Kit.control)
         }
@@ -953,7 +945,7 @@ private struct SessionBar: View {
                     .fixedSize(horizontal: false, vertical: true)
                 }
             }
-            .tint(accent.accent)
+            .toggleStyle(KitToggleStyle())
             .padding(.horizontal, Kit.s8)
             .frame(minHeight: Kit.control)
             // Only a Linux computer or a Mac plays a microphone into its
@@ -970,7 +962,7 @@ private struct SessionBar: View {
                             .fixedSize(horizontal: false, vertical: true)
                     }
                 }
-                .tint(accent.accent)
+                .toggleStyle(KitToggleStyle())
                 .padding(.horizontal, Kit.s8)
                 .frame(minHeight: Kit.control)
             }
@@ -986,7 +978,7 @@ private struct SessionBar: View {
                 if !typeSize.isAccessibilitySize {
                     Text(quality.word).kit(.status).foregroundStyle(Kit.text)
                 }
-                Figure(text: model.delayMs.map { "\($0) ms" } ?? "")
+                Figure(text: model.delay ?? "")
                     .foregroundStyle(Kit.muted)
             }
             .accessibilityElement(children: .combine)
@@ -1176,7 +1168,7 @@ private struct SessionBar: View {
         case .picture:
             content = AnyView(
                 PictureMenu(
-                    words: w, chosen: model.picturePreset, editLayout: model.touchPad != nil,
+                    words: w, presets: model.picturePresets, chosen: model.picturePreset, editLayout: model.touchPad != nil,
                     choose: { info in
                         model.setPicturePreset(info)
                         fold()
@@ -1185,6 +1177,10 @@ private struct SessionBar: View {
                         opened = nil
                         model.editPadLayout()
                     }))
+        case .statistics:
+            content = AnyView(
+                StatisticsPanel(
+                    words: w, statistics: model.statistics, kept: $model.statisticsKept, forAi: model.forAi))
         default:
             return AnyView(EmptyView())
         }
@@ -1401,14 +1397,14 @@ private struct SessionBar: View {
         case .statistics:
             return AnyView(
                 Button {
-                    model.perform(.statistics)
+                    open(.statistics)
                 } label: {
                     BarIcon(kit: .statistics)
                 }
-                .buttonStyle(IconButtonStyle(on: model.showStats))
+                .buttonStyle(IconButtonStyle(on: opened == .statistics))
                 .padFocus(model.padFocused(.statistics))
                 .accessibilityLabel(w.statistics)
-                .accessibilityValue(model.showStats ? "On" : "Off")
+                .accessibilityValue(opened == .statistics ? "Shown" : "")
                 .barLabel(w.statistics))
         }
     }
@@ -1490,24 +1486,6 @@ extension View {
     func barLabel(_ label: String) -> some View {
         BarLabeled(label: label) { self }
     }
-}
-
-/// The statistics line as the kit sets facts: the words in the line's own
-/// type, each number with its unit in Mono ("Delay 33 ms · Round Trip
-/// 7 ms · 2 fps · 394 kb/s").
-private func facts(_ line: String) -> Text {
-    let units: Set<String> = ["ms", "fps", "kb/s", "Mb/s", "frames,", "frames", "underruns", "fps,", "size"]
-    var out = Text(verbatim: "")
-    var mono = false
-    for (i, word) in line.split(separator: " ", omittingEmptySubsequences: false).enumerated() {
-        let w = String(word)
-        let number = w.first.map { $0.isNumber } ?? false || w == "–"
-        let isMono = number || (mono && units.contains(w))
-        let piece = (i > 0 ? " " : "") + w
-        out = out + (isMono ? Text(verbatim: piece).font(TypeStyle.code.font) : Text(verbatim: piece))
-        mono = number
-    }
-    return out
 }
 
 /// A computer's terminal and files, from its session's bar.

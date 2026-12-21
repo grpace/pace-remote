@@ -101,6 +101,9 @@ build needs an Apple developer account
   code reaching a password manager's share extension and Print.
 - A join code typed while the app is away: Face ID asked in the
   background, and a socket the system took back while suspended.
+- Playing on a phone: **Use Games** offered at a real controller's first
+  button, once; Statistics' **Keep in View** through a match, held each way
+  and on a folding phone.
 - A decoder that can't keep up: a throttled iPhone behind the picture, the
   host lowering what it sends, the skip to the present, the mark beside
   the Meter.

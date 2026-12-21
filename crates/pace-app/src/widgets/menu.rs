@@ -48,6 +48,10 @@ pub fn menu_fits<R>(ui: &mut Ui, anchor: Rect, add: impl FnOnce(&mut Ui) -> R) -
     let below = window.bottom() - space::S6 - anchor.bottom() - chrome;
     let above = anchor.top() - window.top() - space::S6 - chrome;
     let room = below.max(above).max(size::ICON_BUTTON * 4.0);
+    // A popup is given 400 points of height however tall the window is
+    // (egui's `default_area_size`), and a scroll area takes no more than
+    // it is given: rows hid under a menu with room to spare below it.
+    ui.set_max_height(room);
     // Its scrollbar is seen at rest, so the rows past the edge are known
     // to be there, in a lane of its own: a row's keys and values never
     // sit under it.
@@ -461,8 +465,20 @@ pub fn monitor_map(
     clicked
 }
 
-/// What the row above does, in a line or two under its label.
-pub fn menu_hint(ui: &mut Ui, hint: &str) {
+/// A row and what it does under it, pressed anywhere on either: the words
+/// that make the choice are where the pointer is.
+pub fn menu_described(ui: &mut Ui, row: MenuRow, hint: &str) -> bool {
+    let row = menu_row(ui, row);
+    let hint = menu_hint(ui, hint);
+    row.clicked()
+        || ui
+            .interact(hint, row.id.with("hint"), Sense::click())
+            .clicked()
+}
+
+/// What the row above does, in a line or two under its label. Returns
+/// where it is.
+pub fn menu_hint(ui: &mut Ui, hint: &str) -> Rect {
     let p = theme::palette(ui.ctx());
     // Lined up under the label, past the row's inset and its icon.
     let left = space::S2 + size::ICON + space::S2;
@@ -477,7 +493,9 @@ pub fn menu_hint(ui: &mut Ui, hint: &str) {
             let most = screen_menu_width(ui.ctx()) - space::S2 * 2.0 - size::ICON - space::S2;
             ui.set_max_width(ui.available_width().clamp(MENU_HINT_WIDTH, most));
             text(ui, hint, Type::Small, p.muted);
-        });
+        })
+        .response
+        .rect
 }
 
 /// How wide a menu's hint runs before it wraps.

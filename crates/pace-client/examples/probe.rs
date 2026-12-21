@@ -392,6 +392,7 @@ fn guest(device: &Arc<Device>, link: &str, name: &str, rest: &[String]) {
             display_scale: 100,
             take_over: false,
             second_screen: false,
+            picture: None,
             asked_codec: asked(rest),
             wake: false,
         },
@@ -645,6 +646,7 @@ fn main() {
                 .unwrap_or(100),
             take_over: rest.iter().any(|a| a == "--disconnect-others"),
             second_screen: rest.iter().any(|a| a == "second"),
+            picture: None,
             asked_codec: asked(rest),
             wake: false,
         },
@@ -681,7 +683,7 @@ fn main() {
         _ => ControllerKind::Generic,
     };
     if let Some(name) = rest.iter().find_map(|a| a.strip_prefix("preset=")) {
-        let preset = pace_client::picture_presets()
+        let preset = pace_client::picture_presets(0)
             .into_iter()
             .find(|p| p.name.to_lowercase().replace(' ', "-") == name)
             .map(|p| p.preset)

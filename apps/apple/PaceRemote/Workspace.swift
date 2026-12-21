@@ -1242,7 +1242,7 @@ private struct ScreenTile: View {
                 ScreenLamp(model: model)
                 Text(model.shownName).kit(.label).foregroundStyle(Kit.text).lineLimit(1)
                 if model.live {
-                    Figure(text: model.delayMs.map { "\($0) ms" } ?? "").foregroundStyle(Kit.muted)
+                    Figure(text: model.delay ?? "").foregroundStyle(Kit.muted)
                 }
                 Spacer(minLength: Kit.s8)
                 if model.live {

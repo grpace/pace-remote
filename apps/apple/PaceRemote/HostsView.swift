@@ -1235,7 +1235,7 @@ struct SettingsView: View {
                 label: "Picture",
                 detail: pictureDetail
             ) {
-                Select(options: PictureChoice.Choice.allCases, selection: $picture.choice, name: \.name, group: allChoices)
+                Select(options: picture.presets.map(\.preset), selection: $picture.choice, name: presetName, group: allChoices)
             }
             SettingsRow(
                 label: "Video Codec",
@@ -1300,23 +1300,19 @@ struct SettingsView: View {
 
     /// Every choice of the Sessions group's selects, so they share one width.
     private var sessionChoices: [String] {
-        PictureChoice.Choice.allCases.map(\.name) + VideoCodecChoice.Choice.allCases.map(\.name)
+        picture.presets.map(\.name) + VideoCodecChoice.Choice.allCases.map(\.name)
             + CommandKey.Choice.allCases.map(\.name)
             + DataSaving.Choice.allCases.map(\.name)
     }
 
     /// What the chosen picture asks of a computer, for the next session.
     private var pictureDetail: String {
-        switch picture.choice {
-        case .balanced where picture.screenRate > 60:
-            return "Up to \(picture.screenRate) frames a second at 1080p, for motion."
-        case .balanced:
-            return "60 frames a second, for text and motion alike."
-        case .sharpText:
-            return "60 frames a second at full size, for reading."
-        case .smoothMotion:
-            return "Up to \(picture.screenRate) frames a second, where the computer allows."
-        }
+        pictureDefaultSays(preset: picture.choice, screenFps: UInt32(picture.screenRate))
+    }
+
+    /// A preset's name, as every app has it.
+    private func presetName(_ preset: PicturePreset) -> String {
+        picture.presets.first { $0.preset == preset }?.name ?? ""
     }
 
 }

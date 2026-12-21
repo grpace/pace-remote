@@ -208,64 +208,6 @@ pub fn bitrate(kbps: u32) -> String {
     }
 }
 
-/// What the picture was reduced for, as the statistics say it while it
-/// lasts.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct ReducedWords {
-    /// "Reduced to fit the connection: 2.1 Mb/s, 30 fps".
-    pub line: String,
-    /// A second line, or empty: "Set by tablet's connection".
-    pub held: String,
-}
-
-/// What the picture was reduced for, when the host reduced it: "Reduced
-/// to fit the connection: 2.1 Mb/s, 30 fps" (what it carries, which says
-/// more than "slow": the delay beside it may be low), or for a decoder,
-/// "Reduced so this device keeps up: 12 fps, 75% size", or for the
-/// computer's own encoder, "Reduced so the computer's encoder keeps up:
-/// 34 fps". With `held_by`, the device whose link or decoder holds it
-/// there: "Reduced so tablet keeps up: …", or the connection's second
-/// line, "Set by tablet's connection". `None` while it is not reduced.
-pub fn reduced_words(rate: Option<RateState>, held_by: Option<&str>) -> Option<ReducedWords> {
-    let r = rate.filter(|r| r.reduced)?;
-    let held_by = held_by.filter(|by| !by.is_empty());
-    let size = if r.scale_percent < 100 {
-        format!(", {}% size", r.scale_percent)
-    } else {
-        String::new()
-    };
-    Some(if r.encoder && !r.decoder {
-        // The computer's own limit, whichever device's steering said it.
-        ReducedWords {
-            line: format!(
-                "Reduced so the computer's encoder keeps up: {} fps{size}",
-                r.fps
-            ),
-            held: String::new(),
-        }
-    } else if r.decoder {
-        ReducedWords {
-            line: format!(
-                "Reduced so {} keeps up: {} fps{size}",
-                held_by.unwrap_or("this device"),
-                r.fps
-            ),
-            held: String::new(),
-        }
-    } else {
-        ReducedWords {
-            line: format!(
-                "Reduced to fit the connection: {}, {} fps{size}",
-                bitrate(r.target_kbps),
-                r.fps
-            ),
-            held: held_by
-                .map(|by| format!("Set by {by}'s connection"))
-                .unwrap_or_default(),
-        }
-    })
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;

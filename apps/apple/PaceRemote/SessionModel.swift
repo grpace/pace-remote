@@ -36,7 +36,8 @@ final class SessionModel: ObservableObject, Identifiable {
             }
         }
     }
-    @Published private(set) var statsLine = ""
+    /// What Statistics shows, read once a second.
+    @Published private(set) var statistics = Statistics(facts: [], notes: [], brief: "")
     /// Nil while there is a picture; otherwise the not-live panel's words
     /// (`Session.noPicture`).
     @Published private(set) var noPicture: NoPicturePanel?
@@ -58,7 +59,8 @@ final class SessionModel: ObservableObject, Identifiable {
     }
     /// The connection's quality and its delay, for the Meter.
     @Published private(set) var quality: Quality?
-    @Published private(set) var delayMs: Int?
+    /// The delay every Session Bar shows, in the core's words.
+    @Published private(set) var delay: String?
     /// How tall the typing preview over the keyboard stands, while it
     /// shows: the Session Bar's pill keeps above it.
     @Published var typingBarHeight: CGFloat = 0
@@ -185,16 +187,15 @@ final class SessionModel: ObservableObject, Identifiable {
     /// The computer's encoder in words, as it said when the session
     /// connected; empty from a computer that does not say.
     private var hostEncoder = ""
-    /// The statistics line in the unfolded bar; remembered on this device.
-    /// The statistics line in the unfolded bar: off until asked for, so the
-    /// bar leads with what a person needs (brand/README.md, "Session Bar").
     /// The zoomed-in hint was said in this session: once is enough.
     private var zoomHinted = false
     /// Notices that wait their turn (`WaitingNotice`), the next first,
     /// each until it has been shown through.
     private var waiting: [SessionNotice] = []
-    @Published var showStats = UserDefaults.standard.object(forKey: "sessionBar.stats") as? Bool ?? false {
-        didSet { UserDefaults.standard.set(showStats, forKey: "sessionBar.stats") }
+    /// Statistics' one line stays over the picture (Keep in View):
+    /// remembered for this computer.
+    @Published var statisticsKept = false {
+        didSet { session?.setStatisticsKept(on: statisticsKept) }
     }
 
     private let device: Device
@@ -450,9 +451,10 @@ final class SessionModel: ObservableObject, Identifiable {
             codecs444: VideoDecoder.offered444(),
             h264Recovery: VideoDecoder.takesH264Recovery,
             // As Settings, Sessions, Picture says: the next connection.
-            maxFps: PictureChoice.shared.maxFps,
+            maxFps: UInt32(PictureChoice.shared.screenRate),
             bitrateKbps: 0,
             screenFps: UInt32(PictureChoice.shared.screenRate),
+            picture: PictureChoice.shared.choice,
             sound: true,
             // Physical pixels, the way round it is held: the core turns
             // them to landscape for the picture, and a screen made for this
@@ -469,7 +471,7 @@ final class SessionModel: ObservableObject, Identifiable {
             askedCodec: VideoDecoder.askedCodec(),
             wake: wakeNext)
         (takeOverNext, wakeNext) = (false, false)
-        NSLog("picture: %@, asking %d fps (this screen shows %d)", PictureChoice.shared.choice.name, options.maxFps, PictureChoice.shared.screenRate)
+        NSLog("picture: %@, asking %d fps (this screen shows %d)", presetKey(preset: PictureChoice.shared.choice), options.maxFps, PictureChoice.shared.screenRate)
         let session =
             if let guest {
                 device.connectGuest(
@@ -536,9 +538,12 @@ final class SessionModel: ObservableObject, Identifiable {
     func setPicturePreset(_ info: PresetInfo) {
         session?.setPicturePreset(preset: info.preset)
         syncScalerPreference()
-        show(SessionNotice(text: info.name, detail: info.says))
+        tell(says(moment: .pictureChosen(preset: info.preset, mouse: false)))
         objectWillChange.send()
     }
+
+    /// The presets, as each reads on this device.
+    var picturePresets: [PresetInfo] { session?.picturePresets() ?? PictureChoice.shared.presets }
 
     private func syncScalerPreference() {
         decoder.smooth = session?.smoothPresents() ?? false
@@ -1106,17 +1111,15 @@ final class SessionModel: ObservableObject, Identifiable {
         streamView?.setPanelFps(Int(stats.panelFps))
         // Balanced paces its pictures only above 60 frames a second.
         decoder.smooth = session?.smoothPresents() ?? false
-        statsLine = statisticsLine(
-            stats: stats, host: shownName, sound: player != nil, encoder: hostEncoder, picture: noPicture == nil)
         // Frames given up on mark ten seconds as troubled.
         let now = Date()
         if stats.framesGivenUp > givenUp { troubledUntil = now.addingTimeInterval(10) }
         givenUp = stats.framesGivenUp
         if stats.rttMs > 0 {
             quality = Quality(stats: stats, troubled: troubledUntil.map { now < $0 } ?? false)
-            // The one delay every Session Bar shows (SessionStats.delayMs).
-            delayMs = Int((stats.delayMs > 0 ? stats.delayMs : stats.rttMs).rounded())
+            delay = delayWords(stats: stats)
         }
+        readStatistics(stats, live: live)
         NSLog(
             "%@",
             "stats: latency p50 \(stats.latencyP50Ms) ms p95 \(stats.latencyP95Ms) ms, "
@@ -1126,6 +1129,22 @@ final class SessionModel: ObservableObject, Identifiable {
                 + "host capture \(stats.hostCaptureMs) encode \(stats.hostEncodeMs) ms, "
                 + "keyframe requests \(stats.keyframeRequests), sound: \(stats.audioFrames) frames, "
                 + "\(stats.audioUnderruns) underruns, \(stats.audioLost) lost, delay \(stats.audioDelayMs) ms")
+    }
+
+    /// What Statistics shows, and Games offered as play begins.
+    private func readStatistics(_ stats: SessionStats, live: Bool) {
+        guard let session, live else { return }
+        let kept = session.statisticsKept()
+        if kept != statisticsKept { statisticsKept = kept }
+        let size = streamView?.pictureSize ?? .zero
+        let shown = PictureShown(width: UInt32(size.width), height: UInt32(size.height), decoder: "")
+        let now = session.statistics(stats: stats, level: qualityLevel(stats: stats, troubled: troubledUntil.map { Date() < $0 } ?? false), shown: shown)
+        if now != statistics { statistics = now }
+        guard mouseLocked || notice == nil, let offer = session.takeGamesOffer(mouseLocked: mouseLocked) else { return }
+        show(SessionNotice(text: offer.text, detail: offer.detail, action: offer.button)) { [weak self] in
+            guard let self, let games = self.picturePresets.first(where: { $0.preset == .games }) else { return }
+            self.setPicturePreset(games)
+        }
     }
 
     /// How the session goes, for Copy for AI beside the statistics.
@@ -1261,7 +1280,7 @@ final class SessionModel: ObservableObject, Identifiable {
         case .monitors:
             nextMonitor()
         case .statistics:
-            showStats.toggle()
+            statisticsKept.toggle()
         case .leave:
             barUnfolded = false
             leave()

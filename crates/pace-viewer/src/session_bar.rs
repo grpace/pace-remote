@@ -24,6 +24,9 @@ pub enum Slot {
     Act(Action),
     /// The host's monitors, in a menu: shown only when there is a choice.
     Monitors,
+    /// What the picture favors, in a menu, as the phones' bars have it:
+    /// never for a guest, who chooses nothing of it.
+    Picture,
     /// How many game controllers are connected: shown only then.
     Controllers,
     /// Opens the statistics under the bar.
@@ -33,11 +36,12 @@ pub enum Slot {
 }
 
 /// The bar's slots, in the kit's order: Leave last and apart.
-pub const SLOTS: [Slot; 8] = [
+pub const SLOTS: [Slot; 9] = [
     Slot::Act(Action::FullScreen),
     Slot::Act(Action::Grab),
     Slot::Act(Action::Sound),
     Slot::Monitors,
+    Slot::Picture,
     Slot::Controllers,
     Slot::Statistics,
     Slot::More,
@@ -47,7 +51,7 @@ pub const SLOTS: [Slot; 8] = [
 /// The smallest the window may be, in window units: the bar with every
 /// slot, a usual name, the Meter and the delay fits across it
 /// (brand/README.md, "Session Bar"), and a 16:9 picture under it.
-pub const NARROWEST: (u32, u32) = (480, 270);
+pub const NARROWEST: (u32, u32) = (544, 306);
 
 /// What the More menu holds, as last drawn: which of its rows are there.
 #[derive(Clone, Copy, Default, PartialEq, Eq, Debug)]
@@ -64,22 +68,34 @@ pub struct MenuShape {
     /// Use My Microphone: for all but a guest, whose microphone the
     /// computer never takes.
     pub mic: bool,
-    /// The picture preset, for the Picture row: never for a guest.
+    /// It is the Picture menu, under its own button, with this preset
+    /// chosen.
     pub picture: Option<pace_client::PicturePreset>,
-    /// The Picture row is open, its presets under it.
-    pub picture_open: bool,
-    /// Whether the picture is drawn larger than its pixels to fill the
-    /// window: Fit to Window checked, else Actual Size.
-    pub filled: bool,
+    /// Whether the picture, smaller than the window, is drawn larger than
+    /// its pixels to fill it: Fit to Window checked, else Actual Size.
+    /// `None` where it is not smaller, and there is nothing to choose.
+    pub filled: Option<bool>,
     /// On a touchscreen: Trackpad and Touch Controller, and Edit Layout
     /// while the controller shows.
     pub touch: Option<(bool, bool)>,
 }
 
-/// The menu's rows: those that act, then, after a divider, those that
-/// turn something on and off, then, after another, the picture preset,
-/// which opens into the presets.
+/// The menu's rows. More: those that act, then, after a divider, those
+/// that turn something on and off. Picture: the presets, then, after a
+/// divider, how a picture smaller than the window is drawn.
 pub fn menu_actions(shape: &MenuShape) -> Vec<Action> {
+    if shape.picture.is_some() {
+        let mut rows: Vec<_> = (0..pace_client::PicturePreset::ALL.len())
+            .map(|i| Action::Preset(i as u8))
+            .collect();
+        if shape.filled.is_some() {
+            rows.extend([
+                Action::Size(pace_client::monitors::PictureSize::Fit),
+                Action::Size(pace_client::monitors::PictureSize::Actual),
+            ]);
+        }
+        return rows;
+    }
     let mut rows = vec![Action::CtrlAltDel];
     if shape.docks {
         rows.push(Action::Dock);
@@ -103,19 +119,6 @@ pub fn menu_actions(shape: &MenuShape) -> Vec<Action> {
             rows.push(Action::EditLayout);
         }
     }
-    if shape.picture.is_some() {
-        rows.push(Action::PictureMenu);
-        if shape.picture_open {
-            rows.extend(
-                (0..pace_client::PicturePreset::ALL.len()).map(|i| Action::Preset(i as u8)),
-            );
-        }
-    }
-    // Fit to Window or Actual Size, remembered for the computer.
-    rows.extend([
-        Action::Size(pace_client::monitors::PictureSize::Fit),
-        Action::Size(pace_client::monitors::PictureSize::Actual),
-    ]);
     rows
 }
 
@@ -135,9 +138,10 @@ pub struct Extras {
     pub menu_open: bool,
     /// Which rows the menu has, as last drawn.
     pub shape: MenuShape,
-    /// The Picture row is open: kept here, so it stays open while the
-    /// menu does.
-    pub picture_open: bool,
+    /// The menu open is Picture's, not More's.
+    pub menu_is_picture: bool,
+    /// Whether the Picture slot is shown.
+    pub picture: bool,
     /// The menu's rows as last drawn, and the whole menu: its padding,
     /// dividers and Here Now count as the menu too.
     pub menu_rows: Vec<Rect>,
@@ -150,11 +154,11 @@ pub struct Extras {
     /// The widest the statistics have been since they opened: they grow
     /// and never shrink, so a changing number does not move the others.
     pub stats_width: f32,
-    /// Copy for AI at their foot, whether the pointer is on it, and
-    /// whether the keyboard is (Down, from their button).
-    pub stats_copy: Rect,
-    pub stats_copy_hover: bool,
-    pub stats_copy_focus: bool,
+    /// Keep in View and Copy for AI at their foot, the one the pointer is
+    /// on, and the one the keyboard is on (Down, from their button).
+    pub stats_foot: [Rect; 2],
+    pub stats_hover: Option<usize>,
+    pub stats_focus: Option<usize>,
     /// Whether the controllers slot is shown.
     pub controllers: bool,
     /// Whether the sound slot is shown: not on a second screen, which is
@@ -217,6 +221,7 @@ impl Extras {
         match slot {
             Slot::Controllers => self.controllers,
             Slot::Monitors => self.monitors,
+            Slot::Picture => self.picture,
             Slot::Act(Action::Sound) => self.sound,
             _ => true,
         }
@@ -301,6 +306,7 @@ fn named(slot: Slot, state: &BarState) -> (String, &'static [&'static str]) {
             &[],
         ),
         Slot::Monitors => (w.monitors.clone(), &[]),
+        Slot::Picture => (w.picture.clone(), &[]),
         Slot::Statistics => (w.statistics.clone(), &[]),
         Slot::More => (w.more.clone(), &[]),
         Slot::Act(Action::Disconnect) => (w.disconnect.clone(), &["Ctrl", "Alt", "Shift", "Q"]),
@@ -318,6 +324,7 @@ fn icon(slot: Slot, state: &BarState) -> Icon {
         }
         Slot::Act(Action::Sound) => Icon::SoundOff,
         Slot::Monitors => Icon::Monitors,
+        Slot::Picture => Icon::Picture,
         Slot::Controllers => Icon::Controller,
         Slot::Statistics => Icon::Statistics,
         Slot::More => Icon::More,
@@ -331,7 +338,8 @@ fn on(slot: Slot, state: &BarState, extras: &Extras) -> bool {
         Slot::Act(Action::Grab) => state.grabbed,
         Slot::Act(Action::Sound) => matches!(state.sound, pace_viewer::audio::Sound::Muted),
         Slot::Statistics => extras.stats_open,
-        Slot::More => extras.menu_open,
+        Slot::More => extras.menu_open && !extras.menu_is_picture,
+        Slot::Picture => extras.menu_open && extras.menu_is_picture,
         Slot::Monitors => extras.monitor_menu_open || extras.on_added,
         _ => false,
     }
@@ -359,6 +367,10 @@ pub fn draw(p: &mut Painter, output: (f32, f32), state: &BarState, l: Layout) {
     l.extras.controllers = state.controllers > 0;
     l.extras.sound = !state.second_screen;
     l.extras.monitors = state.monitors.is_some();
+    l.extras.picture = state.picture.is_some();
+    if !l.extras.picture && l.extras.menu_is_picture {
+        l.extras.menu_open = false;
+    }
     if !l.extras.monitors {
         l.extras.monitor_menu_open = false;
     }
@@ -382,10 +394,10 @@ pub fn draw(p: &mut Painter, output: (f32, f32), state: &BarState, l: Layout) {
     } else {
         p.width_of(&state.guest_chip, kit::STATUS) + chip_pad * 2.0
     };
-    let delay = state.delay_ms.map(|ms| format!("{ms:.0} ms"));
+    let delay = state.delay;
     // Held at the width of its usual longest, so the bar, which is
     // centered, does not move as the number changes.
-    let delay_w = delay.as_ref().map_or(0.0, |d| {
+    let delay_w = delay.map_or(0.0, |d| {
         p.width_of(d, kit::CODE)
             .max(p.width_of("000 ms", kit::CODE))
     });
@@ -404,9 +416,12 @@ pub fn draw(p: &mut Painter, output: (f32, f32), state: &BarState, l: Layout) {
     if delay.is_some() {
         head += px(brand::space::S2) + delay_w;
     }
-    // The picture's state beside the delay, while it lasts.
-    if let Some((state, cue)) = state.picture_state {
-        head += px(brand::space::S2) + state_mark_width(p, state, cue);
+    // The picture's state beside the delay, while it lasts, without its
+    // label, and its place kept while there is none: the bar is centered,
+    // so a mark that came or went would move every button under a pointer
+    // on its way to one, just as the connection turns bad.
+    if delay.is_some() {
+        head += px(brand::space::S2) + px(brand::size::ICON);
     }
     head += px(brand::space::S3);
     let shown: Vec<usize> = (0..SLOTS.len())
@@ -484,16 +499,19 @@ pub fn draw(p: &mut Painter, output: (f32, f32), state: &BarState, l: Layout) {
         x += px(brand::space::S2);
         x += p.meter(lit, x, cy + px(brand::space::S2));
     }
-    if let Some(d) = &delay {
+    if let Some(d) = delay {
         x += px(brand::space::S2);
         let ch = p.line_of(kit::CODE);
         let at = x + delay_w - p.width_of(d, kit::CODE);
         p.say(d, kit::CODE, at, cy - ch / 2.0, color::MUTED);
         x += delay_w;
     }
-    if let Some((s, cue)) = state.picture_state {
+    if delay.is_some() {
         x += px(brand::space::S2);
-        x += state_mark(p, s, cue, x, cy);
+        if let Some((s, _)) = state.picture_state {
+            state_mark(p, s, false, x, cy);
+        }
+        x += px(brand::size::ICON);
     }
     x += px(brand::space::S3);
 
@@ -569,7 +587,11 @@ pub fn draw(p: &mut Painter, output: (f32, f32), state: &BarState, l: Layout) {
         (t, -(1.0 - t) * rise)
     };
     if l.extras.menu_open {
-        let anchor = slot_at(Slot::More);
+        let anchor = slot_at(if l.extras.menu_is_picture {
+            Slot::Picture
+        } else {
+            Slot::More
+        });
         let (alpha, dy) = arriving(&l.extras.menu_in);
         p.with(alpha, dy, |p| {
             menu(
@@ -585,7 +607,6 @@ pub fn draw(p: &mut Painter, output: (f32, f32), state: &BarState, l: Layout) {
     } else {
         l.extras.menu_rows.clear();
         l.extras.menu_area = Rect::default();
-        l.extras.picture_open = false;
     }
     match state.monitors {
         Some(list) if l.extras.monitor_menu_open => {
@@ -614,19 +635,20 @@ pub fn draw(p: &mut Painter, output: (f32, f32), state: &BarState, l: Layout) {
         let anchor = slot_at(Slot::Statistics);
         let (alpha, dy) = arriving(&l.extras.stats_in);
         let held = &mut l.extras.stats_width;
-        let copy = CopyLook {
+        let foot = Foot {
+            kept: state.statistics_kept,
             copied: state.copied,
-            hover: l.extras.stats_copy_hover,
-            focused: l.extras.stats_copy_focus,
+            hover: l.extras.stats_hover,
+            focus: l.extras.stats_focus,
         };
-        (l.extras.stats_area, l.extras.stats_copy) = p.with(alpha, dy, |p| {
-            statistics(p, anchor.x, under, output, state.quality, copy, held)
+        (l.extras.stats_area, l.extras.stats_foot) = p.with(alpha, dy, |p| {
+            statistics(p, anchor.x, under, output, state.quality, foot, held)
         });
     } else {
         l.extras.stats_width = 0.0;
-        l.extras.stats_copy = Rect::default();
-        l.extras.stats_copy_hover = false;
-        l.extras.stats_copy_focus = false;
+        l.extras.stats_foot = Default::default();
+        l.extras.stats_hover = None;
+        l.extras.stats_focus = None;
     }
 
     // The tooltip of the slot under the pointer, or with keyboard focus.
@@ -663,28 +685,35 @@ pub fn draw(p: &mut Painter, output: (f32, f32), state: &BarState, l: Layout) {
     }
 }
 
-/// How the small Copy button stands.
+/// How the statistics' foot stands: Keep in View (0) and Copy for AI (1).
 #[derive(Clone, Copy, Default)]
-pub struct CopyLook {
-    pub copied: bool,
-    pub hover: bool,
-    pub focused: bool,
+struct Foot {
+    /// Keep in View is on.
+    kept: bool,
+    /// Copy for AI was pressed a moment ago.
+    copied: bool,
+    hover: Option<usize>,
+    focus: Option<usize>,
 }
+
+/// The least width a sentence under the statistics wraps at.
+const NOTE_WIDTH: f32 = 280.0;
 
 /// The statistics under their button: one fact to a line, its name in
 /// Small at the left and its value in Mono at the right. `text` is a line
-/// each, "Name\tValue"; a line without a tab is a sentence (the stream
-/// reduced for a slow connection), set apart under a divider. Copy for AI
-/// is at the foot; returns where the panel is, and where that is.
+/// each, "Name\tValue"; a line without a tab is a sentence (why the
+/// picture is less than it could be), set apart under a divider. Keep in
+/// View and Copy for AI are at the foot; returns where the panel is, and
+/// where those are.
 fn statistics(
     p: &mut Painter,
     x: f32,
     top: f32,
     output: (f32, f32),
     text: &str,
-    copy: CopyLook,
+    foot: Foot,
     held: &mut f32,
-) -> (Rect, Rect) {
+) -> (Rect, [Rect; 2]) {
     let scale = p.scale;
     let px = |v: f32| (v * scale).round();
     let pad = px(brand::space::S3);
@@ -704,12 +733,14 @@ fn statistics(
         .iter()
         .map(|(_, v)| p.width_of(v, kit::CODE))
         .fold(0.0, f32::max);
-    let inner = (names + gap + values).max(
-        notes
-            .iter()
-            .map(|n| p.width_of(n, kit::SMALL))
-            .fold(0.0, f32::max),
-    );
+    let mut inner = (names + gap + values).max(*held - pad * 2.0);
+    if !notes.is_empty() {
+        inner = inner.max(px(NOTE_WIDTH));
+    }
+    let notes: Vec<String> = notes
+        .iter()
+        .flat_map(|note| p.wrap(note, kit::SMALL, inner))
+        .collect();
     let divider = if notes.is_empty() || facts.is_empty() {
         0.0
     } else {
@@ -725,6 +756,8 @@ fn statistics(
             + divider
             + notes.len() as f32 * lh
             + px(brand::space::S2)
+            + px(brand::size::ICON_BUTTON)
+            + px(brand::space::S1)
             + p.copy_height()
             + pad * 2.0,
     };
@@ -760,18 +793,66 @@ fn statistics(
         p.say(note, kit::SMALL, r.x + pad, y, color::TEXT);
         y += lh;
     }
+    y += px(brand::space::S2);
+    // Keep in View, a menu's checkable row the panel's width.
+    let edge = px(brand::space::S1);
+    let keep = Rect {
+        x: r.x + edge,
+        y,
+        w: r.w - edge * 2.0,
+        h: px(brand::size::ICON_BUTTON),
+    };
+    if foot.hover == Some(0) || foot.focus == Some(0) {
+        p.round_rect(keep, px(MENU_ROW_CORNER), color::HOVER);
+    }
+    let side = px(brand::size::ICON);
+    let cy = keep.y + keep.h / 2.0;
+    let words = &pace_client::bar_words().keep_statistics;
+    p.say(
+        words,
+        kit::LABEL,
+        r.x + pad,
+        cy - p.line_of(kit::LABEL) / 2.0,
+        if foot.kept {
+            color::ACCENT_TEXT
+        } else {
+            color::TEXT
+        },
+    );
+    if foot.kept {
+        let x = r.x + r.w - pad - side;
+        p.icon(Icon::Check, x, cy - side / 2.0, side, color::ACCENT_TEXT);
+    }
     let copy = p.copy_button(
         &pace_client::for_ai_words().label,
         r.x + pad,
-        y + px(brand::space::S2),
-        copy.copied,
-        copy.hover,
-        copy.focused,
+        keep.y + keep.h + px(brand::space::S1),
+        foot.copied,
+        foot.hover == Some(1),
+        foot.focus == Some(1),
     );
-    (r, copy)
+    (r, [keep, copy])
 }
 
-/// The menu under More: rows 32 tall, an icon, a label and key caps;
+/// Statistics' one line at the window's top left, 8 from its edges, while
+/// Keep in View is on: in a game, how it goes without a hand off the
+/// controls. It takes no pointer.
+pub fn kept_statistics(p: &mut Painter, line: &str) {
+    let pad = p.px(brand::space::S2);
+    let r = Rect {
+        x: pad,
+        y: pad,
+        w: p.width_of(line, kit::CODE) + pad * 2.0,
+        h: p.px(brand::size::CONTROL_INLINE),
+    };
+    p.with(0.85, 0.0, |p| {
+        p.round_rect(r, p.px(brand::radius::KEY), color::BAR)
+    });
+    let y = r.y + (r.h - p.line_of(kit::CODE)) / 2.0;
+    p.say(line, kit::CODE, r.x + pad, y, color::TEXT);
+}
+
+/// The menu under More, or under Picture: rows 32 tall, an icon, a label and key caps;
 /// then a divider and Lock the Mouse, Share the Clipboard and Use My
 /// Microphone, checkable:
 /// the check in the icon place and the label in the accent's text color
@@ -803,8 +884,7 @@ fn menu(
         others: state.others,
         displays: state.displays,
         mic: state.microphone.is_some(),
-        picture: state.picture,
-        picture_open: extras.picture_open && state.picture.is_some(),
+        picture: state.picture.filter(|_| extras.menu_is_picture),
         filled: state.filled,
         touch: state.touch,
     };
@@ -862,14 +942,6 @@ fn menu(
                     on,
                 )
             }
-            // What this computer's picture is asked to favor, remembered
-            // for it: the one chosen named, and the rest under it.
-            Action::PictureMenu => (
-                None,
-                format!("Picture: {}", shape.picture.unwrap_or_default().name()).into(),
-                &[],
-                false,
-            ),
             Action::Trackpad => {
                 let on = shape.touch.is_some_and(|(t, _)| t);
                 (
@@ -900,30 +972,35 @@ fn menu(
                 (on.then_some(Icon::Check), preset.name().into(), &[], on)
             }
             Action::Size(size) => {
-                let on = (size == pace_client::monitors::PictureSize::Fit) == shape.filled;
+                let on = (size == pace_client::monitors::PictureSize::Fit)
+                    == (shape.filled == Some(true));
                 (on.then_some(Icon::Check), size.label().into(), &[], on)
             }
             _ => continue,
         };
         rows.push(row);
     }
-    // A divider before the rows that turn something on and off, and
-    // another before the picture's.
+    // A divider before the rows that turn something on and off, or
+    // before the picture's size.
     let actions = menu_actions(&shape);
     let checkable = actions
         .iter()
         .position(|a| *a == Action::RelativeMouse)
         .unwrap_or(rows.len());
-    let picture_at = actions.iter().position(|a| *a == Action::PictureMenu);
     let size_at = actions.iter().position(|a| matches!(a, Action::Size(_)));
     extras.shape = shape;
     extras.menu_rows.clear();
     // Here Now, under the rows: who else has this computer open.
     let lh = p.line_of(kit::SMALL);
-    let here_h = if state.here.is_empty() {
+    let here = if shape.picture.is_some() {
+        &[]
+    } else {
+        state.here
+    };
+    let here_h = if here.is_empty() {
         0.0
     } else {
-        divider + lh * (state.here.len() + 1) as f32 + px(brand::space::S1)
+        divider + lh * (here.len() + 1) as f32 + px(brand::space::S1)
     };
     let side = px(brand::size::ICON);
     let inner = rows
@@ -939,9 +1016,7 @@ fn menu(
         })
         .fold(0.0, f32::max)
         .max(
-            state
-                .here
-                .iter()
+            here.iter()
                 .map(|l| gap * 2.0 + p.width_of(l, kit::SMALL))
                 .fold(0.0, f32::max),
         )
@@ -960,7 +1035,10 @@ fn menu(
         .iter()
         .map(|a| match a {
             Action::Preset(i) => p.wrap(
-                pace_client::PicturePreset::ALL[*i as usize].says(),
+                state
+                    .presets
+                    .get(*i as usize)
+                    .map_or("", |preset| &preset.says),
                 kit::SMALL,
                 hint_w,
             ),
@@ -979,7 +1057,7 @@ fn menu(
         .collect();
     let w = inner + pad * 2.0;
     let whole = heights.iter().sum::<f32>()
-        + divider * (1 + usize::from(picture_at.is_some()) + usize::from(size_at.is_some())) as f32
+        + divider * (usize::from(checkable < rows.len()) + usize::from(size_at.is_some())) as f32
         + here_h
         + pad * 2.0;
     let r = begin_menu(p, extras, (x, top), output, w, whole);
@@ -987,7 +1065,7 @@ fn menu(
     let mut y = r.y + pad - extras.menu_scroll;
     for (i, (icon, label, keys, chosen)) in rows.iter().enumerate() {
         let chosen = *chosen;
-        if i == checkable || Some(i) == picture_at || Some(i) == size_at {
+        if i == checkable || Some(i) == size_at {
             y += px(brand::space::S1);
             p.fill(
                 Rect {
@@ -1050,7 +1128,7 @@ fn menu(
     }
     // Here Now: the other devices that have this computer open, as the
     // app's tabs list them. Disconnect Others is among the rows above.
-    if !state.here.is_empty() {
+    if !here.is_empty() {
         y += px(brand::space::S1);
         p.fill(
             Rect {
@@ -1070,7 +1148,7 @@ fn menu(
             color::MUTED,
         );
         y += lh;
-        for line in state.here {
+        for line in here {
             p.say(line, kit::SMALL, r.x + pad + gap, y, color::TEXT);
             y += lh;
         }
@@ -1605,32 +1683,36 @@ fn state_mark(
 }
 
 /// The picture state's chip while the bar that carries its mark is away:
-/// at the top right, 8 from the edges, left of `right` (the keyboard's
-/// marker, when it shows). Returns where it was drawn, for the pointer;
-/// under it, its title shows (`over`).
+/// at the top right, 8 from the edges, between `room`'s two sides (past
+/// the open bar, left of the keyboard's marker), or not at all where it
+/// doesn't fit. Returns where it was drawn, for the pointer; under it, its
+/// title shows (`over`).
 pub fn state_chip(
     p: &mut Painter,
     output: (f32, f32),
     state: &pace_client::PictureState,
     cue: bool,
-    right: f32,
+    room: (f32, f32),
     over: bool,
-) -> Rect {
+) -> Option<Rect> {
     let pad = p.px(brand::space::S2);
     let w = pad * 2.0 + state_mark_width(p, state, cue);
     let h = p.px(brand::size::CONTROL_INLINE);
     let r = Rect {
-        x: right - w - p.px(brand::space::S2),
+        x: room.1 - w - p.px(brand::space::S2),
         y: p.px(brand::space::S2),
         w,
         h,
     };
+    if r.x < room.0 + p.px(brand::space::S2) {
+        return None;
+    }
     p.float(r, h / 2.0, color::BAR);
     state_mark(p, state, cue, r.x + pad, r.y + h / 2.0);
     if over {
         p.tooltip(r, &state.title, &[], output);
     }
-    r
+    Some(r)
 }
 
 /// The small marker that the keyboard is grabbed, while the bar is away:

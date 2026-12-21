@@ -1224,8 +1224,11 @@ A group of buttons shares its sizes, on every platform.
   31 ms) covered the browser being typed in, and was the wrong cause.
 - **The mark:** the Gauge icon (a dial's upper half on its base line,
   the needle low) in amber, 16, right after the delay in the Session
-  Bar, on the folded pill too. As the state begins, its label stands
-  beside it in Status type for 5 seconds (`pace_client::state_cue_ms`),
+  Bar, on the folded pill too. A desktop bar keeps its place while there is
+  no state: the bar is centered, and a mark that came would move every
+  button under a pointer on its way to one. As the state begins, its label
+  stands beside it (on a desktop in the corner's chip, never in the bar) in
+  Status type for 5 seconds (`pace_client::state_cue_ms`),
   once for each computer and cause while the app runs, and a phone's
   resting pill comes back for as long; after that the mark alone, until
   the state ends and 5 seconds more, so a link that flaps does not flash
@@ -1233,8 +1236,8 @@ A group of buttons shares its sizes, on every platform.
 - **On a desktop,** while the bar is away, the mark stands in a chip at
   the top right of the picture's tab or window, 8 from the edges, on
   the bar's surface with the strong border, fully round, 24 tall (left of
-  the Keys Captured pill when both show). It takes no click, so what is
-  under it on the picture still does.
+  the Keys Captured pill when both show). In full screen it shows only with its label, for those 5 seconds, so
+  nothing stays over a game.
 - **Its words** show on a tap or under the pointer: the open bar of a
   phone or tablet shows them under the status row, the gauge beside the
   title in Small with the detail under it, muted; on a desktop they are
@@ -1763,10 +1766,12 @@ is a live one:
   for tabs), Keyboard, Trackpad (phone),
   Send (phone), Sound, Monitors (only when the computer has more than
   one), Controllers (only while one is connected, with its count),
-  Statistics, More (desktop); and Disconnect last, set apart by a divider.
+  Picture (never for a guest), Statistics, More (desktop); and Disconnect
+  last, set apart by a divider.
   A phone's and a tablet's buttons, and their order, are the core's for
-  how the device is held (`pace_client::session_bar`): in the hand,
-  Keyboard and Trackpad lead; stood up like a laptop the deck is both, so
+  how the device is held (`pace_client::session_bar`): in the hand, Keyboard and Trackpad
+  lead, then Picture and Monitors, since a phone held upright shows four
+  before the row scrolls; stood up like a laptop the deck is both, so
   neither is offered, and Monitors, Mute, Picture, Guests and Statistics
   lead, the first few being all that fit at the largest text sizes.
 - **More buttons than fit** (a phone's or an iPad's open bar, the largest
@@ -1813,7 +1818,9 @@ is a live one:
   Clipboard, each checkable (Menu): a check while on, and a label that
   never changes. Share the Clipboard changes it for this session only and
   says so in a Notice.
-- One thing opens under the bar at a time: More, Monitors or Statistics.
+- One thing opens under the bar at a time: More, Monitors, Picture or
+  Statistics. After a press on the bar, or once what it opened closes, the
+  keyboard is the computer's again; a bar opened from the keyboard keeps it.
   Each keeps 8 inside the window's edge, moving left when its button is
   near the right edge.
 - **Monitors** opens a Menu under it, a choice of one (Menu): the map
@@ -1833,12 +1840,24 @@ is a live one:
   on. The words are the core's (`pace_client::monitors::ScreenMenu`).
   Keyboard focus starts on the row shown. While the picture is an added
   screen the button stays on.
+- **Picture** opens a Menu under it: the presets, each checkable with what
+  it is for and what it asks as its hint, pressed anywhere on either; then,
+  after a divider, Fit to Window and Actual Size, only while the picture is
+  smaller than the space.
 - **Statistics** opens a small surface under its button, 8 from the
   bar, one fact to a line: the fact's name in Small, muted, at the left
-  and its value in Mono at the right (Connection, Delay, Round Trip,
-  Frame Rate, Bitrate, Codec). When the host has reduced the stream, a
-  last line says what for in Small, after a divider ("Reduced to fit the
-  connection: 9.9 Mb/s, 60 fps").
+  and its value at the right, numbers in Mono. The facts, their order and
+  words are the core's (`Session::statistics`), what the person gets first
+  (Preset, Size, Frame Rate, Bitrate), then how late it is, then how it is
+  made. A value held under what it could be reads "42 of 60 fps". While the
+  picture has a state, its title and detail stand under the facts. At the
+  foot, **Keep in View**, checkable, then Copy for AI. On a phone or tablet
+  it opens in the panel, under the row, as Picture does.
+- **Keep in View** leaves one line of them over the picture at its top left,
+  8 from the edges, in Code on the bar's surface at 85%, 6 corner: "58 fps ·
+  14 ms · 12.4 Mb/s · 1920 × 1080", or "Idle" and the size while nothing
+  moves. It takes no pointer, is remembered for the computer, and shows in
+  full screen too: it is there because the person asked for it.
 - **Keyboard Grabbed**: while the keyboard is grabbed and the bar is
   away, a small pill at the top right, 8 from the edges: the Keyboard
   icon and the words in Status type, on the bar's surface. Not in full
@@ -2159,9 +2178,7 @@ system stays that system's:
   - **Unfolded**, a tap on the pill opens a panel from it (upward when
     the pill is in the lower half): the name with its lamp and status
     chips (a tap there lists the fleet's other computers, each with its
-    glyph, name and status word), the Meter with its word and delay, the
-    statistics line in Small, muted, only while Statistics is on, what the
-    picture's state means while there is one, then the
+    glyph, name and status word), the Meter with its word and delay, what the picture's state means while there is one, then the
     one row of buttons, each with its name under it in Small, muted, so
     none is a puzzle, Disconnect last and apart (a row too wide for the
     phone scrolls in whole buttons, a chevron where it goes on, with
@@ -2171,7 +2188,7 @@ system stays that system's:
     session alone, as on the desktop; Settings keep the default), Use My
     Microphone. A tap outside folds it. The panel never grows past its
     room, 8 inside the screen's edges.
-  - **Monitors and Picture open in the panel,** under the row, in place
+  - **Monitors, Picture and Statistics open in the panel,** under the row, in place
     of the name and the switches: the button that opened it stays in the
     row, lit, and a second tap puts the panel back; a pick folds the bar.
     A choice taller than the room scrolls under the row, which stays in
@@ -2188,8 +2205,7 @@ system stays that system's:
     studio. Turn on Game Controllers in Pace Remote's This Computer page
     there."). Its layout's editing is under Picture while it is up.
     When the host is sending less to save data (the connection is
-    metered and Settings says Save Data), a line under the statistics
-    says so in Small, muted, whether or not Statistics is on: "Saving
+    metered and Settings says Save Data), a line in the panel says so in Small, muted: "Saving
     data on a metered connection, so the picture may be softer."
   - **From a controller**, Back and Start held for a second unfold the
     bar with the focus ring (2 points, 2 away, in the accent) on its
@@ -2334,8 +2350,8 @@ one platform alone.
 | No-Picture Panel | `Session::no_picture`, `NoPicturePanel` | `screen::draw::panel` | `NotLivePanel` | `NotLivePanel` |
 | Session Notice | `says`, `Moment`, `kit::picture_notice_ms`, `files_progress_lines`, `files_outcome_lines` | `Screen::say`, `draw::notice` | `SessionNotice`, `PictureNotice` | `noticeOf`, `PictureNotice` |
 | Session Bar Row (phones and tablets) | `bar_row`, `BarRow` | Never scrolls: a window is never narrower than its bar | `BarButtons` | `BarButtons` |
-| Session Bar Choices (phones and tablets) | `picture_presets`, `ScreenMenu` | `hover_bar` | `PictureMenu`, `MonitorsMenu`, `ScrollMore` | `PictureMenu`, `MonitorsMenu`, `ChoiceScroll` |
-| Session Bar Switches (phones and tablets) | `switch_words`, `SessionSwitch`, `statistics_line` | `hover_bar` | `barTools` | `BarPanel` |
+| Session Bar Choices (phones and tablets) | `Session::picture_presets`, `Session::statistics`, `ScreenMenu` | `hover_bar` | `PictureMenu`, `StatisticsPanel`, `KeptStatistics`, `MonitorsMenu`, `ScrollMore` | `PictureMenu`, `StatisticsPanel`, `KeptStatistics`, `MonitorsMenu`, `ChoiceScroll` |
+| Session Bar Switches (phones and tablets) | `switch_words`, `SessionSwitch` | `hover_bar` | `barTools` | `BarPanel` |
 | Transfer Row | `TransferInfo`, `transfers_notice` | `transfers_strip` | `TransferRow` | `TransferRow` |
 | Session Bar Words | `bar_words`, `switch_words` | `hover_bar`, `more_menu` | `barTools` | `BarPanel` |
 | Files Words | `folder_empty`, `delete_row`, `delete_question`, `clash_words`, `transfers_summary` | `row_menu` | `FolderView` | `FolderView` |

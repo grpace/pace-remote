@@ -115,6 +115,8 @@ pub enum Icon {
     /// The picture turned down, or not kept up with: a dial, its needle
     /// low (brand/README.md, "Picture State").
     Gauge,
+    /// What the picture favors: two sliders, as the app's and the phones'.
+    Picture,
     /// Put away: a notice's close mark.
     Close,
     /// Two sheets, one over the other: copies something.
@@ -271,6 +273,15 @@ fn marks(icon: Icon) -> &'static [Mark] {
                 (12.5, 3.5),
                 (12.5, 4.0),
             ]),
+        ],
+        // Two sliders, each line broken by its ring.
+        Icon::Picture => &[
+            Line(&[(3.0, 6.5), (10.5, 6.5)]),
+            Line(&[(14.5, 6.5), (17.0, 6.5)]),
+            Line(&[(3.0, 13.5), (5.5, 13.5)]),
+            Line(&[(9.5, 13.5), (17.0, 13.5)]),
+            Arc(12.5, 6.5, 2.0, 0.0, 360.0),
+            Arc(7.5, 13.5, 2.0, 0.0, 360.0),
         ],
         // A dial's upper half on its base line, the needle low, toward
         // the left.

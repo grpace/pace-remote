@@ -844,6 +844,7 @@ fn connect(
             display_scale,
             take_over: args.disconnect_others,
             second_screen: args.second_screen,
+            picture: None,
             asked_codec: codec_asked.map(Into::into),
             wake: false,
         },

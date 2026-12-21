@@ -101,6 +101,10 @@ pub struct ConnectOptions {
     /// The highest frame rate this device's screen shows, for a preset
     /// that asks for all of it (`PicturePreset`); 0 is `max_fps`.
     pub screen_fps: u32,
+    /// The picture preset for a computer none was chosen for (Settings,
+    /// Picture); `None` is Balanced.
+    #[uniffi(default = None)]
+    pub picture: Option<crate::PicturePreset>,
     /// Ask for the host's sound, played through `Session::audio_render`.
     pub sound: bool,
     /// The screen's size in physical pixels, the way round it is held now;
@@ -690,8 +694,8 @@ pub struct SessionStats {
     pub host_encode_ms: f64,
     /// The host's rate controller: the bitrate everything the session
     /// sends aims at, the frame rate it captures at, and whether the stream
-    /// has been reduced (show `reduced_words` when it has). 0, 0 and false
-    /// from a host without a rate controller.
+    /// has been reduced (`Session::picture_state` says why, where it
+    /// shows). 0, 0 and false from a host without a rate controller.
     pub target_kbps: u32,
     /// The frame rate the host's rate controller captures at.
     pub target_fps: u32,
@@ -703,19 +707,11 @@ pub struct SessionStats {
     pub panel_fps: u32,
     /// The stream has been reduced, for the network or for a decoder.
     pub reduced: bool,
-    /// It has been reduced for this device's own connection: what the
-    /// Meter reads (`quality_level`). Not when a decoder set it, nor
+    /// It has been reduced for this device's own connection by enough to
+    /// see: what the Meter reads (`quality_level`). Not when a decoder set it, nor
     /// another device's connection, which this device's link is not to
     /// blame for.
     pub link_reduced: bool,
-    /// What it was reduced for, in a sentence to show while it lasts
-    /// ("Reduced for a slow connection: 2.1 Mb/s, 30 fps", "Reduced so this
-    /// device keeps up: 12 fps"); empty while it is not.
-    pub reduced_words: String,
-    /// A second line under it, when another device's slower link holds it
-    /// there ("Held to that by tablet's slower connection"); empty
-    /// otherwise.
-    pub reduced_detail: String,
     /// The picture's size in percent of the size agreed (each side): below
     /// 100 when the host scaled it down for the network.
     pub scale_percent: u32,

@@ -264,6 +264,13 @@ pub struct Shared {
     pub picture_state: Mutex<crate::picture_state::Kept>,
     /// The frame rate agreed at connect, from the last `Welcome`.
     pub agreed_fps: std::sync::atomic::AtomicU32,
+    /// The bitrate the last `Welcome` started at: the host's own ceiling,
+    /// or the preset's where that is lower.
+    pub agreed_kbps: std::sync::atomic::AtomicU32,
+    /// The mouse was locked to the picture in this session.
+    pub mouse_played: std::sync::atomic::AtomicBool,
+    /// Statistics' line stays over the picture (`Session::statistics_kept`).
+    pub statistics_kept: std::sync::atomic::AtomicBool,
     /// Why the picture is not in the codec this device asked for, as the
     /// host says it.
     pub codec_note: Mutex<Option<String>>,
@@ -282,6 +289,8 @@ pub struct Shared {
     pub path_label: Mutex<String>,
     /// Active video codec label (`AV1`, `HEVC`, `H.264`).
     pub codec_label: Mutex<String>,
+    /// Its color, beside it in Statistics (`4:2:0`, `4:4:4`).
+    pub chroma_label: Mutex<&'static str>,
     /// The host this session last compared rosters with, and the rosters
     /// both then held: a reconnect to that host while this device holds
     /// the same says hello beside the exchange, a round trip sooner.
@@ -323,6 +332,29 @@ impl Shared {
     /// The picture preset in use for the connected computer.
     pub fn preset_now(&self) -> crate::preset::PicturePreset {
         self.preset.locked().unwrap_or_default()
+    }
+
+    /// The stream is in this format from now on.
+    pub fn streams(&self, codec: pace_protocol::control::Codec, chroma: Chroma) {
+        *self.codec_label.locked() = codec.label().to_owned();
+        *self.chroma_label.locked() = chroma.label();
+    }
+
+    /// What the host said of its rate, where the picture is less than it
+    /// was asked to be and a person could see it (`picture_state::shows`).
+    pub fn rate_shown(
+        &self,
+        rate: Option<pace_protocol::control::RateState>,
+    ) -> Option<pace_protocol::control::RateState> {
+        use std::sync::atomic::Ordering;
+        let (fps, kbps, screen) = *self.device_ask.locked();
+        let asked = match self.preset_now().ask(fps, kbps, screen).bitrate_kbps {
+            0 => self.agreed_kbps.load(Ordering::Relaxed),
+            asked => asked,
+        };
+        let agreed = self.agreed_fps.load(Ordering::Relaxed);
+        let size = *self.stream_size.locked();
+        rate.filter(|r| crate::picture_state::shows(r, agreed, asked, size))
     }
 
     /// Whether the preset in use would rather have the present than every

@@ -219,6 +219,8 @@ impl<'a> View<'a> {
             reported: crate::report::Reported::default(),
             again: None,
             host_rate: HostRate::default(),
+            measured: Measured::default(),
+            presets: session.picture_presets(),
             picture_state: None,
             state_cue_until: None,
             copied_at: None,

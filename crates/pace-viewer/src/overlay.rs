@@ -468,14 +468,11 @@ pub enum Action {
     /// Guests…, from the More menu: the app that started this window
     /// shows Invite a Guest for this computer.
     Guests,
-    /// Fit to Window or Actual Size, from the More menu: remembered for
+    /// Fit to Window or Actual Size, from the Picture menu: remembered for
     /// the computer.
     Size(pace_client::monitors::PictureSize),
-    /// The More menu's Picture row: opens and closes the presets under
-    /// it. The bar keeps it; the window never sees it.
-    PictureMenu,
     /// Choose the picture preset at this place in
-    /// `pace_client::PicturePreset::ALL`, from the More menu.
+    /// `pace_client::PicturePreset::ALL`, from the Picture menu.
     Preset(u8),
     /// On a touchscreen, from the More menu: steer the pointer as a
     /// trackpad does, or touch where it lands.
@@ -484,6 +481,10 @@ pub enum Action {
     TouchController,
     /// Move and size the touch controller's controls.
     EditLayout,
+    /// Use the Games picture: what the notice as play begins offers.
+    UseGames,
+    /// Keep Statistics' one line over the picture, or not.
+    KeepStatistics,
     /// Copy how the session goes, for an assistant or a bug report: at the
     /// foot of the statistics.
     CopyForAi,
@@ -560,9 +561,10 @@ pub struct BarState<'a> {
     pub link: BarLink,
     /// The Meter's lit bars, 1 to 4, while connected.
     pub meter: Option<u8>,
-    pub delay_ms: Option<f32>,
+    /// The delay in the core's words, while connected.
+    pub delay: Option<&'a str>,
     /// The picture's state beside the delay while it lasts, and whether
-    /// its label shows now, as it begins (`pace_client::PictureState`).
+    /// its label shows now (in its chip), as it begins (`pace_client::PictureState`).
     pub picture_state: Option<(&'a pace_client::PictureState, bool)>,
     /// The host's monitors, when there is a choice to make.
     pub monitors: Option<&'a pace_protocol::monitor::Monitors>,
@@ -582,6 +584,10 @@ pub struct BarState<'a> {
     /// This computer's picture preset; `None` for a guest, who chooses
     /// nothing of the picture.
     pub picture: Option<pace_client::PicturePreset>,
+    /// The presets, as each reads on this device.
+    pub presets: &'a [pace_client::PresetInfo],
+    /// Statistics' one line stays over the picture (Keep in View).
+    pub statistics_kept: bool,
     /// Here Now: the other devices that have this computer open, a line
     /// each, while connected.
     pub here: &'a [String],
@@ -591,10 +597,14 @@ pub struct BarState<'a> {
     /// This window is the computer's second screen: it is sent no sound,
     /// and the screen added for it goes when it disconnects.
     pub second_screen: bool,
-    /// The picture is drawn larger than its pixels to fill the window:
-    /// Fit to Window, else Actual Size, in the More menu.
-    pub filled: bool,
+    /// Whether a picture smaller than the window is drawn larger than its
+    /// pixels to fill it: Fit to Window, else Actual Size, in the Picture
+    /// menu. `None` where it is not smaller.
+    pub filled: Option<bool>,
 }
+
+/// What the statistics' foot holds, in order.
+const STATS_FOOT: [Action; 2] = [Action::KeepStatistics, Action::CopyForAi];
 
 #[derive(Default)]
 pub struct Bar {
@@ -710,6 +720,10 @@ impl Bar {
         self.area.y + self.area.h
     }
 
+    pub fn right(&self) -> f32 {
+        self.area.x + self.area.w
+    }
+
     /// Follows the pointer. True when what is shown changed.
     pub fn point(&mut self, x: f32, y: f32) -> bool {
         let hover = self.buttons.iter().position(|b| b.contains(x, y));
@@ -725,12 +739,13 @@ impl Bar {
             .monitor_tiles
             .iter()
             .position(|r| in_menu && r.contains(x, y));
+        let stats_hover = self.kit.stats_foot.iter().position(|r| r.contains(x, y));
         let changed = self.hover != hover
             || self.kit.menu_hover != menu_hover
             || self.kit.monitor_hover != monitor_hover
             || self.kit.monitor_tile_hover != tile_hover
-            || self.kit.stats_copy_hover != self.kit.stats_copy.contains(x, y);
-        self.kit.stats_copy_hover = self.kit.stats_copy.contains(x, y);
+            || self.kit.stats_hover != stats_hover;
+        self.kit.stats_hover = stats_hover;
         self.kit.monitor_hover = monitor_hover;
         self.kit.monitor_tile_hover = tile_hover;
         if self.hover != hover {
@@ -746,11 +761,6 @@ impl Bar {
     pub fn click(&mut self, x: f32, y: f32) -> Option<Action> {
         if let Some(i) = self.kit.more_row_at(x, y) {
             let action = session_bar::menu_actions(&self.kit.shape).get(i).copied();
-            // The Picture row opens its presets in place.
-            if action == Some(Action::PictureMenu) {
-                self.kit.picture_open = !self.kit.picture_open;
-                return None;
-            }
             self.kit.menu_open = false;
             return action;
         }
@@ -778,8 +788,8 @@ impl Bar {
         if self.kit.monitor_area.contains(x, y) {
             return None;
         }
-        if self.kit.stats_copy.contains(x, y) {
-            return Some(Action::CopyForAi);
+        if let Some(i) = self.kit.stats_foot.iter().position(|r| r.contains(x, y)) {
+            return Some(STATS_FOOT[i]);
         }
         let i = self.buttons.iter().position(|b| b.contains(x, y))?;
         // A press puts the tooltip away until the pointer moves to
@@ -795,9 +805,11 @@ impl Bar {
                 self.kit.monitor_menu_open = false;
                 Some(action)
             }
-            Slot::More => {
+            slot @ (Slot::More | Slot::Picture) => {
                 // One thing open under the bar at a time.
-                self.kit.menu_open = !self.kit.menu_open;
+                let picture = slot == Slot::Picture;
+                self.kit.menu_open = !self.kit.menu_open || self.kit.menu_is_picture != picture;
+                self.kit.menu_is_picture = picture;
                 self.kit.monitor_menu_open = false;
                 self.kit.stats_open = false;
                 self.kit.menu_focus = 0;
@@ -852,11 +864,6 @@ impl Bar {
                 }
                 Scancode::Return | Scancode::KpEnter | Scancode::Space => {
                     let action = menu.get(self.kit.menu_focus).copied();
-                    // The Picture row opens its presets in place.
-                    if action == Some(Action::PictureMenu) {
-                        self.kit.picture_open = !self.kit.picture_open;
-                        return None;
-                    }
                     self.kit.menu_open = false;
                     return action;
                 }
@@ -866,25 +873,30 @@ impl Bar {
             self.kit.reveal_focus();
             return None;
         }
-        // Copy for AI, at the foot of the open statistics: Down from their
-        // button, Up back to it.
+        // Keep in View and Copy for AI, at the foot of the open
+        // statistics: Down from their button, Up back to it.
         if self.kit.stats_open {
             match code {
                 Scancode::Escape => {
                     self.kit.stats_open = false;
-                    self.kit.stats_copy_focus = false;
+                    self.kit.stats_focus = None;
                     return None;
                 }
                 Scancode::Down => {
-                    self.kit.stats_copy_focus = true;
+                    let next = self.kit.stats_focus.map_or(0, |i| i + 1);
+                    self.kit.stats_focus = Some(next.min(STATS_FOOT.len() - 1));
+                    return None;
+                }
+                Scancode::Up => {
+                    self.kit.stats_focus = self.kit.stats_focus.and_then(|i| i.checked_sub(1));
                     return None;
                 }
                 Scancode::Return | Scancode::KpEnter | Scancode::Space
-                    if self.kit.stats_copy_focus =>
+                    if let Some(i) = self.kit.stats_focus =>
                 {
-                    return Some(Action::CopyForAi);
+                    return Some(STATS_FOOT[i]);
                 }
-                _ => self.kit.stats_copy_focus = false,
+                _ => self.kit.stats_focus = None,
             }
         }
         // Slots the bar shows, in order.
@@ -912,8 +924,9 @@ impl Bar {
             output,
             state,
             session_bar::Layout {
-                // One ring at a time: on Copy for AI while it has the keys.
-                keyboard_focus: (self.has_keyboard() && !self.kit.stats_copy_focus)
+                // One ring at a time: the statistics' foot has it while it
+                // has the keys.
+                keyboard_focus: (self.has_keyboard() && self.kit.stats_focus.is_none())
                     .then_some(self.focus),
                 hover: self.hover,
                 area: &mut self.area,

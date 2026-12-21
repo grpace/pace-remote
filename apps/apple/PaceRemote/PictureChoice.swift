@@ -1,47 +1,32 @@
 import SwiftUI
 
-/// What a session asks of the computer's picture, in words rather than
-/// numbers: Balanced (the default: as many frames as this screen shows,
-/// 120 on a ProMotion display, which a computer sends at 1080p, since on a
-/// phone the frames count for more than the pixels), Sharp Text (60, at up
-/// to the screen's full size), or Smooth Motion (as many frames as this
-/// screen shows). A computer sends no more than its own frame-rate setting
+/// The picture preset for a computer none was chosen for in its Session
+/// Bar (Settings, Picture): the core's presets, words and all, Balanced
+/// the default. A computer sends no more than its own frame-rate setting
 /// allows (`pace-host`'s `fps`, 120 unless changed), and above 60 holds
 /// the picture to 1080p.
 @MainActor
 final class PictureChoice: ObservableObject {
-    enum Choice: String, CaseIterable, Identifiable {
-        case balanced, sharpText, smoothMotion
-        var id: String { rawValue }
-        var name: String {
-            switch self {
-            case .balanced: return "Balanced"
-            case .sharpText: return "Sharp Text"
-            case .smoothMotion: return "Smooth Motion"
-            }
-        }
-    }
-
     static let shared = PictureChoice()
 
-    @Published var choice: Choice {
-        didSet { UserDefaults.standard.set(choice.rawValue, forKey: "picture.choice") }
+    @Published var choice: PicturePreset {
+        didSet { UserDefaults.standard.set(presetKey(preset: choice), forKey: "picture.choice") }
     }
 
-    /// This screen's highest refresh rate: 120 on ProMotion, else 60.
+    /// This screen's highest refresh rate: 120 on ProMotion, else 60. What
+    /// a session asks for; the preset lowers it where it favors the size.
     var screenRate: Int { max(60, UIScreen.main.maximumFramesPerSecond) }
 
-    /// The frame rate a session asks for.
-    var maxFps: UInt32 {
-        switch choice {
-        case .balanced, .smoothMotion: return UInt32(screenRate)
-        case .sharpText: return 60
-        }
-    }
+    /// Every preset, as each reads on this device.
+    var presets: [PresetInfo] { picturePresets(screenFps: UInt32(screenRate)) }
 
     private init() {
-        choice = Choice(rawValue: UserDefaults.standard.string(forKey: "picture.choice") ?? "") ?? .balanced
+        choice = presetNamed(key: UserDefaults.standard.string(forKey: "picture.choice") ?? "")
     }
+}
+
+extension PicturePreset: Identifiable {
+    public var id: String { presetKey(preset: self) }
 }
 
 /// The video codec a session asks for: Automatic, or the one a person
@@ -94,6 +79,7 @@ final class VideoCodecChoice: ObservableObject {
 /// to three lines and ran off a phone held sideways.
 struct PictureMenu: View {
     let words: SessionWords
+    let presets: [PresetInfo]
     let chosen: PicturePreset
     /// The touch controller is up, so its layout can be edited.
     let editLayout: Bool
@@ -114,7 +100,7 @@ struct PictureMenu: View {
                 .fixedSize(horizontal: false, vertical: true)
                 .padding(.horizontal, Kit.s8)
                 .padding(.bottom, Kit.s4)
-            ForEach(picturePresets(), id: \.name) { info in
+            ForEach(presets, id: \.name) { info in
                 row(info.name, info.says, chosen: info.preset == chosen) { choose(info) }
             }
             if editLayout {
@@ -146,5 +132,58 @@ struct PictureMenu: View {
         .accessibilityLabel(name)
         .accessibilityHint(says)
         .accessibilityAddTraits(chosen ? .isSelected : [])
+    }
+}
+
+/// How the session goes, in the open Session Bar's panel (brand/README.md,
+/// "Statistics"): the core's facts, one to a line, then Keep in View, which
+/// leaves the one line that matters over the picture, and Copy for AI.
+struct StatisticsPanel: View {
+    let words: SessionWords
+    let statistics: Statistics
+    @Binding var kept: Bool
+    let forAi: () -> String
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: Kit.s4) {
+            ForEach(statistics.facts, id: \.name) { fact in
+                HStack(alignment: .firstTextBaseline, spacing: Kit.s12) {
+                    Text(fact.name).kit(.small).foregroundStyle(Kit.muted)
+                    Spacer(minLength: 0)
+                    Text(fact.value).kit(fact.number ? .code : .small).foregroundStyle(Kit.text)
+                        .multilineTextAlignment(.trailing)
+                }
+                .accessibilityElement(children: .combine)
+            }
+            ForEach(statistics.notes, id: \.self) { note in
+                Text(note).kit(.small).foregroundStyle(Kit.muted)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            Rectangle().fill(Kit.border).frame(height: Kit.border1).padding(.vertical, Kit.s4)
+            Toggle(isOn: $kept) {
+                Text(words.keepStatistics).kit(.label).foregroundStyle(Kit.text)
+            }
+            .toggleStyle(KitToggleStyle())
+            .frame(minHeight: Kit.control)
+            CopyButton(forAi: forAi)
+        }
+        .padding(Kit.s8)
+        .fixedSize(horizontal: false, vertical: true)
+    }
+}
+
+/// Statistics' one line over the picture, while Keep in View is on. It
+/// takes no touch.
+struct KeptStatistics: View {
+    let line: String
+
+    var body: some View {
+        Text(line).kit(.code).foregroundStyle(Kit.text).lineLimit(1).minimumScaleFactor(0.7)
+            .padding(.horizontal, Kit.s8)
+            .padding(.vertical, Kit.s4)
+            .background(Kit.bar.opacity(0.85), in: RoundedRectangle(cornerRadius: Kit.radiusKey, style: .continuous))
+            .padding(Kit.s8)
+            .allowsHitTesting(false)
+            .accessibilityHidden(true)
     }
 }

@@ -8,6 +8,9 @@ import android.view.Display
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import uniffi.pace_client.PicturePreset
+import uniffi.pace_client.presetKey
+import uniffi.pace_client.presetNamed
 import uniffi.pace_client.PasteKeys
 import uniffi.pace_client.PointerChoice
 import uniffi.pace_client.pointerChoiceKey
@@ -32,11 +35,6 @@ object Settings {
     /** Pointer Speed: what a finger's movement is multiplied by in trackpad mode. */
     enum class PointerSpeed(val shown: String, val factor: Double) {
         SLOW("Slow", 0.7), NORMAL("Normal", 1.0), FAST("Fast", 1.4), FASTEST("Fastest", 1.9)
-    }
-
-    /** What a session asks of a computer's picture. */
-    enum class Picture(val shown: String) {
-        BALANCED("Balanced"), SHARP_TEXT("Sharp Text"), SMOOTH_MOTION("Smooth Motion")
     }
 
     /** The video codec a session asks for; anything but Automatic is asked for apart from the codecs offered. */
@@ -67,7 +65,8 @@ object Settings {
         private set
     var keyboardFollows by mutableStateOf(true)
         private set
-    var picture by mutableStateOf(Picture.BALANCED)
+    /** The picture preset for a computer none was chosen for in its Session Bar. */
+    var picture by mutableStateOf(PicturePreset.BALANCED)
         private set
     var videoCodec by mutableStateOf(VideoCodecChoice.AUTOMATIC)
         private set
@@ -89,8 +88,6 @@ object Settings {
         private set
     var touchMode by mutableStateOf(TouchMode.TRACKPAD)
         private set
-    /** The statistics line in the unfolded bar: off until asked for, so the bar leads with what a person needs. */
-    var showStats by mutableStateOf(false)
     /** The person has dragged or pinched a computer's picture once: the zoomed-in hint is said no more. */
     var movedPicture = false
         private set
@@ -120,7 +117,7 @@ object Settings {
         val prefs = Prefs.of(context)
         shareClipboard = prefs.getBoolean("clipboard.share", true)
         keyboardFollows = prefs.getBoolean("keyboard.followsFields", true)
-        picture = read(context, "picture", Picture.BALANCED)
+        picture = presetNamed(prefs.getString("picture", "").orEmpty())
         videoCodec = read(context, "videoCodec", VideoCodecChoice.AUTOMATIC)
         commandKey = read(context, "commandKey", CommandKey.SUPER)
         dataSaving = read(context, "dataSaving", DataSaving.SAVE_DATA)
@@ -131,7 +128,6 @@ object Settings {
         // Trackpad on a phone, where fingers are large next to a desktop's
         // controls; direct on a tablet.
         touchMode = read(context, "touchMode", if (ThisDevice.tablet) TouchMode.DIRECT else TouchMode.TRACKPAD)
-        showStats = prefs.getBoolean("sessionBar.stats", false)
         movedPicture = prefs.getBoolean("picture.moved", false)
         pointerSpeed = read(context, "touch.pointerSpeed", PointerSpeed.NORMAL)
         naturalScrolling = prefs.getBoolean("touch.naturalScrolling", true)
@@ -154,9 +150,9 @@ object Settings {
         Prefs.of(context).edit().putBoolean("keyboard.followsFields", on).apply()
     }
 
-    fun set(context: Context, value: Picture) {
+    fun set(context: Context, value: PicturePreset) {
         picture = value
-        Prefs.of(context).edit().putString("picture", value.name).apply()
+        Prefs.of(context).edit().putString("picture", presetKey(value)).apply()
     }
 
     fun set(context: Context, value: VideoCodecChoice) {
@@ -220,11 +216,6 @@ object Settings {
         Prefs.of(context).edit().putBoolean("picture.moved", true).apply()
     }
 
-    fun setShowStats(context: Context, on: Boolean) {
-        showStats = on
-        Prefs.of(context).edit().putBoolean("sessionBar.stats", on).apply()
-    }
-
     fun setShownGroup(context: Context, name: String) {
         shownGroup = name
         Prefs.of(context).edit().putString("fleet.group", name).apply()
@@ -282,16 +273,6 @@ object Settings {
             .getDisplay(Display.DEFAULT_DISPLAY)
         val rate = display?.supportedModes?.maxOfOrNull { it.refreshRate } ?: display?.refreshRate ?: 60f
         return Math.round(rate).coerceIn(30, 240)
-    }
-
-    /**
-     * The frame rate the next session asks for. Balanced asks for all this
-     * screen shows, which a computer sends at 1080p above 60: on a phone the
-     * frames count for more than the pixels.
-     */
-    fun maxFps(context: Context): UInt = when (picture) {
-        Picture.BALANCED, Picture.SMOOTH_MOTION -> screenRate(context).toUInt()
-        Picture.SHARP_TEXT -> 60u
     }
 
     // MARK: The Network's Cost

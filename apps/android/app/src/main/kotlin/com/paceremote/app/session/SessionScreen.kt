@@ -64,6 +64,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.verticalScroll
@@ -509,6 +510,9 @@ private fun Picture(
                 if (model.isFront && !model.keyboardUp && !view.hasFocus()) view.requestFocus()
             },
         )
+        if (model.statisticsKept && model.heard && model.statistics.brief.isNotEmpty()) {
+            KeptStatistics(model.statistics.brief, Modifier.align(Alignment.TopStart).windowInsetsPadding(safe))
+        }
         // Touches pass through this to the trackpad under it.
         if (model.projected) OnExternalDisplay(model.shownName)
         // While the controller's layout is edited its own bar stands in.
@@ -667,7 +671,7 @@ private fun PadDeck(
 /**
  * The Session Bar on a phone (brand/README.md, "Session Bar"): folded to a
  * small pill (its lamp and Meter with the delay, and Keyboard), unfolded
- * by a tap into the computer's name, the switcher, the statistics, the
+ * by a tap into the computer's name, the switcher, the
  * Terminal Keyboard and one row of buttons.
  *
  * The pill starts at the bottom center, 8 from the screen's edge: a thumb
@@ -1126,7 +1130,7 @@ private fun Pill(model: SessionModel, workspace: Workspace, shape: Shape) {
     val live = model.heard
     val label = when (model.phase) {
         is Phase.Connected -> model.quiet?.let { "Session Bar: ${model.shownName}, ${it.chip}" }
-            ?: ("Session Bar: ${model.shownName}, ${model.quality?.word ?: "connecting"}${model.delayMs?.let { ", $it ms" } ?: ""}" +
+            ?: ("Session Bar: ${model.shownName}, ${model.quality?.word ?: "connecting"}${model.delay?.let { ", $it" } ?: ""}" +
                 (model.pictureState?.let { ", ${it.label}" } ?: ""))
         is Phase.Connecting -> "Session Bar: ${model.shownName}, connecting"
         is Phase.Reconnecting -> "Session Bar: ${model.shownName}, ${model.banner?.chip ?: ""}"
@@ -1153,7 +1157,7 @@ private fun Pill(model: SessionModel, workspace: Workspace, shape: Shape) {
             if (live) {
                 model.quality?.let { Meter(it) }
                 // Held at its widest, so the pill does not move as the delay gains a digit.
-                model.delayMs?.let { ChangingText("$it ms", "000 ms", Type.code) }
+                model.delay?.let { ChangingText(it, "000 ms", Type.code) }
                 // The picture turned down, or not kept up with: marked
                 // here, its words in the open bar.
                 model.pictureState?.let { PictureStateMark(it, model.stateCued) }
@@ -1315,7 +1319,7 @@ private fun BarPanel(
                 Row(horizontalArrangement = Arrangement.spacedBy(Kit.s8), verticalAlignment = Alignment.CenterVertically) {
                     Meter(quality)
                     if (!largest) KitText(quality.word, Type.status)
-                    model.delayMs?.let { ChangingText("$it ms", "000 ms", Type.code, color = kit.muted) }
+                    model.delay?.let { ChangingText(it, "000 ms", Type.code, color = kit.muted) }
                 }
             } else {
                 model.banner?.let { KitText(it.chip, Type.status) }
@@ -1328,17 +1332,6 @@ private fun BarPanel(
         }
         if (largest) Box(Modifier.padding(horizontal = Kit.s8)) { status() }
         if (!ThisDevice.tablet) GuestChip(model, Modifier.padding(horizontal = Kit.s8))
-        if (Settings.showStats && model.statsLine.isNotEmpty()) {
-            Text(
-                // Whole at the largest text sizes, where the open bar
-                // scrolls; three lines otherwise.
-                facts(model.statsLine), style = Type.small, color = kit.muted, maxLines = if (largest) Int.MAX_VALUE else 3,
-                modifier = Modifier
-                    .padding(horizontal = Kit.s8)
-                    .semantics { contentDescription = "Statistics: ${model.statsLine}" },
-            )
-            CopyForAi { model.forAi() }
-        }
         model.pictureState?.takeIf { live }?.let {
             // What the pill's mark means, always in view here: the
             // picture's state is never a notice over the picture.
@@ -1584,7 +1577,7 @@ private fun BarPanel(
             }
             BarTool.STATISTICS -> Labeled(w.statistics) {
             IconButton(
-                Icon.STATISTICS, w.statistics, { Settings.setShowStats(context, !Settings.showStats) }, on = Settings.showStats,
+                Icon.STATISTICS, w.statistics, { open(BarTool.STATISTICS) }, on = opened == BarTool.STATISTICS,
                 ring = model.padFocused(SessionModel.BarItem.STATISTICS),
             )
             }
@@ -1639,7 +1632,7 @@ private fun BarPanel(
             val now = remember(shown) { model.picturePreset }
             ChoiceScroll(Modifier.weight(1f, fill = false)) {
                 PictureMenu(
-                    w, now, editLayout = model.touchPad != null,
+                    w, remember(shown) { model.picturePresets() }, now, editLayout = model.touchPad != null,
                     choose = {
                         model.choosePreset(it)
                         fold()
@@ -1649,6 +1642,11 @@ private fun BarPanel(
                         model.editPadLayout()
                     },
                 )
+            }
+        }
+        if (opened == BarTool.STATISTICS) {
+            ChoiceScroll(Modifier.weight(1f, fill = false)) {
+                StatisticsPanel(w, model.statistics, model.statisticsKept, model::keepStatistics) { model.forAi() }
             }
         }
         // How this session types and shares, after what is reached for
@@ -1825,22 +1823,6 @@ val OpenKind.icon: Icon
         OpenKind.TERMINAL -> Icon.TERMINAL
         OpenKind.FILES -> Icon.FOLDER
     }
-
-/**
- * The statistics line as the kit sets facts: the words in the line's own
- * type, each number with its unit in Mono.
- */
-private fun facts(line: String) = buildAnnotatedString {
-    val units = setOf("ms", "fps", "kb/s", "Mb/s", "frames,", "frames", "underruns", "fps,", "size")
-    val mono = SpanStyle(fontFamily = Face.mono, fontSize = Type.code.fontSize)
-    var wasNumber = false
-    line.split(" ").forEachIndexed { i, word ->
-        val number = word.firstOrNull()?.isDigit() == true || word == "–"
-        val piece = (if (i > 0) " " else "") + word
-        if (number || (wasNumber && word in units)) withStyle(mono) { append(piece) } else append(piece)
-        wasNumber = number
-    }
-}
 
 /**
  * A session that dropped and is trying again, or waking its computer: a

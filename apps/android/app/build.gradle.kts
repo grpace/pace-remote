@@ -23,7 +23,7 @@ android {
         // programs carry (PACE_VERSION), and a code that grows with it
         // (PACE_ANDROID_VERSION_CODE), as an update over an APK needs.
         versionCode = System.getenv("PACE_ANDROID_VERSION_CODE")?.toIntOrNull() ?: 1
-        versionName = System.getenv("PACE_VERSION")?.takeIf { it.isNotBlank() } ?: "0.1.6"
+        versionName = System.getenv("PACE_VERSION")?.takeIf { it.isNotBlank() } ?: "0.1.7"
         // Only the ABIs the Rust core is built for, so the libraries of
         // others (JNA and zxing-cpp carry 32-bit ones) stay out of every
         // build, a plain `gradlew bundleRelease` included.

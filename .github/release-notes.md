@@ -1,8 +1,25 @@
 ## What's New in ${VERSION}
 
-- On iPhone, iPad and Android you see the **computer's own pointer**, at its real size, drawn into the picture by the computer. Choose **Pointer** in Settings to have your phone draw one instead. Linux, Windows and Mac computers all draw their pointer, including at the Linux sign-in and lock screens.
-- The pointer **no longer jumps** when it changes shape (arrow, hand, text cursor) on a Linux computer's sign-in screen or desktop.
-- **Trackpad mode** moves the pointer more evenly when touches arrive in bursts, and short swipes finish sooner after you lift your finger.
+**A steadier picture**
+
+- The picture **keeps its quality** on Wi-Fi and cellular. Ordinary radio jitter was sometimes taken for a slow connection, and a mostly still screen could stay blurry on a fast one.
+- When a connection really does slow down, the picture **comes back within seconds**.
+- From a Linux or Windows computer it **changes size without a pause** as you turn your phone, resize a window or lose bandwidth.
+- Large and fast pictures get **more data**: up to 28 Mb/s at 1080p and 120 frames a second and 40 Mb/s at 4K, unless you set a limit of your own.
+- Streaming **runs ahead of other work** on a busy computer, and its packets ask Wi-Fi to go first.
+
+**On your phone**
+
+- After a hiccup the **newest picture shows at once**, and a delay it leaves behind is won back.
+- Leave the app and your computer stops sending; come back and the picture is there again.
+- Android keeps the Wi-Fi radio awake during a session, and the picture no longer comes back black.
+
+**Easier to steer**
+
+- **Picture** has its own button, with four choices: Balanced, Work, Games and Save Data. If you used Sharp Text you now have Work, and Smooth Motion is Games.
+- **Statistics** say what you get out of what you could ("42 of 60 fps"). Turn on **Keep in View** to watch them as you play.
+- "Lower Quality" shows only when there is a difference to see.
+- In the desktop app, typing goes on after you press a button on the Session Bar.
 
 ## Install
 

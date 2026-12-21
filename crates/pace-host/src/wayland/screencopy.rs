@@ -786,6 +786,7 @@ impl Reader {
             std::thread::Builder::new()
                 .name("screencopy".into())
                 .spawn(move || {
+                    pace_network::frame_path::raise(pace_network::frame_path::Work::Picture);
                     if let Err(why) = read(&mut queue, &shared) {
                         shared.state().failed = Some(why);
                         shared.news.notify_all();

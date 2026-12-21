@@ -70,7 +70,16 @@ pub fn open(settings: &StreamSettings, first: First) -> anyhow::Result<OpenedPic
     let preset = settings.preset;
     let (codec_choice, chroma_choice) = (settings.codec, settings.chroma);
     let fps = offer.max_fps.clamp(1, settings.max_fps);
-    let bitrate_kbps = settings.cap_for(offer.bitrate_kbps, guest);
+    let ceiling = |(w, h): (u32, u32)| {
+        settings.cap_for(
+            offer.bitrate_kbps,
+            guest,
+            Motion {
+                pixels: w as u64 * h as u64,
+                fps,
+            },
+        )
+    };
     // A screen made for this device before its connection dropped, or
     // else the screen as it is. Another device's kept screen gives way to
     // the computer's own picture (what it holds is what that is about to
@@ -170,7 +179,7 @@ pub fn open(settings: &StreamSettings, first: First) -> anyhow::Result<OpenedPic
         width,
         height,
         fps,
-        bitrate_kbps,
+        bitrate_kbps: ceiling(sent),
         format,
         preset,
         source: (sent != source).then_some(source),
@@ -190,7 +199,7 @@ pub fn open(settings: &StreamSettings, first: First) -> anyhow::Result<OpenedPic
             width: again.sent.0,
             height: again.sent.1,
             fps,
-            bitrate_kbps,
+            bitrate_kbps: ceiling(again.sent),
             format: opened.encoder.format(),
             preset,
             source: (again.sent != again.source).then_some(again.source),
@@ -254,7 +263,7 @@ pub fn open(settings: &StreamSettings, first: First) -> anyhow::Result<OpenedPic
             preset,
             format,
             fps,
-            bitrate_kbps,
+            bitrate_kbps: ceiling(sent),
             h264_baseline: offer.h264_baseline,
             named: choice != EncoderChoice::Auto,
             test_empty: test_empty_encoder(),
@@ -454,7 +463,8 @@ pub struct EncoderPlan {
     pub(super) format: Format,
     /// The frame rate the encoder is opened at: the first viewer's.
     pub(super) fps: u32,
-    pub(super) bitrate_kbps: u32,
+    /// The most any viewer is sent: what an encoder is opened at.
+    pub(in crate::picture) bitrate_kbps: u32,
     /// H.264 is made in Constrained Baseline, for a device that shows no
     /// other profile at once (`EncoderConfig::h264_baseline`).
     pub(super) h264_baseline: bool,
@@ -625,6 +635,8 @@ impl EncoderPlan {
             ..
         } = prepared;
         encoder.attach();
+        #[cfg(target_os = "macos")]
+        encoder.follow(&capture.link());
         capture.set_direct(encoder.direct())?;
         pin(capture, &mut encoder);
         tracing::info!("{words}");

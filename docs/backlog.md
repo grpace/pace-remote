@@ -294,6 +294,15 @@ from what a person would notice most to what only a measurement shows.
   sessions open on one device two share a thread, and then it would
   show in the other's picture. Move the lookup and the exchange's
   writes to a blocking thread if that ever matters.
+- The second encode, for the devices on slower links, when the first changes
+  size on a capture that draws at the size sent (the Linux system service's,
+  a Mac's): it reads the same picture, so it closes and opens again beside
+  the new first, and those devices get nothing until it has. Open both ahead
+  and change them at the same frame.
+- A Mac's capture at a new size: the capture thread waits for
+  ScreenCaptureKit's first frame at it (`pace_sck_set_size`), up to three
+  seconds on a still screen, where every other part of the change is made
+  beside. Measure it, and go on with the old size until that frame comes.
 - A host's callers past its threads (half the processors, four at most)
   share them, and are placed by how many connections a thread has, not
   by how much each sends. Measure a host with eight viewers at 1080p and
@@ -490,12 +499,6 @@ for a page that holds still, and `--scene typing` for one typed into.
   extension, which quinn has) would take 20 ms off the same wait for
   less work, and nothing off its round trip; it was left out because a
   browser guest's QUIC answers that extension by its own draft.
-- **The Wi-Fi video class for the stream's packets (DSCP).** Marking the
-  socket does nothing today: quinn-udp sets the whole TOS byte of every
-  packet it sends to the ECN bits alone, Windows ignores the socket
-  option without a QoS policy, and a tailnet's outer packets carry no
-  mark either way. It would need quinn-udp to keep a DSCP beside its ECN
-  bits, and would reach only a computer opened on its local network.
 - The Games preset's answer to a loss
   ([performance.md](performance.md#findings), finding 20) beside
   Sunshine and Moonlight: `scripts/versus.sh` cannot choose a preset yet

@@ -912,6 +912,8 @@ fn connect(
     #[cfg(not(windows))]
     let shell = window::Shell::open(&args, opened, decoders_device.wait())?;
 
+    // This thread shows the pictures.
+    pace_network::frame_path::raise(pace_network::frame_path::Work::Picture);
     // Nothing is shown until the host has answered: the window stays
     // hidden.
     let mut patience = Duration::from_secs(15);

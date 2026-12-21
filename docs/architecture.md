@@ -356,7 +356,11 @@ on a path that is not full, so parity follows the loss there too.
 **Rate control is delay-based** (`pace-host`'s `rate` and `steer`, `pace_network`'s `pace`).
 Loss-based controllers fill a cellular link's queue before they back off. The controller
 owns one number, the target for everything the session sends, between `min-bitrate`
-(300 kb/s) and the cap (`bitrate`, 20 Mb/s).
+(300 kb/s) and the cap. The cap is the owner's `bitrate` where they chose one. On `auto`, the
+default, it is what full-screen motion needs at the picture's full size and frame rate
+(`session::Motion::enough_kbps`, [measured](performance.md#bits-for-motion)), worked out again
+when either changes; a preset may ask for more, up to 100 Mb/s, and a guest gets 20 Mb/s at
+most.
 
 - **What it reads**, ten times a second: the viewer's receiver reports
   ([protocol.md, 7.8](protocol.md#78-receiver-reports)), QUIC's round trip and losses, and
@@ -401,7 +405,11 @@ owns one number, the target for everything the session sends, between `min-bitra
   for a viewer that reads its datagrams late, whose trains read fast, and a frame larger than
   the rest ([performance.md](performance.md#findings), finding 15). The start never passes a
   reading, and three readings of 1.25 times the limit mean the path got faster. Readings that disagree (jitter, a radio's stall)
-  decide nothing.
+  decide nothing, and neither do those of a light screen, whose frames are a few datagrams
+  that a radio's slots spread out: what the host sends has to come near a reading, or a
+  **burst** of 40 ms at that rate has to agree (`Controller::burst`). Bursts also ask again
+  about a limit that was found, after 1 s, 2 s and so on, so one that was a moment's does not
+  hold a screen that sends too little to disprove it.
 - **Proof.** The target never exceeds 1.5 times the most the viewer received in a report over
   the last two minutes, so the first scroll after an idle stretch cannot send a burst the path
   never carried.
@@ -534,6 +542,40 @@ a watchdog says which stage is producing nothing, in the log and in `host_stats`
   once and says `Hello` beside it: one round trip fewer.
 - **Left alone on purpose.** QUIC migration (the tailnet address does not change) and 0-RTT (a
   resumed session would skip the certificate exchange that decides who is admitted).
+
+### Ahead of Other Traffic and Other Programs
+
+Two things delay a packet or a frame that are neither the network's rate
+nor the codec's work: a queue it waits in behind a download, and a
+processor busy with something else.
+
+**The mark.** Every packet of a connection is marked as real-time video
+(DSCP CS4), which Wi-Fi carries in its video class, ahead of bulk traffic,
+at this computer's radio and at an access point that passes it on. Video,
+sound, input and a file dropped on the session share one connection and
+often one packet, so they share the mark: marked differently they would
+overtake each other, and QUIC takes an overtaken packet for a lost one.
+Inside the connection a file goes last. The terminal and SFTP are SSH, on
+sockets of their own, and are not marked. `pace_network::mark` says how each
+system is told, and why it is this value.
+
+| Path | What Wi-Fi and the network see |
+|---|---|
+| Local Network, or open to the internet | The mark. Most internet providers clear it at their edge, which harms nothing |
+| The built-in Tailscale | The mark: the node sets it on its own packets, SSH included, since one tunnel carries both |
+| The Tailscale app | No mark. The packet on the air is Tailscale's, which it sends unmarked, and Pace Remote's is encrypted inside it |
+
+A network that drops marked packets does not break a connection. The
+handshake goes unmarked, and an end that hears nothing acknowledged for a
+second goes on without the mark: two or three seconds in all, once, as each
+end finds out in turn.
+
+**The threads** a picture, a key press or a sound passes through, on both
+ends, ask to run soon after they wake, and not for a larger share of the
+processor: a host shares the computer with the game it streams. None takes a
+real-time class, in which a fault can hang the machine, and a host that
+encodes in software asks for no priority over the game at all.
+`pace_network::frame_path` says what each system is asked for.
 
 ### Reaching a Computer
 
@@ -1303,6 +1345,9 @@ It covers every change the host can wait with: format and codec, H.264's profile
 the network and for a viewer's screen, and the second encode, which opens, reopens and closes
 without holding the first. What the capture makes of a new size is worked out ahead
 (`ScreenCapture::sized_for`); a wrong guess costs the encoder opened for it and nothing else.
+A capture that keeps its picture on the GPU and draws it at the size sent (the Linux system
+service's) has no picture of the new size until the change: the encoder opened beside leaves
+the ones of the old size alone, and has everything else it needs made and tried by then.
 The black picture never comes from an encoder that reads the screen in place, since a guest may
 not be allowed to see what is on it. Three things still stop the picture: the host's screen
 itself changing size, which leaves nothing to send meanwhile; an encoder that would not open
@@ -1327,7 +1372,7 @@ is on screen, and given back after:
 
 - The threads a frame passes (the session's, the one that feeds the decoder, on Android the
   decoder's and the presenter's) run at the priority of what a person is looking at
-  (`pace-client`'s `urgent.rs`: the user-interactive QoS class, `THREAD_PRIORITY_URGENT_DISPLAY`).
+  (`pace_network::frame_path`: the user-interactive QoS class, `THREAD_PRIORITY_URGENT_DISPLAY`).
 - Android keeps the Wi-Fi radio listening (`WIFI_MODE_FULL_LOW_LATENCY`, or the high
   performance lock before Android 10; `ScreenAwake`). iOS has no such thing to ask.
 - A 120 Hz screen is asked for 120 and nothing less while 120 frames come. Where the screen runs

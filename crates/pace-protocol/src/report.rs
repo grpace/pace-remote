@@ -70,7 +70,10 @@
 //! are the host's *start probe*: they make a train of their own, which
 //! ends at its last data fragment (`index` one less than `count`) or at
 //! the next report, and the viewer reports at once when one ends
-//! ([`ReportBuilder::take_probe`]). Later probes belong to no train.
+//! ([`ReportBuilder::take_probe`]). Later on, several of them cut from one
+//! payload are a *burst*, read the same way: the report sent at once
+//! carries the burst's train and not the frames'. A single one belongs to
+//! no train.
 
 use bytes::{BufMut, Bytes, BytesMut};
 
@@ -244,12 +247,10 @@ impl ReportBuilder {
         self.packets = self.packets.saturating_add(1);
         let stream = u16::from_le_bytes([pkt[2], pkt[3]]);
         let capture_us = u64::from_le_bytes(pkt[16..24].try_into().unwrap());
-        // A probe: counted above, and never a delay sample. Before any
-        // frame, the start probe, whose datagrams make a train of their own.
+        // A probe: counted above, and never a delay sample. The start
+        // probe's datagrams, and a burst's, make a train of their own.
         if capture_us == 0 {
-            if self.newest.is_none() {
-                self.start_probe(pkt, now_us);
-            }
+            self.on_probe(pkt, now_us);
             return;
         }
         if stream != self.stream {
@@ -294,11 +295,18 @@ impl ReportBuilder {
         self.samples = self.samples.saturating_add(1);
     }
 
-    /// One datagram of the start probe: its last data fragment ends the
-    /// probe's train.
-    fn start_probe(&mut self, pkt: &[u8], now_us: u64) {
+    /// One datagram of the start probe or of a burst: its last data
+    /// fragment ends the train.
+    fn on_probe(&mut self, pkt: &[u8], now_us: u64) {
         let index = u16::from_le_bytes([pkt[8], pkt[9]]);
         let count = u16::from_le_bytes([pkt[10], pkt[11]]);
+        if count < TRAIN_MIN_DATAGRAMS as u16 {
+            return;
+        }
+        // One whose end was lost is not part of the next.
+        if now_us.saturating_sub(self.probe_last_us) > REPORT_EVERY_US {
+            (self.probe_bytes, self.probe_datagrams) = (0, 0);
+        }
         if self.probe_datagrams == 0 {
             self.probe_first_us = now_us;
         } else {
@@ -314,6 +322,10 @@ impl ReportBuilder {
     /// The start probe's train is over: its rate is a reading, as a
     /// frame's would be.
     fn end_probe(&mut self) {
+        if self.newest.is_some() {
+            // A burst's reading is not one of the frames'.
+            self.trains_len = 0;
+        }
         if self.probe_datagrams >= TRAIN_MIN_DATAGRAMS && self.trains_len < TRAIN_READINGS {
             let span = self
                 .probe_last_us
@@ -328,9 +340,8 @@ impl ReportBuilder {
         (self.probe_bytes, self.probe_datagrams) = (0, 0);
     }
 
-    /// A report now, however soon after the last, when the start probe's
-    /// train just ended: the host waits on its reading to choose where the
-    /// stream starts.
+    /// A report now, however soon after the last, when the train of the
+    /// start probe or of a burst just ended: the host waits on its reading.
     pub fn take_probe(&mut self, now_us: u64) -> Option<ReceiverReport> {
         if !std::mem::take(&mut self.probe_ended) {
             return None;
@@ -386,7 +397,7 @@ impl ReportBuilder {
             return None;
         }
         // A start probe still arriving gives what it has shown so far.
-        if self.probe_datagrams > 0 {
+        if self.probe_datagrams > 0 && self.newest.is_none() {
             self.end_probe();
             self.probe_ended = false;
         }
@@ -593,12 +604,12 @@ mod tests {
         assert_eq!((r.packets, r.samples, r.delay_us), (7, 5, 3_000));
     }
 
-    /// The host's start probe, before the session's first frame, measures
-    /// the path as a frame would, and is reported as soon as it ends; it is
-    /// never a delay sample, and a probe after the first frame is part of
-    /// no train.
+    /// The host's start probe and its bursts later on measure the path as a
+    /// frame would, and are reported as soon as they end: never a delay
+    /// sample, never beside a frame's train, and a probe of single
+    /// datagrams is no train.
     #[test]
-    fn the_start_probe_measures_the_path_before_the_first_frame() {
+    fn probes_cut_from_one_payload_measure_the_path() {
         let mut packetizer = Packetizer::new(0);
         let mut b = ReportBuilder::new();
         let t0 = 1_000_000_000u64;
@@ -636,7 +647,8 @@ mod tests {
         assert!((1_900..2_200).contains(&r.train_kbps), "{}", r.train_kbps);
         assert_eq!((r.packets, r.samples), (20, 0));
         assert_eq!(b.take_probe(t0 + 77_100), None);
-        // The first frame samples the delay; a probe after it reads nothing.
+        // The first frame samples the delay; a burst after it is reported at
+        // once, and the regular report after that has nothing of it.
         let meta = FrameMeta {
             stream: 0,
             frame: 0,
@@ -650,15 +662,22 @@ mod tests {
         let mut frame = Vec::new();
         packetizer.packetize(meta, &[7u8; 500], 1200, &mut frame);
         b.on_datagram(&frame[0], t0 + 103_000);
-        for (i, pkt) in probe(&mut packetizer, 20).iter().enumerate() {
-            b.on_datagram(pkt, t0 + 110_000 + i as u64 * 4_000);
+        // One whose end was lost, then a whole one: only the second counts.
+        for (i, pkt) in probe(&mut packetizer, 20).iter().take(9).enumerate() {
+            b.on_datagram(pkt, t0 + 110_000 + i as u64 * 1_000);
         }
-        assert_eq!(b.take_probe(t0 + 210_000), None);
-        let r = b.take(t0 + 210_000).unwrap();
-        assert_eq!(
-            (r.packets, r.samples, r.delay_us, r.train_kbps),
-            (21, 1, 3_000, 0)
-        );
+        for (i, pkt) in probe(&mut packetizer, 20).iter().enumerate() {
+            b.on_datagram(pkt, t0 + 310_000 + i as u64 * 4_000);
+        }
+        let r = b.take_probe(t0 + 386_000).expect("reported at once");
+        assert_eq!((r.packets, r.samples, r.delay_us), (30, 1, 3_000));
+        assert_eq!(r.train_kbps, 19 * 1036 * 8_000 / 76_000u32);
+        for pkt in probe(&mut packetizer, 1) {
+            b.on_datagram(&pkt, t0 + 390_000);
+        }
+        assert_eq!(b.take_probe(t0 + 390_000), None);
+        let r = b.take(t0 + 486_000).unwrap();
+        assert_eq!((r.packets, r.samples, r.train_kbps), (1, 0, 0));
     }
 
     #[test]

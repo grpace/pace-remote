@@ -273,6 +273,14 @@ impl VideoToolbox {
         self.surface.is_some()
     }
 
+    /// The capture's stream now, for an encoder that reads its frames
+    /// (`Encoder::follow`).
+    pub fn follow(&mut self, link: &Link) {
+        if let (Some(surface), Link::Surface(now)) = (&mut self.surface, link) {
+            *surface = now.clone();
+        }
+    }
+
     /// The capture has a new frame: each encode takes the newest anyway.
     pub fn touched(&mut self) {}
 

@@ -66,6 +66,12 @@ SystemCallArchitectures=native
 # makes sure the group exists (its sysusers file).
 SupplementaryGroups=render
 
+# The threads a picture, a key press or a sound passes through ask to run
+# a little ahead of the desktop's programs (nice -5, and -10 for sound;
+# never a real-time class, above). An account without privileges may only
+# where this says so.
+LimitNICE=-10
+
 # Beyond that, which devices it may open is left to the devices' own
 # permissions, as for any account at no seat: NVIDIA's device files,
 # where the driver leaves them open to all (it encodes in software

@@ -497,7 +497,9 @@ viewer):
   sends.
 - **Frame rate** is `max_fps` limited to between 1 and the host's own
   limit. **Bitrate** is the host's setting when `bitrate_kbps` is 0, and
-  otherwise the smaller of the two.
+  otherwise the smaller of the two. A host whose owner set none works it
+  out from the picture's size and frame rate, and may raise or lower it when
+  they change.
 - **Size.** A host sends no more pixels than fit in `display`: it
   scales its screen down to the widest width, in steps of 16, whose
   height at the same shape (to the nearest 8) fits. Sizes are even.
@@ -2396,11 +2398,14 @@ must take one that covers more or less than 100 ms like any other.
   with a span of less than a microsecond counted as one (datagrams read
   in a single batch arrive "at once": at least as fast as the field can
   say). Datagrams of older frames (resends, late copies, probes) belong
-  to no train and stretch none, with one exception, the *start probe*:
-  datagrams with a `capture_us` of 0 that arrive before the session's
-  first frame make a train of their own, which ends at its last data
-  fragment (`index` one less than `count`) or when the next report is
-  taken, and a viewer sends a report at once when one ends. A viewer the host moved to its other
+  to no train and stretch none, with one exception: datagrams with a
+  `capture_us` of 0 and a `count` of 4 or more, the *start probe* and the
+  *bursts* later on, make a train of their own, which ends at its last
+  data fragment (`index` one less than `count`), and a viewer sends a
+  report at once when one ends. Once the session has shown a frame that
+  report's `train` is the burst's alone. One whose end is lost is dropped
+  after 100 ms (before the first frame, the next report takes what it has
+  shown). Viewers up to 0.1.6 read only the start probe. A viewer the host moved to its other
   stream (section 7.1) reports on that one from the keyframe it was moved
   at: frames are "newer" and "older" within the stream it follows, and
   datagrams of the stream it left are counted in `bytes` and `packets`
@@ -2529,6 +2534,18 @@ the reports, QUIC's round trip and lost packets, and what it sent.
   a receiver takes no datagram with no capture time as part of a frame,
   section 7.1's rule never takes it for a move to another stream, and its
   reports count it, so no viewer needs to know about probes.
+- **Bursts.** A train is as fine as the radio lets it be: a light
+  screen's frame at 120 a second is five datagrams, and a few milliseconds
+  between two of them read as 5 to 10 Mb/s on a path that carries
+  hundreds. So a train's reading is taken as the path's rate only where it
+  is under 1.3 times what the host is sending, or where a burst agrees
+  with it: what 40 ms at the rate in question fill (8 to 32 datagrams, as
+  a frame's are, of the probes' frame number), sent at once, whose reading
+  stands for 30 s. A burst also asks whether a limit still stands: a
+  second after it was found, then after 2 s, 4 s and so on up to 32, and
+  two readings of 1.25 times the limit let go of it. A viewer that never
+  answers one, or whose link is metered, is not asked: on a light screen
+  the limit is let go of after 4 s, then 8, and so on.
 - **The start probe.** For a device it knows nothing of the path to (no
   session of its in the last five minutes) and whose link is not
   metered, while the picture opens: one frame's worth of such datagrams,

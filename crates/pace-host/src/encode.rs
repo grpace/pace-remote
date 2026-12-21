@@ -1216,6 +1216,16 @@ impl Encoder {
         }
     }
 
+    /// Reads the frames of the capture's stream as it is now (`link`): a
+    /// Mac's capture of a still screen starts another at a new size, after
+    /// an encoder for that size was opened beside.
+    #[cfg(target_os = "macos")]
+    pub fn follow(&mut self, link: &Link) {
+        if let Self::VideoToolbox(e) = self {
+            e.follow(link);
+        }
+    }
+
     /// Another encoder has taken this one's place where that closes it (in
     /// the Windows service's helper).
     pub fn replaced(&mut self) {

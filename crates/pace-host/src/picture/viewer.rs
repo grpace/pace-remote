@@ -131,6 +131,8 @@ pub struct Viewer {
     /// keeps what `Hello` said.
     pub(super) asked_fps: AtomicU32,
     pub(super) asked_kbps: AtomicU32,
+    /// The ceiling its steering was last given (`Picture::follow_ceilings`).
+    pub(super) cap_kbps: AtomicU32,
     /// True when `gives_up` is `GivesUp::Size` (Games, Smooth Motion,
     /// Balanced >60 fps): stays in 4:2:0 at every rate and refresh.
     pub(super) asked_gives_up_size: AtomicBool,

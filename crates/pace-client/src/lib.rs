@@ -74,7 +74,6 @@ mod touch_pad;
 mod trackpad;
 mod typing;
 mod update;
-mod urgent;
 mod waking;
 mod ways;
 

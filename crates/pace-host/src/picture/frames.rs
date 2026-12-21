@@ -33,7 +33,7 @@ use crate::{
     platform::{
         Capture, Monitors, ScreenCapture, Shown, ViewerScreen, display_lost, is_local_failure,
     },
-    session::StreamSettings,
+    session::{Motion, StreamSettings},
 };
 use anyhow::{Context, anyhow, bail};
 use pace_protocol::{
@@ -798,6 +798,13 @@ pub fn capture_loop(
     mut plan: EncoderPlan,
     picture: &Picture,
 ) -> anyhow::Result<()> {
+    // Encoding in software is a processor's whole work, which the game on
+    // this computer has as much right to.
+    if plan.pick.kind.hardware() {
+        pace_network::frame_path::raise(pace_network::frame_path::Work::Picture);
+    } else {
+        pace_network::frame_path::prompt();
+    }
     pin(&capture, &mut encoder);
     let mut encoder = Some(encoder);
     let mut low = None;
@@ -968,6 +975,8 @@ fn capture_frames(
     let mut pointer_seen = 0u32;
 
     while !stop.load(Ordering::Relaxed) {
+        // What an encoder opened from here on may be told.
+        plan.bitrate_kbps = picture.ceiling_kbps.load(Ordering::Relaxed);
         // One load a turn; a viewer changes it rarely.
         if let Some(wanted) = picture.pointer_wanted(&mut pointer_seen) {
             let drawn = capture.draw_pointer(wanted);

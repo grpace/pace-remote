@@ -36,7 +36,7 @@ use pace_network::{
 };
 use pace_protocol::{
     VERSION,
-    control::Control,
+    control::{Control, asked_of},
     input::{GamepadDatagram, InputEvent, InputMerge, InputRepeat, MotionTotal, SensorsDatagram},
     now_micros,
     report::ReceiverReport,
@@ -258,6 +258,7 @@ pub async fn run(
         metered,
         focus_hints,
         gives_up,
+        delay_first,
         agent,
         draw_pointer,
     }) = hello
@@ -362,6 +363,7 @@ pub async fn run(
             }
         }
     };
+    let (bitrate_kbps, delay_first) = asked_of(bitrate_kbps, gives_up, delay_first);
     // A device whose path this host knows nothing of has it probed at the
     // start rate while the picture opens, so a path slower than the start
     // is known before the first keyframe goes into it. Not a metered link,
@@ -390,6 +392,7 @@ pub async fn run(
             max_fps,
             bitrate_kbps,
             gives_up,
+            delay_first,
         },
         // Long side across from a device held upright, as `upright` has it. A
         // phone of 0.1.6 says both that and its size on end: read as it
@@ -1271,7 +1274,11 @@ async fn serve(
                         max_fps,
                         bitrate_kbps,
                         gives_up,
-                    } => picture.asked(viewer, max_fps, bitrate_kbps, gives_up),
+                        delay_first,
+                    } => {
+                        let (kbps, delay_first) = asked_of(bitrate_kbps, gives_up, delay_first);
+                        picture.asked(viewer, max_fps, kbps, gives_up, delay_first);
+                    }
                     Control::StreamHidden { hidden } => viewer.set_hidden(picture, hidden),
                     Control::Looking { part } => {
                         if let Some(following) = following {

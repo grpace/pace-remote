@@ -49,26 +49,6 @@ says how). Say in an issue which one you are taking.
 
 Most noticeable first. Each names the platforms it is for.
 
-- **Games gives up detail sooner for less delay** (every platform's host and
-  the shared core). Its ceiling is 80 Mb/s, and each step below it is
-  quicker on a radio: full-screen motion at 1080p and 120 frames a second
-  through `pace-relay` ("rate=90000 delay=4 jitter=3", with a stall of 30 to
-  90 ms every 2.5 s, then with 1.5% loss), two runs each in turn on
-  2026-12-21, end to end:
-
-  | Ceiling | Stalls: p50 / p90 | Loss: p50 / p90 / p99 | VMAF of a game ([Bits for Motion](performance.md#bits-for-motion)) |
-  |---|---|---|---|
-  | 80 Mb/s | 20.6 / 25.9 ms | 21.0 / 29.5 / 33.8 ms | 96.0 at 56 to 60 |
-  | 40 Mb/s | 20.2 / 27.0 ms | 20.1 / 27.0 / 32.0 ms | 95.4 |
-  | 28 Mb/s | 17.6 / 24.6 ms | 19.0 / 25.3 / 30.2 ms | 94.1 |
-  | 15 Mb/s | 17.3 / 24.2 ms | 17.2 / 23.5 / 28.1 ms | under 92.8 |
-
-  Start from about 28 for 1080p at 120, by the picture's size as Balanced's
-  ceiling is. Then two more: a path that loses 1% is paced at twice the
-  target for 30 s or more, which spreads each frame over up to half its
-  interval (the runs with loss spent 85 to 88% of their time so), where
-  Games could send less instead; and Games could shrink the picture before a
-  queue forms.
 - **A second connection from a phone opens at the last picture's size** and
   changes a third of a second later (a kept picture, `Hub`): seen once on an
   iPhone, 1696x952 and then 1904x1072. Open at the size it says.

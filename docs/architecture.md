@@ -359,7 +359,7 @@ owns one number, the target for everything the session sends, between `min-bitra
 (300 kb/s) and the cap. The cap is the owner's `bitrate` where they chose one. On `auto`, the
 default, it is what full-screen motion needs at the picture's full size and frame rate
 (`session::Motion::enough_kbps`, [measured](performance.md#bits-for-motion)), worked out again
-when either changes; a preset may ask for more, up to 100 Mb/s, and a guest gets 20 Mb/s at
+when either changes; a preset may ask for more (Work does), up to 100 Mb/s, and a guest gets 20 Mb/s at
 most.
 
 - **What it reads**, ten times a second: the viewer's receiver reports
@@ -471,7 +471,11 @@ most.
   last such loss, and twice as long each time the loss is back within 10 s of its end (up
   to 16 minutes), so a path that drops bursts is tried loosely ever less often, while a
   radio's own loss costs the largest frames a few milliseconds
-  ([performance.md](performance.md#findings), finding 19). Resends take their turn in the
+  ([performance.md](performance.md#findings), finding 19). A viewer in Games
+  (`Hello::delay_first`) that still loses is then sent 70% of its ceiling to
+  see whether that is what the path drops: kept where it halves the loss, given
+  back within three seconds where it does not, and tried again a minute later
+  (`rate::SendsLess`). Resends take their turn in the
   same bucket, ahead of the frame being sent. What QUIC holds unsent is kept to about
   30 ms, and QUIC's own window follows the target.
 

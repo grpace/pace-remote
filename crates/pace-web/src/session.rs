@@ -265,6 +265,7 @@ impl Session {
             metered: browser.metered,
             focus_hints: false,
             gives_up: Default::default(),
+            delay_first: false,
             agent: None,
             draw_pointer: false,
         });

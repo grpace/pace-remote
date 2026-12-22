@@ -166,6 +166,7 @@ fn control_messages() -> Vec<Control> {
             metered: true,
             focus_hints: false,
             gives_up: pace_protocol::control::GivesUp::FrameRate,
+            delay_first: false,
             agent: Some("Claude Code".into()),
             draw_pointer: false,
         },
@@ -206,6 +207,7 @@ fn control_messages() -> Vec<Control> {
             max_fps: 120,
             bitrate_kbps: 1,
             gives_up: pace_protocol::control::GivesUp::Size,
+            delay_first: true,
         },
         Control::StreamHidden { hidden: true },
         Control::Looking {

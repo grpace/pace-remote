@@ -16,7 +16,8 @@
 //! (`crate::picture::rungs`).
 
 use crate::rate::{
-    Controller, Decision, Feedback, Gentle, Ladder, PathState, Probe, Reduced, Shape, Spend, Tick,
+    Controller, Decision, Feedback, Gentle, Ladder, PathState, Probe, Reduced, SendsLess, Shape,
+    Spend, Tick,
     decoder::{DecoderGauge, DecoderReport},
     host::HostGauge,
 };
@@ -165,6 +166,7 @@ pub struct Asked {
     pub floor_kbps: u32,
     pub max_fps: u32,
     pub gives_up: GivesUp,
+    pub delay_first: bool,
 }
 
 /// What the capture thread reads of one rung: its riders' knobs put
@@ -350,6 +352,9 @@ pub struct Plan {
     pub floor_kbps: u32,
     pub adaptive: bool,
     pub shape: Shape,
+    /// The viewer would rather have each frame sooner than all of its detail
+    /// (Games).
+    pub delay_first: bool,
     /// The viewer's `Hello` said its link is metered.
     pub metered: bool,
     /// What the start probe read of the path, if it was probed and the
@@ -455,9 +460,12 @@ pub async fn run(
     let mut said = Reduced::default();
     let mut bound = Reduced::default();
     let mut lossy = Gentle::default();
+    // Whether a viewer that puts the delay first is sent less for that loss.
+    let mut lesser = SendsLess::default();
     // The frame rate agreed, until a new picture preset changes it.
     let mut max_fps = plan.shape.max_fps;
     let mut gives_up = plan.shape.gives_up;
+    let mut delay_first = plan.delay_first;
     let mut cap_kbps = plan.cap_kbps;
     let mut fixed = Spend {
         encoder_kbps: knobs.encoder_kbps.load(Ordering::Relaxed),
@@ -594,6 +602,7 @@ pub async fn run(
         let reshaped = asked.filter(|a| a.max_fps != max_fps || a.gives_up != gives_up);
         if let Some(a) = asked {
             cap_kbps = a.cap_kbps;
+            delay_first = a.delay_first;
             controller.set_cap(a.cap_kbps, a.floor_kbps);
             if reshaped.is_none() {
                 tracing::debug!("up to {} kb/s from here", a.cap_kbps);
@@ -605,6 +614,16 @@ pub async fn run(
             ladder.set_shape(a.max_fps, a.gives_up);
         }
         let d = controller.update(&t);
+        // What the path carries, whatever is sent of it below.
+        let carries_kbps = d.target_kbps;
+        let lossy = lossy.update(t.t, d.loss);
+        let d = Decision {
+            target_kbps: match lesser.update(t.t, lossy && delay_first && plan.adaptive, d.loss) {
+                true => d.target_kbps.min(SendsLess::most_kbps(cap_kbps)),
+                false => d.target_kbps,
+            },
+            ..d
+        };
         // With `adaptive` off, the fixed spend is what the new preset asks.
         if asked.is_some() && !plan.adaptive {
             fixed = Spend {
@@ -674,7 +693,6 @@ pub async fn run(
         // rate over a path with room: nothing queues there, and gentle
         // pacing would only make each frame later.
         let bound = bound.update(t.t, d.limited || (lower && !s.decoder && !s.host));
-        let lossy = lossy.update(t.t, d.loss);
         if lossy && !knobs.gentle.load(Ordering::Relaxed) {
             tracing::info!(
                 "the path lost {:.1}% of what it was sent with {:.0} ms of queue: pacing each \
@@ -718,7 +736,7 @@ pub async fn run(
         // A target held near what an idle screen uses says nothing about
         // the path, so the next connection does not start from it.
         if d.state != PathState::Outage && !d.held {
-            remember(plan.peer, d.target_kbps);
+            remember(plan.peer, carries_kbps);
         }
 
         // Said once per change, not per tick.

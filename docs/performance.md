@@ -560,6 +560,90 @@ come out at twice its share, which then queues on the network. On the pan none
 moved the score by more than 0.4 for the better or the worse but spatial AQ,
 0.9 worse.
 
+### Games: Less Detail for Less Delay
+
+Games takes the same ceiling as Balanced, from the picture's size and frame
+rate: 28 Mb/s for 1080p at 120 frames a second, where 0.1.7 asked for 80.
+Measured 2026-12-22 on an RTX 3070, 0.1.7 and this build in turn, ten
+seconds a run: `scripts/measure.sh --fps 120 --bitrate auto --full-resolution
+--picture games --motion --encoder nvenc`, with the path set by `--relay`.
+Medians of the runs, in milliseconds; load average 4 to 20, as other work
+was on the machine:
+
+| Path | Build | Runs | End to end p50 / p90 / p99 | Network p50 / p90 | Mb/s sent |
+|---|---|---|---|---|---|
+| 90 Mb/s, 4 ms and 3 of jitter, random stalls of 30 to 90 ms | 0.1.7 | 6 | 19.7 / 27.1 / 41.3 | 12.6 / 16.4 | 44 |
+| | Now | 6 | 17.4 / 25.0 / 65.4 | 10.6 / 13.8 | 24 |
+| The same, four stalls of 60 ms at the same moments in every run | 0.1.7 | 4 | 18.6 / 25.6 / 80.3 | 11.9 / 15.4 | 43 |
+| | Now | 4 | 17.1 / 25.8 / 80.2 | 10.3 / 14.1 | 25 |
+| The same path, 1.5% loss, no stalls | 0.1.7 | 6 | 18.1 / 22.6 / 28.9 | 12.0 / 15.0 | 45 |
+| | Now | 6 | 17.3 / 23.2 / 29.7 | 10.4 / 13.2 | 25 |
+| No relay, loopback | 0.1.7 | 4 | 6.9 / 12.8 / 19.1 | 0.5 / 1.7 | 48 |
+| | Now | 4 | 7.1 / 12.7 / 18.6 | 0.4 / 1.6 | 24 |
+| A small window moving, on a path that falls to 3 Mb/s for a second | 0.1.7 | 7 | 11.6 / 36.3 / 145 | 8.1 / 10.5 | 3 |
+| | Now | 7 | 11.7 / 38.8 / 136 | 8.2 / 14.6 | 3 |
+
+The network's median was lower in every round on all three relayed paths, by
+0.3 to 4 ms, and the whole delay's in 15 rounds of 16. The slowest hundredth
+did not improve: on a path that stalls it is the stall itself, and the
+random ones happened to be longer in this build's runs, which is why the same
+stalls were then given to both. A cable gains nothing and loses nothing, nor
+does a light screen, whose runs differ more from each other than the builds
+do.
+
+What the detail costs is in the table above. The ceiling covers parity and
+headers too, which leaves 22 or 23 Mb/s of video: a score between the 92.8 of
+20 Mb/s and the 94.1 of 28, against 96.0 at 60. The worst case is far worse:
+`pace-scene`'s pan over a fractal of fine grain scores 76 at 22 Mb/s and 100
+at 60. Looked at side by side, the grain is softer and the shapes and their
+edges are the same.
+
+**On a path that loses, Games tries sending less.** A path that loses over 1%
+is paced gently, at twice the target ([architecture](architecture.md),
+"Gently"). Games then also tries 70% of its ceiling for three seconds, and
+stays there if the loss fell by half (`rate::SendsLess`). Through a path of
+50 Mb/s with a queue of 3 ms, about sixteen packets, which drops the end of a
+frame however it is paced (the build with the lower ceiling alone and this
+one in turn, three rounds of 20 s, load 13 to 19):
+
+| Games there | Loss | End to end p50 / p90 / p99 | Network p50 / p90 | Mb/s sent |
+|---|---|---|---|---|
+| At its ceiling | 14.5% | 15.4 / 23.2 / 39.6 ms | 9.1 / 13.0 ms | 26 |
+| Sending less where it helps | 3.7% | 14.9 / 21.7 / 36.0 ms | 8.6 / 11.4 ms | 19 |
+
+The loss, the 90th and the 99th were lower in every round.
+
+**Tried and dropped,** on the 90 Mb/s path with 1.5% loss, which a radio
+loses at any rate:
+
+- Sending 70% always while the path loses: a lower median in 8 rounds of 12
+  against the ceiling, and higher in 4 (0.9 ms lower at the middle of the
+  twelve). That does not repeat, and it costs detail for as long as the loss
+  lasts.
+- Pacing at eight times the target in place of twice: 17.2 / 23.6 / 31.4 ms
+  against 17.0 / 23.6 / 30.6 in three rounds. A frame of 28 Mb/s at 120 is
+  about 29 KB, over half of which leaves at once whatever the pace, and the
+  link takes longer over the rest than the pace does. On a queue of 4 ms, one
+  run each, it lost 6.4% where the gentle pace lost 0.8.
+- A lower ceiling still. At 15 Mb/s the median and the 90th were another 0.3
+  to 1.8 ms lower on the paths above (two runs, 2026-12-21), for a picture
+  that scores under 92.8.
+- A picture three quarters as wide as soon as the path holds Games under
+  about 10 Mb/s of video at 1080p and 120, where it now waits for 3.7. Four
+  rounds each, by the beacon, which times the picture itself:
+
+  | Path | Mean, as it is; smaller sooner | p90, as it is; smaller sooner |
+  |---|---|---|
+  | 8 Mb/s throughout | 26.0; 23.8 ms, lower in 4 rounds of 4 | 32; 29 ms |
+  | 60 Mb/s, falling to 8 for four seconds | 29.1; 30.0 ms, lower in 2 of 4 | 34; 54 ms |
+
+  It does not keep a queue away: the bitrate makes the queue, and that is
+  the same at either size (1.5 ms of queue against 1.4 on the steady path).
+  What it saves is 0.5 ms of encoding and 1.6 of decoding, and each change of
+  size costs a keyframe just as the link has slowed. On a pan over two
+  detailed pictures at 5 to 10 Mb/s it scored 9 to 14 points of VMAF lower;
+  only over the fractal at 7 Mb/s did it score higher.
+
 ### Frame-Path and Client Receive Trim
 
 Measured on the same development machine (Intel i5-12600K, NVIDIA RTX 3070,

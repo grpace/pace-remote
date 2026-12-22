@@ -170,6 +170,22 @@ impl GivesUp {
     }
 }
 
+/// What a viewer of 0.1.6 or 0.1.7 names as its bitrate for the Games
+/// preset, with [`GivesUp::Size`]. Later viewers name none for it.
+pub const OLD_GAMES_KBPS: u32 = 80_000;
+
+/// The bitrate a viewer asks for, 0 for none, and whether it puts the delay
+/// first, from what its `Hello` or `Preset` says: an older viewer's Games
+/// is read as a later one's, so that a host sends it what the picture needs
+/// and no more. A viewer whose person named that very bitrate says one
+/// kilobit less.
+pub fn asked_of(bitrate_kbps: u32, gives_up: GivesUp, delay_first: bool) -> (u32, bool) {
+    match (bitrate_kbps, gives_up) {
+        (OLD_GAMES_KBPS, GivesUp::Size) => (0, true),
+        (named, _) => (named, delay_first),
+    }
+}
+
 /// A control message: JSON with its `type`, framed by a 4-byte length
 /// (docs/protocol.md, section 5).
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -307,6 +323,11 @@ pub enum Control {
         /// which keeps motion smooth. Absent means the frame rate.
         #[serde(default, skip_serializing_if = "GivesUp::is_frame_rate")]
         gives_up: GivesUp,
+        /// Whether the viewer would rather have each frame sooner than all
+        /// of its detail (the Games preset): on a path that loses what it
+        /// is sent, the host sends it less. Absent means no.
+        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+        delay_first: bool,
         /// The session is an AI agent's, using the computer through this
         /// device (`pace mcp`, `pace look`): its name as it gives it
         /// ("Claude Code"), or empty when it gives none. The host marks the
@@ -447,8 +468,8 @@ pub enum Control {
         metered: bool,
     },
     /// Viewer to host: the person chose another picture preset, which asks
-    /// for a new `Hello::max_fps`, `Hello::bitrate_kbps` and
-    /// `Hello::gives_up` from now on. The session goes on: the host steers
+    /// for a new `Hello::max_fps`, `Hello::bitrate_kbps`, `Hello::gives_up`
+    /// and `Hello::delay_first` from now on. The session goes on: the host steers
     /// this viewer to them, and where the picture's size or frame rate
     /// changes with them, changes its encoder at the next keyframe, as for
     /// `Display`. Sent only to a host whose `Welcome::takes` lists it; to
@@ -458,6 +479,8 @@ pub enum Control {
         bitrate_kbps: u32,
         #[serde(default, skip_serializing_if = "GivesUp::is_frame_rate")]
         gives_up: GivesUp,
+        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+        delay_first: bool,
     },
     /// Viewer to host: this viewer's picture went off its screen (a screen
     /// open behind another) or came back. Hidden, it is sent no video and
@@ -1955,6 +1978,7 @@ mod tests {
             max_fps: 120,
             bitrate_kbps: 80_000,
             gives_up: GivesUp::Size,
+            delay_first: true,
         };
         let json = serde_json::to_value(&message).unwrap();
         assert_eq!(
@@ -1964,6 +1988,7 @@ mod tests {
                 "max_fps": 120,
                 "bitrate_kbps": 80_000,
                 "gives_up": "size",
+                "delay_first": true,
             })
         );
         assert_eq!(serde_json::from_value::<Control>(json).unwrap(), message);
@@ -1976,8 +2001,20 @@ mod tests {
                 max_fps: 60,
                 bitrate_kbps: 0,
                 gives_up: GivesUp::FrameRate,
+                delay_first: false,
             }
         );
+    }
+
+    /// Games from a viewer of 0.1.6 or 0.1.7 names 80 Mb/s, which nobody
+    /// chose; any other bitrate is a person's own word and stands.
+    #[test]
+    fn only_an_older_viewers_games_is_read_as_a_later_ones() {
+        assert_eq!(asked_of(80_000, GivesUp::Size, false), (0, true));
+        assert_eq!(asked_of(79_999, GivesUp::Size, false), (79_999, false));
+        assert_eq!(asked_of(80_000, GivesUp::FrameRate, false), (80_000, false));
+        assert_eq!(asked_of(0, GivesUp::Size, false), (0, false));
+        assert_eq!(asked_of(0, GivesUp::Size, true), (0, true));
     }
 
     /// The window or tab a viewer draws the picture in, in its hello and as
@@ -2210,6 +2247,7 @@ mod tests {
             metered: false,
             focus_hints: false,
             gives_up: GivesUp::FrameRate,
+            delay_first: false,
             agent: None,
             draw_pointer: false,
         }
@@ -2252,6 +2290,7 @@ mod tests {
             metered: false,
             focus_hints: false,
             gives_up: GivesUp::FrameRate,
+            delay_first: false,
             agent: None,
             draw_pointer: false,
         };

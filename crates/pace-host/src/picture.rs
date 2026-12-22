@@ -497,6 +497,7 @@ impl Picture {
                     floor_kbps: self.settings.min_bitrate_kbps.min(cap),
                     max_fps: v.max_fps().clamp(1, self.settings.max_fps),
                     gives_up: v.gives_up(),
+                    delay_first: v.asked_delay_first.load(Ordering::Relaxed),
                 });
             }
         }
@@ -544,6 +545,7 @@ impl Picture {
                 can_scale: true,
                 gives_up: asking.offer.gives_up,
             },
+            delay_first: asking.offer.delay_first,
             metered: asking.metered,
             probed: asking.probed.as_ref().and_then(steer::Probed::now),
         };
@@ -568,6 +570,7 @@ impl Picture {
             asked_kbps: AtomicU32::new(asking.offer.bitrate_kbps),
             cap_kbps: AtomicU32::new(cap),
             asked_gives_up_size: AtomicBool::new(asking.offer.gives_up == GivesUp::Size),
+            asked_delay_first: AtomicBool::new(asking.offer.delay_first),
             offer: asking.offer,
             display: AtomicU64::new(
                 asking
@@ -1670,8 +1673,15 @@ impl Picture {
     /// second it is held to a smaller size (`frames::size_limit`). A new
     /// size changes the encoder at the next keyframe, as a new screen size
     /// does; the session goes on.
-    pub fn asked(&self, viewer: &Viewer, max_fps: u32, bitrate_kbps: u32, gives_up: GivesUp) {
-        viewer.set_asked(max_fps, bitrate_kbps, gives_up);
+    pub fn asked(
+        &self,
+        viewer: &Viewer,
+        max_fps: u32,
+        bitrate_kbps: u32,
+        gives_up: GivesUp,
+        delay_first: bool,
+    ) {
+        viewer.set_asked(max_fps, bitrate_kbps, gives_up, delay_first);
         let fps = max_fps.clamp(1, self.settings.max_fps);
         let cap = self.cap_of(viewer);
         viewer.cap_kbps.store(cap, Ordering::Relaxed);
@@ -1680,11 +1690,16 @@ impl Picture {
         // one a session was in.
         tracing::info!(
             "{} chose another picture preset: up to {fps} fps and {cap} kb/s, giving up the {} \
-             first",
+             first{}",
             shown_name(&viewer.name),
             match gives_up {
                 GivesUp::FrameRate => "frame rate",
                 GivesUp::Size => "size",
+            },
+            if delay_first {
+                ", and detail for delay"
+            } else {
+                ""
             }
         );
         viewer.knobs.ask(steer::Asked {
@@ -1692,6 +1707,7 @@ impl Picture {
             floor_kbps: self.settings.min_bitrate_kbps.min(cap),
             max_fps: fps,
             gives_up,
+            delay_first,
         });
         {
             let mut planning = self.lock_planning();

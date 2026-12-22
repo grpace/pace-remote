@@ -642,6 +642,7 @@ async fn stream(
         metered,
         focus_hints: options.focus_hints,
         gives_up: ask.gives_up,
+        delay_first: ask.delay_first,
         agent: options.agent.clone(),
         draw_pointer: shared.pointer_wanted.load(Ordering::Relaxed),
     };

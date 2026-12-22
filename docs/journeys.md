@@ -574,7 +574,7 @@ studio is an example computer, laptop an example device.
   stays five seconds past the cause, so it doesn't flash). A connection's
   limit shows once it costs frames, size, or over half the bits asked and
   enough to see (`shows`): the host says "reduced" of any rate a tenth under
-  the ceiling, so Games on Wi-Fi that carries 50 of its 80 Mb/s would wear
+  the ceiling, so Work on Wi-Fi that carries 50 of its 80 Mb/s would wear
   the mark for good. Its words, in the open bar on the phones and under the pointer on a desktop, name the
   real cause: what the connection carries ("turned down to fit the
   connection" / "The connection carries about 9.9 Mb/s, so the picture is

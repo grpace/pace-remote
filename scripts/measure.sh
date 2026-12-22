@@ -32,7 +32,8 @@
 # --text       also show the text-heavy test screen (scripts/text-screen.py:
 #              an editor and a terminal of small colored text), turning to
 #              a new page every second.
-# --bitrate    the host's highest bitrate, in kbps (default 20000).
+# --bitrate    the host's highest bitrate, in kbps (default 20000), or auto
+#              for what the picture and the preset ask, as a host is by default.
 #
 # --loss       drop this percentage of video packets at the viewer, to see
 #              recovery from loss. Resend requests are dropped at the same
@@ -257,9 +258,11 @@ fi
 # Files sent with --send-file land in the work directory, never the
 # user's own Downloads.
 mkdir -p "$work/downloads"
+host_bitrate=(--bitrate "$bitrate")
+[ "$bitrate" != auto ] || host_bitrate=()
 start_host() {
   XDG_DOWNLOAD_DIR="$work/downloads" PACE_RATE_TRACE="$work/rate.trace" PACE_FRAME_TRACE="$work/frames.trace" "$bin/pace-host" --data-dir "$work/host" --fleet-dir "$work/fleet" run --display "$display" \
-    --listen "127.0.0.1:$port" --fps "$fps" --bitrate "$bitrate" --encoder "$encoder" --codec "$codec" --chroma "$chroma" --fec "$fec" \
+    --listen "127.0.0.1:$port" --fps "$fps" "${host_bitrate[@]}" --encoder "$encoder" --codec "$codec" --chroma "$chroma" --fec "$fec" \
     "${audio[@]}" 2>>"$work/host.log" &
   host_pid=$!
   pids+=("$host_pid")
@@ -454,7 +457,7 @@ print(json.dumps(out))
 ')"
 
 # Machine load matters to these numbers, so it goes in the report.
-report="$(sed "1s/{/{\n  \"connects\": ${connects//\//\\/},\n  \"viewers\": $viewers,\n  \"watcher_relay\": \"$watcher_relay\",\n  \"watchers\": [${watchers//\//\\/}],\n  \"load_average_at_start\": $load,\n  \"fps_cap\": $fps,\n  \"beacon_hz\": $hz,\n  \"motion\": $motion,\n  \"text\": $text,\n  \"bitrate_cap_kbps\": $bitrate,\n  \"simulated_loss_percent\": $loss,\n  \"loss_burst\": $burst,\n  \"fec_percent\": $fec,\n  \"decoder\": \"$decoder\",\n  \"encoder\": \"$encoder\",\n  \"encoder_used\": \"$used\",\n  \"codec\": \"$codec\",\n  \"chroma\": \"$chroma\",\n  \"codec_used\": \"$codec_used\",/" "$work/report.json")"
+report="$(sed "1s/{/{\n  \"connects\": ${connects//\//\\/},\n  \"viewers\": $viewers,\n  \"watcher_relay\": \"$watcher_relay\",\n  \"watchers\": [${watchers//\//\\/}],\n  \"load_average_at_start\": $load,\n  \"fps_cap\": $fps,\n  \"beacon_hz\": $hz,\n  \"motion\": $motion,\n  \"text\": $text,\n  \"bitrate_cap_kbps\": ${bitrate/#auto/null},\n  \"simulated_loss_percent\": $loss,\n  \"loss_burst\": $burst,\n  \"fec_percent\": $fec,\n  \"decoder\": \"$decoder\",\n  \"encoder\": \"$encoder\",\n  \"encoder_used\": \"$used\",\n  \"codec\": \"$codec\",\n  \"chroma\": \"$chroma\",\n  \"codec_used\": \"$codec_used\",/" "$work/report.json")"
 if [ -n "$out" ]; then
   printf '%s\n' "$report" >"$out"
 fi

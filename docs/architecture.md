@@ -436,17 +436,20 @@ most.
   session's) starts on the step that rate affords.
 - **An encoder that can't keep up** (`rate::host`). The capture thread times each frame of a
   changing screen, from the grab to the cut into datagrams, and each viewer's steering reads
-  it ten times a second. A frame that takes 95% of its slot or more for a second of motion
-  means this computer makes fewer frames than it is asked, each late by the one before: the
-  ladder then asks for 0.85 of the frames a second it does make, with at most 0.2 bits a
-  pixel, and the viewer is told the picture is lower for the computer's encoder, not for its
-  connection (`rate.encoder`, [protocol.md, 5.2](protocol.md#52-session-messages)). By frame
-  rate alone, whatever the viewer would give up first: a frame fewer is that much less work
-  for any encoder, a smaller picture took OpenH264 as long, and a new frame rate needs no
-  keyframe. When frames show room for 1.3 times the limit it is raised, at most half again
-  every five seconds, waiting twice as long each time a raise fails. This is every encoder's,
-  on every system: a GPU's beside a game that takes the GPU, as much as OpenH264 beside one
-  that takes the processor.
+  it ten times a second. Frames that take 95% of their slot or more, one after another with
+  no rest between, for a second of motion, mean this computer makes fewer than it is asked,
+  each late by the one before: the ladder then asks for 0.85 of the frames a second it does
+  make, with at most 0.2 bits a pixel, and the viewer is told the picture is lower for the
+  computer's encoder, not for its connection (`rate.encoder`,
+  [protocol.md, 5.2](protocol.md#52-session-messages)). Frames with time to spare between them
+  say nothing, however long each takes: a GPU's encoder clocks down when it has little to do.
+  After 5 seconds of motion every frame is asked for again, to see, then after 10, up to 80.
+  A Mac's media engine, which no game shares, is asked for all it makes, and only once that is
+  under 60 a second. By frame rate alone, whatever the viewer would give up first: a frame
+  fewer is that much less work for any encoder, a smaller picture took OpenH264 as long, and a
+  new frame rate needs no keyframe. When frames show room for 1.25 times the limit it is
+  raised. This is every encoder's, on every system: a GPU's beside a game that takes the GPU,
+  as much as OpenH264 beside one that takes the processor.
 - **The bitrate is for the frames really made.** An encoder gives each frame the bitrate's
   share of one slot, so it is told the frame rate frames come at (`Encoder::set_rate`): the
   one the links call for, or fewer when the computer makes fewer, or when the screen's own
@@ -1290,8 +1293,9 @@ traits.
   keyframe until it has paid for it, so a keyframe asked for is asked for again with each
   frame until it comes, in the encoder's trial as in a session. Every display as one
   picture copies the changed rectangle into the encoder's IOSurface instead. The screen is read at
-  most twice the stream's frame rate. The encode, about 25 ms at 3456x2234, limits the
-  frame rate.
+  most twice the stream's frame rate. The media engine is told of a faster video than it is
+  given, or it settles at half its speed ([performance](performance.md#a-macs-media-engine)).
+  The encode, about 25 ms at 3456x2234, limits the frame rate.
 - **Input.** CGEvent at the HID tap: keys by position, modifier flags on every event, text as
   Unicode. Without Accessibility the host is view-only.
 - **Game controllers.** A virtual HID pad through IOKit, which needs Apple's restricted

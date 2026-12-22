@@ -485,9 +485,11 @@ viewer):
   `codec_asked` narrows it too, while the host makes that codec; where it
   does not, the viewer gets another of its `codecs` and `host_stats.codec_note`
   says why.
-  A Mac host that scales its picture to fit the viewer puts H.264 first
-  for a viewer whose `scaled_hevc` is not true: NVIDIA's Vulkan decoder on
-  the Linux viewer showed some scaled HEVC sizes as a blank green picture.
+  A Mac host that scales its picture to fit the viewer, or whose picture
+  has no more than 2,228,224 pixels, puts H.264 first for a viewer whose
+  `scaled_hevc` is not true: its HEVC at those sizes has 16 reference
+  pictures, which NVIDIA's Vulkan decoder on the Linux viewer shows in
+  pieces or as a blank green picture.
   Every other viewer keeps its own order.
   With nothing in common it answers `Bye`, naming what each side has.
 - **A metered link.** For a viewer whose `metered` is true the session

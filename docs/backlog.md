@@ -78,6 +78,13 @@ Most noticeable first. Each names the platforms it is for.
   keyboard is written and waits on Apple's virtual HID entitlement
   ([macos.md](macos.md#the-system-service)); a pointer through it is not
   written.
+- <a id="mac-yuv"></a>**A Mac's capture hands over YUV** (macOS hosts).
+  ScreenCaptureKit gives BGRA, and VideoToolbox converts it before it
+  encodes: about 4 of a frame's 12 ms at 1776x1152 on an M1 Pro. Handed
+  `420v` made by hand, a frame took 7.7 to 8.8 ms and 120 a second had
+  room. The capture can make it as it scales
+  (`SCStreamConfiguration.pixelFormat`, `colorMatrix`), but it has not been
+  run on a real screen: check the colors and the capture's own delay first.
 - **A Mac host's game controllers** (macOS hosts): they wait on the same
   entitlement ([macos.md](macos.md#game-controllers)), and the monthly
   Screen Recording question on Apple's persistent content capture
@@ -242,8 +249,14 @@ from what a person would notice most to what only a measurement shows.
   ms after it, which is now the whole of its start: the stream itself is
   there 270 to 440 ms sooner. Make the window before
   the device, or draw the first pictures another way.
-- The cause of green HEVC from a Mac host on the Linux viewer's NVIDIA
-  decoder, and the `scaled_hevc` workaround removed.
+- **A Mac's picture through NVIDIA's Vulkan decoder** (the Linux viewer and
+  app). HEVC with 16 reference pictures, which is what a Mac makes up to
+  2.2 megapixels, comes out wrong from the seventeenth frame on (FFmpeg
+  9.0.3, driver 620.85: `ffmpeg -hwaccel vulkan` against software on the
+  encoder's own stream shows it), and its H.264 in a live session leaves
+  small pieces of old pictures behind. Both are right through CUDA and in
+  software. The viewer could decode a Mac's stream through CUDA there; until
+  then `--decoder cuda` does, and the host sends H.264 (`scaled_hevc`).
 - An optional one-frame buffer that smooths a bad link. On a Mac, 4 to 5
   pictures a second of a 60 fps stream over Wi-Fi are presented within
   3 ms of the next and never shown; only a queue keeps them. Built

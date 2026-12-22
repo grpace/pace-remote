@@ -519,6 +519,13 @@ it, its administrator's password, a signed build, or hardware it lacks.
   session. (The mark, the socket's service type and the threads' class ran
   in a small program on the Mac; the host and viewer were built and linted
   there with them, and not run.)
+- The media engine at its full speed on a real screen, and on another chip
+  than the M1 Pro ([performance](performance.md#a-macs-media-engine)): run on
+  a stand-in screen only. Open the Mac from a phone, steer the trackpad for a
+  minute, and look for "encoder is behind" in its `host.log`: there should
+  be none. And the hand-over to another session, which a session of some
+  minutes reaches: with `RUST_LOG=pace_host=debug` the log says "another
+  VideoToolbox session took over", and the picture should not blink.
 - Computer's Pointer on a Mac: ScreenCaptureKit's `showsCursor`, turned
   on in the streams open and those opened later, alone and through the
   system service. Built and linted on the Mac; not run (a capture there

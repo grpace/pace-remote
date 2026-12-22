@@ -469,6 +469,67 @@ decoder allows, capture to presented is 4.2 ms on a typed page, 7.6 on
 scrolling text, 8.3 on full-screen motion at 1080p60, 6.6 at 120 frames
 a second and 10.4 at 1440p, with decode at 0.3 to 0.4 ms.
 
+### A Mac's Media Engine
+
+VideoToolbox, a Mac's hardware encoder, does not run as fast as it can. It
+sets its speed by what it is told of the video, and not by how busy it is.
+On an M1 Pro (macOS 27.0.1), HEVC with low-latency rate control, 1776x1152,
+one frame at a time:
+
+- For as many frames as three seconds of the expected frame rate have, a
+  frame takes 12 ms. From the next one on it takes 23, for good: told to
+  expect 60 frames a second it slows down at frame 181, 120 at 361, 240 at
+  721. The expected rate, the bitrate and the real-time hint set again
+  change nothing; only another session does.
+- With the frames' time stamps under some 40 a second it takes 20 to 24 ms
+  from the start. Stamped closer together than they come, the same frames
+  take 12.
+- At 3456x2234 a frame takes 28 ms either way.
+
+So a Mac host made 43 frames a second at most a few seconds into every
+session, and its steering, which took a resting engine's 23 ms for all it
+could do, asked it for 37 and then had no reason to ask for more. For HEVC of
+up to 2.2 megapixels the encoder is now told to expect 6,000 frames a second,
+its stamps run twice as fast as real time with the bitrate to match, and
+another session takes over before the first slows down
+(`encode/videotoolbox.rs`); and the steering counts only frames that follow
+each other closely (`rate/host.rs`).
+
+The real host on a stand-in screen (`PACE_TEST_CONSOLE`), HEVC at 1776x1152
+and 120 frames a second asked, a pointer moved in strokes, 9 s, 0.1.7 and
+this in turn, the Mac at a load of 2 to 4:
+
+| Round | Encode p50 / p90, 0.1.7 | Now | Frame rate asked at the end, 0.1.7 | Now |
+|---|---|---|---|---|
+| 1 | 24.4 / 25.2 ms | 12.7 / 14.2 ms | 36 | 120 |
+| 2 | 13.6 / 14.7 ms | 13.4 / 14.5 ms | 52 | 120 |
+| 3 | 24.4 / 25.1 ms | 13.2 / 14.2 ms | 37 | 120 |
+
+A picture changing 60 times a second came at 55 frames a second against 43
+to 47 (two rounds of 11 s), and one changing 120 times at 75 against 43 to
+48. H.264 keeps the engine's own pace: its levels leave room for a few
+seconds more, no longer. None of this was read off a real screen: this
+computer's Screen Recording permission was not given to the programs that
+ran it.
+
+**Tried and not kept.**
+
+- *Stamps eight times as fast*, which holds the engine up longer by itself.
+  The rate control saves up what a still screen leaves for a second of the
+  time it is told: when the screen began to move it sent 8.5 Mb/s of a
+  4 Mb/s target for 1.4 s, and took over 1.5 s to follow a cut from 20 to
+  4 Mb/s, against 0.2. At twice it does neither.
+- *Encoding the still picture again to keep the engine awake.* It is not
+  work that wakes it.
+- *Two frames in the encoder at once.* 119 frames a second, each 5 ms later.
+
+Apple's decoder has no such habit: 2.3 to 2.8 ms a 1080p frame at 60 and 120
+a second whatever the stamps, 4.3 to 5.0 at 20. Nor has NVENC: 2.2 ms with the
+screen changing 15, 30 or 120 times a second.
+
+**What is left** is the conversion to YUV, about 4 of the 12 ms, which the
+capture could do as it scales ([backlog](backlog.md#mac-yuv)).
+
 ### Changing the Stream Mid-Session
 
 What a change costs the picture, on the stand-in fleet (X11 on Xvnc, NVENC

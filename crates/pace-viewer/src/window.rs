@@ -575,6 +575,8 @@ struct View<'a> {
     last_click: Instant,
     pending_click: Option<PendingClick>,
     last_toggle: Option<bool>,
+    /// The picture's size when the beacon was last read (`measure`).
+    beacon_size: usize,
     last_timecode: Option<u32>,
     /// `$PACE_VIEW_FRAME_TRACE` names a file that gets a line for each
     /// picture shown, stage by stage, for measuring: which stage a late

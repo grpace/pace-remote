@@ -13,14 +13,22 @@ pub(super) struct PendingClick {
     toggle_before: bool,
 }
 
-/// The beacon's timecode in a picture, if it shows one.
-fn read_beacon(frame: &Decoded) -> Option<Reading> {
+/// The beacon's timecode in a picture, if it shows one, and the size in
+/// percent the picture has of the screen the strip was drawn on: a host
+/// sends a smaller one over a slow path. The strip's check bits tell a
+/// wrong size from the right one.
+fn read_beacon(frame: &Decoded) -> Option<(Reading, usize)> {
     let (w, h) = (frame.width, frame.height);
-    match frame.layout {
-        // Green, as the strip is black and white.
-        Layout::Bgrx => Reading::from_samples(w, h, |x, y| frame.y[(y * w + x) * 4 + 1]),
-        Layout::I420 | Layout::Nv12 => Reading::from_luma(&frame.y, w, w, h),
-    }
+    [100, 75, 50].into_iter().find_map(|size| {
+        let at = |x: usize, y: usize| (y * size / 100) * w + x * size / 100;
+        let (w, h) = (w * 100 / size, h * 100 / size);
+        let reading = match frame.layout {
+            // Green, as the strip is black and white.
+            Layout::Bgrx => Reading::from_samples(w, h, |x, y| frame.y[at(x, y) * 4 + 1]),
+            Layout::I420 | Layout::Nv12 => Reading::from_samples(w, h, |x, y| frame.y[at(x, y)]),
+        };
+        reading.map(|r| (r, size))
+    })
 }
 
 impl View<'_> {
@@ -33,7 +41,10 @@ impl View<'_> {
             && self.last_click.elapsed() >= Duration::from_millis(every)
         {
             self.last_click = Instant::now();
-            let video_size = self.video_size;
+            let video_size = (
+                self.video_size.0 as usize * 100 / self.beacon_size,
+                self.video_size.1 as usize * 100 / self.beacon_size,
+            );
             let x =
                 ((TOGGLE_CELL * CELL_W + CELL_W / 2) as f32 / video_size.0 as f32 * 65535.0) as u16;
             let y = ((CELL_H / 2) as f32 / video_size.1 as f32 * 65535.0) as u16;
@@ -139,8 +150,9 @@ impl View<'_> {
             }
 
             if self.args.beacon
-                && let Some(reading) = read_beacon(&frame)
+                && let Some((reading, size)) = read_beacon(&frame)
             {
+                self.beacon_size = size;
                 let host_now_ms = ((presented_us as i64 + offset) / 1000) as u32;
                 let age = host_now_ms.wrapping_sub(reading.time_ms) as i32;
                 // Each drawing counts once, when it is first seen. Later
@@ -160,8 +172,9 @@ impl View<'_> {
                 self.last_toggle = Some(reading.toggle);
             }
         } else if self.args.beacon
-            && let Some(reading) = read_beacon(&frame)
+            && let Some((reading, size)) = read_beacon(&frame)
         {
+            self.beacon_size = size;
             self.last_toggle = Some(reading.toggle);
         }
         self.handoff.spare.locked().push(frame);

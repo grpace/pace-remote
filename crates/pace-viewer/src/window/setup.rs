@@ -199,6 +199,7 @@ impl<'a> View<'a> {
             last_click: Instant::now(),
             pending_click: None,
             last_toggle: None,
+            beacon_size: 100,
             last_timecode: None,
             frame_trace,
             cursor_image: None,

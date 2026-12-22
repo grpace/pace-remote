@@ -25,6 +25,9 @@ pub struct Offer {
     /// What it would have given up first when its link cannot carry the
     /// picture.
     pub gives_up: pace_protocol::control::GivesUp,
+    /// Whether it would rather have each frame sooner than all of its
+    /// detail (`Hello::delay_first`).
+    pub delay_first: bool,
 }
 
 impl Offer {
@@ -136,6 +139,8 @@ pub struct Viewer {
     /// True when `gives_up` is `GivesUp::Size` (Games,
     /// Balanced >60 fps): stays in 4:2:0 at every rate and refresh.
     pub(super) asked_gives_up_size: AtomicBool,
+    /// Whether it puts the delay first now (Games).
+    pub(super) asked_delay_first: AtomicBool,
     /// Its screen as it last said (`frames::pack_display`), or
     /// [`NO_LIMIT`].
     pub(super) display: AtomicU64,
@@ -475,7 +480,9 @@ impl Viewer {
         max_fps: u32,
         bitrate_kbps: u32,
         gives_up: pace_protocol::control::GivesUp,
+        delay_first: bool,
     ) {
+        self.asked_delay_first.store(delay_first, Ordering::Relaxed);
         self.asked_fps.store(max_fps, Ordering::Relaxed);
         self.asked_kbps.store(bitrate_kbps, Ordering::Relaxed);
         self.asked_gives_up_size.store(

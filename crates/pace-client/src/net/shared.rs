@@ -442,6 +442,7 @@ impl Shared {
             max_fps: ask.max_fps,
             bitrate_kbps: ask.bitrate_kbps,
             gives_up: ask.gives_up,
+            delay_first: ask.delay_first,
         };
         if let Err(mpsc::error::TrySendError::Full(message)) = tx.try_send(message) {
             // Never dropped: the host would steer to the old preset.

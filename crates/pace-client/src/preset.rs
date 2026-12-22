@@ -150,6 +150,8 @@ pub struct PresetAsk {
     /// 0 for the computer's own ceiling.
     pub bitrate_kbps: u32,
     pub gives_up: GivesUp,
+    /// Would rather have each frame sooner than all of its detail.
+    pub delay_first: bool,
     /// Sends nothing just to learn the network, as on a metered link.
     pub saves_data: bool,
 }
@@ -218,7 +220,7 @@ impl PicturePreset {
             Self::SaveData => (30, 3_000, GivesUp::FrameRate, true),
         };
         // A host reads this one as an older viewer's Games
-        // (`pace_protocol::control::bitrate_asked`).
+        // (`pace_protocol::control::asked_of`).
         let bitrate_kbps = match (bitrate_kbps, gives_up) {
             (OLD_GAMES_KBPS, GivesUp::Size) => OLD_GAMES_KBPS - 1,
             (kbps, _) => kbps,
@@ -227,6 +229,7 @@ impl PicturePreset {
             max_fps,
             bitrate_kbps,
             gives_up,
+            delay_first: self == Self::Games,
             saves_data,
         }
     }

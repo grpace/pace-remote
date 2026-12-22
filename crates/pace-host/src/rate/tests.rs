@@ -937,6 +937,26 @@ fn a_loss_long_after_the_last_is_held_as_the_first_was() {
     assert!(!gentle.update(Duration::from_secs(142), 0.0));
 }
 
+/// What is sent less than the ceiling in ten minutes on a path that loses
+/// `full` of what it is sent at the ceiling and `less` of what it is sent
+/// under it, in seconds.
+fn seconds_of_less(full: f32, less: f32) -> f64 {
+    let mut sends = SendsLess::default();
+    let (mut t, mut now, mut ticks) = (Duration::ZERO, false, 0);
+    while t < Duration::from_secs(600) {
+        now = sends.update(t, true, if now { less } else { full });
+        ticks += now as u32;
+        t += TICK;
+    }
+    ticks as f64 * TICK.as_secs_f64()
+}
+
+#[test]
+fn less_is_sent_only_where_the_loss_answers_to_it() {
+    assert!(seconds_of_less(0.14, 0.03) > 590.0, "a short queue");
+    assert!(seconds_of_less(0.015, 0.014) < 40.0, "a radio's own loss");
+}
+
 /// A radio, frame by frame: a path of `capacity` that now and then
 /// delivers nothing for a while and then all it held at once, behind which
 /// is no queue of the stream's making.

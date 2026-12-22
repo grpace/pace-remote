@@ -2108,6 +2108,74 @@ impl Gentle {
     }
 }
 
+/// The share of its ceiling a viewer that puts the delay first (Games) is
+/// sent at most while [`SendsLess`] says so. No lower: under this a stream
+/// is said to be reduced (`crate::steer`).
+const LESS_SHARE: f64 = 0.7;
+/// How long the loss is averaged over to judge it, after `LESS_SETTLES`,
+/// which it takes to show what is sent now.
+const LESS_READ: Duration = Duration::from_millis(2000);
+const LESS_SETTLES: Duration = Duration::from_millis(1000);
+/// Sending less is kept when it leaves this share of the loss or under.
+const LESS_HELPS: f64 = 0.5;
+/// Where it did not help, how long until it is tried again.
+const LESS_AGAIN: Duration = Duration::from_secs(60);
+
+/// Whether to send a viewer that puts the delay first less than its ceiling,
+/// because its path still loses what it is sent gently.
+///
+/// A path with a very short queue drops the end of each frame however it is
+/// paced, and a smaller frame fits: measured, a queue of sixteen packets
+/// lost 14% of a stream at its ceiling and 3% at `LESS_SHARE` of it. A
+/// radio's own loss is the same at either, and there the detail would be
+/// given up for nothing. So it is tried, and kept only where the loss
+/// answers.
+#[derive(Debug, Default)]
+pub struct SendsLess {
+    /// What the loss came to at the ceiling, while less is sent to compare.
+    trying: Option<f64>,
+    kept: bool,
+    /// The reading under way: when it began, the sum and the count.
+    read: Option<(Duration, f64, u32)>,
+    not_before: Duration,
+}
+
+impl SendsLess {
+    /// The most to send, of a ceiling of `cap_kbps`, while less is sent.
+    pub fn most_kbps(cap_kbps: u32) -> u32 {
+        (LESS_SHARE * cap_kbps as f64).ceil() as u32
+    }
+
+    /// Takes whether frames are paced gently for the path's loss
+    /// ([`Gentle`]) and the loss now, and returns whether to send less.
+    pub fn update(&mut self, t: Duration, gentle: bool, loss: f32) -> bool {
+        if !gentle {
+            *self = Self::default();
+            return false;
+        }
+        if self.kept || t < self.not_before {
+            return self.kept;
+        }
+        let (since, sum, count) = self.read.get_or_insert((t, 0.0, 0));
+        let lasted = t.saturating_sub(*since);
+        if lasted >= LESS_SETTLES {
+            *sum += loss as f64;
+            *count += 1;
+        }
+        if lasted >= LESS_SETTLES + LESS_READ {
+            let loss = *sum / *count as f64;
+            self.read = None;
+            match self.trying.take() {
+                None if loss > GENTLE_LOSS as f64 => self.trying = Some(loss),
+                None => {}
+                Some(before) if loss <= LESS_HELPS * before => self.kept = true,
+                Some(_) => self.not_before = t + LESS_AGAIN,
+            }
+        }
+        self.kept || self.trying.is_some()
+    }
+}
+
 /// Bits per pixel per frame below which text smears: the frame rate (then
 /// the size) steps down.
 const BPP_LOW: f64 = 0.015;

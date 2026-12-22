@@ -591,6 +591,34 @@ at 60. The worst case is far worse: `pace-scene`'s pan over a fractal of
 fine grain scores 85 at 28 Mb/s and 100 at 60. Looked at side by side, the
 grain is softer and the shapes and their edges are the same.
 
+**On a path that loses, Games tries sending less.** A path that loses over 1%
+is paced gently, at twice the target ([architecture](architecture.md),
+"Gently"). Games then also tries 70% of its ceiling for three seconds, and
+stays there if the loss fell by half (`rate::SendsLess`). Through a path of
+50 Mb/s with a queue of 3 ms, about sixteen packets, which drops the end of a
+frame however it is paced (the build with the lower ceiling alone and this
+one in turn, three rounds of 20 s, load 13 to 19):
+
+| Games there | Loss | End to end p50 / p90 / p99 | Network p50 / p90 | Mb/s sent |
+|---|---|---|---|---|
+| At its ceiling | 14.5% | 15.4 / 23.2 / 39.6 ms | 9.1 / 13.0 ms | 26 |
+| Sending less where it helps | 3.7% | 14.9 / 21.7 / 36.0 ms | 8.6 / 11.4 ms | 19 |
+
+The loss, the 90th and the 99th were lower in every round.
+
+**Tried and dropped,** on the 90 Mb/s path with 1.5% loss, which a radio
+loses at any rate:
+
+- Sending 70% always while the path loses: a lower median in 8 rounds of 12
+  against the ceiling, and higher in 4 (0.9 ms lower at the middle of the
+  twelve). That does not repeat, and it costs detail for as long as the loss
+  lasts.
+- Pacing at eight times the target in place of twice: 17.2 / 23.6 / 31.4 ms
+  against 17.0 / 23.6 / 30.6 in three rounds. A frame of 28 Mb/s at 120 is
+  about 29 KB, over half of which leaves at once whatever the pace, and the
+  link takes longer over the rest than the pace does. On a queue of 4 ms, one
+  run each, it lost 6.4% where the gentle pace lost 0.8.
+
 ### Frame-Path and Client Receive Trim
 
 Measured on the same development machine (Intel i5-12600K, NVIDIA RTX 3070,

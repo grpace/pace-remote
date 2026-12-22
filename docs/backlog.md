@@ -64,11 +64,7 @@ Most noticeable first. Each names the platforms it is for.
   | 28 Mb/s | 17.6 / 24.6 ms | 19.0 / 25.3 / 30.2 ms | 94.1 |
   | 15 Mb/s | 17.3 / 24.2 ms | 17.2 / 23.5 / 28.1 ms | under 92.8 |
 
-  Two steps are left: a path that loses 1% is paced at twice the
-  target for 30 s or more, which spreads each frame over up to half its
-  interval (the runs with loss spent 85 to 88% of their time so), where
-  Games could send less instead; and Games could shrink the picture before a
-  queue forms.
+  One step is left: Games could shrink the picture before a queue forms.
 - **A second connection from a phone opens at the last picture's size** and
   changes a third of a second later (a kept picture, `Hub`): seen once on an
   iPhone, 1696x952 and then 1904x1072. Open at the size it says.

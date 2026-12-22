@@ -77,6 +77,9 @@ build needs an Apple developer account
 - A game in Games at 120 on a phone over Wi-Fi, now at 28 Mb/s where 0.1.7
   sent up to 80: whether the picture is still good enough on its screen, and
   whether the delay is felt to be lower. Measured only through `pace-relay`.
+- Games on a real path that loses over 1%: whether the host ever finds that
+  sending less helps, which `PACE_RATE_TRACE=FILE` shows as `target=` at 70% of
+  the ceiling for more than three seconds. Seen only through `pace-relay`.
 - Low Power Mode turned on in a session at 120: "the screen runs at 60 Hz
   whatever it is asked" in Console within about four seconds, the computer
   sending 60, and 120 again once it is off.

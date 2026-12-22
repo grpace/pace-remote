@@ -471,7 +471,11 @@ most.
   last such loss, and twice as long each time the loss is back within 10 s of its end (up
   to 16 minutes), so a path that drops bursts is tried loosely ever less often, while a
   radio's own loss costs the largest frames a few milliseconds
-  ([performance.md](performance.md#findings), finding 19). Resends take their turn in the
+  ([performance.md](performance.md#findings), finding 19). A viewer in Games
+  (`Hello::delay_first`) that still loses is then sent 70% of its ceiling to
+  see whether that is what the path drops: kept where it halves the loss, given
+  back within three seconds where it does not, and tried again a minute later
+  (`rate::SendsLess`). Resends take their turn in the
   same bucket, ahead of the frame being sent. What QUIC holds unsent is kept to about
   30 ms, and QUIC's own window follows the target.
 

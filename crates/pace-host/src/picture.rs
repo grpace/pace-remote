@@ -1674,6 +1674,18 @@ impl Picture {
         let fps = max_fps.clamp(1, self.settings.max_fps);
         let cap = self.cap_of(viewer);
         viewer.cap_kbps.store(cap, Ordering::Relaxed);
+        // Said whatever it changes: Games and Balanced on a phone differ in
+        // the ceiling alone, and a log that leaves that out cannot say which
+        // one a session was in.
+        tracing::info!(
+            "{} chose another picture preset: up to {fps} fps and {cap} kb/s, giving up the {} \
+             first",
+            shown_name(&viewer.name),
+            match gives_up {
+                GivesUp::FrameRate => "frame rate",
+                GivesUp::Size => "size",
+            }
+        );
         viewer.knobs.ask(steer::Asked {
             cap_kbps: cap,
             floor_kbps: self.settings.min_bitrate_kbps.min(cap),

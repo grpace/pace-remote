@@ -600,16 +600,6 @@ pub async fn run(
             }
         }
         if let Some(a) = reshaped {
-            tracing::info!(
-                "the viewer chose another picture preset: up to {} fps and {} kb/s, giving up \
-                 the {} first",
-                a.max_fps,
-                a.cap_kbps,
-                match a.gives_up {
-                    GivesUp::FrameRate => "frame rate",
-                    GivesUp::Size => "size",
-                }
-            );
             max_fps = a.max_fps;
             gives_up = a.gives_up;
             ladder.set_shape(a.max_fps, a.gives_up);

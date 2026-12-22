@@ -706,7 +706,7 @@ pub async fn run(
         let frames = now_made.busy_frames.wrapping_sub(made.busy_frames);
         made = now_made;
         sent_pixels = made.pixels;
-        ladder.set_host(host.update(frames, made.busy_us, max_fps));
+        ladder.set_host(host.update(frames, made.busy_us, max_fps, Duration::from_secs_f64(secs)));
         rate.set_kbps(wire_kbps);
         rate.set_burst(match burst {
             Some(_) => START_PROBE_BURST,

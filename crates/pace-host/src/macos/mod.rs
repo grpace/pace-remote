@@ -115,6 +115,10 @@ pub fn listed_as() -> &'static str {
 /// `pace doctor` reads it.
 pub fn ask_for_permissions(data_dir: &std::path::Path) {
     use grants::Ask;
+    // A stand-in screen reads nothing of this Mac and types nothing.
+    if capture::stand_in() {
+        return;
+    }
     let (screen, input) = (screen_recording_allowed(), accessibility_allowed());
     let asking = if !screen && !grants::asked_before(data_dir, Ask::Screen) {
         Some(Ask::Screen)

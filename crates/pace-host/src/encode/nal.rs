@@ -281,6 +281,80 @@ fn escape(rbsp: &[u8], out: &mut Vec<u8>) {
     }
 }
 
+/// What an HEVC stream says a decoder needs for it: `general_level_idc`,
+/// and whether that is the level's high tier.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[cfg_attr(not(target_os = "macos"), allow(dead_code))]
+pub struct Level {
+    idc: u8,
+    high: bool,
+}
+
+#[cfg_attr(not(target_os = "macos"), allow(dead_code))]
+impl Level {
+    /// The lowest level a picture of this size, at `fps` and `kbps`, fits
+    /// in (H.265 tables A.8 and A.9).
+    pub fn of(width: u32, height: u32, fps: u32, kbps: u32) -> Self {
+        // (level_idc, samples a picture, samples a second, kb/s)
+        const LEVELS: [(u8, u64, u64, u32); 9] = [
+            (93, 983_040, 33_177_600, 10_000),
+            (120, 2_228_224, 66_846_720, 12_000),
+            (123, 2_228_224, 133_693_440, 20_000),
+            (150, 8_912_896, 267_386_880, 25_000),
+            (153, 8_912_896, 534_773_760, 40_000),
+            (156, 8_912_896, 1_069_547_520, 60_000),
+            (180, 35_651_584, 1_069_547_520, 60_000),
+            (183, 35_651_584, 2_139_095_040, 120_000),
+            (186, 35_651_584, 4_278_190_080, 240_000),
+        ];
+        let picture = width as u64 * height as u64;
+        LEVELS
+            .iter()
+            .find(|&&(_, most, rate, bits)| {
+                picture <= most && picture * fps as u64 <= rate && kbps <= bits
+            })
+            .map_or(
+                Self {
+                    idc: 186,
+                    high: true,
+                },
+                |&(idc, ..)| Self { idc, high: false },
+            )
+    }
+
+    /// Writes it into the parameter sets of `data`, in place.
+    pub fn write(self, data: &mut [u8]) {
+        let mut at = 0;
+        while let Some((_, header)) = next_start(data, at) {
+            at = header;
+            let kind = data.get(header).copied().unwrap_or(0);
+            // How many bytes into the unit's payload the byte with the
+            // profile is, and from there the one with the level.
+            let (first, level) = match kind >> 1 & 0x3f {
+                32 => (2 + 4, 11),
+                33 => (2 + 1, 11),
+                _ => continue,
+            };
+            // Counted without the bytes put in to keep start codes out.
+            let (mut n, mut zeros) = (0, 0);
+            for byte in &mut data[header..] {
+                if zeros >= 2 && *byte == 3 {
+                    zeros = 0;
+                    continue;
+                }
+                if n == first {
+                    *byte = *byte & !0x20 | (self.high as u8) << 5;
+                } else if n == first + level {
+                    *byte = self.idc;
+                    break;
+                }
+                zeros = if *byte == 0 { zeros + 1 } else { 0 };
+                n += 1;
+            }
+        }
+    }
+}
+
 /// Where `gaps_in_frame_num_value_allowed_flag` sits in an SPS's RBSP, in
 /// bits from its start (7.3.2.1.1), or `None` when it cannot be read.
 fn gaps_flag_bit(rbsp: &[u8]) -> Option<usize> {
@@ -749,6 +823,29 @@ mod tests {
         assert_eq!(rbsp, [0x67, 0, 0, 1, 0, 0, 0, 5]);
         escape(&rbsp, &mut again);
         assert_eq!(again, escaped);
+    }
+
+    #[test]
+    fn a_level_is_written_into_the_parameter_sets_and_nothing_else() {
+        // What an M1 Pro's encoder made of 1776x1152, told 120 frames a
+        // second at 28 Mb/s and then eight times as much.
+        let sps = |tier: u8, level: u8| {
+            let mut s = vec![
+                0, 0, 0, 1, 0x42, 1, 3, tier, 0x60, 0, 0, 3, 0, 0xb0, 0, 0, 3, 0,
+            ];
+            s.extend([0, 3, 0, level, 0, 0, 0xa0, 3, 0x78, 0x80, 0x12, 5, 0x88]);
+            s
+        };
+        let vps = |tier: u8, level: u8| {
+            let mut v = vec![
+                0, 0, 0, 1, 0x40, 1, 0x0c, 1, 0xff, 0xff, tier, 0x60, 0, 0, 3, 0,
+            ];
+            v.extend([0xb0, 0, 0, 3, 0, 0, 3, 0, level, 0x15, 0xc0, 0x90]);
+            v
+        };
+        let mut told = [vps(0x21, 0xba), sps(0x21, 0xba)].concat();
+        Level::of(1776, 1152, 120, 28_000).write(&mut told);
+        assert_eq!(told, [vps(1, 0x99), sps(1, 0x99)].concat());
     }
 
     #[test]

@@ -539,6 +539,9 @@ impl InputInjector for MacInput {
     }
 
     fn apply(&mut self, event: &InputEvent) -> anyhow::Result<()> {
+        if super::capture::stand_in() {
+            return Ok(());
+        }
         if !self.allowed {
             // Checked again, so granting it takes effect without a restart.
             self.allowed = may_post_events();

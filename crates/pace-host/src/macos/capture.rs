@@ -119,6 +119,41 @@ unsafe extern "C" {
     fn pace_sck_close(handle: *mut c_void);
     fn pace_sck_exclude_marks();
     fn pace_sck_shows_cursor(on: c_int);
+    fn pace_sck_stand_in(width: u32, height: u32, fps: u32, move_ms: u32, rest_ms: u32);
+}
+
+/// Whether this host shows a made-up screen in place of the Mac's
+/// (`$PACE_TEST_CONSOLE`, only for a stand-in host): "1776x1152@60", or
+/// "1776x1152@60:150/350" to move for 150 ms and rest for 350 in turn, as
+/// a pointer under a hand does. Nothing a viewer does reaches the Mac then
+/// either (`super::input`).
+pub fn stand_in() -> bool {
+    static ON: std::sync::LazyLock<bool> = std::sync::LazyLock::new(|| {
+        let Some((w, h, fps, moves, rests)) = std::env::var("PACE_TEST_CONSOLE")
+            .ok()
+            .filter(|_| pace_network::standin::only())
+            .and_then(|asked| {
+                let (screen, pace) = asked.split_once(':').unwrap_or((&asked, "0/0"));
+                let (size, fps) = screen.split_once('@').unwrap_or((screen, "60"));
+                let (w, h) = size.split_once('x')?;
+                let (moves, rests) = pace.split_once('/')?;
+                Some((
+                    w.parse::<u32>().ok()?.max(2),
+                    h.parse::<u32>().ok()?.max(2),
+                    fps.parse::<u32>().ok()?.clamp(1, 240),
+                    moves.parse().ok()?,
+                    rests.parse().ok()?,
+                ))
+            })
+        else {
+            return false;
+        };
+        // SAFETY: plain numbers, stored before any capture opens.
+        unsafe { pace_sck_stand_in(w, h, fps, moves, rests) };
+        tracing::info!("showing a stand-in screen of {w}x{h}, not this Mac's");
+        true
+    });
+    *ON
 }
 
 /// A capture's frames, for an encoder that reads them where they are
@@ -449,7 +484,7 @@ impl MacCapture {
         // put a dialog on its screen every few seconds. One refusal is
         // enough: after it, sessions are declined without trying until
         // the permission reads as given.
-        if REFUSED.load(Ordering::Relaxed) && !super::screen_recording_allowed() {
+        if !stand_in() && REFUSED.load(Ordering::Relaxed) && !super::screen_recording_allowed() {
             anyhow::bail!(LocalFailure(
                 "cannot capture the screen: this program does not have the Screen Recording \
                  permission. Turn it on in System Settings, Privacy & Security, Screen & \

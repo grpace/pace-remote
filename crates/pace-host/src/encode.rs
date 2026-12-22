@@ -281,19 +281,28 @@ pub enum ChromaChoice {
     Yuv444,
 }
 
-/// Whether H.264 goes ahead of whatever the link would choose. A Mac host
-/// scaling to fit a viewer whose decoder does not show scaled HEVC
-/// (`Hello::scaled_hevc` false or absent) puts H.264 first unless `--codec`
-/// says otherwise: NVIDIA's Vulkan decoder on the
-/// Linux viewer showed VideoToolbox's HEVC at 1664x1080 and 1670x1080 as a
-/// blank green picture (the same stream decodes in software and with
-/// FFmpeg's own Vulkan path), and at those sizes H.264 encodes as fast.
+/// The most pixels of a picture whose HEVC a Mac's encoder makes with 16
+/// reference pictures: a quarter of what its level allows (H.265 A.4.2). A
+/// larger one has 6 or 12.
+pub const SIXTEEN_REFERENCES: u64 = 2_228_224;
+
+/// Whether H.264 goes ahead of whatever the link would choose. A Mac's
+/// encoder makes HEVC of up to [`SIXTEEN_REFERENCES`] that NVIDIA's Vulkan
+/// decoder on the Linux viewer shows wrong from the seventeenth frame on,
+/// with pieces of old pictures or all green (it decodes in software and
+/// through CUDA; the encoder takes no lower count). A viewer that decodes
+/// so leaves `Hello::scaled_hevc` false, and is sent H.264 at those sizes,
+/// which encodes as fast, unless `--codec` says otherwise. So is one the
+/// picture is scaled for, whatever its size.
 /// Every other viewer (phones, Macs, other decoders) keeps its own order,
 /// and with it HEVC's better picture for the bits on a slow link. At full
 /// Retina size it is the other way round (HEVC shows, H.264 showed
 /// nothing), so the viewer's order stands. See docs/macos.md.
-pub fn h264_first(codec: CodecChoice, scaled: bool, scaled_hevc: bool) -> bool {
-    cfg!(target_os = "macos") && scaled && !scaled_hevc && codec == CodecChoice::Auto
+pub fn h264_first(codec: CodecChoice, scaled: bool, pixels: u64, scaled_hevc: bool) -> bool {
+    cfg!(target_os = "macos")
+        && (scaled || pixels <= SIXTEEN_REFERENCES)
+        && !scaled_hevc
+        && codec == CodecChoice::Auto
 }
 
 /// How an encoder gets the capture's picture.
@@ -1101,7 +1110,9 @@ pub(crate) fn open_pick(
             mf::MediaFoundation::open(pick, config, link).map(|e| Encoder::Mf(Box::new(e)))
         }
         #[cfg(target_os = "macos")]
-        Kind::VideoToolbox => VideoToolbox::open(config, true, link).map(Encoder::VideoToolbox),
+        Kind::VideoToolbox => {
+            VideoToolbox::open(config, true, link).map(|e| Encoder::VideoToolbox(Box::new(e)))
+        }
         #[allow(unreachable_patterns)]
         other => anyhow::bail!("{} is not built for this system", other.label()),
     }
@@ -1123,7 +1134,7 @@ pub enum Encoder {
     #[cfg(windows)]
     Helper(Box<crate::windows::remote::RemoteEncoder>),
     #[cfg(target_os = "macos")]
-    VideoToolbox(VideoToolbox),
+    VideoToolbox(Box<VideoToolbox>),
     /// Only in a test build (`standin_av1`).
     #[cfg(feature = "standin-av1")]
     StandInAv1(Box<standin_av1::StandInAv1>),

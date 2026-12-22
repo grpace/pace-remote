@@ -154,7 +154,12 @@ pub fn open(settings: &StreamSettings, first: First) -> anyhow::Result<OpenedPic
         only: codec_choice.only(),
         asked: None,
         chroma: chroma_choice,
-        h264_first: encode::h264_first(codec_choice, scaled, offer.scaled_hevc),
+        h264_first: encode::h264_first(
+            codec_choice,
+            scaled,
+            sent.0 as u64 * sent.1 as u64,
+            offer.scaled_hevc,
+        ),
         motion: fps > SMOOTH_FPS || offer.gives_up == pace_protocol::control::GivesUp::Size,
     }
     .asking(offer.asked);

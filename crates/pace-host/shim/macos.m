@@ -61,6 +61,8 @@ static int cond_wait_until(pthread_cond_t *cond, pthread_mutex_t *lock, uint64_t
 // Screen capture: ScreenCaptureKit
 // ---------------------------------------------------------------------------
 
+#define STAND_IN_PAGES 8
+
 @interface FleetCapture : NSObject <SCStreamOutput, SCStreamDelegate> {
   @public
     SCStream *stream;
@@ -75,6 +77,9 @@ static int cond_wait_until(pthread_cond_t *cond, pthread_mutex_t *lock, uint64_t
     char stop_reason[256];
     CVPixelBufferRef handed_out; // locked for reading by the last take
     SCDisplay *display;          // what it captures, for a new filter
+    dispatch_source_t painter;   // a stand-in screen's (`pace_sck_stand_in`), with no stream
+    CVPixelBufferRef pages[STAND_IN_PAGES];
+    uint64_t painted;
 }
 @end
 
@@ -95,6 +100,7 @@ static int cond_wait_until(pthread_cond_t *cond, pthread_mutex_t *lock, uint64_t
         CVPixelBufferRelease(handed_out);
     }
     if (latest) CVPixelBufferRelease(latest);
+    for (int i = 0; i < STAND_IN_PAGES; i++) CVPixelBufferRelease(pages[i]);
     pthread_mutex_destroy(&lock);
     pthread_cond_destroy(&cond);
 }
@@ -255,6 +261,14 @@ void pace_sck_exclude_marks(void) {
 // neither is ever freed, and a start that completes late would leave a
 // capture running that holds the screen against the next one.
 static void capture_teardown(FleetCapture *cap) {
+    if (cap->painter) {
+        // The last page being shown is waited for, on its own queue.
+        dispatch_source_cancel(cap->painter);
+        dispatch_sync(cap->queue, ^{
+        });
+        cap->painter = nil;
+        return;
+    }
     dispatch_semaphore_t sem = dispatch_semaphore_create(0);
     [cap->stream stopCaptureWithCompletionHandler:^(NSError *e) {
       (void)e;
@@ -263,6 +277,104 @@ static void capture_teardown(FleetCapture *cap) {
     wait_for(sem, 2.0);
     [cap->stream removeStreamOutput:cap type:SCStreamOutputTypeScreen error:nil];
     cap->stream = nil;
+}
+
+// A stand-in screen for a test host: made-up pictures in place of
+// ScreenCaptureKit's, so a whole session runs with nobody's screen read and
+// no permission asked. Still lines of ink with one small block moving over
+// them, `fps` times a second; with `rest_ms`, for `move_ms` at a time and
+// then still for `rest_ms`, as a pointer moved by a hand is.
+static struct {
+    uint32_t width, height, fps, move_ms, rest_ms;
+} stand_in;
+
+void pace_sck_stand_in(uint32_t width, uint32_t height, uint32_t fps, uint32_t move_ms, uint32_t rest_ms) {
+    stand_in.height = height & ~1u;
+    stand_in.fps = fps ? fps : 60;
+    stand_in.move_ms = move_ms;
+    stand_in.rest_ms = rest_ms;
+    stand_in.width = width & ~1u;
+}
+
+static CGRect stand_in_block(size_t width, int page) {
+    return CGRectMake((CGFloat)(width / 4 + (size_t)page * 24), 96, 24, 32);
+}
+
+// Paints the pages at this size. 0, or -1 when there is no memory for them.
+static int stand_in_paint(FleetCapture *cap, size_t width, size_t height) {
+    CVPixelBufferRef pages[STAND_IN_PAGES] = {0};
+    for (int n = 0; n < STAND_IN_PAGES; n++) {
+        if (CVPixelBufferCreate(NULL, width, height, kCVPixelFormatType_32BGRA,
+                                (__bridge CFDictionaryRef) @{
+                                    (__bridge NSString *)kCVPixelBufferIOSurfacePropertiesKey : @{}
+                                },
+                                &pages[n]) != kCVReturnSuccess) {
+            for (int i = 0; i < n; i++) CVPixelBufferRelease(pages[i]);
+            return -1;
+        }
+        CVPixelBufferLockBaseAddress(pages[n], 0);
+        uint8_t *base = CVPixelBufferGetBaseAddress(pages[n]);
+        size_t stride = CVPixelBufferGetBytesPerRow(pages[n]);
+        CGRect block = stand_in_block(width, n);
+        for (size_t y = 0; y < height; y++) {
+            uint32_t *row = (uint32_t *)(void *)(base + y * stride);
+            for (size_t x = 0; x < width; x++) {
+                uint32_t ink = (uint32_t)(x / 3) * 2654435761u ^ (uint32_t)(y / 4) * 2246822519u;
+                ink ^= ink >> 15;
+                int dark = (y % 24 < 14 && (ink & 3) == 0) || CGRectContainsPoint(block, CGPointMake(x, y));
+                row[x] = dark ? 0xff202428u : 0xfff2f2f0u;
+            }
+        }
+        CVPixelBufferUnlockBaseAddress(pages[n], 0);
+    }
+    pthread_mutex_lock(&cap->lock);
+    for (int n = 0; n < STAND_IN_PAGES; n++) {
+        CVPixelBufferRelease(cap->pages[n]);
+        cap->pages[n] = pages[n];
+    }
+    if (cap->latest) CVPixelBufferRelease(cap->latest);
+    cap->latest = CVPixelBufferRetain(pages[0]);
+    cap->dirty = CGRectMake(0, 0, width, height);
+    cap->fresh = 1;
+    pthread_cond_broadcast(&cap->cond);
+    pthread_mutex_unlock(&cap->lock);
+    return 0;
+}
+
+static void *stand_in_open(uint32_t want_width, uint32_t want_height, uint32_t *width, uint32_t *height,
+                           char *err, size_t errlen) {
+    FleetCapture *cap = [[FleetCapture alloc] init];
+    *width = want_width ? want_width : stand_in.width;
+    *height = want_height ? want_height : stand_in.height;
+    if (stand_in_paint(cap, *width, *height) != 0) {
+        set_err(err, errlen, @"no memory for the stand-in screen");
+        return NULL;
+    }
+    cap->queue = dispatch_queue_create(
+        "paceremote.stand-in", dispatch_queue_attr_make_with_qos_class(DISPATCH_QUEUE_SERIAL,
+                                                                       QOS_CLASS_USER_INTERACTIVE, 0));
+    cap->painter = dispatch_source_create(DISPATCH_SOURCE_TYPE_TIMER, 0, DISPATCH_TIMER_STRICT, cap->queue);
+    uint64_t every = NSEC_PER_SEC / stand_in.fps;
+    dispatch_source_set_timer(cap->painter, dispatch_time(DISPATCH_TIME_NOW, (int64_t)every), every, 0);
+    uint64_t started = mono_ns();
+    __weak FleetCapture *weak = cap;
+    dispatch_source_set_event_handler(cap->painter, ^{
+      FleetCapture *c = weak;
+      uint64_t cycle = (uint64_t)stand_in.move_ms + stand_in.rest_ms;
+      if (!c || (stand_in.rest_ms && (mono_ns() - started) / 1000000 % cycle >= stand_in.move_ms)) return;
+      pthread_mutex_lock(&c->lock);
+      int was = (int)(c->painted % STAND_IN_PAGES);
+      int now = (int)(++c->painted % STAND_IN_PAGES);
+      size_t w = CVPixelBufferGetWidth(c->pages[now]);
+      if (c->latest) CVPixelBufferRelease(c->latest);
+      c->latest = CVPixelBufferRetain(c->pages[now]);
+      c->dirty = CGRectUnion(c->dirty, CGRectUnion(stand_in_block(w, was), stand_in_block(w, now)));
+      c->fresh = 1;
+      pthread_cond_broadcast(&c->cond);
+      pthread_mutex_unlock(&c->lock);
+    });
+    dispatch_resume(cap->painter);
+    return (__bridge_retained void *)cap;
 }
 
 // Starts capturing the main display at its full pixel size, at most `fps`
@@ -286,6 +398,7 @@ void pace_sck_made_display(uint32_t display_id, uint32_t scale) {
 void *pace_sck_open(uint32_t display_id, uint32_t fps, uint32_t want_width, uint32_t want_height,
                      uint32_t *width, uint32_t *height, char *err, size_t errlen) {
     @autoreleasepool {
+        if (stand_in.width) return stand_in_open(want_width, want_height, width, height, err, errlen);
         dispatch_semaphore_t sem = dispatch_semaphore_create(0);
         __block SCShareableContent *content = nil;
         __block NSError *failure = nil;
@@ -409,6 +522,7 @@ void *pace_sck_open(uint32_t display_id, uint32_t fps, uint32_t want_width, uint
 int pace_sck_set_size(void *handle, uint32_t width, uint32_t height, char *err, size_t errlen) {
     @autoreleasepool {
         FleetCapture *cap = (__bridge FleetCapture *)handle;
+        if (cap->painter) return stand_in_paint(cap, width, height);
         pthread_mutex_lock(&cap->lock);
         cap->config.width = width;
         cap->config.height = height;
@@ -454,6 +568,7 @@ int pace_sck_set_size(void *handle, uint32_t width, uint32_t height, char *err, 
 int pace_sck_set_rate(void *handle, uint32_t fps, char *err, size_t errlen) {
     @autoreleasepool {
         FleetCapture *cap = (__bridge FleetCapture *)handle;
+        if (cap->painter) return 0;
         pthread_mutex_lock(&cap->lock);
         cap->config.minimumFrameInterval = CMTimeMake(1, (int32_t)(fps ? fps : 60));
         pthread_mutex_unlock(&cap->lock);
@@ -946,6 +1061,25 @@ int pace_vt_encode(struct pace_vt *e, CVPixelBufferRef frame, int force_key, int
         *ltr_token = e->ltr_token;
         return 1;
     }
+}
+
+// Whether it makes a frame at all, tried on a blank picture of its size.
+int pace_vt_prove(struct pace_vt *e, uint32_t width, uint32_t height) {
+    CVPixelBufferRef blank = NULL;
+    if (CVPixelBufferCreate(NULL, width, height, kCVPixelFormatType_32BGRA,
+                            (__bridge CFDictionaryRef) @{
+                                (__bridge NSString *)kCVPixelBufferIOSurfacePropertiesKey : @{}
+                            },
+                            &blank) != kCVReturnSuccess)
+        return 0;
+    const uint8_t *out;
+    size_t len;
+    int key;
+    int64_t token;
+    char err[8];
+    int made = pace_vt_encode(e, blank, 1, 0, NULL, 0, 0, &out, &len, &key, &token, err, sizeof err);
+    CVPixelBufferRelease(blank);
+    return made == 1;
 }
 
 // Parameter set `index` (SPS, PPS, and VPS first for HEVC) from the last

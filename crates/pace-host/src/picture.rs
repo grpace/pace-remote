@@ -417,6 +417,7 @@ impl Picture {
             h264_first: encode::h264_first(
                 self.settings.codec,
                 planning.scaled,
+                self.wants.pixels.load(Ordering::Relaxed),
                 all(&|o| o.scaled_hevc),
             ),
             motion: viewers.clone().all(|v| {

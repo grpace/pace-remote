@@ -36,7 +36,7 @@ use pace_network::{
 };
 use pace_protocol::{
     VERSION,
-    control::Control,
+    control::{Control, bitrate_asked},
     input::{GamepadDatagram, InputEvent, InputMerge, InputRepeat, MotionTotal, SensorsDatagram},
     now_micros,
     report::ReceiverReport,
@@ -388,7 +388,7 @@ pub async fn run(
             h264_recovery,
             h264_baseline,
             max_fps,
-            bitrate_kbps,
+            bitrate_kbps: bitrate_asked(bitrate_kbps, gives_up),
             gives_up,
         },
         // Long side across from a device held upright, as `upright` has it. A
@@ -1271,7 +1271,10 @@ async fn serve(
                         max_fps,
                         bitrate_kbps,
                         gives_up,
-                    } => picture.asked(viewer, max_fps, bitrate_kbps, gives_up),
+                    } => {
+                        let kbps = bitrate_asked(bitrate_kbps, gives_up);
+                        picture.asked(viewer, max_fps, kbps, gives_up);
+                    }
                     Control::StreamHidden { hidden } => viewer.set_hidden(picture, hidden),
                     Control::Looking { part } => {
                         if let Some(following) = following {

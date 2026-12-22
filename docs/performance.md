@@ -560,6 +560,37 @@ come out at twice its share, which then queues on the network. On the pan none
 moved the score by more than 0.4 for the better or the worse but spatial AQ,
 0.9 worse.
 
+### Games: Less Detail for Less Delay
+
+Games takes the same ceiling as Balanced, from the picture's size and frame
+rate: 28 Mb/s for 1080p at 120 frames a second, where 0.1.7 asked for 80.
+Measured 2026-12-22 on an RTX 3070, 0.1.7 and this build in turn, ten
+seconds a run: `scripts/measure.sh --fps 120 --bitrate auto --full-resolution
+--picture games --motion --encoder nvenc`, with the path set by `--relay`.
+Medians of the runs, in milliseconds; load average 8 to 20, as other work
+was on the machine:
+
+| Path | Build | Runs | End to end p50 / p90 / p99 | Network p50 / p90 | Mb/s sent |
+|---|---|---|---|---|---|
+| 90 Mb/s, 4 ms and 3 of jitter, random stalls of 30 to 90 ms | 0.1.7 | 6 | 19.7 / 27.1 / 41.3 | 12.6 / 16.4 | 44 |
+| | Now | 6 | 17.4 / 25.0 / 65.4 | 10.6 / 13.8 | 24 |
+| The same, four stalls of 60 ms at the same moments in every run | 0.1.7 | 4 | 18.6 / 25.6 / 80.3 | 11.9 / 15.4 | 43 |
+| | Now | 4 | 17.1 / 25.8 / 80.2 | 10.3 / 14.1 | 25 |
+| The same path, 1.5% loss, no stalls | 0.1.7 | 6 | 18.1 / 22.6 / 28.9 | 12.0 / 15.0 | 45 |
+| | Now | 6 | 17.3 / 23.2 / 29.7 | 10.4 / 13.2 | 25 |
+| No relay, loopback | 0.1.7 | 4 | 6.9 / 12.8 / 19.1 | 0.5 / 1.7 | 48 |
+| | Now | 4 | 7.1 / 12.7 / 18.6 | 0.4 / 1.6 | 24 |
+
+The network's median was lower in every round on all three relayed paths, by
+0.3 to 4 ms, and the whole delay's in 15 rounds of 16. The slowest hundredth
+did not improve: on a path that stalls it is the stall itself, and the
+random ones happened to be longer in this build's runs, which is why the same
+stalls were then given to both. A cable gains nothing and loses nothing. What
+the detail costs is in the table above: 94.1 of VMAF at 28 Mb/s against 96.0
+at 60. The worst case is far worse: `pace-scene`'s pan over a fractal of
+fine grain scores 85 at 28 Mb/s and 100 at 60. Looked at side by side, the
+grain is softer and the shapes and their edges are the same.
+
 ### Frame-Path and Client Receive Trim
 
 Measured on the same development machine (Intel i5-12600K, NVIDIA RTX 3070,

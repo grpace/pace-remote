@@ -622,11 +622,11 @@ fn control_messages() {
         (
             Control::Preset {
                 max_fps: 120,
-                bitrate_kbps: 80000,
+                bitrate_kbps: 0,
                 gives_up: pace_protocol::control::GivesUp::Size,
             },
-            "46000000",
-            r#"{"type":"preset","max_fps":120,"bitrate_kbps":80000,"gives_up":"size"}"#,
+            "42000000",
+            r#"{"type":"preset","max_fps":120,"bitrate_kbps":0,"gives_up":"size"}"#,
         ),
         (
             Control::FleetHello {

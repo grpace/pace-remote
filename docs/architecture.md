@@ -359,7 +359,7 @@ owns one number, the target for everything the session sends, between `min-bitra
 (300 kb/s) and the cap. The cap is the owner's `bitrate` where they chose one. On `auto`, the
 default, it is what full-screen motion needs at the picture's full size and frame rate
 (`session::Motion::enough_kbps`, [measured](performance.md#bits-for-motion)), worked out again
-when either changes; a preset may ask for more, up to 100 Mb/s, and a guest gets 20 Mb/s at
+when either changes; a preset may ask for more (Work does), up to 100 Mb/s, and a guest gets 20 Mb/s at
 most.
 
 - **What it reads**, ten times a second: the viewer's receiver reports

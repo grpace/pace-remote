@@ -187,7 +187,7 @@ Settings' **Picture** is the preset for computers you have chosen none for:
 |---|---|---|---|
 | Balanced | This device's setting: 60 on a computer, all the screen shows on a phone or tablet (120 on a ProMotion iPhone) | What the picture needs: 20 Mb/s for 1080p at 60, 28 at 120, 40 for 4K at 60 | Frame rate first; size first above 60 |
 | Work | 60 | 80 Mb/s | Frame rate first, so text stays sharp |
-| Games | As fast as the screen shows | 80 Mb/s | Size first, so motion stays smooth |
+| Games | As fast as the screen shows | What the picture needs, as Balanced: 28 Mb/s for 1080p at 120. More would only make each frame later | Size first, so motion stays smooth |
 | Save Data | 30 | 3 Mb/s | Frame rate first, and nothing sent only to test the network |
 
 **The size follows the frame rate.** Above 60 frames a second the computer

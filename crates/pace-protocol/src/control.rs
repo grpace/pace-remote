@@ -170,6 +170,21 @@ impl GivesUp {
     }
 }
 
+/// What a viewer of 0.1.6 or 0.1.7 names as its bitrate for the Games
+/// preset, with [`GivesUp::Size`]. Later viewers name none for it.
+pub const OLD_GAMES_KBPS: u32 = 80_000;
+
+/// The bitrate a viewer asks for, 0 for none, from what its `Hello` or
+/// `Preset` says: an older viewer's Games asks for none, so that a host
+/// sends it what the picture needs and no more. A viewer whose person named
+/// that very bitrate says one kilobit less.
+pub fn bitrate_asked(bitrate_kbps: u32, gives_up: GivesUp) -> u32 {
+    match (bitrate_kbps, gives_up) {
+        (OLD_GAMES_KBPS, GivesUp::Size) => 0,
+        (named, _) => named,
+    }
+}
+
 /// A control message: JSON with its `type`, framed by a 4-byte length
 /// (docs/protocol.md, section 5).
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -1978,6 +1993,16 @@ mod tests {
                 gives_up: GivesUp::FrameRate,
             }
         );
+    }
+
+    /// Games from a viewer of 0.1.6 or 0.1.7 names 80 Mb/s, which nobody
+    /// chose; any other bitrate is a person's own word and stands.
+    #[test]
+    fn only_an_older_viewers_games_asks_for_no_bitrate() {
+        assert_eq!(bitrate_asked(80_000, GivesUp::Size), 0);
+        assert_eq!(bitrate_asked(79_999, GivesUp::Size), 79_999);
+        assert_eq!(bitrate_asked(80_000, GivesUp::FrameRate), 80_000);
+        assert_eq!(bitrate_asked(0, GivesUp::Size), 0);
     }
 
     /// The window or tab a viewer draws the picture in, in its hello and as

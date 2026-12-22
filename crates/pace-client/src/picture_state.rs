@@ -60,7 +60,7 @@ const SOFT_BITS: f64 = 0.08;
 
 /// Whether what the host says of its rate is anything a person could see.
 /// It says "reduced" of every bitrate held a tenth under its ceiling, which
-/// is right for its pacer and wrong for a person: Games on Wi-Fi that
+/// is right for its pacer and wrong for a person: Work on Wi-Fi that
 /// carries 50 of its 80 Mb/s looks the same as on a cable, and a mark that
 /// says "Lower Quality" all evening is noise that hides the evening it is
 /// true. So a connection's limit shows once it costs frames or size, or

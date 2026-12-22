@@ -6,10 +6,11 @@
 //! what the host gives up first when the link cannot carry it: the frame
 //! rate (text stays sharp) or the size (motion stays smooth). A computer
 //! never sends more than its owner allows (`pace share set bitrate`). Where
-//! the owner set nothing, Balanced leaves the ceiling to the computer, which
-//! works it out from the picture's size and frame rate
-//! (`Motion::enough_kbps` in `pace-host`: 20 Mb/s for 1080p at 60, 40 for 4K
-//! at 60), and the others, Save Data aside, name one no lower than that.
+//! the owner set nothing, Balanced and Games leave the ceiling to the
+//! computer, which works it out from the picture's size and frame rate
+//! (`Motion::enough_kbps` in `pace-host`: 20 Mb/s for 1080p at 60, 28 at
+//! 120, 40 for 4K at 60): past it a game gains detail nobody sees in motion,
+//! and every frame is longer on its way. Work names a higher one, for text.
 //!
 //! The size follows from the frame rate, on the host (`size_limit` in
 //! `pace-host`): above 60 frames a second the picture is held to a
@@ -20,7 +21,7 @@
 
 use std::time::{Duration, Instant};
 
-use pace_protocol::control::GivesUp;
+use pace_protocol::control::{GivesUp, OLD_GAMES_KBPS};
 use serde::{Deserialize, Serialize};
 
 /// How long a lower frame rate holds before the screen is asked for it.
@@ -213,8 +214,14 @@ impl PicturePreset {
             Self::Balanced if device_fps > 60 => (device_fps, device_kbps, GivesUp::Size, false),
             Self::Balanced => (device_fps, device_kbps, GivesUp::FrameRate, false),
             Self::Work => (60, 80_000, GivesUp::FrameRate, false),
-            Self::Games => (screen.max(60), 80_000, GivesUp::Size, false),
+            Self::Games => (screen.max(60), device_kbps, GivesUp::Size, false),
             Self::SaveData => (30, 3_000, GivesUp::FrameRate, true),
+        };
+        // A host reads this one as an older viewer's Games
+        // (`pace_protocol::control::bitrate_asked`).
+        let bitrate_kbps = match (bitrate_kbps, gives_up) {
+            (OLD_GAMES_KBPS, GivesUp::Size) => OLD_GAMES_KBPS - 1,
+            (kbps, _) => kbps,
         };
         PresetAsk {
             max_fps,

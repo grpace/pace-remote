@@ -428,7 +428,7 @@ screen sharing, in a dialog on its screen, first sends `asking_owner`
 | `codecs_hw` | array of codec | no | The subset it decodes on its GPU or media engine rather than its CPU. Absent means none |
 | `codec_asked` | codec | no | The one codec the person set this device to (a Video Codec setting), one of `codecs`. `codecs` still lists every codec the device decodes, so that the host can fall back to another where it cannot send this one. Absent means the host chooses |
 | `max_fps` | u32 | yes | The most frames per second the viewer wants. The host may send fewer |
-| `bitrate_kbps` | u32 | yes | Requested video bitrate in kilobits per second; 0 lets the host choose |
+| `bitrate_kbps` | u32 | yes | Requested video bitrate in kilobits per second; 0 lets the host choose. A viewer of 0.1.6 or 0.1.7 set to Games says `80000` with `gives_up` `"size"`, and a host reads those two together as 0: Games is sent what its picture needs. A viewer whose person named that very bitrate says `79999` |
 | `display` | `[u32, u32]` | no | `[width, height]` in physical pixels: the largest picture the viewer shows at one stream pixel per screen pixel. Absent means no limit: the host sends its own size. A viewer whose screen changes size later sends `display` (section 5.2) |
 | `scale` | u32 | no | The viewer's display scale in percent: how many of its physical pixels make one of the points its system lays text out in, times 100 (`200` on a display that doubles everything). A host that makes a screen for this viewer (section 5.6, `"fitted"`) gives it this scale where its system can. Absent means 100 |
 | `view` | `[u32, u32]` | no | `[width, height]` in physical pixels: the largest the viewer draws the picture now, the window or tab it is shown in, where that is smaller than `display`. A host that scales sends no more than fits in it either, so a picture is not made large only to be drawn smaller; a screen it makes for this viewer (`"fitted"`) is still `display`'s size. Absent means all of `display`. A viewer whose window or tab changes size later sends `view` (section 5.2) to a host whose `welcome` lists it in `takes`. A host of 0.1.0 ignores this field, as it does any field it does not know |
@@ -850,7 +850,7 @@ Examples:
 {"type":"request_keyframe"}
 {"type":"display","width":1179,"height":2556}
 {"type":"view","width":1600,"height":900}
-{"type":"preset","max_fps":120,"bitrate_kbps":80000,"gives_up":"size"}
+{"type":"preset","max_fps":120,"bitrate_kbps":0,"gives_up":"size"}
 {"type":"ping","t_us":1763456789000000}
 {"type":"pong","t_us":1763456789000000,"peer_us":1763456789012000}
 {"type":"cursor","width":2,"height":1,"hot_x":1,"hot_y":0,"rgba":"/wAA/wAAAAA="}

@@ -1,25 +1,17 @@
 ## What's New in ${VERSION}
 
-**A steadier picture**
+**A Mac that keeps up**
 
-- The picture **keeps its quality** on Wi-Fi and cellular. Ordinary radio jitter was sometimes taken for a slow connection, and a mostly still screen could stay blurry on a fast one.
-- When a connection really does slow down, the picture **comes back within seconds**.
-- From a Linux or Windows computer it **changes size without a pause** as you turn your phone, resize a window or lose bandwidth.
-- Large and fast pictures get **more data**: up to 28 Mb/s at 1080p and 120 frames a second and 40 Mb/s at 4K, unless you set a limit of your own.
-- Streaming **runs ahead of other work** on a busy computer, and its packets ask Wi-Fi to go first.
+- A Mac you open from another device **keeps its frame rate**. A few seconds into a session its encoder dropped to half its speed, and the picture and the pointer with it, to 35 to 40 frames a second. It now stays at full speed, up to twice as fast over each frame.
+- The pointer you steer with your phone's trackpad **follows your finger closely** again.
+- On any computer, a picture that hardly moves is no longer taken for one that is hard to make, and a picture that was turned down for the computer's sake is tried in full again by itself.
+- On a Linux device with an NVIDIA card, a Mac's picture could turn green. It no longer does.
 
-**On your phone**
+**Games, quicker**
 
-- After a hiccup the **newest picture shows at once**, and a delay it leaves behind is won back.
-- Leave the app and your computer stops sending; come back and the picture is there again.
-- Android keeps the Wi-Fi radio awake during a session, and the picture no longer comes back black.
-
-**Easier to steer**
-
-- **Picture** has its own button, with four choices: Balanced, Work, Games and Save Data. If you used Sharp Text you now have Work, and Smooth Motion is Games.
-- **Statistics** say what you get out of what you could ("42 of 60 fps"). Turn on **Keep in View** to watch them as you play.
-- "Lower Quality" shows only when there is a difference to see.
-- In the desktop app, typing goes on after you press a button on the Session Bar.
+- **Games** now sends what motion needs and no more: 28 Mb/s at 1080p and 120 frames a second instead of 80. Every frame is smaller and gets to you sooner, above all over Wi-Fi.
+- On a connection that drops packets because it holds few of them, Games sends less where that helps.
+- A bitrate you set yourself still wins.
 
 ## Install
 

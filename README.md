@@ -20,14 +20,13 @@
 </p>
 
 <p align="center">
-  <sub>Version 0.1.7 · Linux, Windows, macOS, iPhone, iPad and Android · Apache-2.0</sub>
+  <sub>Version 0.1.8 · Linux, Windows, macOS, iPhone, iPad and Android · Apache-2.0</sub>
 </p>
 <picture><source media="(prefers-color-scheme: dark)" srcset="docs/images/app/hero-dark.png"><img alt="The Pace Remote app with studio's screen filling the window: a desktop with a browser on a trip plan, a file manager full of photos and a text editor, the Session Bar open over them. Two more computers' screens, a terminal and a file list wait in the row of tabs" src="docs/images/app/hero-light.png"></picture>
 
-**New in 0.1.7** · The picture keeps its quality on Wi-Fi and cellular
-where it used to drop for no reason, and comes back within seconds when a
-connection really does slow down. Picture has a button of its own, with
-four choices: Balanced, Work, Games and Save Data.
+**New in 0.1.8** · A Mac keeps its frame rate for as long as you have it
+open, where it used to drop to half within seconds, and the pointer follows
+your finger closely again. Games sends smaller frames that arrive sooner.
 
 Install Pace Remote on each of your devices and pair them once, with a QR
 code or a short join code. From then on, every computer is a click away,

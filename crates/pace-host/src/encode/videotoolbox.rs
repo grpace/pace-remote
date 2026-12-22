@@ -170,6 +170,9 @@ pub struct VideoToolbox {
     hardware_only: bool,
     handed: u32,
     next: Option<std::thread::JoinHandle<Option<Self>>>,
+    /// A session that took over has not made its keyframe: until it has, its
+    /// frames refer to a blank picture no viewer was sent.
+    key_owed: bool,
     /// The level the stream has at its real speed, where the encoder writes
     /// another.
     level: Option<nal::Level>,
@@ -390,6 +393,7 @@ impl VideoToolbox {
             hardware_only,
             handed: 0,
             next: None,
+            key_owed: false,
             level: (told.haste > 1).then(|| {
                 nal::Level::of(config.width, config.height, told.fps, config.bitrate_kbps)
             }),
@@ -499,12 +503,12 @@ impl VideoToolbox {
     /// Another session takes over before this one slows down: opened on a
     /// thread of its own, as that takes a fifth of a second to one, and put
     /// in its place at a pause, or when there is no more time to wait for
-    /// one. True when it just was: its first frame must be a keyframe.
-    fn renew(&mut self) -> bool {
+    /// one. Its first frame must be a keyframe (`key_owed`).
+    fn renew(&mut self) {
         self.handed = self.handed.saturating_add(1);
         // A picture of its own (every display as one) is not the next one's.
         if self.told.haste == 1 || self.surface.is_none() {
-            return false;
+            return;
         }
         let last = self.told.frames();
         if self.handed == last - RENEW_BEFORE && self.next.is_none() {
@@ -528,16 +532,19 @@ impl VideoToolbox {
         if !self.next.as_ref().is_some_and(|next| next.is_finished())
             || (self.stamped.elapsed() < PAUSE && self.handed < last)
         {
-            return false;
+            return;
         }
         let Some(Ok(Some(mut new))) = self.next.take().map(|next| next.join()) else {
-            return false;
+            return;
         };
         std::mem::swap(&mut self.raw, &mut new.raw);
         (self.opening, self.handed) = (OPENING, 1);
         (self.stamp_us, self.stamped) = (0, Instant::now());
         // Its long-term references are its own.
         self.acks.clear();
+        self.unacked.clear();
+        self.acked = None;
+        self.key_owed = true;
         // Closing waits for the encoder service.
         let _ = std::thread::Builder::new()
             .name("encoder".into())
@@ -546,7 +553,6 @@ impl VideoToolbox {
             tracing::warn!("{e:#}");
         }
         tracing::debug!("another VideoToolbox session took over");
-        true
     }
 
     /// The next frame's time stamp, on the encoder's clock: real time, so
@@ -579,7 +585,8 @@ impl VideoToolbox {
         let mut err = [0 as c_char; ERR_LEN];
         let (mut data, mut len, mut keyframe) = (ptr::null(), 0usize, 0 as c_int);
         let mut ltr_token = -1i64;
-        let force_key = self.renew() || force_key;
+        self.renew();
+        let force_key = force_key || self.key_owed;
         let pts = self.stamp()?;
         // The capture's newest frame, held until this frame is encoded. A
         // capture between sizes has none: the frame is dropped, and what
@@ -626,9 +633,10 @@ impl VideoToolbox {
         drop(frame);
         self.acks.clear();
         self.out.clear();
+        let unusable = self.key_owed && keyframe == 0;
         match rc {
-            1 => {}
-            0 => {
+            1 if !unusable => self.key_owed = false,
+            0 | 1 => {
                 // Dropped: a refresh asked for is still owed.
                 self.refresh |= refresh;
                 self.encode_us = started.elapsed().as_micros() as u32;

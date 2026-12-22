@@ -1581,5 +1581,7 @@ had read as p99 84 against 26 ms.
     9.7, p90 81 to 26, p99 184 to 73, ahead in two of three. The busy loops
     got as much done beside either build (10% more in one pair, 2% less in
     the other): the host's threads use about 6% of a processor, and only
-    start sooner. On a computer with nothing else to do there is nothing to
-    gain, and that was not measured.
+    start sooner. **With processors to spare it is worth little:** fourteen
+    busy loops on all sixteen, 0.1.6 against 0.1.7 in three pairs at a load
+    of 27, gave p50 11.7 to 13.1 ms, p90 34.0 to 30.5, p99 59.7 to 58.7, and
+    57.3 to 59.2 pictures a second.

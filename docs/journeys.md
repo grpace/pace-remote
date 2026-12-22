@@ -224,9 +224,8 @@ studio is an example computer, laptop an example device.
   size from the first frame; a phone or tablet says its screen long side
   across however it is held, so a picture opened with it upright does not
   start small and jump. On the stand-in fleet a new viewer window had
-  its first picture 0.45 s after it started, where 0.1.0 took 1.7 s, 1.25
-  s of it waiting for a local network answer it already had a place
-  without ([ways.rs]).
+  its first picture 0.45 s after it started: it does not wait for the
+  local network's answer when it has a place to go without one ([ways.rs]).
 - **Fails:** [When It Fails](#when-it-fails).
 
 ### Nearby, Over Tailscale, and Away
@@ -442,9 +441,7 @@ studio is an example computer, laptop an example device.
   a notice says how to leave. From the app's tab it is the app's own
   window that goes full screen, the sidebar and the tabs away, the same
   session going on: no new connection and no other window, in and out at
-  once, and back in the tab as it was (Capture Keys as before). In 0.1.0
-  it closed the tab and opened the viewer's window with a new session,
-  2.4 s each way with the Fleet page between. **Pop Out** (Ctrl+Alt+Shift+B)
+  once, and back in the tab as it was (Capture Keys as before). **Pop Out** (Ctrl+Alt+Shift+B)
   is the viewer's own window, still a new session, which keeps what the
   tab had on: muted, the clipboard choice, Capture Keys, a second screen.
   **Add a Screen This Size** is offered once
@@ -466,18 +463,15 @@ studio is an example computer, laptop an example device.
   is drawn as large as the tab when it would grow by 1.4 times or more,
   and in full screen and the viewer's window always; otherwise one to one,
   sharpest, with a border. **Fit to Window** and **Actual Size**, under the
-  Session Bar's More, choose for each computer, in the app and the viewer
-  alike ([monitors.rs] `fills`). In 0.1.0 a smaller screen was a small
-  picture in a large black tab, with no way to fill it.
+  Session Bar's Picture, choose for each computer, in the app and the viewer
+  alike ([monitors.rs] `fills`).
 - **Out of sight:** a tab behind another, the app minimized or hidden in
   the tray, and a minimized viewer window are sent no picture: the
   computer stops capturing and encoding for them, and the session, its
   sound and clipboard stay. Coming back shows the last picture for a
   frame or two, then a fresh one (the computer hears of it 9 ms after the
   click, and its keyframe is there about 25 ms later on the stand-in
-  fleet). In 0.1.0 a hidden tab went on streaming 60 frames a second, and
-  the app decoded them for nobody: the app drew 220% of a core with the
-  tab in front and 9% with it hidden, its computer 4% and 0.
+  fleet).
 - **A smaller picture on purpose:** Games (about 1080p above 60 frames a
   second), a lower rung on a slow link, or all monitors fitted to the
   encoder send a picture smaller than the computer's screen. A step from one
@@ -485,9 +479,7 @@ studio is an example computer, laptop an example device.
   frame's time and never stops the picture, the Linux system service's
   included. It is drawn
   as large as that screen in the tab, full screen and the viewer's window,
-  so a preset changes the detail and never the size. In 0.1.0 a desktop
-  tab showed Games' picture one to one, a small rectangle in a large black
-  tab, and the viewer's window shrank to it.
+  so a preset changes the detail and never the size.
 - **Breaks under:** monitors at mixed scales here; the
   [scaling rules](architecture.md#scaling-and-display-density) at a scale
   other than 100%.
@@ -499,10 +491,9 @@ studio is an example computer, laptop an example device.
   [Screens](using.md#screens). Phones: a pill that rests out of sight a
   few seconds after the last touch, and stays while a screen reader is on.
   In the app, Ctrl+Alt+Shift+M gives the bar's first button the keyboard
-  (Tab walks the rest, Escape gives the keys back to the picture); in
-  0.1.0 it went to the computer. A click on the handle or on the picture
+  (Tab walks the rest, Escape gives the keys back to the picture). A click on the handle or on the picture
   state's chip (Lower Quality) opens the bar and never reaches the
-  computer; in 0.1.0 it clicked the computer's screen under them too. The
+  computer. The
   handle hides while a banner says something there. Where the bar stood
   calls it back for 3 s after it went, not for good, so work along the top
   of the computer's screen doesn't keep calling it. A viewer window opens
@@ -514,12 +505,9 @@ studio is an example computer, laptop an example device.
   can cross its dividers and padding; it leaves once the menu closes
   (Escape, a pick, a click on the picture) and the pointer is away. In
   the viewer the open menu takes Escape, and the arrows give the bar the
-  keyboard. The 0.1.0 viewer closed the bar as the pointer crossed the
-  More menu's first divider, which made the menu unusable; the app's
-  Picture row closed its menu instead of opening the presets in place.
+  keyboard.
 - **Picture is a button on the bar** of the app and the viewer, as on the
-  phones: the goal is Games before a match starts, and in 0.1.6 it was five
-  steps away, the list hidden under a scroll at the fourth. Each preset says
+  phones: the goal is Games before a match starts. Each preset says
   what it is for, what it keeps on a slow connection and the numbers it asks
   for on this device ([preset.rs] `says`); then Fit to Window and Actual
   Size, only while the picture is smaller than the space. A long menu takes
@@ -527,8 +515,7 @@ studio is an example computer, laptop an example device.
   keyboard focus brings the selected row into view. The viewer's Monitors
   map numbers its tiles as its rows name them.
 - **The keyboard goes back to the computer** once the pointer is done with
-  the bar: in 0.1.6's tab a press on any button of it, Mute included, kept
-  the keyboard, and what was typed next reached nothing.
+  the bar, whichever button it pressed: what is typed next reaches it.
 - **Playing on another preset**, the person is offered Games once for each
   computer, at the first button of a controller or as a locked mouse is
   let go (a locked one can press nothing)
@@ -545,7 +532,7 @@ studio is an example computer, laptop an example device.
   decides for every phone and tablet, and a controller's focus walks the
   same order. Held in the hand, Keyboard and Trackpad
   lead, then Picture and Monitors: upright, a phone shows four before the
-  row scrolls, and in 0.1.6 Picture was three pages of it away. Stood up like a
+  row scrolls. Stood up like a
   laptop, the deck is both, so neither is offered, and the bar leads with
   what the deck can't do: Monitors, Mute, Picture, Guests, Statistics. At
   the largest text sizes only the first four or five fit before the row
@@ -568,10 +555,8 @@ studio is an example computer, laptop an example device.
   notice names it; another pick undoes it. It takes effect without
   connecting again: the computer steers to it and changes its encoder at
   the next keyframe where the size changes, and the other devices see no
-  one leave and come back. In 0.1.0 each pick connected again: "Connecting
-  to studio…" flashed in a tab, and over an 80 ms round trip the picture
-  stopped for a quarter of a second. A computer still on 0.1.0 is
-  connected to again in the same way, so the pick works there too.
+  one leave and come back. A computer still on 0.1.0 is connected to again
+  instead, so the pick works there too.
 - **What it tells, in three kinds** ([kit.rs], brand/README.md, "Notice
   and Banner"): a **state** that needs nothing (the picture turned down,
   Guest Watching, an added screen) is a mark or chip on the bar and never

@@ -17901,7 +17901,7 @@ OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 
 Used by:
 
-- [tailscale.com v1.106.7](https://pkg.go.dev/tailscale.com@v1.106.7)
+- [tailscale.com v1.106.8](https://pkg.go.dev/tailscale.com@v1.106.8)
 
 ~~~~~~text
 BSD 3-Clause License

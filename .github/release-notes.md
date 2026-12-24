@@ -1,17 +1,21 @@
 ## What's New in ${VERSION}
 
-**A Mac that keeps up**
+**A computer that opens nothing**
 
-- A Mac you open from another device **keeps its frame rate**. A few seconds into a session its encoder dropped to half its speed, and the picture and the pointer with it, to 35 to 40 frames a second. It now stays at full speed, up to twice as fast over each frame.
-- The pointer you steer with your phone's trackpad **follows your finger closely** again.
-- On any computer, a picture that hardly moves is no longer taken for one that is hard to make, and a picture that was turned down for the computer's sake is tried in full again by itself.
-- On a Linux device with an NVIDIA card, a Mac's picture could turn green. It no longer does.
+- A computer in your fleet can be **Host Only**: your devices open its screen, terminal and files as before, and it can't open theirs or change your fleet. It suits a family PC, a shop's counter, or any computer other people use.
+- Choose it as you **add the computer**, or later in **Device Access**. Changing it back needs no new code.
+- **Your other computers do the refusing**, whatever program asks: the app, SSH, or an AI agent on that computer. One still on 0.1.8 refuses it too. What the computer had open ends within seconds.
 
-**Games, quicker**
+**Roles you can see**
 
-- **Games** now sends what motion needs and no more: 28 Mb/s at 1080p and 120 frames a second instead of 80. Every frame is smaller and gets to you sooner, above all over Wi-Fi.
-- On a connection that drops packets because it holds few of them, Games sends less where that helps.
-- A bitrate you set yourself still wins.
+- Every device has one role: **Admin**, **Standard** or **Host Only**. Admin and Host Only show as a badge on its card, on every platform, and searching for a role finds the devices that have it.
+- **Add a Device** and **Device Access** offer it as one choice, which says what a change does before you make it. In a terminal: `pace role studio host-only`, and `pace status` lists everyone's.
+
+**Fixed**
+
+- A computer that left its fleet and joined again within half an hour couldn't use `pace ssh`.
+- The join code a new computer shows no longer runs past its column.
+- A computer's sharing service no longer takes the fleet key from anyone. The Admin role offers it to the person there instead.
 
 ## Install
 

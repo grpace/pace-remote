@@ -2013,11 +2013,11 @@ dependencies = [
 
 [[package]]
 name = "pace-brand"
-version = "0.1.8"
+version = "0.1.9"
 
 [[package]]
 name = "pace-cli"
-version = "0.1.8"
+version = "0.1.9"
 dependencies = [
  "anyhow",
  "base64 0.22.1",
@@ -2039,7 +2039,7 @@ dependencies = [
 
 [[package]]
 name = "pace-client"
-version = "0.1.8"
+version = "0.1.9"
 dependencies = [
  "anyhow",
  "bytes",
@@ -2067,7 +2067,7 @@ dependencies = [
 
 [[package]]
 name = "pace-clipboard"
-version = "0.1.8"
+version = "0.1.9"
 dependencies = [
  "anyhow",
  "cc",
@@ -2110,7 +2110,7 @@ dependencies = [
 
 [[package]]
 name = "pace-network"
-version = "0.1.8"
+version = "0.1.9"
 dependencies = [
  "argon2",
  "base64 0.22.1",
@@ -2146,7 +2146,7 @@ dependencies = [
 
 [[package]]
 name = "pace-protocol"
-version = "0.1.8"
+version = "0.1.9"
 dependencies = [
  "base64 0.23.1",
  "bytes",
@@ -2161,7 +2161,7 @@ dependencies = [
 
 [[package]]
 name = "pace-sound"
-version = "0.1.8"
+version = "0.1.9"
 dependencies = [
  "opusic-c",
  "pace-protocol",
@@ -2170,7 +2170,7 @@ dependencies = [
 
 [[package]]
 name = "pace-ssh"
-version = "0.1.8"
+version = "0.1.9"
 dependencies = [
  "alacritty_terminal",
  "base64 0.22.1",
@@ -2193,7 +2193,7 @@ dependencies = [
 
 [[package]]
 name = "pace-update"
-version = "0.1.8"
+version = "0.1.9"
 dependencies = [
  "anyhow",
  "clap",

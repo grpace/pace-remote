@@ -150,6 +150,11 @@ isn't Standard:
 | **Standard** | Yes | No | A spare device, or a computer you use |
 | **Host Only** | No: your devices open it, and it opens none of them | No | A computer other people use |
 
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="images/app/fleet-roles-dark.png">
+  <img alt="The Fleet page: the computer media-pc carries a Host Only badge and the laptop an Admin badge; server, studio and tablet have none, so they are Standard" src="images/app/fleet-roles-light.png" width="700">
+</picture>
+
 Change one in **Device Access…** in the device's menu, on an admin device
 (`pace role NAME admin`, `standard` or `host-only`). What Host Only does
 and doesn't cover is in [Security](security.md#host-only-computers).

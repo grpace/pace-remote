@@ -5,6 +5,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.waitForUpOrCancellation
+import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -602,12 +603,32 @@ private fun entry(model: AppModel, entry: FlowEntry?, icon: Icon, divided: Boole
     MenuRow(it.label, icon, enabled = it.enabled, why = it.why, danger = it.danger, divided = divided) { model.start(it.flow) }
 }
 
-/** The line under a card's name: its role's badge, where it has one, then `line`. */
+/**
+ * The line under a card's name: its role's badge, where it has one, then
+ * `line`, which gives way whole where a narrow card would cut it to a stub
+ * (the glyph beside it says what the device is).
+ */
 @Composable
 private fun RoleLine(role: FleetRole, line: String, large: Boolean) {
-    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Kit.s8)) {
-        RoleBadge(role)
+    val text: @Composable () -> Unit = {
         KitText(line, Type.small, color = Kit.colors.muted, maxLines = if (large) 2 else 1)
+    }
+    if (!uniffi.pace_client.roleWords(role).badge) return text()
+    Layout({
+        RoleBadge(role)
+        text()
+    }) { parts, bounds ->
+        val loose = bounds.copy(minWidth = 0, minHeight = 0)
+        val badge = parts[0].measure(loose)
+        val gap = Kit.s8.roundToPx()
+        val room = bounds.maxWidth - badge.width - gap
+        val words = parts[1].takeIf { it.maxIntrinsicWidth(bounds.maxHeight) <= room }
+            ?.measure(loose.copy(maxWidth = room))
+        val height = maxOf(badge.height, words?.height ?: 0)
+        layout(badge.width + (words?.let { gap + it.width } ?: 0), height) {
+            badge.placeRelative(0, (height - badge.height) / 2)
+            words?.placeRelative(badge.width + gap, (height - words.height) / 2)
+        }
     }
 }
 

@@ -587,12 +587,7 @@ struct HostsView: View {
                     .lineLimit(stacked ? 3 : 2)
                     .minimumScaleFactor(0.85)
                     .fixedSize(horizontal: false, vertical: stacked)
-                HStack(spacing: Kit.s8) {
-                    RoleBadge(role: m.role)
-                    Text(deviceWord(m)).kit(.small).foregroundStyle(Kit.muted)
-                        .lineLimit(stacked ? 3 : 1)
-                        .fixedSize(horizontal: false, vertical: stacked)
-                }
+                RoleLine(role: m.role, line: deviceWord(m), stacked: stacked)
                 if stacked, m.thisDevice {
                     Status(kind: .idle, word: "You're Here", wraps: true).padding(.top, Kit.s4)
                 }
@@ -781,6 +776,31 @@ extension HostEntry {
     }
 }
 
+/// The line under a card's name: its role's badge, where it has one, then
+/// `line`, which gives way whole where a narrow card would cut it to a stub
+/// (the glyph beside it says what the device is).
+private struct RoleLine: View {
+    let role: FleetRole
+    let line: String
+    let stacked: Bool
+
+    var body: some View {
+        if roleWords(role: role).badge {
+            ViewThatFits(in: .horizontal) {
+                HStack(spacing: Kit.s8) {
+                    RoleBadge(role: role)
+                    Text(line).kit(.small).foregroundStyle(Kit.muted).lineLimit(1)
+                }
+                RoleBadge(role: role)
+            }
+        } else {
+            Text(line).kit(.small).foregroundStyle(Kit.muted)
+                .lineLimit(stacked ? 3 : 1)
+                .fixedSize(horizontal: false, vertical: stacked)
+        }
+    }
+}
+
 /// A computer: its glyph, name, what it is and one status; its address and
 /// other actions in the menu at its right, level with its name.
 private struct HostCard<MenuItems: View>: View {
@@ -811,12 +831,7 @@ private struct HostCard<MenuItems: View>: View {
                         .lineLimit(stacked ? 3 : 2)
                         .minimumScaleFactor(0.85)
                         .fixedSize(horizontal: false, vertical: stacked)
-                    HStack(spacing: Kit.s8) {
-                        RoleBadge(role: host.role)
-                        Text(line).kit(.small).foregroundStyle(Kit.muted)
-                            .lineLimit(stacked ? 3 : 1)
-                            .fixedSize(horizontal: false, vertical: stacked)
-                    }
+                    RoleLine(role: host.role, line: line, stacked: stacked)
                     if stacked {
                         Status(kind: lamp, word: word, wraps: true).padding(.top, Kit.s4)
                     }

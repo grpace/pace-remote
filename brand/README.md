@@ -1400,7 +1400,8 @@ out). Standard has none, so the others stand out.
 
 - It leads the line under the name: the role's icon at 12 and its name in
   Small, both in the text color, on the sunken surface with the border at
-  the key radius. What the device is follows it, muted.
+  the key radius. What the device is follows it, muted, and gives way
+  whole on a card too narrow for both: never a word cut short.
 - It is no lamp and takes no color: a role is not a state.
 - A screen reader hears it with the card's name and status.
 - The names and what each means are `pace_client::role_words`, the same in

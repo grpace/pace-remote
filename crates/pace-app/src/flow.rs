@@ -199,14 +199,18 @@ pub(crate) fn flow_status(ui: &mut Ui, l: LampKind, word: &str) -> egui::Respons
 /// Quiet muted pill for non-status badges like `"Recommended"` — no green lamp.
 fn quiet_badge(ui: &mut Ui, word: &str) {
     let p = theme::palette(ui.ctx());
-    egui::Frame::NONE
-        .fill(p.sunken)
-        .stroke(egui::Stroke::new(theme::size::BORDER, p.border))
-        .corner_radius(egui::CornerRadius::same(theme::radius::KEY as u8))
-        .inner_margin(egui::Margin::symmetric(space::S2 as i8, 2))
-        .show(ui, |ui| {
-            widgets::text(ui, word, Type::Status, p.muted);
-        });
+    let g = widgets::galley(ui, word, Type::Status, p.muted);
+    let pad = egui::vec2(space::S2, 2.0);
+    let (rect, response) = ui.allocate_exact_size(g.size() + pad * 2.0, egui::Sense::hover());
+    ui.painter().rect(
+        rect,
+        egui::CornerRadius::same(theme::radius::KEY as u8),
+        p.sunken,
+        egui::Stroke::new(theme::size::BORDER, p.border),
+        egui::StrokeKind::Inside,
+    );
+    ui.painter().galley(rect.min + pad, g, p.muted);
+    response.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Label, true, word));
 }
 
 fn banner_tone(tone: Tone) -> widgets::Tone {
@@ -1030,7 +1034,10 @@ impl Walk {
                             let clock_w = clock.as_ref().map_or(0.0, |c| {
                                 widgets::galley(ui, c, Type::Code, p.text).size().x + space::S2
                             });
-                            let row_w = widgets::LAMP_SPINNER + status_w + clock_w;
+                            // A long status wraps inside the card, never past it.
+                            let beside = widgets::LAMP_SPINNER + clock_w;
+                            let status_w = status_w.min(ui.available_width() - beside);
+                            let row_w = beside + status_w;
                             ui.allocate_ui_with_layout(
                                 egui::vec2(row_w, 20.0),
                                 egui::Layout::left_to_right(egui::Align::Center),
@@ -1038,7 +1045,10 @@ impl Walk {
                                     ui.spacing_mut().item_spacing.x = space::S2;
                                     widgets::lamp_spinner(ui);
                                     if !status.is_empty() {
-                                        widgets::text(ui, status, Type::Small, p.muted);
+                                        ui.vertical(|ui| {
+                                            ui.set_max_width(status_w - space::S2);
+                                            widgets::text(ui, status, Type::Small, p.muted);
+                                        });
                                     }
                                     if let Some(clock) = clock {
                                         widgets::text(ui, clock, Type::Code, p.text);

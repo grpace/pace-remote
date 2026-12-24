@@ -372,9 +372,21 @@ pub async fn agent(paths: &Paths, args: AgentArgs) -> anyhow::Result<()> {
         path.display()
     );
     let comment = format!("pace-remote device key ({})", viewer.fingerprint());
-    agent::serve(&path, key, comment, args.idle_exit.map(Duration::from_secs))
-        .await
-        .with_context(|| format!("the ssh-agent at {} stopped", path.display()))
+    // Leaving the fleet sets this key aside for a new one: an agent that
+    // stayed would answer with a key no computer admits.
+    let replaced = async {
+        while pace_network::Identity::fingerprint_at(&paths.viewer_key)
+            .is_none_or(|now| now == viewer.fingerprint())
+        {
+            tokio::time::sleep(Duration::from_secs(1)).await;
+        }
+    };
+    tokio::select! {
+        served = agent::serve(&path, key, comment, args.idle_exit.map(Duration::from_secs)) => {
+            served.with_context(|| format!("the ssh-agent at {} stopped", path.display()))
+        }
+        () = replaced => Ok(()),
+    }
 }
 
 /// Starts this device's ssh-agent in the background unless one is

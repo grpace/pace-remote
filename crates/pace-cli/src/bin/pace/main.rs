@@ -15,9 +15,8 @@ mod sync;
 use anyhow::{Context, bail};
 use clap::{Parser, Subcommand};
 use engine::Pass;
-use pace_cli::{Paths, date, resolve};
-use pace_network::{Fingerprint, exchange};
-use pace_protocol::control::Purpose;
+use pace_cli::{Paths, date};
+use pace_network::Fingerprint;
 use std::{
     ffi::OsString,
     io::{BufRead, Write},
@@ -161,6 +160,7 @@ fn run(cli: Cli) -> anyhow::Result<()> {
             | Command::Admin {
                 what: AdminCommand::Add { .. } | AdminCommand::Remove { .. }
             }
+            | Command::Role { .. }
     ) {
         runtime.block_on(pace_cli::catch_up(&paths, pace_cli::fleet_resolver(&paths)));
     }
@@ -189,6 +189,7 @@ fn run(cli: Cli) -> anyhow::Result<()> {
             name,
             replace,
             no_admin,
+            host_only,
             door,
         } => {
             // A name typed with spaces or capitals ("Mom's iPhone") is
@@ -203,7 +204,8 @@ fn run(cli: Cli) -> anyhow::Result<()> {
                             name,
                             label,
                             replace,
-                            no_admin,
+                            no_admin: no_admin || host_only,
+                            host_only,
                             door,
                         },
                     ))
@@ -211,6 +213,12 @@ fn run(cli: Cli) -> anyhow::Result<()> {
                 Err(e) => Err(e),
             }
         }
+        Command::Role {
+            name,
+            role: to,
+            listen,
+            minutes,
+        } => runtime.block_on(role(&paths, &name, to, Offer { listen, minutes })),
         Command::Door => runtime.block_on(async {
             pace_cli::serve_door(&paths, |at| {
                 println!("Handing the fleet's list to its devices at {at}, until Ctrl+C.");
@@ -500,6 +508,9 @@ fn open(paths: &Paths, mut args: Vec<OsString>) -> anyhow::Result<()> {
     let Some(first) = args.first().and_then(|a| a.to_str()).map(str::to_owned) else {
         bail!("say which computer to open: `pace open NAME`, a name `pace status` lists");
     };
+    if first != "-h" && first != "--help" {
+        paths.may_open_others()?;
+    }
     if first == "--group" || first.starts_with("--group=") {
         let name = match first.strip_prefix("--group=") {
             Some(name) => name.to_owned(),

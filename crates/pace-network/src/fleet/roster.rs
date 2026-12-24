@@ -20,6 +20,13 @@ pub struct Member {
     /// The key it views with (`pace-viewer`, `pace`), if it views.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub viewer: Option<Fingerprint>,
+    /// The key a host-only computer would view with. An admin device chose
+    /// that it is opened and never opens another ([`Roster::set_host_only`]),
+    /// so its key is kept here and not in `viewer`: no computer admits it,
+    /// one that has never heard of this field included, and an admin device
+    /// can put it back.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub host_only: Option<Fingerprint>,
     /// Where its host is reached, as the admin named it: a tailnet name or
     /// address and port.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -62,18 +69,39 @@ impl Member {
         self.label.as_deref().unwrap_or(&self.name)
     }
 
-    /// Every key it holds: host and viewing.
+    /// Every key it holds: host and viewing, a host-only computer's
+    /// included.
     pub fn keys(&self) -> Vec<Fingerprint> {
-        [self.host, self.viewer].into_iter().flatten().collect()
+        [self.host, self.viewer, self.host_only]
+            .into_iter()
+            .flatten()
+            .collect()
     }
 
-    /// What it is, in a person's words: a computer, a device, or both.
+    /// Whether it is a computer the fleet opens that opens none itself.
+    pub fn is_host_only(&self) -> bool {
+        self.host.is_some() && self.viewer.is_none()
+    }
+
+    /// What it is, in a person's words: a computer the others open, or a
+    /// device that opens them.
+    pub fn kind(&self) -> &'static str {
+        if self.host.is_some() {
+            "computer"
+        } else {
+            "device"
+        }
+    }
+
+    /// What it may do in the fleet, in a person's words, as `pace role`
+    /// takes them.
     pub fn role(&self) -> &'static str {
-        match (self.host.is_some(), self.viewer.is_some()) {
-            (true, true) => "computer and device",
-            (true, false) => "computer",
-            (false, true) => "device",
-            (false, false) => "none",
+        if self.is_host_only() {
+            "host-only"
+        } else if self.admin {
+            "admin"
+        } else {
+            "standard"
         }
     }
 }
@@ -332,7 +360,91 @@ impl Roster {
 
     /// Whether a host should let `key` view.
     pub fn admits_viewer(&self, key: &Fingerprint) -> bool {
-        !self.is_removed(key) && self.members.iter().any(|m| m.viewer == Some(*key))
+        !self.is_removed(key)
+            && self.members.iter().any(|m| m.viewer == Some(*key))
+            && !self.holds_back(key)
+    }
+
+    /// Whether `key` is the viewing key of a host-only computer: it compares
+    /// rosters with a host, and looks after its own computer's guests, and
+    /// is refused everything else.
+    pub fn holds_back(&self, key: &Fingerprint) -> bool {
+        !self.is_removed(key) && self.members.iter().any(|m| m.host_only == Some(*key))
+    }
+
+    /// Whether `key` may look after the guests of the computer whose host
+    /// key is `host`: any viewing device, and that computer's own key when
+    /// it is host only.
+    pub fn looks_after(&self, key: &Fingerprint, host: &Fingerprint) -> bool {
+        self.admits_viewer(key)
+            || (self.holds_back(key)
+                && self
+                    .members
+                    .iter()
+                    .any(|m| m.host == Some(*host) && m.host_only == Some(*key)))
+    }
+
+    /// Makes the computer called `name` host only, or lets it open the
+    /// fleet's computers again. A host-only computer is no admin device.
+    /// Returns whether that changed anything.
+    pub fn set_host_only(&mut self, name: &str, on: bool) -> Result<bool, FleetError> {
+        let at = self
+            .position(name)
+            .ok_or_else(|| FleetError::Refused(format!("no device is called {name}")))?;
+        let member = &mut self.members[at];
+        if member.host.is_none() {
+            return Err(FleetError::Refused(format!(
+                "{} doesn't share its screen, so it can't be host only",
+                member.name
+            )));
+        }
+        if on == member.is_host_only() {
+            return Ok(false);
+        }
+        if on {
+            member.host_only = member.viewer.take();
+            member.admin = false;
+            member.key_offer = None;
+            member.door = None;
+        } else {
+            // A device from before host-only computers signed a list and
+            // left the key out of it.
+            let Some(key) = member.host_only.take() else {
+                return Err(FleetError::Refused(format!(
+                    "the fleet's list no longer holds the key {name} opens computers with. On \
+                     {name}, run `pace join --share`, or Join a Fleet in the app, and add it \
+                     again with its code"
+                )));
+            };
+            member.viewer = Some(key);
+        }
+        Ok(true)
+    }
+
+    /// Takes the viewing key `key` from whichever member has it and gives it
+    /// to the computer called `name` as the key it is held back by: pairing
+    /// a computer in as host only. A machine that was in the fleet as a
+    /// device under another name is that computer now, and is listed once.
+    pub fn pair_host_only(
+        &mut self,
+        name: &str,
+        key: Option<Fingerprint>,
+    ) -> Result<(), FleetError> {
+        self.set_host_only(name, true)?;
+        let Some(key) = key else { return Ok(()) };
+        for member in &mut self.members {
+            if member.viewer == Some(key) {
+                member.viewer = None;
+                member.admin = false;
+                member.key_offer = None;
+                member.door = None;
+            }
+        }
+        if let Some(at) = self.position(name) {
+            self.members[at].host_only = Some(key);
+        }
+        self.members.retain(|m| !m.keys().is_empty());
+        Ok(())
     }
 
     /// Whether a viewer should trust a host showing `key`.
@@ -347,6 +459,8 @@ impl Roster {
             Err("this device was removed from the fleet".into())
         } else if self.admits_viewer(viewer) {
             Ok(())
+        } else if self.holds_back(viewer) {
+            Err(crate::exchange::HOST_ONLY_REASON.into())
         } else {
             Err("this device isn't in the computer's fleet list".into())
         }
@@ -354,9 +468,7 @@ impl Roster {
 
     /// The member holding `key`, as host or viewer.
     pub fn member_with(&self, key: &Fingerprint) -> Option<&Member> {
-        self.members
-            .iter()
-            .find(|m| m.host == Some(*key) || m.viewer == Some(*key))
+        self.member_holding(key)
     }
 
     /// The member holding `key` in any role: for naming the machine a
@@ -370,7 +482,7 @@ impl Roster {
         let member = self.member_holding(key)?;
         if member.host == Some(*key) {
             Some(Role::Host)
-        } else if member.viewer == Some(*key) {
+        } else if [member.viewer, member.host_only].contains(&Some(*key)) {
             Some(Role::Viewer)
         } else {
             None
@@ -418,6 +530,7 @@ impl Roster {
                     label: None,
                     host: None,
                     viewer: None,
+                    host_only: None,
                     address: None,
                     tailnet: None,
                     admin: false,
@@ -435,9 +548,16 @@ impl Roster {
             Role::Viewer => &mut member.viewer,
         };
         let replaced = slot.replace(key).filter(|old| *old != key);
+        // Enrolled to view, so host only no longer.
+        let held_back = match role {
+            Role::Host => None,
+            Role::Viewer => member.host_only.take().filter(|old| *old != key),
+        };
         if address.is_some() {
             member.address = address;
         }
+        self.removed.extend(held_back);
+        self.removing.extend(held_back.map(|old| (vec![old], true)));
         self.removed.extend(replaced);
         if let Some(old) = replaced {
             self.removing.push((vec![old], true));

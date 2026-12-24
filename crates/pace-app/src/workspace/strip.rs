@@ -146,7 +146,11 @@ impl App {
             space::S1
         };
         // A guest in no fleet has no computers of its own to open: no New.
-        let fleet = self.snap.as_ref().is_some_and(|s| s.fleet_id.is_some());
+        // Nor has a host-only one.
+        let fleet = self
+            .snap
+            .as_ref()
+            .is_some_and(|s| s.fleet_id.is_some() && !s.host_only);
         let button = size::ICON_BUTTON + space::S1;
         let new_w = if fleet { button } else { 0.0 };
         // All Tabs, while some are out of sight (as the pass before found).

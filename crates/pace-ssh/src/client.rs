@@ -247,6 +247,10 @@ pub(crate) async fn connect(
     identity: &Identity,
     window: Option<u32>,
 ) -> Result<Connected, Refused> {
+    if roster.holds_back(&identity.fingerprint()) {
+        let why = pace_network::exchange::HOST_ONLY_REASON;
+        return Err(Refused::Device(why.to_owned()));
+    }
     let key = russh::keys::PublicKey::from_bytes(&key::DeviceKey::of(identity).public_blob())
         .map_err(|e| failed("the device key can't sign an SSH login", &e))?;
     let config = client::Config {

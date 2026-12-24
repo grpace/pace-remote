@@ -116,11 +116,40 @@ pub(super) enum Command {
         /// Add it as a viewing device only, not an admin device.
         #[arg(long)]
         no_admin: bool,
+        /// Add a computer as host only: your devices open it, and it can't
+        /// open them, change your fleet, or be an admin device. `pace
+        /// role NAME standard` changes it later.
+        #[arg(long)]
+        host_only: bool,
         /// Where this device answers for the fleet's list, for a device
         /// added before the fleet has a computer. By default its tailnet
         /// address, port 47604.
         #[arg(long, value_name = "ADDRESS")]
         door: Option<std::net::SocketAddr>,
+    },
+    /// Change what a device may do in the fleet: admin, standard or
+    /// host-only.
+    ///
+    /// An admin opens your computers and changes your fleet: who is in it,
+    /// their names, roles and groups. A standard device opens your
+    /// computers. A host-only computer is opened by your devices and opens
+    /// none of them, not for an AI agent on it either, which suits one that
+    /// other people use; what it has open ends as it becomes one.
+    ///
+    /// Run this on an admin device. Making a device an admin offers it the
+    /// fleet key and waits for it, as `pace admin add` does.
+    Role {
+        /// The device's name, as `pace status` shows it.
+        name: String,
+        /// What it may do.
+        role: RoleWord,
+        /// For `admin`: address to offer the fleet key on. By default this
+        /// device's tailnet address, port 47602.
+        #[arg(long)]
+        listen: Option<std::net::SocketAddr>,
+        /// For `admin`: minutes the offer stays open.
+        #[arg(long, default_value_t = 10)]
+        minutes: u64,
     },
     /// Hand the fleet's list to its devices until Ctrl+C.
     ///
@@ -551,19 +580,35 @@ pub(super) enum GroupCommand {
     Delete { group: String },
 }
 
+/// The roles `pace role` gives, by the words `pace status` shows.
+#[derive(Clone, Copy, PartialEq, Eq, clap::ValueEnum)]
+pub(super) enum RoleWord {
+    Admin,
+    Standard,
+    HostOnly,
+}
+
+impl RoleWord {
+    /// As the fleet's list says it (`Member::role`).
+    pub(super) fn word(self) -> &'static str {
+        match self {
+            Self::Admin => "admin",
+            Self::Standard => "standard",
+            Self::HostOnly => "host-only",
+        }
+    }
+}
+
 #[derive(Subcommand)]
 pub(super) enum AdminCommand {
     /// Make another device an admin device by handing it the fleet key.
     ///
-    /// A computer is handed it over an authenticated connection. A device
-    /// that only views (a phone, a laptop that shares nothing) is offered
-    /// it here, and takes it the next time it takes the fleet's list
+    /// The device is offered it here, and takes it the next time it takes the fleet's list
     /// (`pace status --sync` on it, or Pace Remote by itself).
     Add {
         /// The device's name.
         name: String,
-        /// Address to offer the fleet key on, for a device that only views.
-        /// By default this device's tailnet address, port 47602.
+        /// Address to offer the fleet key on. By default this device's tailnet address, port 47602.
         #[arg(long)]
         listen: Option<std::net::SocketAddr>,
         /// Minutes the offer stays open.

@@ -223,6 +223,7 @@ pub fn ssh(paths: &Paths, data_dir: Option<&Path>, args: SshArgs) -> anyhow::Res
         );
         return Ok(());
     }
+    paths.may_open_others()?;
     if args.setup {
         return config(paths, data_dir, args);
     }
@@ -439,6 +440,7 @@ async fn ensure_agent(paths: &Paths, data_dir: Option<&Path>) -> anyhow::Result<
 /// what the user sees when the host cannot be reached.
 pub async fn proxy(paths: &Paths, data_dir: Option<&Path>, args: ProxyArgs) -> anyhow::Result<()> {
     let mut fleet = paths.fleet()?;
+    paths.may_open_others()?;
     // Where this device was told the computer is (Set Address in the app).
     pace_cli::with_set_addresses(paths, &mut fleet);
     let resolver = pace_cli::fleet_resolver(paths);

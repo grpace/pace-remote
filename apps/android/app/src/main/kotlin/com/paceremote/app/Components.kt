@@ -593,7 +593,7 @@ enum class Icon {
     ARROW_RIGHT, ARROW_LEFT, ARROW_UP, CHEVRON_UP, CHEVRON_DOWN, CHEVRON_RIGHT, CHEVRON_LEFT, SEARCH, REFRESH, LEAVE, LIST, POWER, FOLDER,
     FOLDER_PLUS, FILE, DOWNLOAD, UPLOAD, EYE, EYE_OFF, GRID, TABS, KEYBOARD, KEYBOARD_HIDE, SOUND, SOUND_OFF, MONITORS,
     STATISTICS, TRACKPAD, POINTER, KEY, TRASH, PENCIL, NETWORK, QR, PASTE, SHARE, SELECT, WINDOW,
-    TV, CONTROLLER, MOUSE, ADD_SCREEN, FULL_SCREEN, EXIT_FULL_SCREEN, MINUS, LOCK, UNLOCK, GAUGE,
+    TV, CONTROLLER, MOUSE, ADD_SCREEN, FULL_SCREEN, EXIT_FULL_SCREEN, MINUS, LOCK, UNLOCK, GAUGE, INBOUND,
 }
 
 @Composable
@@ -821,6 +821,12 @@ private fun DrawScope.drawIcon(icon: Icon, color: Color) {
             rr(4.5f, 9f, 15.5f, 17f, 2f)
             arc(10f, 5.5f, 3.5f, 180f, 360f)
             line(6.5f to 5.5f, 6.5f to 9f)
+        }
+        // Host Only: an arrow going in and none coming out.
+        Icon.INBOUND -> {
+            line(2.5f to 10f, 12f to 10f)
+            line(8.5f to 6.5f, 12f to 10f, 8.5f to 13.5f)
+            line(11.5f to 3.5f, 16.5f to 3.5f, 16.5f to 16.5f, 11.5f to 16.5f)
         }
         Icon.KEY -> {
             ring(6.5f, 13.5f, 3.5f)
@@ -2082,4 +2088,27 @@ fun Modifier.inList(list: ListMotion, new: Boolean): Modifier {
             translationY = shift.value.y
             alpha = shown.value
         }
+}
+
+/**
+ * A role's badge (brand/README.md, "Role Badge"): its icon and its name,
+ * for the roles that differ from most; nothing for Standard.
+ */
+@Composable
+fun RoleBadge(role: uniffi.pace_client.FleetRole) {
+    val words = uniffi.pace_client.roleWords(role)
+    if (!words.badge) return
+    val kit = Kit.colors
+    val shape = Kit.continuous(Kit.radiusKey)
+    Row(
+        Modifier
+            .background(kit.sunken, shape)
+            .border(Kit.border1, kit.border, shape)
+            .padding(horizontal = Kit.s4 + Kit.s2, vertical = 1.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(Kit.s4),
+    ) {
+        KitIcon(if (role == uniffi.pace_client.FleetRole.ADMIN) Icon.KEY else Icon.INBOUND, size = Kit.s12)
+        KitText(words.label, Type.small, maxLines = 1)
+    }
 }

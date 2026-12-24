@@ -133,6 +133,9 @@ fn not_admitted(target: &str, said: &str) -> Ending {
     if said == pace_network::exchange::REMOVED_REASON {
         return removed(target);
     }
+    if said == pace_network::exchange::HOST_ONLY_REASON {
+        return host_only();
+    }
     let said = pace_protocol::text::sentence(&pace_protocol::text::shown(said));
     Ending::new(
         EndKind::Refused,
@@ -144,6 +147,14 @@ fn not_admitted(target: &str, said: &str) -> Ending {
     )
     .titled(format!("{target} turned this device away"))
     .refusing_device()
+}
+
+/// An admin device made this computer host only.
+fn host_only() -> Ending {
+    let why = pace_network::exchange::HOST_ONLY_REASON;
+    Ending::new(EndKind::Refused, pace_protocol::text::sentence(why), false)
+        .titled("This computer is host only")
+        .refusing_device()
 }
 
 /// This device was removed from the fleet, as `target` says.
@@ -275,6 +286,9 @@ pub(crate) fn said_bye(target: &str, reason: &str, failed: bool) -> Ending {
     // Refusing this device itself: its terminal is refused the same way.
     if reason == pace_network::exchange::REMOVED_REASON {
         return removed(target);
+    }
+    if reason == pace_network::exchange::HOST_ONLY_REASON {
+        return host_only();
     }
     let trouble = Trouble::of_reason(reason).unwrap_or(if failed {
         Trouble::StoppedSharing

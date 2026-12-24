@@ -715,7 +715,6 @@ async fn a_removed_device_is_told_with_proof_and_nobody_else_is() {
             stranger_fp,
             session.peer,
             Purpose::Sync,
-            None,
         )
         .await
     }
@@ -736,7 +735,6 @@ async fn a_removed_device_is_told_with_proof_and_nobody_else_is() {
         laptop.fingerprint(),
         session.peer,
         Purpose::Sync,
-        None,
     )
     .await;
     match result {
@@ -789,7 +787,6 @@ async fn a_removed_device_is_told_with_proof_and_nobody_else_is() {
         laptop.fingerprint(),
         session.peer,
         Purpose::Sync,
-        None,
     )
     .await;
     session.conn.close(0u32.into(), b"");
@@ -905,7 +902,6 @@ async fn a_stranger_needs_the_recovery_code_and_a_host_only_witnesses() {
         stranger.fingerprint(),
         host_fp,
         Purpose::Sync,
-        None,
     )
     .await;
     assert!(matches!(refused, Err(NetError::Refused(_))), "{refused:?}");
@@ -921,7 +917,6 @@ async fn a_stranger_needs_the_recovery_code_and_a_host_only_witnesses() {
         stranger.fingerprint(),
         host_fp,
         Purpose::TakeOver,
-        None,
     )
     .await;
     assert!(matches!(refused, Err(NetError::Refused(_))), "{refused:?}");
@@ -960,8 +955,7 @@ async fn a_stranger_needs_the_recovery_code_and_a_host_only_witnesses() {
                 .await
                 .unwrap();
             let done =
-                exchange::client(&session.conn, other_fleet, other_fp, host_fp, purpose, None)
-                    .await;
+                exchange::client(&session.conn, other_fleet, other_fp, host_fp, purpose).await;
             (session, done)
         }
     };
@@ -1361,7 +1355,6 @@ async fn a_removed_device_recovers_with_the_code_and_only_with_it() {
                         tablet_fp,
                         host_fp,
                         pace_protocol::control::Purpose::Sync,
-                        None,
                     )
                     .await
                     .map(|_| String::new())
@@ -1458,7 +1451,6 @@ async fn a_host_that_learns_it_was_removed_serves_nothing_on_that_connection() {
             laptop.fingerprint(),
             session.peer,
             purpose,
-            None,
         )
         .await;
         session.conn.closed().await;

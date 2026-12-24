@@ -496,6 +496,20 @@ impl Fleet {
         Some(statement)
     }
 
+    /// Whether the machine with viewing key `viewer` and host key `host` is
+    /// a host-only computer of this fleet: opened by the others, and
+    /// opening none.
+    pub fn host_only(&self, viewer: Option<Fingerprint>, host: Option<Fingerprint>) -> bool {
+        let roster = &self.roster;
+        !viewer.is_some_and(|key| roster.admits_viewer(&key))
+            && viewer
+                .into_iter()
+                .chain(host)
+                .filter(|key| !roster.is_removed(key))
+                .filter_map(|key| roster.member_holding(&key))
+                .any(Member::is_host_only)
+    }
+
     /// Where the machine holding `keys` (its viewing key, and its host key
     /// if it has one) stands in this roster. A key a member lists, and the
     /// removed list does not, makes it a member, whatever happened to its

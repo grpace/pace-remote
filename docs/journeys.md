@@ -117,7 +117,11 @@ studio is an example computer, laptop an example device.
   ([flows/words]), the same on every platform. The admin device approves
   the new one on a card with its fingerprint, under the name it was given
   as typed ("Sam's Tablet"). A computer that shares is added as one to
-  open, never an admin; **Make Admin Device** starts off for any other.
+  open, never an admin. **Role** starts at Standard: Host Only or, for a
+  device that shares no screen, Admin beside it on the approval card, all
+  three under **Enter Join Code**, where what the code belongs to isn't
+  known yet. A Host Only that turns out not to share is refused, with what
+  to turn on there. The new computer's own welcome says it is host only.
   **Its Screen** then waits up to 60 s for the computer to share, and says
   "Not Answering Yet" with **Check Again**. Every name a person reads is
   as it was typed; the fleet's own name (`sams-tablet`) is only where a
@@ -1250,14 +1254,35 @@ studio is an example computer, laptop an example device.
 - **Breaks under:** two admin devices, one lost; a computer that was off
   when the key was replaced.
 
+### Change a Device's Role
+
+- **Goal:** see who may do what, and change it: an admin on the tablet too,
+  or a computer other people use that can't reach the rest.
+- **Way in:** the badge on each Admin's and Host Only computer's card says
+  who is what; **Device Access…** in a device's menu; `pace role NAME ROLE`.
+  As it is added: [Add a Device](#add-a-device).
+- **Today** ([flows/members], [role.rs]): one choice of Admin, Standard and
+  Host Only, each with what it means and the one it has marked Current.
+  Picking another says what changes (what ends, what key is given or
+  deleted, and when that isn't enough) over the button that does it. Admin
+  goes on to offer the fleet key. A device that shares no screen has no Host
+  Only. On a host-only computer, the Fleet page says so once (it can be put
+  away), the cards don't open, and each row that would open something says
+  why.
+- **Fails:** the only admin can't stop being one, a device can't make itself
+  host only, and a device that isn't an admin can change none: each says so
+  under the choice. A list signed meanwhile by an older release loses the
+  key that opens computers, and Standard then says to add the computer again
+  with its code.
+
 ### The Fleet Key on This Device
 
 - **Today** ([kit.rs], `admin_lock_chip`): with **Admin Unlock** set to
   stay unlocked, an admin device shows **Unlocked · 12 min Left**, which
   explains itself and offers **Lock Now**; removing a device or making a
   recovery code always asks. A phone unlocks with Face ID, a fingerprint
-  or its passcode, and locks when the app goes to the background. **Make
-  Admin Device** offers the key for 10 minutes to that device's key alone,
+  or its passcode, and locks when the app goes to the background. The
+  **Admin** role offers the key for 10 minutes to that device's key alone,
   and keeps offering while the app is in the background. A computer whose
   service made its own key waits for **Approve New Key** ([flows/rekey]).
 
@@ -1429,6 +1454,7 @@ conditions it ran under.
 [flows/groups]: ../crates/pace-client/src/flows/groups.rs
 [flows/guests]: ../crates/pace-client/src/flows/guests.rs
 [flows/members]: ../crates/pace-client/src/flows/members.rs
+[role.rs]: ../crates/pace-client/src/role.rs
 [flows/mod]: ../crates/pace-client/src/flows/mod.rs
 [flows/permissions]: ../crates/pace-client/src/flows/permissions.rs
 [flows/recovery]: ../crates/pace-client/src/flows/recovery.rs

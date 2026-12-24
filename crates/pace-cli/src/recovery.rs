@@ -611,6 +611,16 @@ pub fn take_over(
             if roster.admits_viewer(&viewer) {
                 return Ok(());
             }
+            // The code stands above the admin device that made this
+            // computer host only.
+            if let Some(me) = roster
+                .member_holding(&viewer)
+                .filter(|_| roster.holds_back(&viewer))
+                .map(|m| m.name.clone())
+            {
+                roster.set_host_only(&me, false)?;
+                return Ok(());
+            }
             if let Some(taken) = roster.member(name) {
                 bail!(
                     "a device is called {} already. If it is the device that was lost, take it \

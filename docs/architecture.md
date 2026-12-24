@@ -2130,8 +2130,8 @@ on a background runtime; the window never waits on it.
   device defaults to **Show Join Code** with a 5-minute single-use QR
   code and fingerprint verification, plus an **Enter Join Code** tab
   for headless computers and servers; `pace_cli::add`), **Device Access**
-  (`FlowKind::Permissions`: Fleet Key / Admin Device status and action,
-  capability rows, and collapsed Technical Details disclosure), Remove,
+  (`FlowKind::Permissions`: the member's role, `FleetRole`, as one choice
+  that says what changing it does, and collapsed Technical Details), Remove,
   Rename, the recovery code, groups and a computer's Recent Activity: each
   a flow (above), drawn as a dialog or content-sized mobile sheet.
 - Sessions: a computer open from here shows it on its card (Open Now,
@@ -2259,7 +2259,7 @@ screen** is drawn by each app itself, because it is what that platform is for.
 | First run: Name This Device, Connect Your Devices, Start or Join a Fleet | Flow |
 | The recovery code, shown once | Flow |
 | Add: bidirectional QR pairing (Show Join Code / Enter Join Code) | Flow |
-| Device Access (Admin Device fleet key status, capabilities, Technical Details), Remove, Rename, Approve New Key | Flow |
+| Device Access (its role, Technical Details), Remove, Rename, Approve New Key | Flow |
 | Use Recovery Code | Flow |
 | Groups: New Group, Rename, Delete, Connect All | Flow |
 | A computer's Recent Activity, and Wake | Flow |

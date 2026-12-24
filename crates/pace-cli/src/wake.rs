@@ -200,7 +200,6 @@ async fn ask(
             viewer.fingerprint(),
             host,
             Purpose::Wake,
-            None,
         )
         .await?;
         pace_network::wake::request(&session.conn, card).await
@@ -222,6 +221,7 @@ pub async fn wake(
     asked: impl FnOnce(&Asked),
 ) -> anyhow::Result<Woke> {
     let fleet = paths.fleet()?;
+    paths.may_open_others()?;
     let member = fleet
         .roster
         .member(name)

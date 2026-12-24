@@ -1435,8 +1435,7 @@ impl App {
                 .into_iter()
                 .filter(|r| r.computer && !r.me)
                 .map(|r| crate::tray::Item {
-                    enabled: r.openable()
-                        && (r.status.answers() || r.status.in_session() || r.can_wake()),
+                    enabled: r.openable() && (r.opens() || r.status.in_session() || r.can_wake()),
                     word: r.shown(false).1,
                     name: r.member.name,
                 })

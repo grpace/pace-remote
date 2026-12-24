@@ -1,9 +1,9 @@
-//! Remove, Make Admin and Remove Admin: each asked first, in words that
+//! A device's role, Remove, Rename and Make Admin: each asked first, in words that
 //! say what it does and what it does not.
 
 use super::words::{self, This};
 use crate::{
-    Device,
+    Device, FleetRole,
     flow::{
         Block, DisclosureLine, Effect, Field, Flow, FlowButton, FlowKind, LampKind, Out, Problem,
         Screen, Steps, Tone,
@@ -15,12 +15,109 @@ use std::{sync::Arc, time::Instant};
 
 // ---- Device Access ----
 
+/// What a member may do, and the choice of another role: picking one says
+/// what changes, and the button under it makes the change.
 struct Permissions {
     name: String,
+    /// The role picked, until it is the member's.
+    picked: Option<FleetRole>,
+    busy: bool,
+    problem: Option<Problem>,
 }
 
 pub(super) fn permissions(device: Arc<Device>, name: String) -> Arc<Flow> {
-    Flow::begin(device, Permissions { name }, |_, _| {})
+    Flow::begin(
+        device,
+        Permissions {
+            name,
+            picked: None,
+            busy: false,
+            problem: None,
+        },
+        |_, _| {},
+    )
+}
+
+/// What came of [`change_role`].
+enum Changed {
+    Done(Done),
+    /// It may hold the fleet key now, which Make Admin offers it.
+    OfferKey,
+}
+
+/// Gives the member `name` the role `to`, and tells every computer that
+/// answers.
+fn change_role(device: &Arc<Device>, name: &str, to: FleetRole) -> Result<Changed, Problem> {
+    let _key = device.key_use();
+    device.catch_up();
+    let shown = device.shown_name(name.to_owned());
+    let failed = |e: &anyhow::Error| device.problem(format!("Couldn't change {shown}"), e);
+    let was = device
+        .fleet_dir()
+        .load()
+        .ok()
+        .flatten()
+        .and_then(|f| f.roster.member(name).map(FleetRole::of));
+    let done = |title: String, detail: String| {
+        let missed = device.spread(None);
+        Ok(Changed::Done(device.done(title, detail, missed)))
+    };
+    match (was, to) {
+        (_, FleetRole::Admin) => Ok(Changed::OfferKey),
+        (Some(FleetRole::Admin), FleetRole::Standard) => {
+            stop_admin(device, name).map(Changed::Done)
+        }
+        (_, FleetRole::Standard) => {
+            pace_cli::set_host_only(&device.paths(), name, false).map_err(|e| failed(&e))?;
+            done(
+                format!("{shown} can open your computers"),
+                "It opens their screens, terminals and files.".into(),
+            )
+        }
+        (_, FleetRole::HostOnly) => {
+            pace_cli::set_host_only(&device.paths(), name, true).map_err(|e| failed(&e))?;
+            done(
+                format!("{shown} is host only"),
+                "Your devices can open it. It can't open them or change your fleet.".into(),
+            )
+        }
+    }
+}
+
+/// What changing `name` from `was` to `to` does, in sentences. `me`: it is
+/// this device.
+fn consequences(name: &str, was: FleetRole, to: FleetRole, me: bool) -> Vec<String> {
+    let lost = format!(
+        "If {name} may be lost or in the wrong hands, that isn't enough: use your recovery code to \
+         remove it and replace the fleet key."
+    );
+    match (was, to) {
+        (_, FleetRole::Admin) => vec![format!(
+            "{name} gets a copy of the fleet key, so you can manage your fleet from it too."
+        )],
+        (FleetRole::Admin, FleetRole::Standard) if me => vec![format!(
+            "{name} deletes its copy of the fleet key. Another admin device can make it an admin \
+             again."
+        )],
+        (FleetRole::Admin, FleetRole::Standard) => {
+            vec![format!("{name} deletes its copy of the fleet key."), lost]
+        }
+        (FleetRole::Admin, FleetRole::HostOnly) => vec![
+            format!(
+                "What {name} has open on your other computers ends, and it deletes its copy of the \
+                 fleet key."
+            ),
+            lost,
+        ],
+        (_, FleetRole::HostOnly) => {
+            vec![format!(
+                "What {name} has open on your other computers ends."
+            )]
+        }
+        (_, FleetRole::Standard) => vec![format!(
+            "{name} can open your other computers' screens, terminals and files again."
+        )],
+    }
 }
 
 impl Steps for Permissions {
@@ -53,54 +150,44 @@ impl Steps for Permissions {
             .members
             .iter()
             .any(|m| m.admin && m.name != member.name);
-        let can_promote = i_manage && member.viewer.is_some() && !member.admin && !me;
-        let can_demote = i_manage && member.viewer.is_some() && member.admin && other_admins;
+        let role = FleetRole::of(&member);
+        let picked = self.picked.unwrap_or(role);
+        let last = role == FleetRole::Admin && !other_admins;
+        // Host Only is a computer's: a device with no screen to share has
+        // no such choice.
+        let roles: &[FleetRole] = if member.host.is_some() {
+            &[FleetRole::Admin, FleetRole::Standard, FleetRole::HostOnly]
+        } else {
+            &[FleetRole::Admin, FleetRole::Standard]
+        };
+        let may = |to: FleetRole| {
+            !self.busy && i_manage && (to == role || !last) && !(me && to == FleetRole::HostOnly)
+        };
 
-        // What it can do, as facts: nothing here is a setting to change,
-        // apart from the one choice under them.
-        let mut blocks = vec![Block::heading("What It Can Do")];
-        blocks.push(Block::text(if member.viewer.is_some() {
-            "Opens your computers' screens, terminals and files."
-        } else {
-            "Doesn't open other computers."
-        }));
-        blocks.push(Block::text(if member.host.is_some() {
-            "Shares its screen: your devices can open it, its terminal and its files."
-        } else {
-            "Doesn't share a screen of its own."
-        }));
-        blocks.push(Block::text(if member.admin {
-            "Is an admin device: it holds a copy of the fleet key, so it can add, rename and \
-             remove devices, change groups and read activity."
-        } else {
-            "Isn't an admin device, so it can't change who is in your fleet."
-        }));
-        if can_promote {
-            blocks.push(Block::button(
-                FlowButton::secondary("make-admin", "Make Admin Device…"),
-                "Sends it a copy of the fleet key, so you can manage your fleet from it too.",
-            ));
-        } else if can_demote {
-            let mut remove_btn = FlowButton::secondary("remove-admin", "Remove Admin Access…");
-            remove_btn.role = crate::flow::ButtonRole::Destructive;
-            blocks.push(Block::button(
-                remove_btn,
-                "Removes its copy of the fleet key. It can still open your computers.",
-            ));
-        } else if member.admin && i_manage && !other_admins {
+        let mut blocks = vec![
+            Block::heading("Role"),
+            FleetRole::choice(roles, picked, Some((role, "Current")), may),
+        ];
+        if !i_manage {
+            blocks.push(Block::small("Only an admin device can change roles."));
+        } else if last {
             blocks.push(Block::small(
-                "It's the only device holding your fleet key. Make another device an admin device \
-                 before removing admin access here.",
+                "It's the only device holding your fleet key. Make another device an admin before \
+                 changing this one.",
             ));
-        } else if !i_manage {
+        } else if me && member.host.is_some() {
             blocks.push(Block::small(
-                "Only an admin device can change which devices manage your fleet.",
-            ));
-        } else if member.viewer.is_none() {
-            blocks.push(Block::small(
-                "A computer that only shares its screen never holds the fleet key.",
+                "To make this device host only, use another admin device.",
             ));
         }
+        if picked != role {
+            blocks.extend(
+                consequences(member.shown(), role, picked, me)
+                    .into_iter()
+                    .map(Block::text),
+            );
+        }
+        blocks.extend(self.problem.as_ref().map(Block::problem));
 
         let mut tech_lines = vec![
             DisclosureLine {
@@ -141,7 +228,7 @@ impl Steps for Permissions {
                 code: true,
             });
         }
-        if let Some(viewer) = member.viewer {
+        if let Some(viewer) = member.viewer.or(member.host_only) {
             tech_lines.push(DisclosureLine {
                 label: "Device Key".into(),
                 value: words::fingerprint(&viewer),
@@ -160,6 +247,21 @@ impl Steps for Permissions {
         });
 
         // One header on every dialog: the act, then whose.
+        let buttons = if picked == role {
+            vec![FlowButton::done("Close")]
+        } else {
+            let label = format!("Make {}", picked.label());
+            // Taking something away wears the danger look.
+            let go = if picked == FleetRole::HostOnly || role == FleetRole::Admin {
+                FlowButton::danger("change", label)
+            } else {
+                FlowButton::primary("change", label)
+            };
+            vec![
+                go.busy(self.busy, "Changing…"),
+                FlowButton::close("Cancel").enabled(!self.busy),
+            ]
+        };
         Screen {
             title: "Device Access".into(),
             subtitle: if me {
@@ -168,31 +270,49 @@ impl Steps for Permissions {
                 member.shown().to_owned()
             },
             blocks,
-            buttons: vec![FlowButton::done("Close")],
+            buttons,
+            busy: self.busy,
             ..Default::default()
         }
     }
 
     fn press(&mut self, id: &str, out: &mut Out<Self>) {
-        match id {
-            "make-admin" => {
-                out.effect(Effect::Start {
-                    flow: FlowKind::MakeAdmin {
-                        name: self.name.clone(),
-                    },
-                });
-                out.finish();
-            }
-            "remove-admin" => {
-                out.effect(Effect::Start {
-                    flow: FlowKind::RemoveAdmin {
-                        name: self.name.clone(),
-                    },
-                });
-                out.finish();
-            }
-            _ => {}
+        if self.busy {
+            return;
         }
+        if let Some(role) = FleetRole::pressed(id) {
+            self.picked = Some(role);
+            self.problem = None;
+            return;
+        }
+        let (Some(to), "change") = (self.picked, id) else {
+            return;
+        };
+        self.busy = true;
+        self.problem = None;
+        let name = self.name.clone();
+        out.run(
+            move |device| change_role(device, &name, to),
+            |me, result, out| {
+                me.busy = false;
+                out.effect(Effect::Reload);
+                match result {
+                    Ok(Changed::Done(done)) => {
+                        out.effect(done.notice(Tone::Good));
+                        out.finish();
+                    }
+                    Ok(Changed::OfferKey) => {
+                        out.effect(Effect::Start {
+                            flow: FlowKind::MakeAdmin {
+                                name: me.name.clone(),
+                            },
+                        });
+                        out.finish();
+                    }
+                    Err(problem) => me.problem = Some(problem),
+                }
+            },
+        );
     }
 }
 
@@ -422,25 +542,7 @@ impl Steps for Rename {
     }
 }
 
-// ---- Remove Admin ----
-
-struct RemoveAdmin {
-    name: String,
-    busy: bool,
-    problem: Option<Problem>,
-}
-
-pub(super) fn remove_admin(device: Arc<Device>, name: String) -> Arc<Flow> {
-    Flow::begin(
-        device,
-        RemoveAdmin {
-            name,
-            busy: false,
-            problem: None,
-        },
-        |_, _| {},
-    )
-}
+// ---- No Longer an Admin ----
 
 /// Whether the member `name` is this device.
 fn is_me(device: &Device, name: &str) -> bool {
@@ -480,79 +582,11 @@ fn stop_admin(device: &Arc<Device>, name: &str) -> Result<Done, Problem> {
     })
 }
 
-impl Steps for RemoveAdmin {
-    fn screen(&self, device: &Arc<Device>) -> Screen {
-        let me = is_me(device, &self.name);
-        let name = &device.shown_name(self.name.clone());
-        let this = This::of(device);
-        let (title, mut blocks, label) = if me {
-            (
-                "Remove Admin Access From This Device?".to_owned(),
-                vec![Block::text(format!(
-                    "{} will delete its copy of the fleet key and can no longer add or remove \
-                     devices. It can still open your computers, and another admin device can make \
-                     it an admin device again.",
-                    this.upper()
-                ))],
-                "Remove Admin Access".to_owned(),
-            )
-        } else {
-            (
-                format!("Remove Admin Access From {name}?"),
-                vec![
-                    Block::text(format!(
-                        "{name} will no longer hold the fleet key or be able to add or remove \
-                         devices. It can still open your computers."
-                    )),
-                    Block::text(format!(
-                        "If {name} may be lost or in the wrong hands, use your recovery code to \
-                         remove {name} and replace the fleet key instead."
-                    )),
-                ],
-                "Remove Admin Access".to_owned(),
-            )
-        };
-        blocks.extend(self.problem.as_ref().map(Block::problem));
-        Screen {
-            title,
-            blocks,
-            buttons: vec![
-                FlowButton::danger("stop", label).busy(self.busy, "Changing…"),
-                FlowButton::close("Cancel").enabled(!self.busy),
-            ],
-            busy: self.busy,
-            ..Default::default()
-        }
-    }
-
-    fn press(&mut self, id: &str, out: &mut Out<Self>) {
-        if id != "stop" || self.busy {
-            return;
-        }
-        self.busy = true;
-        self.problem = None;
-        let name = self.name.clone();
-        out.run(
-            move |device| stop_admin(device, &name),
-            |me, result, out| {
-                me.busy = false;
-                out.effect(crate::flow::Effect::Reload);
-                match result {
-                    Ok(done) => {
-                        out.effect(done.notice(Tone::Good));
-                        out.finish();
-                    }
-                    Err(problem) => me.problem = Some(problem),
-                }
-            },
-        );
-    }
-}
-
 // ---- Make Admin ----
 
 /// Make Admin: the fleet's key offered to one device of the fleet, open
-/// while the flow is.
+/// while the flow is. The person said yes in Device Access, so it offers
+/// at once.
 struct MakeAdmin {
     name: String,
     stage: Offer,
@@ -561,8 +595,8 @@ struct MakeAdmin {
 }
 
 enum Offer {
-    /// Asked first.
-    Ask(Option<Problem>),
+    /// It wasn't taken, or couldn't be offered: why, and Offer Again.
+    Failed(Problem),
     /// Signing the offer.
     Opening,
     Waiting {
@@ -578,10 +612,10 @@ pub(super) fn make_admin(device: Arc<Device>, name: String) -> Arc<Flow> {
         device,
         MakeAdmin {
             name,
-            stage: Offer::Ask(None),
+            stage: Offer::Opening,
             refused: Vec::new(),
         },
-        |_, _| {},
+        |me, out| me.offer(out),
     )
 }
 
@@ -594,7 +628,7 @@ impl MakeAdmin {
             let name = device.shown_name(slug.clone());
             let failed = |problem: Problem| {
                 later.then(|me, out| {
-                    me.stage = Offer::Ask(Some(problem));
+                    me.stage = Offer::Failed(problem);
                     out.effect(crate::flow::Effect::Reload);
                 })
             };
@@ -608,6 +642,20 @@ impl MakeAdmin {
             };
             let key = device.key_use();
             let paths = device.paths();
+            // Only a device that opens the others may hold the key.
+            let host_only = paths
+                .fleet
+                .load()
+                .ok()
+                .flatten()
+                .and_then(|f| f.roster.member(&slug).map(FleetRole::of))
+                == Some(FleetRole::HostOnly);
+            if host_only {
+                device.catch_up();
+                if let Err(e) = pace_cli::set_host_only(&paths, &slug, false) {
+                    return failed(device.problem(format!("Couldn't change {name}"), &e));
+                }
+            }
             // `offer_root_key` takes a newer roster first itself.
             let open = runtime().block_on(pace_cli::offer_root_key(
                 &paths,
@@ -677,7 +725,7 @@ impl MakeAdmin {
                         );
                         me.stage = Offer::Taken(said);
                     }
-                    Err(problem) => me.stage = Offer::Ask(Some(problem)),
+                    Err(problem) => me.stage = Offer::Failed(problem),
                 }
             });
         });
@@ -701,24 +749,14 @@ impl Steps for MakeAdmin {
         let mut buttons = Vec::new();
         let mut busy = false;
         match &self.stage {
-            Offer::Ask(problem) => {
-                if let Some(problem) = problem {
-                    blocks.push(Block::problem(problem));
-                }
-                buttons.push(FlowButton::primary(
-                    "offer",
-                    if problem.is_some() {
-                        "Offer Again"
-                    } else {
-                        "Offer the Key"
-                    },
-                ));
+            Offer::Failed(problem) => {
+                blocks.push(Block::problem(problem));
+                buttons.push(FlowButton::primary("offer", "Offer Again"));
                 buttons.push(FlowButton::close("Cancel"));
             }
             Offer::Opening => {
                 busy = true;
                 blocks.push(Block::working("Offering the key…"));
-                buttons.push(FlowButton::primary("offer", "Offer the Key").busy(true, "Offering…"));
                 buttons.push(FlowButton::close("Cancel").enabled(false));
             }
             Offer::Waiting { until, .. } => {
@@ -747,7 +785,7 @@ impl Steps for MakeAdmin {
             }
         }
         Screen {
-            title: format!("Make {name} an Admin Device"),
+            title: format!("Make {name} an Admin"),
             blocks,
             buttons,
             busy,
@@ -757,7 +795,7 @@ impl Steps for MakeAdmin {
 
     fn press(&mut self, id: &str, out: &mut Out<Self>) {
         match id {
-            "offer" if matches!(self.stage, Offer::Ask(_)) => self.offer(out),
+            "offer" if matches!(self.stage, Offer::Failed(_)) => self.offer(out),
             crate::flow::CLOSE => self.stop(),
             _ => {}
         }

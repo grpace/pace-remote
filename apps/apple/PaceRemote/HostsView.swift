@@ -587,9 +587,12 @@ struct HostsView: View {
                     .lineLimit(stacked ? 3 : 2)
                     .minimumScaleFactor(0.85)
                     .fixedSize(horizontal: false, vertical: stacked)
-                Text(deviceWords(m)).kit(.small).foregroundStyle(Kit.muted)
-                    .lineLimit(stacked ? 3 : 1)
-                    .fixedSize(horizontal: false, vertical: stacked)
+                HStack(spacing: Kit.s8) {
+                    RoleBadge(role: m.role)
+                    Text(deviceWord(m)).kit(.small).foregroundStyle(Kit.muted)
+                        .lineLimit(stacked ? 3 : 1)
+                        .fixedSize(horizontal: false, vertical: stacked)
+                }
                 if stacked, m.thisDevice {
                     Status(kind: .idle, word: "You're Here", wraps: true).padding(.top, Kit.s4)
                 }
@@ -625,8 +628,14 @@ struct HostsView: View {
         .accessibilityElement(children: .contain)
     }
 
-    private func deviceWords(_ m: FleetMember) -> String {
-        deviceRole(admin: m.admin)
+    /// What kind of device it is, as the desktop's card says it.
+    private func deviceWord(_ m: FleetMember) -> String {
+        switch deviceGlyph(m) {
+        case .tablet: return "Tablet"
+        case .phone: return "Phone"
+        case .server: return "Server"
+        default: return "Laptop"
+        }
     }
 
     /// What to draw a device as: what it is for, or by its name as the
@@ -802,9 +811,12 @@ private struct HostCard<MenuItems: View>: View {
                         .lineLimit(stacked ? 3 : 2)
                         .minimumScaleFactor(0.85)
                         .fixedSize(horizontal: false, vertical: stacked)
-                    Text(line).kit(.small).foregroundStyle(Kit.muted)
-                        .lineLimit(stacked ? 3 : 1)
-                        .fixedSize(horizontal: false, vertical: stacked)
+                    HStack(spacing: Kit.s8) {
+                        RoleBadge(role: host.role)
+                        Text(line).kit(.small).foregroundStyle(Kit.muted)
+                            .lineLimit(stacked ? 3 : 1)
+                            .fixedSize(horizontal: false, vertical: stacked)
+                    }
                     if stacked {
                         Status(kind: lamp, word: word, wraps: true).padding(.top, Kit.s4)
                     }

@@ -103,9 +103,8 @@ phone, or enter a short join code shown by a new computer or server.
    system Camera app at the screen to open the confirmation sheet and tap
    **Join** (or choose **Join a Fleet** in Pace Remote and scan from
    inside the app), then compare the device-key fingerprint shown on both
-   devices and click **Add** on your desktop (checking **Make Admin
-   Device** only if you want that device to hold a copy of the fleet key
-   too). If a device already has that name, you can accept a suggested
+   devices and click **Add** on your desktop (choosing the **Admin** role
+   only if you want that device to hold a copy of the fleet key too). If a device already has that name, you can accept a suggested
    name or replace the existing device inline.
 2. **Adding another computer or server:** on the new device, choose
    **Join a Fleet** (leaving **Share This Computer's Screen** on for a
@@ -115,6 +114,8 @@ phone, or enter a short join code shown by a new computer or server.
    phone), and enter that code. If the admin device shows a code instead,
    choose **Enter Join Code Instead** on the new computer and type that
    one. A code works for 15 minutes; an admin device's QR code for 5.
+   Its **Role** is chosen on the admin device: **Host Only** for a
+   computer that should be opened and never open your others.
 3. A computer that shares starts by itself, now and after each restart.
    To keep sharing before sign-in too, turn on **Keep Sharing at the
    Sign-In and Lock Screen** on **This Computer**. If its desktop needs a
@@ -132,6 +133,7 @@ phone, or enter a short join code shown by a new computer or server.
 ```console
 $ pace join --name desk --share      # on the new computer: shows a code
 $ pace add                           # on your first device: type the code
+                                     # (--host-only: it can be opened, and opens nothing)
 $ pace share on                      # on the new computer: share it from each sign-in
                                      # (on an admin device this also adds it to the fleet)
 ```
@@ -139,14 +141,23 @@ $ pace share on                      # on the new computer: share it from each s
 A server with no desktop at all can get one to share: `pace share headless
 --install` ([Linux](linux.md#a-server-with-no-desktop)).
 
-**Admin devices and device access.** Every device in your fleet can open
-your computers. An **admin device** also holds a copy of the fleet key,
-so it can add, rename, and remove devices, edit groups, and view activity
-logs. Open **Device Access…** in any device's menu to see what it can do
-and add or remove its admin access. When you unlock an admin device for
-routine changes, an **Unlocked · X min Left** status and lock button appear in
-the header for your chosen unlock window; destructive actions such as
-removing admin access or using a recovery code always confirm fresh.
+**Roles.** Every device in your fleet has one, shown on its card when it
+isn't Standard:
+
+| Role | Opens your computers | Changes your fleet | For |
+|---|---|---|---|
+| **Admin** | Yes | Yes: it holds a copy of the fleet key, so it adds, renames and removes devices, sets roles, edits groups and reads activity logs | The devices you carry |
+| **Standard** | Yes | No | A spare device, or a computer you use |
+| **Host Only** | No: your devices open it, and it opens none of them | No | A computer other people use |
+
+Change one in **Device Access…** in the device's menu, on an admin device
+(`pace role NAME admin`, `standard` or `host-only`). What Host Only does
+and doesn't cover is in [Security](security.md#host-only-computers).
+
+When you unlock an admin device for routine changes, an **Unlocked · X min
+Left** status and lock button appear in the header for your chosen unlock
+window; changing a role, removing a device or using a recovery code always
+confirms fresh.
 
 **Quick navigation.** Hover a **Ready** computer card on desktop for
 one-click **Terminal** and **Files** actions, or open the Command Palette

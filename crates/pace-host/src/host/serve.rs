@@ -478,6 +478,16 @@ async fn serve_here(
             false
         }
     };
+    // A host-only computer's own key, which compares rosters here and is
+    // told why it does nothing else (`exchange::host`).
+    let held_fleet = fleet.clone();
+    let holds_back = move |fp: &Fingerprint| {
+        held_fleet
+            .load()
+            .ok()
+            .flatten()
+            .is_some_and(|f| f.roster.holds_back(fp))
+    };
     // A key the roster removed gets through the handshake only to be
     // told so: with the root key's signed statement of its removal
     // when the roster keeps one, in words otherwise
@@ -506,9 +516,10 @@ async fn serve_here(
     // Who may connect is decided at every handshake, so joining a fleet
     // or a newer roster takes effect without a restart. The roster
     // decides; outside a fleet, or with a roster that cannot be read,
-    // nobody may connect. Four kinds of caller get through, to be told
+    // nobody may connect. Five kinds of caller get through, to be told
     // apart afterwards (below, from the roster as it is then): a device
-    // the roster admits; a key it removed, which is told so; another
+    // the roster admits; a host-only computer's key, to compare rosters;
+    // a key it removed, which is told so; another
     // host of the fleet; and, in a fleet with a recovery code, a key the
     // roster does not list, which may prove the code and is told nothing
     // unless it does (`exchange::host_recover`).
@@ -521,6 +532,7 @@ async fn serve_here(
     let admit: Arc<dyn Fn(&Fingerprint) -> bool + Send + Sync> = Arc::new(move |fp| {
         watched.decide(|f| {
             f.roster.admits_viewer(fp)
+                || f.roster.holds_back(fp)
                 || f.roster.is_removed(fp)
                 || (*fp != own_host && f.roster.trusts_host(fp))
                 || f.roster.recovery().is_some()
@@ -1376,7 +1388,15 @@ async fn serve_here(
         // the recovery code is listened for, a few callers at a time,
         // counted by address as well as by key so that a stranger
         // cannot hold the owner's own device out of it.
-        if !admits_viewer(&session.peer) {
+        let host_only = holds_back(&session.peer);
+        if host_only && exchanged.is_some() {
+            // Made host only while its exchange was going on.
+            session
+                .conn
+                .close(6u32.into(), exchange::HOST_ONLY_REASON.as_bytes());
+            continue;
+        }
+        if !host_only && !admits_viewer(&session.peer) {
             match places.hold(
                 Kind::Unlisted,
                 session.peer,
@@ -1545,12 +1565,13 @@ async fn serve_here(
                             own,
                             dir.clone(),
                             news.clone(),
+                            crate::viewing::not_looking_after,
                         ));
                         // Its links name the computer as its owner does.
                         guests
                             .invites
                             .name_as(&crate::viewing::shown_self(&dir, &own));
-                        let still = move || crate::viewing::not_admitted(&dir, &peer, &own);
+                        let still = move || crate::viewing::not_looking_after(&dir, &peer, &own);
                         if let Err(e) = guests.manage(&session.conn, by, still).await {
                             tracing::debug!(%peer, "looking after guests ended: {e:#}");
                         }
@@ -1685,6 +1706,7 @@ async fn serve_here(
             own_key,
             fleet.clone(),
             roster_news.clone(),
+            crate::viewing::not_admitted,
         ));
         let current = current.clone();
         let settings = stream_settings(base, &settings);
@@ -1792,6 +1814,7 @@ async fn watch_admission(
     own: Fingerprint,
     fleet: FleetDir,
     news: Arc<tokio::sync::Notify>,
+    refused: fn(&FleetDir, &Fingerprint, &Fingerprint) -> Option<String>,
 ) {
     loop {
         tokio::select! {
@@ -1799,7 +1822,7 @@ async fn watch_admission(
             _ = tokio::time::sleep(ADMISSION_RECHECK) => {}
             _ = news.notified() => {}
         }
-        if let Some(why) = crate::viewing::not_admitted(&fleet, &peer, &own) {
+        if let Some(why) = refused(&fleet, &peer, &own) {
             tracing::warn!(%peer, "ending a session: {why}");
             conn.close(6u32.into(), why.as_bytes());
             return;

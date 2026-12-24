@@ -112,6 +112,13 @@ pub(crate) fn name_placeholder(device: &Device) -> String {
     format!("e.g. Sam's {kind}")
 }
 
+/// Why nothing of another computer opens on a host-only one.
+pub const HOST_ONLY_HERE: &str = "This computer is host only, so it can't open your others.";
+
+/// What a computer added as host only is, said once it is in.
+pub(crate) const ADDED_HOST_ONLY: &str =
+    "It's host only: your devices can open it, and it can't open them.";
+
 pub(crate) const GROUP_RULE: &str =
     "Use letters, digits and spaces, starting and ending with a letter or digit.";
 
@@ -131,7 +138,7 @@ pub(crate) fn tailscale_off(needs: &str) -> Problem {
 pub(crate) fn what(member: &pace_network::fleet::Member) -> &'static str {
     match (member.host.is_some(), member.viewer.is_some()) {
         (true, true) => "A computer, which also opens your others",
-        (true, false) => "A computer",
+        (true, false) => "A host-only computer, which opens none of your others",
         _ if member.admin => "An admin device, which opens your computers",
         _ => "A device that opens your computers",
     }
@@ -254,6 +261,13 @@ pub(crate) fn join_failed(device: &Device, e: &anyhow::Error, side: JoinSide) ->
                  still works: type it again, and confirm on the new device.",
             ),
         },
+        AddError::Pairing(NetError::Fleet(reason)) if reason == pace_network::join::NOT_SHARING => {
+            Problem::new(
+                "It isn't sharing its screen",
+                "Host Only is for a computer your devices open. On it, turn on Share This \
+                 Computer's Screen and join again, or turn Host Only off here.",
+            )
+        }
         AddError::Pairing(NetError::Fleet(reason)) if reason.contains("prove") => Problem::new(
             "That code didn't match",
             format!("Check the code {other} shows, and try again."),

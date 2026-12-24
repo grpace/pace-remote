@@ -16,6 +16,7 @@ use std::time::Duration;
 
 /// Adding a device to the fleet, by the one name every app gives it.
 pub use pace_client::ADD_A_DEVICE;
+use pace_client::HOST_ONLY_HERE;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Status {
@@ -96,6 +97,8 @@ pub struct Row {
     pub member: Member,
     pub me: bool,
     pub computer: bool,
+    /// This computer is host only: nothing of another opens here.
+    pub barred: bool,
     pub status: Status,
     pub kind: DeviceKind,
     /// Tailscale's name for its operating system.
@@ -126,8 +129,14 @@ pub struct Row {
 }
 
 impl Row {
+    /// Another computer of the fleet.
     pub fn openable(&self) -> bool {
         self.computer && !self.me
+    }
+
+    /// It answers, and may be opened from here.
+    pub fn opens(&self) -> bool {
+        self.status.answers() && !self.barred
     }
 
     /// Its one status. A Tailscale key that expires within 30 days turns a
@@ -163,7 +172,10 @@ impl Row {
     /// Whether Wake is what it needs now: a computer that is offline or
     /// not answering, whose last word says it can be woken.
     pub fn can_wake(&self) -> bool {
-        self.openable() && self.wakeable && matches!(self.status, Status::Offline | Status::Unknown)
+        self.openable()
+            && !self.barred
+            && self.wakeable
+            && matches!(self.status, Status::Offline | Status::Unknown)
     }
 
     /// A computer that doesn't answer now, as far as this device can tell.
@@ -187,6 +199,7 @@ impl Row {
     fn out_of_reach_words(&self) -> String {
         let name = self.member.shown();
         match self.status {
+            _ if self.barred => HOST_ONLY_HERE.to_owned(),
             Status::Offline => format!("{name} is offline."),
             _ => format!("{name} isn't answering."),
         }
@@ -396,6 +409,7 @@ impl App {
                 Row {
                     me: is_me,
                     computer: m.host.is_some(),
+                    barred: snap.host_only,
                     status,
                     kind: said_kind(
                         snap.chassis.get(&m.name).copied(),
@@ -574,7 +588,7 @@ impl App {
                 let q = self.search.trim().to_lowercase();
                 if let Some(row) = rows
                     .iter()
-                    .find(|r| r.status.answers() && r.member.name.to_lowercase().contains(&q))
+                    .find(|r| r.opens() && r.member.name.to_lowercase().contains(&q))
                 {
                     let member = row.member.clone();
                     self.open(&member);
@@ -591,6 +605,10 @@ impl App {
                 query.is_empty()
                     || r.member.name.to_lowercase().contains(&query)
                     || r.kind.word().to_lowercase().contains(&query)
+                    || pace_client::FleetRole::of(&r.member)
+                        .label()
+                        .to_lowercase()
+                        .contains(&query)
             })
             .collect();
         let (comp, dev): (Vec<&Row>, Vec<&Row>) = shown.iter().partition(|r| r.computer);
@@ -716,7 +734,9 @@ impl App {
         // or end: also on the strip's New menu, once a tab is open.
         if widgets::menu_row(
             ui,
-            MenuRow::new(&pace_client::running_words(None).row).icon(Icon::List),
+            MenuRow::new(&pace_client::running_words(None).row)
+                .icon(Icon::List)
+                .disabled_because(snap.host_only, HOST_ONLY_HERE),
         )
         .clicked()
         {
@@ -786,6 +806,7 @@ impl App {
                 ui,
                 match notice.tone {
                     pace_client::flow::Tone::Danger => widgets::Tone::Failed,
+                    pace_client::flow::Tone::Good => widgets::Tone::Done,
                     _ => widgets::Tone::Attention,
                 },
                 &notice.title,
@@ -865,6 +886,7 @@ impl App {
         // What a click does now, when it opens something.
         let opens = match row.status {
             _ if self.terminal_first(row) => Some((Icon::Terminal, "Open Terminal")),
+            _ if row.barred => None,
             s if s.answers() && row.openable() => Some((Icon::ArrowRight, "Open")),
             s if s.in_session() && row.openable() => Some((Icon::Focus, "Show")),
             _ if row.can_wake() => Some((Icon::Power, "Wake")),
@@ -877,9 +899,15 @@ impl App {
                 None if word.is_empty() => name.to_string(),
                 None => format!("{name}, {word}"),
             };
+            let words = pace_client::role_words(pace_client::FleetRole::of(&row.member));
+            let label = if words.badge {
+                format!("{label}, {}", words.label)
+            } else {
+                label
+            };
             egui::WidgetInfo::labeled(egui::Role::Button, true, label)
         });
-        widgets::paint_card(ui, rect, &response, row.openable());
+        widgets::paint_card(ui, rect, &response, row.openable() && !row.barred);
         let inner = rect.shrink(pad);
         let glyph = Rect::from_min_size(inner.min, Vec2::splat(widgets::GLYPH));
         widgets::paint_device_glyph(ui, glyph, row.kind);
@@ -895,9 +923,14 @@ impl App {
         ui.painter()
             .galley(pos2(text_x, glyph.top()), title, p.text);
         // Muted, always: the status carries a warning.
-        let line = fitted_line(ui, &card_line(row), inner.right() - text_x);
-        let sub = widgets::elided(ui, &line, Type::Small, p.muted, inner.right() - text_x);
-        ui.painter().galley(pos2(text_x, line_y), sub, p.muted);
+        // What sets its role apart from the others' leads the line.
+        let role = pace_client::FleetRole::of(&row.member);
+        let line_mid = pos2(text_x, line_y + theme::line(&ctx, Type::Small) / 2.0);
+        let badge_w = widgets::role_badge(ui, line_mid, role, true);
+        let line_x = text_x + badge_w + if badge_w > 0.0 { space::S2 } else { 0.0 };
+        let line = fitted_line(ui, &card_line(row), inner.right() - line_x);
+        let sub = widgets::elided(ui, &line, Type::Small, p.muted, inner.right() - line_x);
+        ui.painter().galley(pos2(line_x, line_y), sub, p.muted);
         // A card that opens on a click says so: an arrow at the end of its
         // status line, plus subtle hover quick actions (Terminal & Files) on
         // Ready computers. Compute hover state before painting status so long
@@ -1004,7 +1037,7 @@ impl App {
         if action.is_none() && response.clicked() {
             action = self.click_action(row);
         }
-        if response.has_focus() && row.openable() {
+        if response.has_focus() && row.openable() && !row.barred {
             let (enter, shift) = ui.input(|i| (i.key_pressed(Key::Enter), i.modifiers.shift));
             if enter && shift && row.ssh != Some(None) && !row.out_of_reach() {
                 action = Some(MenuAction::Terminal);
@@ -1017,6 +1050,7 @@ impl App {
     /// screen: the person chose so for it, and SSH is not off there.
     fn terminal_first(&self, row: &Row) -> bool {
         row.openable()
+            && !row.barred
             && row.ssh != Some(None)
             && !row.out_of_reach()
             && self.settings.terminal_first.contains(&row.member.name)
@@ -1027,6 +1061,12 @@ impl App {
         let name = row.member.shown();
         if self.terminal_first(row) {
             return Some(MenuAction::Terminal);
+        }
+        if row.barred {
+            if row.openable() {
+                self.not_from_here();
+            }
+            return None;
         }
         match row.status {
             s if s.answers() => Some(MenuAction::Open),
@@ -1108,6 +1148,9 @@ impl App {
     /// `pace ssh` in the system's own terminal program, for people who
     /// keep their own.
     pub fn system_terminal(&mut self, name: &str, port: Option<u16>) {
+        if self.not_from_here() {
+            return;
+        }
         match ops::open_terminal(&self.env, name, port.unwrap_or(pace_ssh::DEFAULT_PORT)) {
             Ok(message) => self.notify(
                 format!("Opening a terminal on {}", self.shown_of(name)),
@@ -1127,9 +1170,9 @@ impl App {
         let name = &row.member.name;
         let cmd = widgets::command_key();
         if row.openable() {
-            let ready = row.status.answers();
+            let ready = row.opens();
             let terminal_first = self.terminal_first(row);
-            let gone = row.out_of_reach();
+            let gone = row.out_of_reach() || row.barred;
             let not_ready = if gone {
                 row.out_of_reach_words()
             } else {
@@ -1407,6 +1450,20 @@ impl App {
         action
     }
 
+    /// Whether this computer is host only, so what was asked for opens
+    /// nothing; the person is told.
+    pub(crate) fn not_from_here(&mut self) -> bool {
+        let barred = self.snap.as_ref().is_some_and(|s| s.host_only);
+        if barred {
+            self.fail(ops::Problem::new(
+                "This computer is host only",
+                "Your other devices can open it, and it can't open them. An admin device can change \
+                 that in this computer's Device Access.",
+            ));
+        }
+        barred
+    }
+
     /// Opens `member`'s screen in a tab of the app's window, and shows it.
     pub fn open(&mut self, member: &Member) {
         self.open_as(member, false);
@@ -1450,6 +1507,9 @@ impl App {
         let Some(address) = member.address.clone() else {
             return;
         };
+        if self.not_from_here() {
+            return;
+        }
         match self.sessions.get(&member.name) {
             // Its window says why it ended until it is closed: that one
             // goes, and a new session starts.
@@ -1730,9 +1790,6 @@ fn card_line(row: &Row) -> String {
     // session reconnecting.
     let known = row.seen.as_ref().filter(|_| !row.status.answers());
     parts.push(what);
-    if row.member.admin {
-        parts.push(pace_client::device_role(true));
-    }
     if !row.way.is_empty() {
         parts.push(row.way.clone());
     }
@@ -2194,7 +2251,7 @@ impl App {
             ));
         }
         for row in &recent {
-            if row.openable() && (row.status.answers() || row.status.in_session()) {
+            if row.openable() && !row.barred && (row.status.answers() || row.status.in_session()) {
                 let open = row.status.in_session();
                 let status_hint = if open { "Open" } else { "Ready" };
                 let has_tab = open_screens.iter().any(|n| n == &row.member.name);
@@ -2319,15 +2376,17 @@ impl App {
                 Cmd::Flow(pace_client::FlowKind::Tailscale),
             )
         });
-        entries.push(Entry {
-            also: "kept shells running terminals tmux sessions detached",
-            ..entry(
-                pace_client::running_words(None).row,
-                "Terminal".into(),
-                Icon::List,
-                Cmd::KeptShells,
-            )
-        });
+        if !rows.first().is_some_and(|r| r.barred) {
+            entries.push(Entry {
+                also: "kept shells running terminals tmux sessions detached",
+                ..entry(
+                    pace_client::running_words(None).row,
+                    "Terminal".into(),
+                    Icon::List,
+                    Cmd::KeptShells,
+                )
+            });
+        }
         if self.snap.as_ref().is_some_and(|s| s.fleet_id.is_some()) {
             entries.push(Entry {
                 also: "fleet id identifier",

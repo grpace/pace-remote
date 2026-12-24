@@ -848,7 +848,7 @@ pub enum Control {
         signed: String,
     },
     /// The fleet's root signing key, PKCS#8 DER, inside an authenticated
-    /// connection: admin to host (`Promote`), admin to a machine joining by
+    /// connection: admin to a machine joining by
     /// its code (`Join`), admin to the viewing key a hand-over names
     /// (`HandOver`).
     RootKey {
@@ -1148,7 +1148,8 @@ pub enum Purpose {
     TakeOver,
     /// Only compare rosters and pass the newer one on.
     Sync,
-    /// Compare rosters, then hand the host the root key.
+    /// Hand the host the root key, as releases to 0.1.8 did for a computer
+    /// that opens no other: refused by every host.
     Promote,
     /// Add a machine that is waiting to join a fleet with a join code
     /// (`pace_network::join`): the pairing messages follow, keyed by the

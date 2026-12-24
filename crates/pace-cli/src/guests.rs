@@ -92,6 +92,10 @@ pub async fn open(
     resolver: Resolver,
 ) -> anyhow::Result<(Desk, Said)> {
     let (computer, host, address) = computer(paths, name)?;
+    // A host-only computer looks after its own guests alone.
+    if paths.host_fingerprint()? != Some(host) {
+        paths.may_open_others()?;
+    }
     let viewer = paths.viewer()?;
     // When inviting a guest to this computer itself, try the local host's
     // loopback address first so we never hairpin over Tailscale or fail when
@@ -132,7 +136,6 @@ pub async fn open(
         viewer.fingerprint(),
         session.peer,
         Purpose::Invite,
-        None,
     )
     .await
     .map_err(|e| match e {

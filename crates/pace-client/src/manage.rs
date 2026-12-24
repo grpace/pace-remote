@@ -109,16 +109,10 @@ pub struct FleetMember {
     pub label: String,
     /// It shares a screen (a computer).
     pub computer: bool,
-    /// It opens computers (a device).
-    pub views: bool,
-    /// It is an admin device.
-    pub admin: bool,
+    /// What it may do in the fleet.
+    pub role: crate::FleetRole,
     /// This device.
     pub this_device: bool,
-    /// Where the roster says it is, when it says.
-    pub address: Option<String>,
-    /// When it joined, in Unix seconds.
-    pub added: u64,
 }
 
 /// Whether the fleet can be got back if this device is lost.
@@ -428,11 +422,8 @@ impl Device {
                 name: m.name.clone(),
                 label: m.shown().to_owned(),
                 computer: m.host.is_some(),
-                views: m.viewer.is_some(),
-                admin: m.admin,
+                role: crate::FleetRole::of(m),
                 this_device: mine(m),
-                address: m.address.clone(),
-                added: m.added,
             })
             .collect();
         members.sort_by_key(|m| m.name.to_ascii_lowercase());

@@ -1267,3 +1267,85 @@ fn a_label_is_signed_with_its_name_and_held_to_what_a_name_can_show() {
         ));
     }
 }
+
+/// A host-only computer's key opens nothing, whatever another admin device
+/// signed meanwhile, and whatever release signed the list last.
+#[test]
+fn a_host_only_computers_key_opens_nothing() {
+    let root = RootKey::generate().unwrap();
+    let mut base = Roster::new();
+    base.enroll("desk", Role::Viewer, key(1), None, 0).unwrap();
+    base.enroll("laptop", Role::Viewer, key(2), None, 0)
+        .unwrap();
+    base.pair("shop", key(3), Some(key(4)), None, false, 0)
+        .unwrap();
+    for name in ["desk", "laptop", "shop"] {
+        base.members
+            .iter_mut()
+            .find(|m| m.name == name)
+            .unwrap()
+            .admin = true;
+    }
+    base.version = 1;
+    let (_kept, dir) = device(&root, &base);
+    let held = dir.load().unwrap().unwrap().roster;
+    assert!(held.admits_viewer(&key(4)));
+
+    // Two admin devices at the same moment: one makes it host only, the
+    // other renames it and offers it the fleet key.
+    let host_only = signed_by(&root, &held, 1, |r| {
+        assert!(r.set_host_only("shop", true).unwrap());
+    });
+    let apart = signed_by(&root, &held, 2, |r| {
+        r.rename("shop", "counter", None).unwrap();
+        r.members[2].key_offer = Some("127.0.0.1:1".parse().unwrap());
+    });
+    dir.adopt(&host_only).unwrap();
+    let now = dir.adopt(&apart).unwrap().roster;
+    let shop = now.member("counter").unwrap();
+    assert!(shop.is_host_only() && !shop.admin && shop.key_offer.is_none());
+    assert!(!now.admits_viewer(&key(4)) && now.holds_back(&key(4)));
+    assert!(now.trusts_host(&key(3)));
+    // It looks after its own guests, and no other computer's.
+    assert!(now.looks_after(&key(4), &key(3)));
+    assert!(!now.looks_after(&key(4), &key(9)));
+    assert_eq!(now.member_holding(&key(4)).unwrap().name, "counter");
+
+    // Let to open them again, with the key it had.
+    let mut allowed = now.clone();
+    allowed.set_host_only("counter", false).unwrap();
+    assert!(allowed.admits_viewer(&key(4)) && !allowed.holds_back(&key(4)));
+
+    // A release that knows nothing of it signs the list without the key,
+    // while another admin device changes something else.
+    let mut without = now.clone();
+    without.members.iter_mut().for_each(|m| m.host_only = None);
+    assert!(!without.admits_viewer(&key(4)));
+    assert!(without.set_host_only("counter", false).is_err());
+    let merged = super::merge::merged(&[&without, &held]);
+    assert!(!merged.admits_viewer(&key(4)));
+
+    // Removed, neither key comes back.
+    let mut removed = now;
+    removed.remove("counter");
+    assert!(removed.is_removed(&key(3)) && removed.is_removed(&key(4)));
+    assert!(!removed.holds_back(&key(4)));
+}
+
+/// A computer added as host only is so from its first list, whatever name
+/// its key was in the fleet under.
+#[test]
+fn pairing_as_host_only_never_admits_its_key() {
+    let mut roster = roster_with(1);
+    roster
+        .pair("shop", key(3), Some(key(2)), None, false, 0)
+        .unwrap();
+    // The key was the laptop's, a viewing device: it is this computer now.
+    roster.pair_host_only("shop", Some(key(2))).unwrap();
+    assert!(!roster.admits_viewer(&key(2)) && roster.holds_back(&key(2)));
+    assert!(roster.member("laptop").is_none());
+    assert_eq!(roster.member("shop").unwrap().host_only, Some(key(2)));
+    // A device that only views is not made one.
+    roster.admit("tablet", key(5), false, 0).unwrap();
+    assert!(roster.set_host_only("tablet", true).is_err());
+}

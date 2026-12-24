@@ -1142,10 +1142,9 @@ Tailscale off wait to join on its carrier's network.
 A **fleet** is one identity all your machines share, and the only way a device is let in.
 
 - **The root key.** `pace create` makes a P-256 key pair. Devices holding the private half
-  are admin devices, and only that key signs the roster. It reaches another device in three
-  ways only: over the joining connection of a device that proved the code; to the one
-  viewing key an offer names; or to a computer inside an authenticated connection (`pace
-  admin add`).
+  are admin devices, and only that key signs the roster. It reaches another device in two
+  ways only: over the joining connection of a device that proved the code, or to the one
+  viewing key an offer names. A host never takes it.
 - **The roster** is a signed document with a version number, the removed keys, and each
   member's keys, name, admin flag and address. A machine keeps the root key it first
   trusted and accepts a roster only if that key signed it and it is newer, or if it carries
@@ -1177,13 +1176,13 @@ A **fleet** is one identity all your machines share, and the only way a device i
 The devices you carry join as admin devices by default, unless you turn **Admin Device** off
 (`pace add --no-admin`). A computer that joins to share its screen is never made one there.
 
-**How a device already in the fleet gets the key.** Make Admin Device (`pace admin add`) signs a
+**How a device already in the fleet gets the key.** The Admin role (`pace role NAME admin`) signs a
 roster saying where the admin device is listening (`pace_network::handover`). The device calls
 when it next takes the roster. The admin device hands the key only to a caller whose TLS key
 is the viewing key the roster lists, and the device takes it only from a key the roster names
 as an admin's. An offer lasts ten minutes.
 
-**Stopping being one.** Remove Admin Access signs a roster saying so, and an honest device then
+**Stopping being one.** Giving it another role signs a roster saying so, and an honest device then
 deletes its copy. The last admin device never does. This takes nothing from a device in the
 wrong hands.
 
@@ -1191,6 +1190,34 @@ wrong hands.
 admin device, unlocked, in the hands of someone who can answer for you, can change the fleet.
 Removing it stops its device key but **not its copy of the root key**, which could still sign
 a roster that brings it back. What ends that is the recovery code.
+
+### Host-Only Computers
+
+A computer in the fleet can open the others by default. An admin device can make one **host
+only**, as it adds it (its **Role**, `pace add --host-only`) or later (**Device Access**, `pace
+role`): your devices open it as before, and it opens none of them. It is for a computer
+other people use, or one you would not trust with the rest.
+
+- **The other computers enforce it,** not the one restricted. Its viewing key leaves the roster's
+  list of keys that may view, so each computer refuses it a screen, a shell, files, a wake and an
+  AI agent's session, whatever program asks. A computer still on a release from before host-only
+  computers refuses the key too. Pace Remote on the restricted computer also says so at once,
+  which is a courtesy and not the guard.
+- **When it is made one later,** its open sessions end on each computer as that computer gets the
+  new list: within seconds for those that are on, at the next sync for the rest.
+- **It is never an admin device.** Making an admin device host only takes that away, with the limit
+  [Admin Devices](#admin-devices) describes: a computer in the wrong hands may keep its copy of the
+  key, which only the recovery code replaces.
+- **What it still does:** compares rosters, so it hears of a removed device as fast as any other,
+  and looks after its own sharing and its own guests. It holds the fleet's list, as every computer
+  must to know whom to let in, so whoever uses it can read your devices' names and addresses.
+- **What it does not cover:** anything outside Pace Remote. Your tailnet and local network still
+  connect the machines; another SSH server or a shared folder on one of them is reached as before.
+  An invite to be a guest works there as anywhere, since someone on one of your devices lets each
+  guest in. While you have it open, what your clipboard shares with it is shared as with any
+  computer.
+- **The recovery code stands above it,** as above every admin device's word: whoever has the code
+  can take the fleet over from there.
 
 ### The Recovery Code
 

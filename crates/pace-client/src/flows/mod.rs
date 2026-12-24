@@ -75,7 +75,7 @@ impl FlowEntry {
 pub struct MemberMenu {
     /// Wake, for a computer.
     pub wake: Option<FlowEntry>,
-    /// Make Admin, Remove Admin, or Stop Being an Admin, for a device a
+    /// Device Access: its role, for a device a
     /// person carries.
     pub admin: Option<FlowEntry>,
     /// Recent Activity, for a computer.
@@ -154,7 +154,6 @@ impl Device {
             FlowKind::Permissions { name } => members::permissions(self, name),
             FlowKind::RenameMember { name } => members::rename(self, name),
             FlowKind::MakeAdmin { name } => members::make_admin(self, name),
-            FlowKind::RemoveAdmin { name } => members::remove_admin(self, name),
             FlowKind::MakeRecoveryCode { fresh } => recovery::make_code(self, fresh),
             FlowKind::UseRecoveryCode => recovery::use_code(self),
             FlowKind::NewGroup { computer } => groups::name(self, groups::Naming::New { computer }),
@@ -234,6 +233,7 @@ impl Device {
         let me = member.keys().iter().any(|k| own.contains(k));
         let admin = self.paths().holds_root_key();
         let computer = member.host.is_some();
+        let host_only = self.paths().host_only();
 
         let wake = (computer && !me).then(|| {
             let known = pace_cli::wake::wakeable(&self.paths()).contains(&name);
@@ -259,6 +259,7 @@ impl Device {
                 "Wake",
             )
             .unless(awake || waking || !known, why)
+            .unless(host_only, words::HOST_ONLY_HERE)
         });
 
         // Unified Device Access sheet for every fleet member (Admin Device
@@ -333,7 +334,9 @@ impl Device {
             activity,
             // Any device of the fleet that opens computers may invite a
             // guest to one: it already has the whole computer.
-            guest: computer.then(|| guests::entry(&name)),
+            // A host-only computer, only to itself.
+            guest: computer
+                .then(|| guests::entry(&name).unless(host_only && !me, words::HOST_ONLY_HERE)),
             groups_title: if computer {
                 "Groups".to_owned()
             } else {
@@ -381,7 +384,11 @@ impl Device {
         let admin = self.paths().holds_root_key();
         GroupMenu {
             connect_all: "Connect All".into(),
-            connect_all_none: "This group has no computer to open.".into(),
+            connect_all_none: if self.paths().host_only() {
+                words::HOST_ONLY_HERE.into()
+            } else {
+                "This group has no computer to open.".into()
+            },
             rename: FlowEntry::new(
                 FlowKind::RenameGroup {
                     group: group.clone(),
@@ -417,6 +424,18 @@ impl Device {
         } else {
             Vec::new()
         };
+        if self.paths().host_only() {
+            notices.push(FleetNotice {
+                tone: Tone::Good,
+                title: "This computer is host only".into(),
+                text:
+                    "Your other devices can open it, and it can't open them. An admin device can \
+                       change that in this computer's Device Access."
+                        .into(),
+                action: None,
+                dismiss_as: Some("host-only".into()),
+            });
+        }
         notices.extend(self.standing_notices(&managed));
         notices.extend(self.permissions_notice());
         notices

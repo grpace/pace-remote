@@ -83,6 +83,8 @@ pub enum Icon {
     Shield,
     /// A key kept behind something: a padlock.
     Lock,
+    /// Host Only: an arrow going in and none coming out.
+    Inbound,
     /// Fleet changes unlocked: the padlock, its shackle open.
     Unlock,
     /// Keyboard Shortcuts: a question mark in a circle.
@@ -268,6 +270,11 @@ pub fn draw_icon(painter: &egui::Painter, icon: Icon, rect: Rect, color: Color32
             line(&[(6.5, 9.0), (6.5, 6.5)]);
             line(&[(13.5, 9.0), (13.5, 6.5)]);
             arc(10.0, 6.5, 3.5, 180.0, 360.0);
+        }
+        Icon::Inbound => {
+            line(&[(2.5, 10.0), (12.0, 10.0)]);
+            line(&[(8.5, 6.5), (12.0, 10.0), (8.5, 13.5)]);
+            line(&[(11.5, 3.5), (16.5, 3.5), (16.5, 16.5), (11.5, 16.5)]);
         }
         Icon::Unlock => {
             rr(4.0, 9.0, 16.0, 17.0, 2.0);

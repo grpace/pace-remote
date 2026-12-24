@@ -54,6 +54,26 @@ pub struct Open {
 /// admits nobody, as in the handshake: its writes replace the file whole,
 /// so this is never a write of ours in flight.
 pub fn not_admitted(fleet: &FleetDir, peer: &Fingerprint, own: &Fingerprint) -> Option<String> {
+    refused(fleet, peer, own, |r| r.admits_viewer(peer))
+}
+
+/// Why the device with key `peer` may no longer look after this computer's
+/// guests: [`not_admitted`], but that a host-only computer still looks
+/// after its own.
+pub fn not_looking_after(
+    fleet: &FleetDir,
+    peer: &Fingerprint,
+    own: &Fingerprint,
+) -> Option<String> {
+    refused(fleet, peer, own, |r| r.looks_after(peer, own))
+}
+
+fn refused(
+    fleet: &FleetDir,
+    peer: &Fingerprint,
+    own: &Fingerprint,
+    may: impl Fn(&pace_network::fleet::Roster) -> bool,
+) -> Option<String> {
     let f = match fleet.load() {
         Ok(Some(f)) => f,
         Ok(None) => return Some("this computer is no longer in a fleet".to_owned()),
@@ -65,9 +85,11 @@ pub fn not_admitted(fleet: &FleetDir, peer: &Fingerprint, own: &Fingerprint) -> 
             );
         }
     };
-    if !f.roster.admits_viewer(peer) {
+    if !may(&f.roster) {
         return Some(if f.roster.is_removed(peer) {
             "this device was removed from the fleet".to_owned()
+        } else if f.roster.holds_back(peer) {
+            pace_network::exchange::HOST_ONLY_REASON.to_owned()
         } else {
             "this device is no longer in the computer's fleet list".to_owned()
         });

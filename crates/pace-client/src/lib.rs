@@ -63,6 +63,7 @@ mod reach;
 mod reconnecting;
 mod records;
 mod remote_files;
+mod role;
 mod running;
 mod said;
 mod session;
@@ -91,7 +92,7 @@ pub use flow::{Block, Effect, Flow, FlowButton, FlowKind, FlowListener, Screen};
 pub use flows::{
     FleetMenu, FleetNotice, FlowEntry, GroupMenu, LeaveAsk, MemberMenu,
     gallery::{NoticeSample, gallery_notices},
-    words::ADD_A_DEVICE,
+    words::{ADD_A_DEVICE, HOST_ONLY_HERE},
 };
 pub use for_ai::{ForAiWords, for_ai_words};
 pub use gamepad::{
@@ -133,12 +134,13 @@ pub use preset::{
     preset_named,
 };
 pub use quick::{QuickKind, QuickLink, QuickTarget, quick_link, quick_link_missing};
-pub use reach::{HostCheck, NamedKind, Reach, device_role, named_kind, open_on_label};
+pub use reach::{HostCheck, NamedKind, Reach, named_kind, open_on_label};
 pub use records::*;
 pub use remote_files::{
     ClashChoice, FileKind, RemoteEntry, RemoteFiles, RemoteFolder, TransferClash, TransferInfo,
     TransferPhase, path_to_copy, size_words, transfers_notice,
 };
+pub use role::{FleetRole, RoleWords, role_words};
 pub use running::UpcomingReady;
 pub(crate) use running::*;
 pub use said::{

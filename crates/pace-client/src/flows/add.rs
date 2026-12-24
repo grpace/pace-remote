@@ -6,10 +6,10 @@
 
 use super::words::{self, This};
 use crate::{
-    Device,
+    Device, FleetRole,
     flow::{
         Block, ButtonRole, CodeLook, Effect, Field, FieldKind, Flow, FlowButton, LampKind, Out,
-        Problem, Scan, Screen, SegmentOption, Steps, Toggle, Tone,
+        Problem, Scan, Screen, SegmentOption, Steps, Tone,
     },
     runtime,
 };
@@ -52,7 +52,7 @@ enum InviteState {
     Pending {
         pending: PendingJoin,
         name: String,
-        manager: bool,
+        role: FleetRole,
         replace: bool,
         reply: Option<tokio::sync::oneshot::Sender<Option<Choices>>>,
         approving: bool,
@@ -86,7 +86,8 @@ struct Add {
     ask_gen: Arc<AtomicU64>,
     code: String,
     name: String,
-    admin: bool,
+    /// The role it joins with.
+    role: FleetRole,
     busy: bool,
     problem: Option<Problem>,
     /// A member already has the name the machine asked for: that name.
@@ -128,7 +129,7 @@ pub(super) fn start(device: Arc<Device>) -> Arc<Flow> {
             ask_gen: Arc::new(AtomicU64::new(0)),
             code: String::new(),
             name: String::new(),
-            admin: false,
+            role: FleetRole::Standard,
             busy: false,
             problem: None,
             taken: None,
@@ -229,7 +230,8 @@ impl Add {
             name: name.or(typed.map(|(name, _)| name)),
             label,
             replace,
-            no_admin: !self.admin,
+            no_admin: self.role != FleetRole::Admin,
+            host_only: self.role == FleetRole::HostOnly,
             door: None,
         };
         out.run(
@@ -350,7 +352,7 @@ impl Add {
                         me.invite = InviteState::Pending {
                             pending,
                             name: default_name,
-                            manager: false,
+                            role: FleetRole::Standard,
                             replace: false,
                             reply: Some(reply),
                             approving: false,
@@ -402,7 +404,7 @@ impl Add {
                         None if added.host.is_some() && added.viewer.is_some() => {
                             "Your devices can open it, and it can open your computers.".to_owned()
                         }
-                        None if added.host.is_some() => "Your devices can open it.".to_owned(),
+                        None if added.host.is_some() => words::ADDED_HOST_ONLY.to_owned(),
                         None if added.admin => format!(
                             "It's an admin device: it holds a copy of the fleet key and can add \
                              and remove devices, as {this} can."
@@ -577,7 +579,7 @@ fn add(device: &Arc<Device>, code: &str, choices: &Choices) -> Result<Put, NotAd
         None if added.host.is_some() && added.viewer.is_some() => {
             "Your devices can open it, and it can open your computers.".to_owned()
         }
-        None if added.host.is_some() => "Your devices can open it.".to_owned(),
+        None if added.host.is_some() => words::ADDED_HOST_ONLY.to_owned(),
         None if added.admin => format!(
             "It's an admin device: it holds a copy of the fleet key and can add and remove \
              devices, as {this} can."
@@ -651,7 +653,7 @@ impl Steps for Add {
         if let InviteState::Pending {
             pending,
             name,
-            manager,
+            role,
             replace,
             approving,
             ..
@@ -747,17 +749,19 @@ impl Steps for Add {
                     });
                 }
             }
-            if !pending.shares {
-                blocks.push(
-                    Toggle::check("pending-admin", "Make Admin Device", *manager)
-                        .detail(
-                            "Gives the new device a copy of the fleet key, so it can add, rename \
-                             and remove devices. Leave off for a spare or shared device.",
-                        )
-                        .enabled(!approving)
-                        .block(),
-                );
-            }
+            // A computer that shares its screen never joins holding the fleet
+            // key, and only one that shares can be host only.
+            blocks.push(Block::heading("Role"));
+            blocks.push(FleetRole::choice(
+                if pending.shares {
+                    &[FleetRole::Standard, FleetRole::HostOnly]
+                } else {
+                    &[FleetRole::Standard, FleetRole::Admin]
+                },
+                *role,
+                None,
+                |_| !approving,
+            ));
             let can_approve = name_valid && !is_own_name && (existing.is_none() || *replace);
             let typed = name.trim();
             let target_label = if typed.is_empty() {
@@ -917,13 +921,13 @@ impl Steps for Add {
                 .error(words::name_note(&self.name, "").1)
                 .enabled(!self.busy)
                 .block(),
-            Toggle::check("enter-admin", "Make Admin Device", self.admin)
-                .detail(
-                    "Gives the new device a copy of the fleet key, so it can add, rename and \
-                     remove devices. Leave off for a spare or shared device.",
-                )
-                .enabled(!self.busy)
-                .block(),
+            Block::heading("Role"),
+            FleetRole::choice(
+                &[FleetRole::Standard, FleetRole::Admin, FleetRole::HostOnly],
+                self.role,
+                None,
+                |_| !self.busy,
+            ),
         ]);
         if let Some(problem) = &self.problem {
             blocks.push(Block::banner(
@@ -997,23 +1001,21 @@ impl Steps for Add {
     }
 
     fn set_on(&mut self, id: &str, on: bool, _out: &mut Out<Self>) {
-        match id {
-            "pending-replace" => {
-                if let InviteState::Pending { replace, .. } = &mut self.invite {
-                    *replace = on;
-                }
-            }
-            "pending-admin" => {
-                if let InviteState::Pending { manager, .. } = &mut self.invite {
-                    *manager = on;
-                }
-            }
-            "enter-admin" => self.admin = on,
-            _ => {}
+        if id == "pending-replace"
+            && let InviteState::Pending { replace, .. } = &mut self.invite
+        {
+            *replace = on;
         }
     }
 
     fn press(&mut self, id: &str, out: &mut Out<Self>) {
+        if let Some(picked) = FleetRole::pressed(id) {
+            match &mut self.invite {
+                InviteState::Pending { role, .. } => *role = picked,
+                _ => self.role = picked,
+            }
+            return;
+        }
         match id {
             "tab:qr" if self.mode != AddMode::ShowQr => {
                 self.mode = AddMode::ShowQr;
@@ -1036,7 +1038,7 @@ impl Steps for Add {
             "approve-invite" => {
                 if let InviteState::Pending {
                     name,
-                    manager,
+                    role,
                     replace,
                     reply,
                     approving,
@@ -1053,7 +1055,8 @@ impl Steps for Add {
                         name: Some(chosen_name),
                         label,
                         replace: *replace,
-                        no_admin: !*manager,
+                        no_admin: *role != FleetRole::Admin,
+                        host_only: *role == FleetRole::HostOnly,
                         door: None,
                     }));
                 }
@@ -1154,10 +1157,11 @@ impl Add {
                         if added.views {
                             "Your devices can open it, and it can open your computers."
                         } else {
-                            "Your devices can open it."
+                            words::ADDED_HOST_ONLY
                         },
                         if added.not_admin {
-                            " It isn't an admin device, because it shares its screen."
+                            " It joined as Standard: a computer that shares its screen is made an \
+                             admin in its Device Access."
                         } else {
                             ""
                         }

@@ -75,6 +75,8 @@ pub struct HostEntry {
     pub chassis: String,
     /// The groups it is in, as the roster names them.
     pub groups: Vec<String>,
+    /// What it may do in the fleet.
+    pub role: crate::FleetRole,
 }
 
 /// A group of the fleet's computers (Home, Lab), as the roster has it.
@@ -461,6 +463,7 @@ impl Device {
                     os,
                     chassis,
                     groups: fleet.roster.groups_of(member),
+                    role: crate::FleetRole::of(member),
                 });
             }
         }
@@ -575,7 +578,7 @@ pub(crate) async fn exchange_checked(
     let session = pace_network::connect(addr, &identity, ServerTrust::FirstUse)
         .await
         .map_err(words)?;
-    let result = exchange::client(&session.conn, &dir, own, session.peer, Purpose::Sync, None)
+    let result = exchange::client(&session.conn, &dir, own, session.peer, Purpose::Sync)
         .await
         .map_err(|e| match e {
             NetError::Lost(e) => words(pace_network::explain(e, own)),

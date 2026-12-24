@@ -1100,11 +1100,6 @@ pub enum FlowKind {
         /// The device's name in the fleet.
         name: String,
     },
-    /// Remove Admin, or Stop Being an Admin for this device; asked first.
-    RemoveAdmin {
-        /// The admin device's name in the fleet.
-        name: String,
-    },
     /// A new recovery code for the fleet, shown once. `fresh`: the fleet
     /// was just created, and this is the step after.
     MakeRecoveryCode {

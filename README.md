@@ -121,6 +121,8 @@ Your fleet is your computers and devices. Pair each one once:
    first device shows under **Add a Device**.
 3. For another computer or server, switch **Add a Device** to **Enter Join
    Code** and type the code it shows.
+   Choose its **Role** there too: **Host Only** is for one that other
+   people use, which you open and which can't open the rest.
 
 Then click any Ready computer to open its screen, or press **Ctrl+K**
 (**Cmd+K** on a Mac) to jump anywhere. The same from a terminal:

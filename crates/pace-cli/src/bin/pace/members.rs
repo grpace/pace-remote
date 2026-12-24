@@ -142,6 +142,13 @@ pub(super) async fn join(
             joined.name
         );
     }
+    if joined.shares && !joined.views {
+        println!(
+            "It joined as host only: the fleet's devices open it, and it can't open them or change \
+             the fleet. An admin device can change that (`pace role {} standard`).",
+            joined.name
+        );
+    }
     if joined.admin {
         println!(
             "This device is an admin device: it holds the fleet key, and can add and remove \
@@ -237,7 +244,9 @@ pub(super) fn status(paths: &Paths) -> anyhow::Result<()> {
     println!(
         "This device: {}{}",
         me.map_or("not listed in the fleet's list", |m| m.name.as_str()),
-        if admin {
+        if fleet.host_only(Some(viewer), host) {
+            ", host only: your other devices open it, and it opens none of them"
+        } else if admin {
             ", admin (holds the fleet key)"
         } else {
             ""
@@ -282,15 +291,15 @@ pub(super) fn status(paths: &Paths) -> anyhow::Result<()> {
     }
     println!();
     println!(
-        "{:<20} {:<20} {:<6} {:<11} ADDRESS",
-        "NAME", "ROLE", "ADMIN", "ADDED"
+        "{:<20} {:<9} {:<10} {:<11} ADDRESS",
+        "NAME", "KIND", "ROLE", "ADDED"
     );
     for m in &fleet.roster.members {
         println!(
-            "{:<20} {:<20} {:<6} {:<11} {}",
+            "{:<20} {:<9} {:<10} {:<11} {}",
             m.name,
+            m.kind(),
             m.role(),
-            if m.admin { "yes" } else { "" },
             date(m.added),
             m.address.as_deref().unwrap_or("")
         );
@@ -409,7 +418,9 @@ pub(super) async fn add(paths: &Paths, choices: pace_network::join::Choices) -> 
 
     let before = paths.fleet()?.roster;
     let added = pace_cli::add(paths, &code, &choices).await?;
-    let what = if added.host.is_some() {
+    let what = if added.host.is_some() && added.viewer.is_none() {
+        "as host only: your devices can open it, and it can't open them"
+    } else if added.host.is_some() {
         "as a computer the fleet can open"
     } else if added.admin {
         "as an admin device: it holds the fleet key"
@@ -528,7 +539,7 @@ pub(super) async fn remove(paths: &Paths, name: &str) -> anyhow::Result<()> {
     println!(
         "Removed {removed} ({}) from the fleet's list, version {version}. A computer refuses its \
          keys and ends its open sessions once it has this list.",
-        member.role()
+        member.kind()
     );
     println!();
     tell(paths, &member).await;
@@ -615,64 +626,62 @@ pub(super) async fn promote(paths: &Paths, name: &str, offer: Offer) -> anyhow::
         .member(name)
         .with_context(|| format!("no device is called {name}; see `pace status`"))?
         .clone();
-    let to = pace_cli::making_admin(&member.name);
-    // A device that views is offered the key, to take on its own: the
-    // program that takes it there is one that can ask its person how the
-    // key is to be protected (`pace_network::keystore`). That goes for a
-    // computer that also views; its host, which runs with nobody to ask,
-    // is handed the key only when the computer does not view at all.
-    let (Some(host), Some(address), None) = (member.host, member.address.clone(), member.viewer)
-    else {
-        return offer_and_wait(paths, &member.name, offer).await;
-    };
-    let root = paths.root_key_sensitive(&to)?;
-    // The roster says so first, as joining's does: a computer that
-    // does not take the key is an admin device holding none (and says so),
-    // never one holding a key the roster gives it no say with, which it
-    // would let go of.
-    let fleet = pace_cli::resign_with_key(paths, &root, |roster| {
-        if let Some(m) = roster.members.iter_mut().find(|m| m.name == member.name) {
-            m.admin = true;
-        }
-        Ok(())
-    })?;
-    let target = resolve(&address).await?;
-    let viewer = paths.viewer()?;
-    let session = pace_network::connect(target.addr, &viewer, pace_network::ServerTrust::FirstUse)
-        .await
-        .with_context(|| format!("Couldn't reach {name} at {address}"))?;
-    anyhow::ensure!(
-        session.peer == host,
-        "{address} showed a key that isn't {name}'s"
-    );
-    let handed = exchange::client(
-        &session.conn,
-        &paths.fleet,
-        viewer.fingerprint(),
-        session.peer,
-        Purpose::Promote,
-        Some(&root),
-    )
-    .await;
-    session.conn.close(0u32.into(), b"done");
-    if let Err(e) = handed {
-        // A host that said no holds no key: the roster stops calling it
-        // an admin device, so nothing waits for a key that is not there.
-        if matches!(e, pace_network::NetError::Refused(_)) {
-            let _ = pace_cli::resign_with_key(paths, &root, |roster| {
-                if let Some(m) = roster.members.iter_mut().find(|m| m.name == member.name) {
-                    m.admin = false;
-                }
-                Ok(())
-            });
+    // The device takes the key on its own: the program that takes it there
+    // is one that can ask its person how it is to be protected
+    // (`pace_network::keystore`).
+    offer_and_wait(paths, &member.name, offer).await
+}
+
+/// `pace role NAME ROLE`: gives a device its role, through the change that
+/// makes it so.
+pub(super) async fn role(
+    paths: &Paths,
+    name: &str,
+    to: super::args::RoleWord,
+    offer: Offer,
+) -> anyhow::Result<()> {
+    use super::args::RoleWord;
+    let fleet = paths.fleet()?;
+    let member = fleet
+        .roster
+        .member(name)
+        .with_context(|| format!("no device is called {name}; see `pace status`"))?
+        .clone();
+    let name = &member.name;
+    if member.role() == to.word() {
+        println!("{name}'s role is {} already.", to.word());
+        return Ok(());
+    }
+    match to {
+        RoleWord::HostOnly => {
+            let fleet = pace_cli::set_host_only(paths, name, true)?;
+            println!(
+                "{name} is host only now (list version {}). Your devices can open it. It can't \
+                 open them or change your fleet, and what it has open ends once each computer has \
+                 this list.",
+                fleet.roster.version
+            );
             push(paths, None).await;
         }
-        paths.done_with_root_key();
-        bail!("Couldn't promote {name}: {e}");
+        RoleWord::Standard if member.is_host_only() => {
+            open_others(paths, name).await?;
+        }
+        RoleWord::Standard => demote(paths, name).await?,
+        RoleWord::Admin => {
+            if member.is_host_only() {
+                open_others(paths, name).await?;
+            }
+            promote(paths, name, offer).await?;
+        }
     }
-    paths.done_with_root_key();
+    Ok(())
+}
+
+/// Lets a host-only computer open the others again.
+async fn open_others(paths: &Paths, name: &str) -> anyhow::Result<()> {
+    let fleet = pace_cli::set_host_only(paths, name, false)?;
     println!(
-        "{name} now holds the fleet key and is an admin device. List version {}.",
+        "{name} can open your other computers again (list version {}).",
         fleet.roster.version
     );
     push(paths, None).await;

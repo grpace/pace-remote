@@ -631,6 +631,10 @@ pub fn accept_root_key(
     Ok(key)
 }
 
+/// Why a machine that only views is not added as host only.
+pub const NOT_SHARING: &str = "it isn't sharing its screen, so it can't be host only. Turn on Share \
+     This Computer's Screen on it (`pace join --share`), then join again";
+
 /// What the person adding a machine chose.
 #[derive(Debug, Clone, Default)]
 pub struct Choices {
@@ -644,6 +648,10 @@ pub struct Choices {
     /// Never make it an admin device. A machine that shares its screen is
     /// never made one here.
     pub no_admin: bool,
+    /// Add a computer as host only: the fleet's devices open it, and it
+    /// opens none of them. A machine that does not share its screen is
+    /// refused.
+    pub host_only: bool,
     /// Where this admin device answers for the fleet's roster
     /// ([`crate::door`]), written beside its name in the roster it signs,
     /// so a machine added before the fleet has a computer can still hear.
@@ -814,6 +822,9 @@ pub async fn add(
             .await);
         }
     };
+    if choices.host_only && !shares {
+        return Err(refused(&mut send, NOT_SHARING.to_owned()).await);
+    }
     // Adding never re-keys the admin's own entry.
     if let Some(mine) = fleet.roster.member(&name)
         && mine.viewer == Some(own)
@@ -861,6 +872,10 @@ pub async fn add(
         ),
         None => roster.admit(&name, peer, replaced.is_some(), now),
     };
+    let enrolled = enrolled.and_then(|()| match choices.host_only {
+        true => roster.pair_host_only(&name, viewer),
+        false => Ok(()),
+    });
     if let Err(e) = enrolled {
         return Err(refused(&mut send, e.to_string()).await);
     }
@@ -1176,6 +1191,9 @@ where
             .await);
         }
     };
+    if choices.host_only && !shares {
+        return Err(refused(&mut send, NOT_SHARING.to_owned()).await);
+    }
     if let Some(mine) = fleet.roster.member(&name)
         && mine.viewer == Some(own)
     {
@@ -1220,6 +1238,10 @@ where
         ),
         None => roster.admit(&name, peer, replaced.is_some(), now),
     };
+    let enrolled = enrolled.and_then(|()| match choices.host_only {
+        true => roster.pair_host_only(&name, viewer),
+        false => Ok(()),
+    });
     if let Err(e) = enrolled {
         return Err(refused(&mut send, e.to_string()).await);
     }

@@ -495,6 +495,9 @@ impl App {
     /// with a group's computers. A computer already open keeps its tab.
     pub fn open_computers(&mut self, members: &[Member]) {
         let mut first = None;
+        if self.not_from_here() {
+            return;
+        }
         for member in members {
             if let Some(index) = self.open_screen(member, false) {
                 first.get_or_insert(index);
@@ -527,6 +530,9 @@ impl App {
         wake: bool,
     ) -> Option<usize> {
         let address = member.address.clone()?;
+        if self.not_from_here() {
+            return None;
+        }
         match self.sessions.get(&member.name) {
             // Its window says why it ended until it is closed: that one
             // goes, and the computer opens in a tab.
@@ -747,6 +753,9 @@ impl App {
         attach: Option<String>,
         dir: Option<String>,
     ) {
+        if self.not_from_here() {
+            return;
+        }
         let held = attach.as_ref().and_then(|name| {
             self.work
                 .tabs
@@ -772,6 +781,9 @@ impl App {
 
     /// Opens `member`'s files in a tab of its own, starting `at` a folder.
     pub fn open_files_tab(&mut self, member: &str, port: u16, at: Start) {
+        if self.not_from_here() {
+            return;
+        }
         let mut browse = Browse::start(&self.env, &self.rt, member, port, at);
         browse.shown = self.shown_of(member);
         let label = self.work.label_for(&browse.shown, Kind::Files);
@@ -1047,6 +1059,10 @@ impl App {
         // A device in no fleet has only a guest's screens: the tabs it
         // kept from a fleet wait for one, and are not written over.
         if self.snap.as_ref().is_none_or(|s| s.fleet_id.is_none()) {
+            return;
+        }
+        // Nor do a host-only computer's come back, until it may open them.
+        if self.snap.as_ref().is_some_and(|s| s.host_only) {
             return;
         }
         if !self.work.restored {

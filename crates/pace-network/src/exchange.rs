@@ -7,14 +7,14 @@
 //! newer one if it just got it, and passes its own roster along if the
 //! host's is older. Each side takes a roster only if its own root key
 //! signed it and it is newer. A viewing session follows on the next
-//! stream; a sync or a promotion ends here.
+//! stream; a sync ends here.
 //!
 //! A machine waiting to join a fleet runs the pairing on the same stream
 //! instead; see [`crate::join`].
 
 use crate::{
     Fingerprint, NetError,
-    fleet::{Fleet, FleetDir, FleetError, RootKey},
+    fleet::{Fleet, FleetDir, FleetError},
     recv_control, send_control,
 };
 use pace_protocol::{
@@ -91,7 +91,7 @@ pub struct Exchanged {
     /// The roster version this device took from the host.
     pub updated: Option<u64>,
     /// The host's roster version at the end, when it said (sync and
-    /// promote wait for it; a viewing session does not).
+    /// and a wake wait for it; a viewing session does not).
     pub host_version: Option<u64>,
     /// The ID of the fleet the host is of at the end, when it said. Not
     /// this device's when the fleet's root key was replaced and the host
@@ -126,11 +126,10 @@ pub async fn client(
     own: Fingerprint,
     host: Fingerprint,
     purpose: Purpose,
-    root_key: Option<&RootKey>,
 ) -> Result<Exchanged, NetError> {
     begin(conn, dir, purpose)
         .await?
-        .rest(conn, dir, own, host, root_key)
+        .rest(conn, dir, own, host)
         .await
 }
 
@@ -196,7 +195,6 @@ impl Begun {
         dir: &FleetDir,
         own: Fingerprint,
         host: Fingerprint,
-        root_key: Option<&RootKey>,
     ) -> Result<Exchanged, NetError> {
         let Begun {
             mut send,
@@ -210,7 +208,6 @@ impl Begun {
             dir,
             own,
             host,
-            root_key,
             (&mut send, &mut recv_stream),
             &mut fleet,
             purpose,
@@ -226,7 +223,6 @@ async fn rest(
     dir: &FleetDir,
     own: Fingerprint,
     host: Fingerprint,
-    root_key: Option<&RootKey>,
     (send, recv_stream): (&mut SendStream, &mut RecvStream),
     fleet: &mut Option<Fleet>,
     purpose: Purpose,
@@ -358,17 +354,6 @@ async fn rest(
             )
             .await?;
         }
-    }
-    if purpose == Purpose::Promote && !finished {
-        let key =
-            root_key.ok_or_else(|| NetError::Fleet("this device holds no fleet key".into()))?;
-        send_control(
-            send,
-            &Control::RootKey {
-                pkcs8: key.pkcs8().to_vec(),
-            },
-        )
-        .await?;
     }
     let _ = send.finish();
 
@@ -599,7 +584,7 @@ pub enum Next {
     /// A viewing session follows that ends every other device's
     /// ([`Purpose::TakeOver`]: Disconnect Others).
     TakeOver,
-    /// The client only came to sync or promote: close.
+    /// The client only came to sync: close.
     Close,
     /// A wake request follows on the next stream ([`crate::wake::serve`]).
     Wake,
@@ -662,6 +647,36 @@ pub async fn host_for_host(
     host_for(conn, dir, own, peer, None, None, Caller::Host).await
 }
 
+/// What an admin device of an earlier release is told when it hands a host
+/// the fleet key. A computer that opens the others is offered the key
+/// ([`crate::handover`]), and its person is asked how to keep it; one that
+/// doesn't never holds it.
+pub const KEY_REASON: &str = "a computer isn't handed the fleet key by its host, which runs with \
+     nobody to ask. Update Pace Remote on this admin device, and give the computer the Admin role \
+     from there";
+
+/// What a host-only computer is told when it asks another for anything but
+/// to compare rosters.
+pub const HOST_ONLY_REASON: &str = "this computer is host only: your other devices open it, and it \
+     opens none of them. An admin device can change that in this computer's Device Access";
+
+/// Whether a caller holding a viewing key may do what it came for: anything
+/// for a device the roster admits. The key of a host-only computer compares
+/// rosters, and at that very computer (host key `own`) looks after its
+/// guests.
+fn may(
+    roster: &crate::fleet::Roster,
+    peer: &Fingerprint,
+    own: &Fingerprint,
+    what: Purpose,
+) -> bool {
+    match what {
+        Purpose::Sync => roster.admits_viewer(peer) || roster.holds_back(peer),
+        Purpose::Invite => roster.looks_after(peer, own),
+        _ => roster.admits_viewer(peer),
+    }
+}
+
 async fn host_for(
     conn: &Connection,
     dir: &FleetDir,
@@ -721,6 +736,10 @@ async fn host_for(
         host_recover(conn, dir, own, peer, send, recv_stream).await?;
         return Ok(Next::Close);
     }
+    if purpose == Purpose::Promote {
+        refuse(&mut send, KEY_REASON).await;
+        return Err(NetError::Refused(KEY_REASON.into()));
+    }
     let for_hosts = matches!(purpose, Purpose::Sync | Purpose::Witness);
     // (Looking after guests is a viewing device's: a host's key is
     // refused it below with every other purpose that is not a host's.)
@@ -741,6 +760,13 @@ async fn host_for(
             return Err(fleet_err(e));
         }
     };
+    let held_back = |f: &Fleet| caller == Caller::Viewer && f.roster.holds_back(&peer);
+    if let Some(f) = fleet.as_ref().filter(|f| held_back(f))
+        && !may(&f.roster, &peer, &own, purpose)
+    {
+        refuse(&mut send, HOST_ONLY_REASON).await;
+        return Err(NetError::Refused(HOST_ONLY_REASON.into()));
+    }
     let offer = fleet.as_ref().filter(|ours| match &client_fleet {
         None => true,
         Some(theirs) => ours.ahead_of(theirs),
@@ -791,34 +817,6 @@ async fn host_for(
                     Err(e) => tracing::warn!(%peer, "refused a removal statement: {e}"),
                 }
             }
-            Control::RootKey { .. } if caller != Caller::Viewer => {
-                refuse(&mut send, HOST_REASON).await;
-                return Err(NetError::Refused(HOST_REASON.into()));
-            }
-            Control::RootKey { pkcs8 } if fleet.is_some() => {
-                match RootKey::from_pkcs8(&pkcs8).and_then(|key| dir.receive_root_key(&key)) {
-                    Ok(()) => tracing::info!(%peer, "this machine now holds the fleet's root key"),
-                    // A host runs with nobody to ask, so on most systems
-                    // it cannot keep the key behind its person: the way
-                    // that can is said with the refusal.
-                    Err(e @ crate::fleet::FleetError::Key(crate::keystore::KeyError::Unasked)) => {
-                        let reason = format!(
-                            "the computer refused the fleet key: {e}. A computer runs with nobody \
-                             to ask. Make that computer a device that views too (on it, `pace \
-                             join --share`; on an admin device, `pace add` with its code): \
-                             `pace admin add` then offers it the key, and Pace Remote on it, or \
-                             `pace status --sync` in a terminal there, takes it and asks you"
-                        );
-                        refuse(&mut send, &reason).await;
-                        return Err(NetError::Refused(reason));
-                    }
-                    Err(e) => {
-                        let reason = format!("the computer refused the fleet key: {e}");
-                        refuse(&mut send, &reason).await;
-                        return Err(NetError::Refused(reason));
-                    }
-                }
-            }
             other => {
                 refuse(&mut send, "unexpected message in the fleet exchange").await;
                 return Err(NetError::Control(format!(
@@ -830,13 +828,17 @@ async fn host_for(
     // A roster the viewer brought may have removed the viewer itself.
     let now = dir.load().map_err(fleet_err)?;
     let still = |f: &Fleet| match caller {
-        Caller::Viewer => f.roster.admits_viewer(&peer),
+        Caller::Viewer => may(&f.roster, &peer, &own, purpose),
         Caller::Host => f.roster.trusts_host(&peer),
     };
     if let Some(now) = &now
         && !still(now)
     {
-        let reason = "this device was removed from the fleet";
+        let reason = if held_back(now) {
+            HOST_ONLY_REASON
+        } else {
+            "this device was removed from the fleet"
+        };
         refuse(&mut send, reason).await;
         return Err(NetError::Refused(reason.into()));
     }
@@ -1158,4 +1160,41 @@ async fn serve_recovery(
     .await?;
     finish(&mut send).await;
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::fleet::Roster;
+
+    /// A host-only computer's key compares rosters anywhere, looks after
+    /// its own computer's guests, and is good for nothing else.
+    #[test]
+    fn a_host_only_computers_key_is_good_for_two_things() {
+        let key = |n| Fingerprint::from_bytes([n; 32]);
+        let mut roster = Roster::new();
+        roster
+            .pair("shop", key(1), Some(key(2)), None, false, 0)
+            .unwrap();
+        roster
+            .pair("desk", key(3), Some(key(4)), None, false, 0)
+            .unwrap();
+        roster.set_host_only("shop", true).unwrap();
+        let all = [
+            Purpose::View,
+            Purpose::TakeOver,
+            Purpose::Sync,
+            Purpose::Wake,
+            Purpose::Audit,
+            Purpose::Invite,
+        ];
+        let allowed = |peer, own| -> Vec<Purpose> {
+            all.into_iter()
+                .filter(|what| may(&roster, &key(peer), &key(own), *what))
+                .collect()
+        };
+        assert_eq!(allowed(2, 3), [Purpose::Sync]);
+        assert_eq!(allowed(2, 1), [Purpose::Sync, Purpose::Invite]);
+        assert_eq!(allowed(4, 1), all);
+    }
 }

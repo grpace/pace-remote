@@ -61,8 +61,8 @@ pub async fn offer_root_key(
         .clone();
     let Some(key) = member.viewer else {
         bail!(
-            "{} only shares its screen: a computer that isn't also a viewing device is never an \
-             admin device",
+            "{0} is host only, so it can't be an admin device. Let it open your computers first \
+             (`pace role {0} standard`, or Device Access in the app)",
             member.name
         );
     };
@@ -288,7 +288,8 @@ pub async fn settle_root_key(paths: &Paths) -> anyhow::Result<Option<KeySettled>
     };
     let viewer = paths.viewer()?;
     let own = viewer.fingerprint();
-    let Some(me) = fleet.roster.members.iter().find(|m| m.viewer == Some(own)) else {
+    // A computer made host only is listed by the same key, held back.
+    let Some(me) = fleet.roster.member_holding(&own) else {
         return Ok(None);
     };
     let holds = paths.holds_root_key();

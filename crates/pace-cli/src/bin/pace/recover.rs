@@ -156,14 +156,9 @@ pub async fn recovery_code(paths: &Paths, out: Option<PathBuf>) -> anyhow::Resul
 }
 
 fn print_members(roster: &Roster) {
-    println!("{:<20} {:<16} {:<6}", "NAME", "ROLE", "ADMIN");
+    println!("{:<20} {:<9} ROLE", "NAME", "KIND");
     for m in &roster.members {
-        println!(
-            "{:<20} {:<16} {:<6}",
-            m.name,
-            m.role(),
-            if m.admin { "yes" } else { "" },
-        );
+        println!("{:<20} {:<9} {}", m.name, m.kind(), m.role());
     }
 }
 

@@ -233,6 +233,18 @@ pub async fn connection(
                 return Ending::new(EndKind::Unreachable, NO_ANSWER, true);
             }
         },
+        // Every computer would refuse it: said at once, and in the same words
+        // whatever version the computer has.
+        None if options.guest.is_none()
+            && options
+                .fleet
+                .load()
+                .ok()
+                .flatten()
+                .is_some_and(|f| f.roster.holds_back(&identity.fingerprint())) =>
+        {
+            Err(NetError::Refused(exchange::HOST_ONLY_REASON.into()))
+        }
         None => first_connect(options, identity, listener).await,
     };
     let session = match connected {
@@ -434,7 +446,7 @@ async fn pass_rosters_on(addr: SocketAddr, identity: Identity, dir: FleetDir, ho
     let synced = async {
         let session = pace_network::connect(addr, &identity, ServerTrust::Pinned(host)).await?;
         let own = identity.fingerprint();
-        let done = exchange::client(&session.conn, &dir, own, host, Purpose::Sync, None).await;
+        let done = exchange::client(&session.conn, &dir, own, host, Purpose::Sync).await;
         session.conn.close(0u32.into(), b"done");
         done
     };
@@ -712,7 +724,7 @@ async fn stream(
             let (mut ctl_send, ctl_recv) = conn.open_bi().await?;
             send_control(&mut ctl_send, &hello).await?;
             let exchanged = begun
-                .rest(&conn, &options.fleet, own, session.peer, None)
+                .rest(&conn, &options.fleet, own, session.peer)
                 .await
                 .map_err(explain)?;
             steps.mark("fleet exchange with hello");
@@ -740,10 +752,9 @@ async fn stream(
             } else {
                 Purpose::View
             };
-            let exchanged =
-                exchange::client(&conn, &options.fleet, own, session.peer, purpose, None)
-                    .await
-                    .map_err(explain)?;
+            let exchanged = exchange::client(&conn, &options.fleet, own, session.peer, purpose)
+                .await
+                .map_err(explain)?;
             // What it lacked it has now, as far as this device knows.
             if let Some(held) = now_held() {
                 *shared.in_step.locked() = Some((session.peer, held));

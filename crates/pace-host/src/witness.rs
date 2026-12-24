@@ -310,7 +310,6 @@ async fn send_to(
             identity.fingerprint(),
             witness.key,
             Purpose::Witness,
-            None,
         ),
     )
     .await

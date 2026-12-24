@@ -1051,7 +1051,6 @@ async fn read_one(
             viewer.fingerprint(),
             host,
             Purpose::Audit,
-            None,
         )
         .await?;
         let own =

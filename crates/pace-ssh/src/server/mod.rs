@@ -945,6 +945,7 @@ impl Connection {
                 Refusal::Removed(fp) => {
                     format!("this device ({fp}) was removed from {name}'s fleet")
                 }
+                Refusal::HostOnly(_) => pace_network::exchange::HOST_ONLY_REASON.to_owned(),
                 Refusal::NotListed(fp) => format!(
                     "this device ({fp}) isn't in {name}'s fleet. Add it: `pace join` here, then \
                      `pace add` on an admin device; if it was added, sync (`pace status --sync`) so \

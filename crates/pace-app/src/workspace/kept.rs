@@ -30,6 +30,9 @@ impl App {
     /// Opens the Running Terminals sheet, asking each computer with SSH for its
     /// list.
     pub fn open_kept_shells(&mut self) {
+        if self.not_from_here() {
+            return;
+        }
         let rows: Vec<_> = self
             .rows()
             .into_iter()

@@ -165,6 +165,7 @@ impl Agent {
     /// call while it lasts, else a new one. `wake` wakes it first, unless a
     /// session has it already.
     fn computer(&self, name: &str, wake: bool, hidden: bool) -> anyhow::Result<Arc<Computer>> {
+        self.paths.may_open_others()?;
         let named = self.named(name)?;
         let mut open = self.open.lock().unwrap_or_else(PoisonError::into_inner);
         if let Some(c) = open.get(&named.name) {

@@ -38,6 +38,7 @@ fn docs_protocol_names_every_field_of_the_fleets_documents() {
             label: Some("Desk".into()),
             host: Some(key),
             viewer: Some(key),
+            host_only: None,
             address: Some("desk:47600".into()),
             tailnet: Some("100.64.0.1".parse().unwrap()),
             admin: true,

@@ -4,7 +4,8 @@
 //! added before the fleet has any computer knows of none, so it would never
 //! hear of the first. The admin device that added it says, in the roster,
 //! where it answers (`Member::door`), and while one of its programs runs it
-//! gives its rosters there to any key the roster admits as a viewer.
+//! gives its rosters there to any key the roster lists as a viewer's, a
+//! host-only computer's included.
 //!
 //! It gives rosters and takes nothing. What it gives is believed only as
 //! any roster is: signed by the root key the caller holds, and not one the
@@ -68,7 +69,7 @@ async fn answer(conn: &Connection, dir: &FleetDir, peer: Fingerprint) -> Result<
     let fleet = dir
         .load()
         .map_err(|e| NetError::Fleet(e.to_string()))?
-        .filter(|fleet| fleet.roster.admits_viewer(&peer));
+        .filter(|fleet| fleet.roster.admits_viewer(&peer) || fleet.roster.holds_back(&peer));
     let (true, Some(fleet)) = (asks, fleet) else {
         refuse(&mut send, REFUSED).await;
         return Ok(());

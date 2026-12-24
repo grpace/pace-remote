@@ -16,6 +16,8 @@
 //!   changed last, by the [`Stamps`] the signer wrote. Equal stamps are
 //!   settled by comparing the values, so every device reaches the same
 //!   answer from the same rosters.
+//! - Host only and the viewing key it holds back are one field, changed
+//!   together; signed at the same version, host only stands.
 //! - Two different machines given one name each keep their keys, and the
 //!   later takes a number after the name.
 //! - A computer whose key was replaced (`pace rekey`) is the same computer
@@ -80,7 +82,10 @@ impl Stamps {
         Self {
             name: stamp(was.name != now.name || was.label != now.label, s.name),
             host: stamp(was.host != now.host, s.host),
-            viewer: stamp(was.viewer != now.viewer, s.viewer),
+            viewer: stamp(
+                was.viewer != now.viewer || was.host_only != now.host_only,
+                s.viewer,
+            ),
             address: stamp(was.address != now.address, s.address),
             tailnet: stamp(was.tailnet != now.tailnet, s.tailnet),
             admin: stamp(was.admin != now.admin, s.admin),
@@ -174,6 +179,31 @@ fn key_slot(
     }
 }
 
+/// The key a member views with and whether it is held back (host only),
+/// with the version that last changed them.
+fn views_slot(
+    a: &Member,
+    b: &Member,
+    removed: &[Fingerprint],
+) -> (Option<Fingerprint>, Option<Fingerprint>, u64) {
+    let (at_a, at_b) = (a.stamps.viewer, b.stamps.viewer);
+    let key = |m: &Member| m.viewer.or(m.host_only);
+    let (kept, at) = key_slot(key(a), at_a, key(b), at_b, removed);
+    // A list signed by a release that knows no host-only computers has the
+    // computer without any viewing key: host only all the same.
+    let held_back = |m: &Member| m.is_host_only();
+    let (held, at) = match (held_back(a), held_back(b)) {
+        _ if at_a == at_b => (a.host_only.or(b.host_only).is_some(), at),
+        (x, _) if at_a > at_b => (x, at.max(at_a)),
+        (_, y) => (y, at.max(at_b)),
+    };
+    if held {
+        (None, kept, at)
+    } else {
+        (kept, None, at)
+    }
+}
+
 fn merge_member(a: &Member, b: &Member, removed: &[Fingerprint]) -> Member {
     let (sa, sb) = (&a.stamps, &b.stamps);
     // A name and what a person reads as it change together.
@@ -184,7 +214,7 @@ fn merge_member(a: &Member, b: &Member, removed: &[Fingerprint]) -> Member {
         sb.name,
     );
     let (host, host_at) = key_slot(a.host, sa.host, b.host, sb.host, removed);
-    let (viewer, viewer_at) = key_slot(a.viewer, sa.viewer, b.viewer, sb.viewer, removed);
+    let (viewer, host_only, viewer_at) = views_slot(a, b, removed);
     let (address, address_at) = newer(&a.address, sa.address, &b.address, sb.address);
     let (tailnet, tailnet_at) = newer(&a.tailnet, sa.tailnet, &b.tailnet, sb.tailnet);
     let (admin, admin_at) = newer(&a.admin, sa.admin, &b.admin, sb.admin);
@@ -195,10 +225,12 @@ fn merge_member(a: &Member, b: &Member, removed: &[Fingerprint]) -> Member {
         label,
         host,
         viewer,
+        host_only,
         address,
         tailnet,
-        admin,
-        key_offer,
+        // Made one apart from the list that made it host only.
+        admin: admin && host_only.is_none(),
+        key_offer: key_offer.filter(|_| host_only.is_none()),
         door,
         added: a.added.min(b.added),
         stamps: Stamps {
@@ -230,6 +262,17 @@ fn numbered(name: &str, taken: &[String]) -> String {
 /// A key stays with one member, and a name with one member.
 fn settle_members(members: &mut Vec<Member>, removed: &[Fingerprint]) {
     let mut keys = Vec::new();
+    // The keys held back first: one that another member lists as a viewing
+    // key is held back.
+    for member in members.iter_mut() {
+        if let Some(key) = member.host_only {
+            if removed.contains(&key) || keys.contains(&key) {
+                member.host_only = None;
+            } else {
+                keys.push(key);
+            }
+        }
+    }
     for member in members.iter_mut() {
         for slot in [&mut member.host, &mut member.viewer] {
             if let Some(key) = *slot {

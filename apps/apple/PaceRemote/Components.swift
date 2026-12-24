@@ -382,6 +382,30 @@ struct DeviceGlyph: View {
     }
 }
 
+/// A role's badge (brand/README.md, "Role Badge"): its icon and its name,
+/// for the roles that differ from most; nothing for Standard.
+struct RoleBadge: View {
+    let role: FleetRole
+
+    var body: some View {
+        let words = roleWords(role: role)
+        if words.badge {
+            HStack(spacing: Kit.s4) {
+                KitIcon(role == .admin ? .key : .inbound, size: Kit.s12)
+                    .accessibilityHidden(true)
+                Text(words.label).kit(.small).lineLimit(1)
+            }
+            .foregroundStyle(Kit.text)
+            .padding(.horizontal, Kit.s4 + Kit.s2)
+            .padding(.vertical, 1)
+            .background(Kit.sunken, in: Kit.continuous(Kit.radiusKey))
+            .overlay(Kit.continuous(Kit.radiusKey).strokeBorder(Kit.border, lineWidth: Kit.border1))
+            .fixedSize()
+            .accessibilityElement(children: .combine)
+        }
+    }
+}
+
 /// An icon as the Session Bar sets it (brand/README.md: every icon in a
 /// row is the same size in the same box). Symbols carry different margins
 /// and proportions, so what is measured is the ink: cropped to it, then
@@ -463,7 +487,7 @@ struct BarIcon: View {
 /// 1.5-unit stroke and round ends, from the same points as the desktop
 /// app's (`crates/pace-app/src/widgets.rs`, `crates/pace-viewer/src/kit.rs`).
 struct KitIcon: View {
-    enum Name { case desktop, laptop, server, phone, tablet, monitors, statistics, addScreen }
+    enum Name { case desktop, laptop, server, phone, tablet, monitors, statistics, addScreen, key, inbound }
     let name: Name
     var size: CGFloat = Kit.iconTouch
 
@@ -531,6 +555,15 @@ struct KitIcon: View {
                 line([(6.5, 16.5), (13.5, 16.5)])
                 line([(10, 6), (10, 11)])
                 line([(7.5, 8.5), (12.5, 8.5)])
+            case .key:
+                path.addEllipse(in: CGRect(origin: p(3, 10), size: CGSize(width: 7 * u, height: 7 * u)))
+                line([(9, 11), (16.5, 3.5)])
+                line([(13.5, 6.5), (16, 9)])
+            case .inbound:
+                // Host Only: an arrow going in and none coming out.
+                line([(2.5, 10), (12, 10)])
+                line([(8.5, 6.5), (12, 10), (8.5, 13.5)])
+                line([(11.5, 3.5), (16.5, 3.5), (16.5, 16.5), (11.5, 16.5)])
             case .statistics:
                 // A pulse line: the Meter beside it is the bars.
                 line([(2, 10.5), (6, 10.5), (8, 5), (11.5, 15.5), (13.5, 10.5), (18, 10.5)])

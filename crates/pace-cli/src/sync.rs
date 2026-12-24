@@ -78,6 +78,8 @@ fn signing(paths: &Paths) -> anyhow::Result<(Fleet, Fingerprint)> {
             fleet.id()
         );
     }
+    // Made host only, and the fleet key not let go of yet.
+    paths.may_open_others()?;
     Ok((fleet, by))
 }
 
@@ -137,6 +139,41 @@ pub fn remove(paths: &Paths, name: &str) -> anyhow::Result<Removed> {
     })
 }
 
+/// Makes the computer called `name` host only (the fleet's devices open it,
+/// and it opens none of them), or lets it open them again. One that was an
+/// admin device stops being one. This device and the last admin device are
+/// refused. The roster still has to reach the hosts ([`sync_hosts`]).
+pub fn set_host_only(paths: &Paths, name: &str, on: bool) -> anyhow::Result<Fleet> {
+    let fleet = paths.fleet()?;
+    let own = paths.viewer()?.fingerprint();
+    let member = fleet
+        .roster
+        .member(name)
+        .with_context(|| format!("no device is called {name}; see `pace status`"))?;
+    let name = member.name.clone();
+    anyhow::ensure!(
+        member.viewer != Some(own),
+        "{name} is this device. Make it host only from another admin device"
+    );
+    anyhow::ensure!(
+        !on || !member.admin || fleet.roster.members.iter().filter(|m| m.admin).count() > 1,
+        "{name} is the only admin device. Make another device an admin device first"
+    );
+    // Said before the key asks for the person.
+    fleet.roster.clone().set_host_only(&name, on)?;
+    let to = if on {
+        format!("make {name} host only")
+    } else {
+        format!("let {name} open your computers")
+    };
+    let fleet = resign_sensitive(paths, &to, |roster| {
+        roster.set_host_only(&name, on)?;
+        Ok(())
+    })?;
+    paths.done_with_root_key();
+    Ok(fleet)
+}
+
 /// How a sync with one host went.
 #[derive(Debug, Clone)]
 pub struct Synced {
@@ -184,7 +221,6 @@ pub async fn sync_one(
         viewer.fingerprint(),
         peer,
         Purpose::Sync,
-        None,
     )
     .await
     .map_err(|e| match e {

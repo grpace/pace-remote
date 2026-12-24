@@ -645,3 +645,52 @@ pub fn status_chip(ui: &mut Ui, words: &str) -> Response {
     response.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Label, true, words));
     response
 }
+
+/// A role's badge (brand/README.md, "Role Badge"): its icon and its name,
+/// for the roles that differ from most. Its width, or 0 for a role that has
+/// none; drawn with its left edge at `at`, centered on it, when `paint` is
+/// on.
+pub fn role_badge(ui: &Ui, at: egui::Pos2, role: pace_client::FleetRole, paint: bool) -> f32 {
+    let words = pace_client::role_words(role);
+    if !words.badge {
+        return 0.0;
+    }
+    let p = theme::palette(ui.ctx());
+    let g = galley(ui, &words.label, Type::Small, p.text);
+    let icon = size::ICON * 0.8;
+    let pad = vec2(space::S1 + space::S0_5, space::S0_5 / 2.0);
+    let width = pad.x * 2.0 + icon + space::S1 + g.size().x;
+    if paint {
+        let rect = Rect::from_min_size(
+            pos2(at.x, at.y - g.size().y / 2.0 - pad.y),
+            vec2(width, g.size().y + pad.y * 2.0),
+        );
+        ui.painter().rect(
+            rect,
+            CornerRadius::same(theme::radius::KEY as u8),
+            p.sunken,
+            Stroke::new(size::BORDER, p.border),
+            egui::StrokeKind::Inside,
+        );
+        let mark = Rect::from_center_size(
+            pos2(rect.left() + pad.x + icon / 2.0, at.y),
+            Vec2::splat(icon),
+        );
+        draw_icon(ui.painter(), role_icon(role), mark, p.text);
+        ui.painter().galley(
+            pos2(mark.right() + space::S1, at.y - g.size().y / 2.0),
+            g,
+            p.text,
+        );
+    }
+    width
+}
+
+/// The icon that stands for a role wherever one is drawn.
+pub fn role_icon(role: pace_client::FleetRole) -> Icon {
+    match role {
+        pace_client::FleetRole::Admin => Icon::Key,
+        pace_client::FleetRole::Standard => Icon::Fleet,
+        pace_client::FleetRole::HostOnly => Icon::Inbound,
+    }
+}

@@ -65,6 +65,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import uniffi.pace_client.FleetGroup
 import uniffi.pace_client.FleetMember
+import uniffi.pace_client.FleetRole
 import uniffi.pace_client.FleetRemoval
 import uniffi.pace_client.FleetStatus
 import uniffi.pace_client.FlowEntry
@@ -77,7 +78,6 @@ import uniffi.pace_client.namedKind
 import uniffi.pace_client.switchWords
 import uniffi.pace_client.QuickKind
 import uniffi.pace_client.Tone
-import uniffi.pace_client.deviceRole
 import uniffi.pace_client.adminLockChip
 import uniffi.pace_client.adminUnlockWords
 import uniffi.pace_client.fleetIdLarge
@@ -602,6 +602,15 @@ private fun entry(model: AppModel, entry: FlowEntry?, icon: Icon, divided: Boole
     MenuRow(it.label, icon, enabled = it.enabled, why = it.why, danger = it.danger, divided = divided) { model.start(it.flow) }
 }
 
+/** The line under a card's name: its role's badge, where it has one, then `line`. */
+@Composable
+private fun RoleLine(role: FleetRole, line: String, large: Boolean) {
+    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Kit.s8)) {
+        RoleBadge(role)
+        KitText(line, Type.small, color = Kit.colors.muted, maxLines = if (large) 2 else 1)
+    }
+}
+
 /**
  * A computer: its glyph, name, what it is and one status; its address and
  * other actions in the menu at its right, level with its name.
@@ -700,7 +709,7 @@ private fun HostCard(model: AppModel, workspace: Workspace, host: HostEntry, onS
             val large = LocalDensity.current.fontScale >= 1.3f
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(Kit.s2)) {
                 KitText(host.label, Type.heading, maxLines = if (large) 2 else 1)
-                KitText(model.cardLine(host), Type.small, color = kit.muted, maxLines = if (large) 2 else 1)
+                RoleLine(host.role, model.cardLine(host), large)
                 if (large) Status(lamp, word, working = model.working(host), among = AppModel.statusWords)
             }
             Spacer(Modifier.width(Kit.s8))
@@ -768,10 +777,14 @@ private fun DeviceCard(model: AppModel, member: FleetMember) {
             val large = LocalDensity.current.fontScale >= 1.3f
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(Kit.s2)) {
                 KitText(member.label, Type.heading, maxLines = if (large) 2 else 1)
-                KitText(
-                    deviceRole(member.admin),
-                    Type.small, color = kit.muted, maxLines = if (large) 2 else 1,
-                )
+                // What kind of device it is, as the desktop's card says it.
+                val word = when (icon) {
+                    Icon.TABLET -> "Tablet"
+                    Icon.PHONE -> "Phone"
+                    Icon.SERVER -> "Server"
+                    else -> "Laptop"
+                }
+                RoleLine(member.role, word, large)
                 // The device you are on says so in words, not by color.
                 if (large && member.thisDevice) Status(LampKind.IDLE, "You're Here")
             }

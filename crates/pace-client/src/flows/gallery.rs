@@ -215,7 +215,7 @@ impl Steps for Gallery {
                 .detail("Its change is being made.")
                 .pending(true)
                 .block(),
-            Toggle::check("check", "Make Admin Device", false)
+            Toggle::check("check", "Make Admin", false)
                 .detail("A check box, one of several.")
                 .badge("Recommended")
                 .block(),

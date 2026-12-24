@@ -103,7 +103,7 @@ final class Workspace: ObservableObject {
         // says whose it is.
         let host = HostEntry(
             name: shown, label: computer, address: "guest:\(computer)", addressGuessed: false, os: "",
-            chassis: "", groups: [])
+            chassis: "", groups: [], role: .standard)
         set.name(computer: shown, shown: computer)
         let opened = set.open(kind: .screen, computer: shown)
         started(opened, host, guest: GuestTicket(computer: computer, link: link, name: name))

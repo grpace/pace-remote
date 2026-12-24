@@ -51,13 +51,6 @@ pub struct HostCheck {
     pub way: String,
 }
 
-/// What a device's card says it is for, under its name, on every
-/// platform: an admin device says so; any other device is a device.
-#[uniffi::export]
-pub fn device_role(admin: bool) -> String {
-    if admin { "Admin Device" } else { "Device" }.to_owned()
-}
-
 /// What a computer's card says while other devices have it open, its
 /// guests named as guests: "Open on laptop", "Open on Guest Sam (Phone)",
 /// "Open on laptop and Guest Sam (Phone)", "Open on 3 Devices", "Open on 3

@@ -59,6 +59,8 @@ pub enum Refusal {
     Removed(Fingerprint),
     /// The roster does not list it as a device that views.
     NotListed(Fingerprint),
+    /// The roster lists it as a host-only computer's.
+    HostOnly(Fingerprint),
     /// This host itself was removed from the fleet: it shares nothing,
     /// so it admits nobody, and its open logins end with it.
     HostRemoved,
@@ -86,6 +88,8 @@ pub fn admit(
         Err(Refusal::Removed(fp))
     } else if roster.admits_viewer(&fp) {
         Ok(fp)
+    } else if roster.holds_back(&fp) {
+        Err(Refusal::HostOnly(fp))
     } else {
         Err(Refusal::NotListed(fp))
     }

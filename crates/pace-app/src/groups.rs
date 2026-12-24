@@ -104,7 +104,7 @@ impl App {
             widgets::section_title(ui, &group.name);
             widgets::text(ui, rows.len().to_string(), Type::Label, p.faint);
             ui.add_space(space::S2);
-            let none = !rows.iter().any(|r| r.openable());
+            let none = !rows.iter().any(|r| r.openable() && !r.barred);
             if Button::secondary(&menu.connect_all)
                 .icon(Icon::ArrowRight)
                 .disabled_because(none, &menu.connect_all_none)
@@ -152,7 +152,7 @@ impl App {
     pub fn connect_all(&mut self, group: &str, rows: &[&Row]) {
         let (mut ready, mut not_ready) = (Vec::new(), Vec::new());
         for row in rows.iter().filter(|r| r.openable()) {
-            if row.status.in_session() || row.status.answers() {
+            if row.status.in_session() || row.opens() {
                 ready.push(row.member.name.clone());
             } else {
                 let (_, word) = row.shown(false);

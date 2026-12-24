@@ -148,7 +148,7 @@ build needs an Apple developer account
 - An admin phone wiped, restored from a backup, moved to a new phone, or
   the app deleted and installed again.
 - Admin devices between real phones: added by a desktop's code and by
-  another phone's, Make Admin Device, Remove Admin Access.
+  another phone's, changing a role in Device Access.
 
 **The picture, touch and typing**
 
@@ -1201,6 +1201,12 @@ owner's session, the iOS simulator and the Android emulator.
 
 ### Linux Stand-Ins and the Lab's Virtual Machines
 
+- **Host Only** on a computer whose host is a system service (its own
+  roster and the app's), on Windows and on a Mac. Run on Linux stand-ins,
+  with 0.1.8 on either side.
+- **Roles** on a real phone: the badge on its cards, the choice in Add a
+  Device and in Device Access.
+
 - The Session Bar's **Picture**, **Statistics** and **Keep in View** in the app
   and the viewer on a Mac and on Windows (run on Linux; on Windows linted
   only), and for a guest on any desktop; **Use Games** from a controller
@@ -1486,7 +1492,7 @@ owner's session, the iOS simulator and the Android emulator.
   the tablet and foldable turned, folded and ended in the background
   mid-session.
 - **The flows drawn but not walked:** Start a New Fleet with the recovery
-  code, Use Recovery Code, Make Admin Device, Remove Admin Access, a group
+  code, Use Recovery Code, changing a role in Device Access, a group
   renamed and deleted, Wake, Removed From Your Fleet, Leave the Fleet.
 - **A session's other parts:** the clipboard both ways, files and photos
   sent, All Monitors, a metered connection, rotation, the key row key by

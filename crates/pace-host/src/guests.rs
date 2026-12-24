@@ -752,7 +752,7 @@ impl Guests {
         }
         let over = self
             .invites
-            .end_unvouched(|key| crate::viewing::not_admitted(fleet, key, own).is_none());
+            .end_unvouched(|key| crate::viewing::not_looking_after(fleet, key, own).is_none());
         for ended in &over {
             let why = "a device that made it or vouched for its guest is no longer admitted";
             self.ended(&By::here(), ended, why, OVER, false);

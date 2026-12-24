@@ -48,7 +48,7 @@ keeps the fleet's key in its Keychain, for that device only, behind Face ID
 or its passcode. It can also start a fleet of its own with **Start a New Fleet**.
 
 From the Fleet screen a phone can do what the desktop app does: **Add a
-Device**, **Remove**, **Make Admin Device**, **Remove Admin Access**, groups, **Wake**, **Recent
+Device**, **Remove**, **Device Access**, groups, **Wake**, **Recent
 Activity**, and **Use Recovery Code**. **Leave the Fleet…** is in its menu
 ([Your Fleet](using.md#your-fleet)).
 

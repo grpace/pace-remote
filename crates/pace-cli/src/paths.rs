@@ -238,6 +238,24 @@ impl Paths {
         Ok(Identity::fingerprint_at(&self.host_key))
     }
 
+    /// Whether an admin device made this computer host only: the fleet's
+    /// devices open it, and it opens none of them.
+    pub fn host_only(&self) -> bool {
+        self.fleet.load().ok().flatten().is_some_and(|fleet| {
+            fleet.host_only(
+                Identity::fingerprint_at(&self.viewer_key),
+                self.host_fingerprint().ok().flatten(),
+            )
+        })
+    }
+
+    /// Refuses what would open or wake another computer from one that is
+    /// host only. Every computer refuses it too; this says why at once.
+    pub fn may_open_others(&self) -> anyhow::Result<()> {
+        anyhow::ensure!(!self.host_only(), "{}", exchange::HOST_ONLY_REASON);
+        Ok(())
+    }
+
     /// The loopback-only QUIC address of this computer's running host when
     /// `target_host` is this computer itself, so local management (Invite a
     /// Guest, Recent Activity) never has to hairpin over Tailscale or LAN.

@@ -289,7 +289,7 @@ The client starts with `FleetHello`:
 | `view` | A viewing session on the next stream. A computer other devices have open is joined: they stay (section 4.4) |
 | `take_over` | A viewing session on the next stream, as with `view`, and the host first ends every other device's session with code 8 (section 4.5): Disconnect Others, for a session left open in another room. A client sends it only after its person chose that, on the first connection of a session, never on a reconnect. Only a key the host admits as a viewer may: another host's key is refused, as for `view` |
 | `sync` | Nothing: compare rosters, pass the newer on, close |
-| `promote` | Like sync, and the client hands the host the fleet's root key (`RootKey`) |
+| `promote` | Nothing: a host answers `Bye`. An earlier release's admin device handed a host the root key with it; a device is offered the key now (section 10.8) |
 | `wake` | A wake request on the next stream (section 5.5). Every host takes one |
 | `audit` | Audit reads on the streams after it, one each (section 11.2) |
 | `recover` | From any key, listed or not: proof of the fleet's recovery code on this stream, then the roster (section 10.7) |
@@ -301,7 +301,7 @@ The client starts with `FleetHello`:
 | `invite` | From a device the roster admits as a viewer: looking after this computer's guests on the next stream (section 5.7) |
 
 **At a host in normal operation** (`view`, `take_over`, `sync`,
-`promote`, `wake`),
+`wake`),
 with a client key the roster admits as a viewer:
 
 1. Client to host: `FleetHello`.
@@ -340,12 +340,11 @@ with a client key the roster admits as a viewer:
 5. If both are in the same fleet and the host's roster version is lower
    or its `digest` differs from the client's as it stands after step 3, or
    the host's welcome named a fleet ID this fleet had under a root key
-   since replaced, the client sends one `Roster` for each roster it holds. For `promote` it then sends `RootKey`. Then it finishes its
+   since replaced, the client sends one `Roster` for each roster it holds. Then it finishes its
    sending side of the stream.
 6. The host takes a `Roster` under the same rule as step 3 (a roster it
    refuses is logged and ignored), and a `Removed` only if it is a
-   removal statement for its own key that it can check (section 10.3). It stores a `RootKey` only if the
-   key's public half is its fleet's root; otherwise it answers `Bye`. Any
+   removal statement for its own key that it can check (section 10.3). Any
    other message gets `Bye` (`unexpected message in the fleet exchange`).
 7. Once the client has finished its side, the host checks that the
    roster it now holds still admits the client (a roster the client
@@ -371,8 +370,8 @@ steps 3 and 4 run as above on the `FleetWelcome`, before it reads the
 `Welcome`: a host key the roster no longer lists still ends the
 connection, though without the `Removed` of step 4, since its side is
 finished. A host that turns out to hold an older roster after all is
-passed this device's rosters by a `sync` connection right after. `sync`, `promote`,
-and `wake` clients wait for `FleetDone`; `sync` and `promote` then close the
+passed this device's rosters by a `sync` connection right after. `sync` and
+`wake` clients wait for `FleetDone`; `sync` then closes the
 connection (code 0, `done`). A host closes a connection whose exchange
 fails, or takes longer than 5 seconds, with code 5 and the reason.
 
@@ -381,13 +380,17 @@ host's own) gets through the handshake too, and the host runs the
 exchange above with these differences: any purpose but `sync` and
 `witness` gets `Bye` with "this is a host's key: a host compares rosters
 with another and hands it its audit entries to keep, and nothing
-else…"; the welcome carries no `services` and no wake cards; a `RootKey`
-gets `Bye`; and step 7 checks that the roster still lists the key as a
+else…"; the welcome carries no `services` and no wake cards; and step 7 checks that the roster still lists the key as a
 host. Rosters are compared and passed on as for any member, which is how a host that was off while the fleet changed
 learns of it with no device visiting: *non-normative:* this host
 connects to each other host of its roster when it starts and keeps the
 connection (section 11.3). After a `witness` exchange the caller's audit
 entries follow.
+
+**A host-only computer's key.** A key a member has as `host_only` gets
+through the handshake, and `sync` is served as for a viewing device. At that member's own host `invite` is served
+too: a host-only computer looks after its own guests. Any other purpose
+gets `Bye` with "this computer is host only…".
 
 **A key the roster does not list.** It reaches the host only when the
 fleet has a recovery code (section 3.2). A `FleetHello` with purpose
@@ -870,7 +873,7 @@ and 10.5).
 | `fleet_hello` | Client to host | `version` u16, `purpose` string, `fleet` object (optional), `invite` u32 (optional) | Section 4.2 |
 | `fleet_welcome` | Host to client | `fleet`, `roster`, `rivals`, `services`, `wake`, `key_change`, all optional | Section 4.2. `key_change` (to a viewing member) is the new key a system service made, as `key` and `proof`: section 10.11 |
 | `roster` | Either | `signed` string | A signed roster, exactly as signed (section 10.2), from a side holding one the other may lack. One message for each roster held |
-| `root_key` | Admin to host or joining machine | `pkcs8` base64 | The fleet's root signing key: a P-256 private key, PKCS#8 DER. Clients send it only with purpose `promote`, after checking the host's key against the roster; a host takes it in any exchange, if it is its fleet's root key and the host can keep it behind its person: where its system asks for them before the key opens. Any other host refuses it with `bye`, whose reason says how that computer becomes an admin device instead: as a device that views, which is offered the key (section 10) and asks its person ([security.md](security.md#the-person-before-the-root-key-signs)); an admin device sends it to a joining machine its roster makes an admin device (section 10.4) |
+| `root_key` | Admin to a joining machine, or to the device it offered the key | `pkcs8` base64 | The fleet's root signing key: a P-256 private key, PKCS#8 DER. Sent to a joining machine its roster makes an admin device (section 10.4), and to the viewing key an offer names (section 10.8). A host takes it in no exchange |
 | `pair_start` | Both | `name` string, `spake` base64, `host` string (optional), `label` string (optional), `key` base64 (optional) | A SPAKE2 message (section 10.4). `name` is the joining machine's asked-for name, empty from the admin. `host`, from a joining machine that shares its screen, is where its host is found. `label` is what the person called the joining machine, as typed ("Mom's iPhone"), when it says more than `name`: the roster keeps it as the member's `label`. `key` comes from a guest in a browser alone: the public key it keeps, a SubjectPublicKeyInfo (section 10.10, "A guest in a browser"); a joining exchange, and an app guest's, refuse a `pair_start` that has one |
 | `pair_confirm` | Both | `mac` base64, `viewer` object (optional), `vouch` object (optional) | Proof of the shared key, bound to this TLS connection. A joining machine that shares its screen carries `viewer`: its viewing key and proof it holds it (section 10.4). One whose host is a system service carries `vouch` instead, as `key`, `until` and `proof`: section 10.11. A guest in a browser carries `viewer` too: the key its `pair_start` named and that key's signature over its exchange (section 10.10, "A guest in a browser") |
 | `fleet_done` | Host to client; joining machine to admin device | `roster_version` u64, `fleet` string (optional) | The exchange is over; the roster version the sender holds now and the ID of the fleet it is of (absent outside a fleet) |
@@ -2970,13 +2973,14 @@ A member:
 | `label` | string, optional | What a person called it, as typed ("Mom's iPhone"): the name every app shows. 1 to 48 characters, without control characters, marks that move text or a leading or trailing space; a device refuses a roster with any other. Absent means the app shows `name`. Changed and merged with `name` (its `name` stamp) |
 | `host` | fingerprint, optional | The key its host shows |
 | `viewer` | fingerprint, optional | The key it views with |
+| `host_only` | fingerprint, optional | On a host-only computer (one with `host` and no `viewer`): the key it would view with, held back by an admin device. No host admits it to view, and `viewer` is where it goes when the computer may open the others again. A device that does not know the field sees a member with no viewing key, and refuses the key all the same; one that signs a roster drops it, and the computer then has to be paired again to view |
 | `address` | string, optional | Where its host is reached, as the admin wrote it: a tailnet name or address, and port |
 | `tailnet` | string, optional | Its tailnet IP address, as the admin saw it: its own when it created the fleet, the address its join code named, when Tailscale vouched for it. Only for finding the device in Tailscale's device list; nothing trusts it |
 | `admin` | bool | Whether it was given the root key. For people, and for the device itself: one this calls no admin device deletes a copy of the key it holds. Nothing trusts it. Absent means false |
 | `key_offer` | string, optional | Where an admin device is offering this member the root key, `address:port`, while it waits (section 10.8). A hint for finding it; the caller still checks the key that answers. Absent when there is no offer |
 | `door` | string, optional | On an admin device: `address:port` where it gives the fleet's rosters to the fleet's devices while one of its programs runs (below). A hint: what it gives is checked as any roster is |
 | `added` | u64 | When it joined, seconds since the Unix epoch |
-| `stamps` | object, optional | The version that last changed each field: `name`, `host`, `viewer`, `address`, `tailnet`, `admin`, `key_offer`, `door`, each a u64, absent meaning 0. Used only to merge rosters signed apart |
+| `stamps` | object, optional | The version that last changed each field: `name`, `host`, `viewer`, `address`, `tailnet`, `admin`, `key_offer`, `door`, each a u64, absent meaning 0. `viewer` is for `viewer` and `host_only` together. Used only to merge rosters signed apart |
 
 A group:
 
@@ -2992,7 +2996,8 @@ an admin device can change them. When a computer's host key is replaced
 it keeps its groups; when it is removed it leaves them.
 
 **What a roster admits.** A host admits a viewer key when some member's
-`viewer` is that key and `removed` does not list it. A viewer trusts a
+`viewer` is that key, no member's `host_only` is, and `removed` does not list
+it. A viewer trusts a
 host key when some member's `host` is that key and `removed` does not
 list it. The two roles never stand in for each other: a host key cannot
 view, and a viewer key is not trusted as a host.
@@ -3069,7 +3074,10 @@ taken in that order, two at a time:
 - Members are matched by a key they share that is not removed, after
   dropping any whose keys are all removed. For a matched pair each field
   is the one with the higher stamp, a tie going to the greater value as
-  text; a removed key never wins, and `added` is the earlier.
+  text; a removed key never wins, and `added` is the earlier. `viewer` and
+  `host_only` are one field: the later says whether the computer is host
+  only, a tie makes it so, and a host-only member has neither `admin` nor
+  `key_offer`.
 - A member only one side lists stays. A key left on two members stays on
   the first. A name left on two members stays on the first, and the other
   takes the first of `-2`, `-3`... after it that is free, inside 32 bytes.
@@ -3091,7 +3099,8 @@ app, a host, or `pace door`) it listens there. A device whose roster names
 no computer but itself connects to each `door`, accepting any key, and
 sends `fleet_hello` with purpose `sync`. The admin device answers
 `fleet_welcome` with `fleet`, `roster` and `rivals` if the roster it holds
-now admits the caller's key as a viewer, and otherwise `bye`. It takes
+now admits the caller's key as a viewer or has it as a member's
+`host_only`, and otherwise `bye`. It takes
 nothing from the caller. The caller takes what it is given by the rule
 above, so whoever holds that address can withhold a roster and can forge
 none.
@@ -3411,6 +3420,8 @@ person chose; nothing the joiner says decides a role it did not offer.
 - **It shares its screen** (`host` sent): its TLS key as `host`, with
   `address` set to `host`'s value, and its proven viewing key as
   `viewer`, under one name (`Roster::pair`). It is not marked `admin`.
+  Where the person chose Host Only (`pace add --host-only`), its viewing key
+  goes in `host_only` instead.
 - **It only views:** its TLS key as `viewer`, marked `admin` unless the
   person said not to (`pace add --no-admin`).
 - **It replaces a member** (the person chose to, section 10.4 step 6):
@@ -3631,7 +3642,7 @@ proof of step 1 is
 ### 10.8 Handing Over the Root Key
 
 An admin device hands the root key to a viewing device already in the
-roster (Make Admin Device, `pace admin add`) by
+roster (Make Admin, `pace admin add`) by
 offering it, and the device comes for it. Neither side proves a secret:
 both keys are in the roster, and TLS proves each side holds its own.
 
@@ -4559,10 +4570,6 @@ version.
   the host's key is checked against the roster.
 - **A roster's `fleet` field is not checked.** Its `root` is, so this is
   an inconsistency, not a hole.
-- **A host takes a `root_key` message in any exchange,** not only
-  `promote`. It stores the key only if it is the fleet's own root, and
-  only where its system asks for the person before the key opens; any
-  other host refuses it.
 - **A resend request carries at most 256 indices,** and the encoder drops
   the rest silently. Receivers ask for the whole frame before reaching
   that, so nothing sends such a request today.

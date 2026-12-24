@@ -1275,6 +1275,31 @@ so. Choose another (`pace add --name`), or, if it is that device
 replaced, **Replace** it (`pace add --replace`), which refuses the old
 device's keys from then on.
 
+### Roles
+
+A device's role is what it may do to the others: **Admin**, **Standard** or
+**Host Only** ([what each means](getting-started.md)). Its card carries a
+badge for Admin and Host Only, and typing a role in the Fleet page's search
+finds the devices that have it.
+
+- **As you add it:** choose its **Role** (`pace add --no-admin` or
+  `--host-only`). A computer that shares its screen joins as Standard or
+  Host Only, never as Admin.
+- **Later:** its menu, **More**, **Device Access…**. Picking a role there
+  says what changes before you make it (`pace role NAME host-only`). Only an
+  admin device changes roles, and the last admin keeps its own.
+
+**A host-only computer** is opened by your devices and opens none of them:
+for a family PC, a shop's counter or a machine other people use. What it has
+open ends as it becomes one, and an admin made host only stops being an
+admin. Back to Standard needs no new code.
+
+On the computer itself the Fleet page still shows your fleet, and nothing in
+it opens; `pace open`, `pace ssh`, `pace wake` and the computer-use commands
+say why. It can still share its screen, stop sharing, invite guests to itself
+and leave the fleet. [Security](security.md#host-only-computers) says what
+this does not cover.
+
 ### Lost or Stolen Devices
 
 - **A phone or laptop that held no fleet key:** **Remove** in its menu, or

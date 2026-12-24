@@ -203,13 +203,15 @@ fn joined_words(device: &Device, joined: &pace_cli::Joined) -> (String, String) 
     let what = if let Some(why) = &joined.key_not_kept {
         format!(
             "It was made an admin device but couldn't keep the fleet key: {} An admin device can \
-             offer it again with Make Admin Device.",
+             offer it again with Make Admin.",
             device.sentence(why)
         )
     } else if joined.shares && joined.views {
         "It can open your computers, and starts sharing its screen now.".to_owned()
     } else if joined.shares {
-        "It starts sharing its screen now.".to_owned()
+        "It's host only: your devices can open it, and it can't open them. It starts sharing its \
+         screen now."
+            .to_owned()
     } else if joined.admin {
         "It can add and remove devices.".to_owned()
     } else {

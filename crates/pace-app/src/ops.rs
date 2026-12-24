@@ -173,6 +173,8 @@ pub struct Snapshot {
     pub host_key: Option<Fingerprint>,
     /// This device holds the root key.
     pub admin: bool,
+    /// An admin device made this computer host only.
+    pub host_only: bool,
     /// How it keeps the key, and what asks before the key signs.
     pub root_key: Option<pace_cli::RootKeyStanding>,
     /// The fleet has a recovery code.
@@ -226,6 +228,7 @@ pub fn load(paths: &Paths) -> Snapshot {
             // it at (Set Address), where it was.
             pace_cli::with_set_addresses(paths, &mut fleet);
             snap.version = fleet.roster.version;
+            snap.host_only = fleet.host_only(snap.viewer_key, snap.host_key);
             snap.chassis = fleet
                 .roster
                 .members

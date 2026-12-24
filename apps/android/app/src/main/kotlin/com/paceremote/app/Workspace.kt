@@ -15,6 +15,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import org.json.JSONArray
 import org.json.JSONObject
+import uniffi.pace_client.FleetRole
 import uniffi.pace_client.HostEntry
 import uniffi.pace_client.OpenKind
 import uniffi.pace_client.OpenSet
@@ -130,7 +131,7 @@ class Workspace(private val context: Context, val app: AppModel) {
         val shown = "${guest.computer} (Guest)"
         // Shown as the computer's own name; the Session Bar's Guest chip
         // says whose it is.
-        val host = HostEntry(shown, guest.computer, "guest:${guest.computer}", false, "", "", emptyList())
+        val host = HostEntry(shown, guest.computer, "guest:${guest.computer}", false, "", "", emptyList(), FleetRole.STANDARD)
         set.name(shown, guest.computer)
         started(set.open(OpenKind.SCREEN, shown), host, guest)
         present()

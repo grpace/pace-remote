@@ -1392,6 +1392,20 @@ is a live one:
   It sits 12 below the outline's top, centered, and makes way to its foot
   while the agent points there.
 
+### Role Badge
+
+What a device may do in the fleet, on its card, for the roles that differ
+from most: Admin (the key) and Host Only (an arrow going in and none coming
+out). Standard has none, so the others stand out.
+
+- It leads the line under the name: the role's icon at 12 and its name in
+  Small, both in the text color, on the sunken surface with the border at
+  the key radius. What the device is follows it, muted.
+- It is no lamp and takes no color: a role is not a state.
+- A screen reader hears it with the card's name and status.
+- The names and what each means are `pace_client::role_words`, the same in
+  Add a Device, Device Access and `pace role`.
+
 ### Lock Chip
 
 - At the Fleet page's head on an admin device whose Admin Unlock keeps
@@ -2359,6 +2373,7 @@ one platform alone.
 | Running Terminals | `running_words`, `kept_list` | `kept_shells_dialog` | `KeptShellsView` | `KeptShellsSheet` |
 | Reconnecting Banner | `ReconnectingBanner`, `reconnecting_banner`, `quiet_banner` | `reconnect_banner` | `ReconnectingBannerView` | `ReconnectingBannerView` |
 | Lock Chip | `kit::admin_lock_chip` | `widgets::lock_chip` | `LockChipView` | `LockChipView` |
+| Role Badge | `FleetRole`, `role_words` | `widgets::role_badge` | `RoleBadge` | `RoleBadge` |
 | Guest Chip | `guest_chip` | `widgets::status_chip` | `GuestChip` | `GuestChip` |
 | Large Print | `kit::large_print`, `LargeCode` | `widgets::Large` | `LargeCodeSheet` | `LargeCodeSheet` |
 | Pairing Card | `Block::QrPair`, `kit::large_pairing` | `Walk::pairing_card` | `pairingCard` | `QrPairBlock` |

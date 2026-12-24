@@ -80,7 +80,7 @@ impl TilePad {
         let [l, t, w, h] = self.area;
         let (x, y) = (x as f32, y as f32);
         (x >= l && x < l + w && y >= t && y < t + h)
-            .then(|| ((x - l) / self.ppp, (y - t) / self.ppp))
+            .then_some(((x - l) / self.ppp, (y - t) / self.ppp))
     }
 }
 

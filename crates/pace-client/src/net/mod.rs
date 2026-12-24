@@ -827,7 +827,8 @@ async fn stream(
         };
         tokio::select! {
             reply = answer => reply?,
-            () = reporting => unreachable!("reporting goes on until the answer"),
+            // It goes on until the answer: never first.
+            () = reporting => None,
         }
     };
     let info = match reply {

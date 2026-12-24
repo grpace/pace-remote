@@ -116,7 +116,7 @@ impl Recent {
         }
         if let Some(t) = self.trace.as_mut() {
             use std::io::Write;
-            let mean = (self.delay_n > 0).then(|| self.delay_sum / self.delay_n as f32);
+            let mean = (self.delay_n > 0).then_some(self.delay_sum / self.delay_n as f32);
             let _ = writeln!(
                 t,
                 "{} fps={:.1} delay_ms={}",

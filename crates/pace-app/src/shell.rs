@@ -202,7 +202,7 @@ impl Session {
             return None;
         }
         let age = clock_ms().saturating_sub(rang);
-        (age < FLASH_MS).then(|| 1.0 - age as f32 / FLASH_MS as f32)
+        (age < FLASH_MS).then_some(1.0 - age as f32 / FLASH_MS as f32)
     }
 
     /// Another device's size in use on this tab's kept shell.

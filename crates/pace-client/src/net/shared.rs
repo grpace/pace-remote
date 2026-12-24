@@ -159,7 +159,7 @@ impl RemotePointer {
         }
         let at = Self::unpack(self.last.load(Ordering::Relaxed))?;
         at.shown
-            .then(|| (at.x as f64 / 65535.0, at.y as f64 / 65535.0))
+            .then_some((at.x as f64 / 65535.0, at.y as f64 / 65535.0))
     }
 }
 

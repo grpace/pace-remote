@@ -230,6 +230,27 @@ pub(super) enum Command {
         #[arg(long)]
         shot: Option<PathBuf>,
     },
+    /// Wake this computer's display as a session does when someone opens
+    /// it, and hold it awake for a while, saying what was found: whether
+    /// the display was asleep or showed a screen saver, and how it stands
+    /// after. A locked computer stays locked.
+    Wake {
+        #[command(flatten)]
+        screen: Screen,
+        /// Wait this many seconds first, for you to turn the display off
+        /// or start its screen saver.
+        #[arg(long, default_value_t = 0, value_name = "SECONDS")]
+        after: u64,
+        /// How long to hold it awake.
+        #[arg(long, default_value_t = 10)]
+        seconds: u64,
+        /// Do it as the service does: in a helper in the console session,
+        /// which only the system account can start (run it from a SYSTEM
+        /// prompt).
+        #[cfg(windows)]
+        #[arg(long)]
+        through_helper: bool,
+    },
     /// Time screen capture and encoding, with no network or viewer:
     /// with every encoder this computer has, one after another, or
     /// with the one named by --encoder in more detail. The report is

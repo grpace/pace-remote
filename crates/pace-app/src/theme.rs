@@ -118,6 +118,8 @@ pub struct Palette {
     pub backdrop: Color32,
     pub shadow: Option<Color32>,
     pub popover: Color32,
+    /// The line inside a computer's last picture, at its edge.
+    pub picture_edge: Color32,
     pub row_hover: Color32,
     pub row_press: Color32,
     /// A Quiet button's fill at rest where bare words would read as text
@@ -166,6 +168,7 @@ impl Palette {
             backdrop: color(t.backdrop),
             shadow: t.shadow.map(color),
             popover: color(t.popover),
+            picture_edge: color(t.picture_edge),
             row_hover: color(t.row_hover),
             row_press: color(t.row_press),
             quiet: color(t.quiet),
@@ -218,7 +221,23 @@ pub fn appearance(ctx: &egui::Context) -> Appearance {
 }
 
 pub fn palette(ctx: &egui::Context) -> Palette {
-    Palette::new(ctx.theme() == Theme::Dark)
+    let dark = ctx.data(|d| d.get_temp(room_id())).unwrap_or(false);
+    Palette::new(dark || ctx.theme() == Theme::Dark)
+}
+
+fn room_id() -> Id {
+    Id::unique("over-a-screen")
+}
+
+/// Draws `add` in the dark theme's colors whatever the theme: what floats
+/// over a computer's screen (the Session Bar, its menus), as in the
+/// viewer's window, where the ground is the picture's in both.
+pub fn over_a_screen<R>(ctx: &egui::Context, add: impl FnOnce() -> R) -> R {
+    let was = ctx.data(|d| d.get_temp(room_id())).unwrap_or(false);
+    ctx.data_mut(|d| d.insert_temp(room_id(), true));
+    let out = add();
+    ctx.data_mut(|d| d.insert_temp(room_id(), was));
+    out
 }
 
 /// The kit's sizes, grown to fit the Text Size.
@@ -229,13 +248,21 @@ pub fn density(ctx: &egui::Context) -> kit::Density {
 /// The kit's type styles.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Type {
+    /// The name on Home's lead card.
+    Lead,
     Display,
     Title,
     Heading,
     Body,
     Label,
+    /// Label in SemiBold: a button's words, a computer's name in a row.
+    Strong,
+    /// Body's size in SemiBold: the computer's name in the strip.
+    Name,
     Small,
     Status,
+    /// The sidebar's statuses and headings.
+    Caption,
     Code,
     /// Code in Medium: a key cap's name in Mono, a pairing code.
     CodeMedium,
@@ -253,13 +280,15 @@ impl Type {
     fn style(self) -> kit::TypeStyle {
         use kit::text::*;
         match self {
+            Type::Lead => LEAD,
             Type::Display => DISPLAY,
             Type::Title => TITLE,
             Type::Heading => HEADING,
-            Type::Body => BODY,
-            Type::Label => LABEL,
+            Type::Body | Type::Name => BODY,
+            Type::Label | Type::Strong => LABEL,
             Type::Small => SMALL,
             Type::Status => STATUS,
+            Type::Caption => CAPTION,
             Type::Code | Type::CodeMedium => CODE,
             Type::Terminal | Type::TerminalBold => TERMINAL,
             Type::PairingCode => PAIRING_CODE,
@@ -272,6 +301,7 @@ impl Type {
         let s = self.style();
         match (s.face, s.weight, self) {
             (_, _, Type::CodeMedium | Type::PairingCode | Type::TerminalBold) => MONO_MEDIUM,
+            (_, _, Type::Strong | Type::Name) => SEMIBOLD,
             (kit::Face::Mono, _, _) => MONO,
             (kit::Face::MonoLong, _, _) => MONO_LONG,
             (kit::Face::Sans, 600, _) => SEMIBOLD,
@@ -591,9 +621,10 @@ pub fn install_fonts(ctx: &egui::Context) {
         (FALLBACK_SYMBOLS, SYMBOLS),
         (FALLBACK_EMOJI, EMOJI),
     ] {
-        fonts
-            .font_data
-            .insert(name.into(), Arc::new(FontData::from_static(data)));
+        fonts.font_data.insert(
+            name.into(),
+            Arc::new(FontData::from_static(data).tweak(seat(name))),
+        );
     }
     // Each family falls back to the interface face, then Mono, then the
     // symbols and emoji fallbacks, for a glyph it lacks.
@@ -621,6 +652,20 @@ pub fn install_fonts(ctx: &egui::Context) {
     );
     ctx.set_fonts(fonts);
     add_cjk_font(ctx);
+}
+
+/// The interface face a little up: egui rounds a line's height and its
+/// baseline down the screen, which leaves words a pixel low beside an icon
+/// or in a button.
+fn seat(name: &str) -> egui::FontTweak {
+    egui::FontTweak {
+        y_offset_factor: if [REGULAR, MEDIUM, SEMIBOLD].contains(&name) {
+            -0.05
+        } else {
+            0.0
+        },
+        ..Default::default()
+    }
 }
 
 const FALLBACK_SYMBOLS: &str = "symbols-nerd-font-mono";
@@ -851,7 +896,9 @@ pub fn terminal(dark: bool) -> TerminalPalette {
         (kit::TERMINAL_LIGHT, kit::LIGHT)
     };
     TerminalPalette {
-        background: color(k.background),
+        // On the light ground the terminal is a sheet, as every page is; the
+        // kit's own is hardly told from the ground here.
+        background: color(if dark { k.background } else { t.background }),
         foreground: color(k.foreground),
         dim: color(t.text_faint),
         cursor: color(k.cursor),

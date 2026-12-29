@@ -310,8 +310,10 @@ pub fn capture(input: &mut impl Read, out: &mut impl Write) -> anyhow::Result<()
                 soft,
                 private,
                 injected_ms,
+                before_ms,
             } => {
-                crate::display::join::told_input(injected_ms.map(std::time::Duration::from_millis));
+                let ms = |ms: Option<u64>| ms.map(std::time::Duration::from_millis);
+                crate::display::join::told_input(ms(injected_ms), ms(before_ms));
                 let reply = match &mut capture {
                     Some(c) => {
                         c.set_join(how, soft, private);
@@ -324,8 +326,12 @@ pub fn capture(input: &mut impl Read, out: &mut impl Write) -> anyhow::Result<()
                 };
                 wire::send(out, &reply, &[])?;
             }
-            Request::SomeoneHere { injected_ms } => {
-                crate::display::join::told_input(injected_ms.map(std::time::Duration::from_millis));
+            Request::SomeoneHere {
+                injected_ms,
+                before_ms,
+            } => {
+                let ms = |ms: Option<u64>| ms.map(std::time::Duration::from_millis);
+                crate::display::join::told_input(ms(injected_ms), ms(before_ms));
                 let someone = capture.as_mut().is_none_or(|c| c.someone_here());
                 wire::send(out, &Reply::SomeoneHere(someone), &[])?;
             }

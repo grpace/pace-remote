@@ -156,7 +156,7 @@ pub fn paint_status(
 
 // ------------------------------------------------------------------ Card
 
-/// A card: surface, 1-point border, 12 corner, padding by density.
+/// A card: surface, 1-point border, 18 corner, padding by density.
 pub fn card(ctx: &egui::Context) -> egui::Frame {
     let p = theme::palette(ctx);
     let pad = theme::density(ctx).card_padding;
@@ -169,7 +169,8 @@ pub fn card(ctx: &egui::Context) -> egui::Frame {
 
 /// A card you can open, painted for `response`: under the pointer its
 /// border is the strong border and its surface the hover surface.
-pub fn paint_card(ui: &Ui, rect: Rect, response: &Response, openable: bool) {
+/// `r` is its corner.
+pub fn paint_card_with(ui: &Ui, rect: Rect, r: f32, response: &Response, openable: bool) {
     let p = theme::palette(ui.ctx());
     let hover = theme::animate(
         ui.ctx(),
@@ -184,7 +185,7 @@ pub fn paint_card(ui: &Ui, rect: Rect, response: &Response, openable: bool) {
     );
     ui.painter().rect(
         rect,
-        corner(radius::CARD),
+        corner(r),
         lerp_color(
             lerp_color(p.surface, p.surface_hover, hover),
             p.row_hover,
@@ -193,37 +194,36 @@ pub fn paint_card(ui: &Ui, rect: Rect, response: &Response, openable: bool) {
         Stroke::new(size::BORDER, lerp_color(p.border, p.border_strong, hover)),
         StrokeKind::Inside,
     );
-    focus_ring(ui, response, rect, radius::CARD);
+    focus_ring(ui, response, rect, r);
 }
 
 /// The admin lock chip at the Fleet page's head (brand/README.md, "Lock
-/// Chip"): a pill on the surface with the border, the padlock (open while
-/// unlocked) in the muted color and the words in Status type. Pressing it
+/// Chip"): a Secondary button's shape with the padlock, open while
+/// unlocked, and its words. Pressing it
 /// opens what it means (`chip.title`, `chip.help`) with `chip.press` there
 /// to do it; true the frame that button is pressed.
 pub fn lock_chip(ui: &mut Ui, chip: &pace_client::kit::LockChip) -> bool {
     let p = theme::palette(ui.ctx());
-    let g = galley(ui, &chip.label, Type::Status, p.text);
+    let g = galley(ui, &chip.label, Type::Strong, p.text);
     // The control's height, as the buttons beside it on the page head.
     let h = theme::density(ui.ctx()).control;
-    let w = space::S3 + size::ICON + space::S2 + g.size().x + space::S3;
+    let w = space::S4 * 2.0 + size::ICON_PLACE + space::S2 + g.size().x;
     let (rect, response) = ui.allocate_exact_size(vec2(w, h), Sense::click());
     let hot = response.hovered() || response.has_focus();
-    let (fill, stroke) = if hot {
-        (p.surface_hover, Stroke::new(size::BORDER, p.border_strong))
-    } else {
-        (p.surface, Stroke::new(size::BORDER, p.border))
-    };
+    let fill = if hot { p.surface_hover } else { p.surface };
     ui.painter().rect(
         rect,
-        egui::CornerRadius::same((h / 2.0) as u8),
+        corner(radius::CONTROL),
         fill,
-        stroke,
+        Stroke::new(size::BORDER, p.border_strong),
         egui::StrokeKind::Inside,
     );
     let icon = Rect::from_min_size(
-        pos2(rect.left() + space::S3, rect.center().y - size::ICON / 2.0),
-        Vec2::splat(size::ICON),
+        pos2(
+            rect.left() + space::S4,
+            rect.center().y - size::ICON_PLACE / 2.0,
+        ),
+        Vec2::splat(size::ICON_PLACE),
     );
     draw_icon(
         ui.painter(),
@@ -233,14 +233,14 @@ pub fn lock_chip(ui: &mut Ui, chip: &pace_client::kit::LockChip) -> bool {
             Icon::Unlock
         },
         icon,
-        p.muted,
+        p.text,
     );
     ui.painter().galley(
         pos2(icon.right() + space::S2, rect.center().y - g.size().y / 2.0),
         g,
         p.text,
     );
-    focus_ring(ui, &response, rect, h / 2.0);
+    focus_ring(ui, &response, rect, radius::CONTROL);
     let response = response.on_hover_cursor(egui::CursorIcon::PointingHand);
     let mut pressed = false;
     menu(&response).show(|ui| {

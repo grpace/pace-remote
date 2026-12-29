@@ -40,6 +40,8 @@ pub enum Desk {
     Focus,
     /// What is being dragged on the owner's desktop (`crate::drag`).
     Drag,
+    /// Waking the owner's display and holding it awake (`crate::awake`).
+    Awake,
     /// How the owner's desktop arranges its monitors.
     #[cfg(target_os = "linux")]
     Layout,
@@ -59,6 +61,7 @@ impl Desk {
             Self::Microphone => "microphone",
             Self::Focus => "focus",
             Self::Drag => "drag",
+            Self::Awake => "awake",
             #[cfg(target_os = "linux")]
             Self::Layout => "layout",
         }
@@ -99,6 +102,7 @@ pub fn run(job: Desk) -> anyhow::Result<()> {
         Desk::Microphone => crate::microphone::helper_job(&mut input, &mut out),
         Desk::Focus => focus(input, out),
         Desk::Drag => crate::drag::helper_job(&mut input, &mut out, &screen()),
+        Desk::Awake => crate::awake::helper_job(&mut input, &mut out, &screen()),
         #[cfg(target_os = "linux")]
         Desk::Layout => layout(&mut input, &mut out),
     };

@@ -311,7 +311,7 @@ fn path() -> PathBuf {
     PathBuf::from("/dev/uinput")
 }
 
-fn open_uinput() -> anyhow::Result<InputFd> {
+pub(crate) fn open_uinput() -> anyhow::Result<InputFd> {
     // The system service has no right to the device itself: the keeper
     // opens it and keeps it.
     if let Some(service) = crate::system::service() {

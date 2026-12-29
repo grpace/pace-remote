@@ -73,7 +73,7 @@ Related: [protocol.md](protocol.md), the wire format;
 |---|---|---|
 | Core crates | `pace-protocol` (wire format), `pace-network` (transport, keys, Tailscale, the fleet), `pace-ssh`, `pace-update`, `pace-sound`, and `pace-client`: the client side of a session and every flow a person walks through, shared by all the apps | Rust |
 | Host | `pace-host`: one process in the user's session, kept running by a supervisor. As a service on Windows, or a system service on Linux and macOS, it also reaches the sign-in and lock screens (section 4) | Rust, with small C shims at vendor APIs |
-| Desktop app | `pace-remote` (`crates/pace-app`) on Linux, Windows and macOS: three pages, with screens, terminals and files as tabs. `pace-viewer` is a screen in a window of its own (Pop Out) | Rust, egui (`eframe`) |
+| Desktop app | `pace-remote` (`crates/pace-app`) on Linux, Windows and macOS: a sidebar of your computers, four pages, and screens, terminals and files as each computer's tabs. `pace-viewer` is a screen in a window of its own (Pop Out) | Rust, egui (`eframe`) |
 | Phone and tablet apps | `apps/apple` (iPhone, iPad) and `apps/android` (phones, tablets, foldables), on `pace-client` through UniFFI | SwiftUI and VideoToolbox; Kotlin, Compose and MediaCodec |
 | `pace` | The same from a terminal (`crates/pace-cli`) | Rust |
 | Shared desktop pieces | `pace-clipboard` (each system's clipboard, and a claim for a large copy), `pace-openh264` (which OpenH264 library may be used), `pace-sign` (the connected sign's mark, words and link to the app's icon), `pace-brand` (the brand kit's tokens, fonts and mark) | Rust |
@@ -1301,6 +1301,40 @@ traits.
 - **Game controllers.** A virtual HID pad through IOKit, which needs Apple's restricted
   `com.apple.developer.hid.virtual.device` entitlement. No build has it, so the host says so.
 
+### Keeping the Display Awake
+
+A computer nobody touches turns its monitors off or starts a screen saver, and a viewer that
+opens it would see black until its person moved the mouse. An AI agent's look sends no input at
+all. So the host (`crates/pace-host/src/awake/`) wakes the display when a viewer starts to want
+pictures (its session opens, or a hidden stream is shown again), before the capture opens or
+the stream starts, and holds it awake until the last one stops. Each picture has a thread for
+it, off the frame path.
+
+| System | Woken by | Held by |
+|---|---|---|
+| X11 | DPMS on, the server's screen saver reset, a pointer motion of nothing, XScreenSaver's own message, the desktop's screen saver told someone is here | The screen saver extension's suspend, and the desktop's inhibitors |
+| KDE Plasma on Wayland | Its screen saver service told someone is here, and KWin's outputs lit | Its screen saver service's inhibitor |
+| GNOME on Wayland | The monitors' power on, and a kernel mouse moved a step and back where the host may make one | The session manager's idle inhibitor |
+| Sway, Hyprland and others | The outputs lit, a virtual pointer moved a pixel and back | The virtual pointer moved by nothing every 20 seconds |
+| The Linux system service | Your helper, by the rows above, then the keeper's mouse where no screen is lit | Your helper; a sign-in or lock screen that goes dark is lit again within 5 seconds |
+| Windows | A mouse motion of a pixel and back; a running screen saver's windows asked to close | `SetThreadExecutionState`, in the console session's helper under the service |
+| macOS | A declared user activity; a pointer motion of a point and back ends a screen saver | A power assertion against the display's idle sleep |
+
+- **A lock stays a lock.** Each of these is what moving the mouse does, or less. GNOME's
+  `SetActive(false)` would light a blank desktop, and end its lock with no password as well, so
+  it is never called: a GNOME host that is not the system service and may not open
+  `/dev/uinput` says the screen is blank instead.
+- **Asleep means every monitor.** One that is lit means the others are off on purpose, and while
+  the privacy screen or One Screen is on, in any picture, nothing is woken.
+- **Let go with the process.** Every hold is a connection or a request the system drops when the
+  process ends, a crash included.
+- **The idle counter** a wake starts again is read first, so a made screen still knows whether
+  anyone is at the computer (`display::join`).
+- **The first picture** waits for the monitors to be lit, the saver's fade to end and the desktop
+  to draw: 4 seconds at most. A display that was awake costs a few milliseconds.
+
+`pace doctor wake` does it on this computer and says what it found.
+
 ### Codecs
 
 The choice is automatic, made per session and made again when the network changes a lot.
@@ -1992,7 +2026,7 @@ plain lowercase (a command, a path, `macOS`).
 
 ### Home, the Sidebar and the Fleet Table
 
-**Built** in the core; each app draws them in place of its own fleet page
+**Built** in the core and the desktop app; each other app draws them in place of its own fleet page
 ([the brand kit](../brand/README.md#lead-card) has their look, and its
 parity table says which apps do).
 
@@ -2025,11 +2059,17 @@ Order never follows a check, so nothing moves under a finger: cards and
 rows stand by name, and only opening a computer changes the lead. What is
 open on the computer in front is the title row's strip (`OpenSet::strip`),
 which every tablet and phone keeps in the core and the desktop app keeps in
-its own tabs.
+its own tabs (`crates/pace-app/src/workspace.rs`).
+
+The desktop app draws the pictures in `crates/pace-app/src/pictures.rs`: each
+place asks for its picture at the size it is drawn, in the window's pixels,
+and one thread reads, cuts and scales it, so the interface never waits and no
+picture is stretched, a window being resized included.
 
 ### Last Pictures
 
-**Built** in the core; an app that draws cards hands it pictures.
+**Built** in the core, the desktop app and the viewer's window; an app that draws cards hands it
+pictures.
 
 `crates/pace-client/src/pictures.rs` holds the rules and the store;
 [security.md](security.md#last-pictures) says what is kept and what never
@@ -2041,7 +2081,10 @@ the app takes the picture it shows, off its frame path, as pixels or as a
 JPEG, and calls `Session::keep_picture`, which returns at once. One thread
 of the library's makes it small, waits two seconds, asks the rules again,
 and writes the file beside the old one before it takes its place. Nothing
-runs per frame, and nothing is sent to the computer for it.
+runs per frame, and nothing is sent to the computer for it. A tab in the desktop app has its
+picture in memory already. The viewer's window draws its once more, small, into a texture of its
+own after it has presented, and reads that back; where only the system's own presenter can draw
+the decoder's picture (a Mac), it has the decoder hand over one through system memory.
 
 Files are named by the computer's key, so a rename keeps the picture.
 Deleting is `pace_cli::pictures`, which the `pace` command shares. The
@@ -2177,14 +2220,12 @@ on a background runtime; the window never waits on it.
   the others too. The name typed at step 1 is kept beside the fleet
   (`Device::chosen_name`), so leaving or Use Recovery Code offers it
   again.
-- The fleet screen: each member as a card with its kind, whether
-  Tailscale sees it online, whether its host answers a roster sync (ready
-  to open; checked every ten seconds), hover quick actions for Terminal
-  and Files on Ready cards, and a marker when its Tailscale key will
-  expire. Click or Enter opens a ready computer; typing searches; **Ctrl+K**
+- Home, the sidebar and the Fleet table ("Home, the Sidebar and the Fleet
+  Table"), from the fleet's list, a check of each computer's host every ten
+  seconds and what Tailscale says. Click or Enter opens a ready computer,
+  Shift+Enter a terminal on it; typing searches; **Ctrl+K**
   (**Cmd+K** on macOS; **Ctrl+Shift+K** in a terminal; **Ctrl+Alt+Shift+K**
-  on a screen) opens the Command Palette. When a fleet has only one
-  computer, a **Connect Your Next Device** card sits below it.
+  on a screen) opens the Command Palette.
 - Add (bidirectional PAKE pairing via `Purpose::PairInvite`: an admin
   device defaults to **Show Join Code** with a 5-minute single-use QR
   code and fingerprint verification, plus an **Enter Join Code** tab
@@ -2196,22 +2237,22 @@ on a background runtime; the window never waits on it.
 - Sessions: a computer open from here shows it on its card (Open Now,
   Connecting, Reconnecting), whose click shows its tab and whose menu
   has Disconnect. A screen in a window of its own (Pop Out) is listed
-  on the Fleet page, In Their Own Windows, with Bring Back, Focus and
+  on Home, In Their Own Windows, with Bring Back, Focus and
   Disconnect (on Linux and macOS Disconnect asks the viewer to close; on
   Windows it stops the viewer's process); the last ending of one that
   was not by choice is read from the viewer's exit status and last
   line.
-- Three pages: Fleet, This Computer and Settings, with no tabs inside
-  them. What opens from a page (a screen, a terminal, a computer's files)
-  is a tab in one strip above the pages
+- Four pages: Home, Fleet, This Computer and Settings, with no tabs inside
+  them. What opens on a computer (its screen, a terminal, its files) is a
+  tab in that computer's strip in the title row
   (`crates/pace-app/src/workspace.rs`); a tab in front takes the page's
   place, and the sidebar brings the page back ("Screens Inside the
   App").
 - Groups (built): names for computers opened together, in the roster
   (`Roster::groups`, a name and its computers by host key), so every
-  device shows them and only an admin device changes them. The Fleet
-  page's filter beside the search shows one group, with Connect All and
-  its menu (Rename, Delete); a computer's menu has Groups. Connect All
+  device shows them and only an admin device changes them. Home and the
+  Fleet table have a chip for each group, whose menu has Rename and Delete;
+  a computer's menu has Groups. Open All
   opens each ready computer in a tab, shown side by side
   (`App::open_computers`).
 - This Computer: one **Share This Computer** switch (an admin device signs
@@ -2783,8 +2824,8 @@ share` manage it.
 - Computer use for AI agents on a device of the fleet: `pace mcp` and `pace look`,
   `click`, `type` and `key`, on the same sessions as a viewer's (section 7).
 - The connected sign on the computer being viewed, with Disconnect.
-- The desktop app with three pages, tabs, Side by Side, Pop Out, its own title bar and a
-  tray. Groups and Connect All.
+- The desktop app: Home, the Fleet table and the sidebar of computers with their last pictures,
+  tabs by computer, Side by Side, Pop Out, its own title bar and a tray. Groups and Open All.
 - iPhone, iPad and Android apps on the shared core, with a phone switcher, tablet side
   panel, foldable laptop pose, focus hints, an accessory key row, and quick open.
 - Keys in each system's secure store, with the root key behind you.

@@ -1,17 +1,16 @@
-//! The tab strip: each tab, the New menu that opens one, and the switch
-//! between tabs and the grid of screens.
+//! The title row's strip: the computer in front, by its name, and a tab
+//! for each thing open on it, then the plus that opens another there.
 
 use super::*;
+use pace_brand::strip as K;
 
 impl App {
-    /// The window's top row: the tabs, New right after them, then at the
-    /// right how screens are shown, Transfers and the window's own
-    /// buttons. Its empty parts move the window.
-    /// The open strip's row, which moves the window. What is on it is
-    /// drawn after the page ([`App::strip_controls`]), so Tab reaches the
-    /// sidebar, then the page, then the row, as they read.
+    /// The title row beside the sidebar, which moves the window. What is on
+    /// it is drawn after the page ([`App::strip_controls`]), so Tab reaches
+    /// the sidebar, then the page, then the row, as they read.
     pub fn strip_panel(&mut self, ui: &mut Ui) {
         self.work.name_shells();
+        self.work.note_front();
         let p = theme::palette(ui.ctx());
         let row = egui::Panel::top("open-strip")
             .resizable(false)
@@ -27,7 +26,7 @@ impl App {
         self.work.strip_row = Some(row);
     }
 
-    /// What is on the open strip's row, after the page.
+    /// What is on the strip's row, after the page.
     pub fn strip_controls(&mut self, ctx: &egui::Context) {
         let Some(row) = self.work.strip_row.take() else {
             return;
@@ -49,44 +48,22 @@ impl App {
             });
     }
 
-    /// The tabs, and the strip's buttons at the right: placed first, then
-    /// drawn as they read, the window's own buttons last.
+    /// The computer in front and its tabs, then at the right Transfers and
+    /// the window's own buttons: placed first, then drawn as they read.
     pub(super) fn strip(&mut self, ui: &mut Ui, row: Rect) {
         let mut right = titlebar::controls_left(ui.ctx(), row) - space::S1;
-        let slot = |right: &mut f32| {
+        let transfers_r = (!self.work.transfers.jobs.is_empty()).then(|| {
             let r = Rect::from_min_size(
                 pos2(
-                    *right - size::ICON_BUTTON,
+                    right - size::ICON_BUTTON,
                     row.center().y - size::ICON_BUTTON / 2.0,
                 ),
                 Vec2::splat(size::ICON_BUTTON),
             );
-            *right = r.left() - space::S1;
+            right = r.left() - space::S1;
             r
-        };
-        let palette_r = slot(&mut right);
-        let transfers_r = (!self.work.transfers.jobs.is_empty()).then(|| slot(&mut right));
-        let layout_r = (self.work.screens().count() >= 2).then(|| slot(&mut right));
+        });
         self.strip_tabs(ui, row, right);
-        // How screens are shown, once there are two: one button, on while
-        // they are side by side.
-        if let Some(r) = layout_r {
-            let side_by_side = self.work.layout == Layout::Grid;
-            let name = if side_by_side {
-                "One at a Time"
-            } else {
-                "Show All Side by Side"
-            };
-            let resp = ui.interact(r, Id::unique("strip-layout"), Sense::click());
-            IconButton::new(Icon::Grid, name)
-                .keys(&["Ctrl", "Alt", "Shift", "A"])
-                .on(side_by_side)
-                .on_sunken()
-                .paint(ui, r, &resp);
-            if resp.clicked() {
-                self.toggle_layout();
-            }
-        }
         // Transfers, once there are any: shows or hides its strip.
         if let Some(r) = transfers_r {
             let resp = ui.interact(r, Id::unique("strip-transfers"), Sense::click());
@@ -97,6 +74,7 @@ impl App {
                 "Transfers".to_owned()
             };
             IconButton::new(Icon::Download, &name)
+                .place()
                 .on(self.work.transfers.shown)
                 .on_sunken()
                 .paint(ui, r, &resp);
@@ -104,39 +82,20 @@ impl App {
                 self.work.transfers.shown = !self.work.transfers.shown;
             }
         }
-        // The Command Palette, always: the way in from a terminal or a
-        // screen, where Ctrl+K belongs to the computer. Its tooltip gives
-        // the key that works where the person is.
-        {
-            let r = palette_r;
-            let resp = ui.interact(r, Id::unique("strip-palette"), Sense::click());
-            let in_front = self
-                .work
-                .tabs
-                .get(self.work.selected)
-                .filter(|_| self.work.open)
-                .map(|t| t.kind());
-            let keys: Vec<&str> = match in_front {
-                Some(Kind::Screen) => vec!["Ctrl", "Alt", "Shift", "K"],
-                Some(Kind::Shell) => app_key("K"),
-                _ => vec![widgets::command_key(), "K"],
-            };
-            IconButton::new(Icon::Search, "Command Palette")
-                .keys(&keys)
-                .on_sunken()
-                .paint(ui, r, &resp);
-            if resp.clicked() {
-                self.open_palette();
-            }
-        }
         // The window's own buttons, last.
         titlebar::controls(ui, row);
     }
 
-    /// The open tabs between the row's start and `right`, with New after
-    /// them. Too many to fit: they scroll, the cut edge fades, and New and
-    /// All Tabs stay at the track's end (brand/README.md, "Tab Strip").
+    /// The name of the computer in front and its tabs, up to `right`, with
+    /// the plus after them. Too many to fit: they scroll, the cut edge
+    /// fades, and the plus and All Tabs stay at the track's end
+    /// (brand/README.md, "Strip").
     fn strip_tabs(&mut self, ui: &mut Ui, row: Rect, right: f32) {
+        let strip = self.work.strip();
+        let Some(front) = self.work.in_front() else {
+            return;
+        };
+        let p = theme::palette(ui.ctx());
         // With no sidebar beside it (a guest in no fleet), the row starts
         // at the window's edge: past a Mac's traffic lights.
         let no_sidebar = self.snap.as_ref().is_some_and(|s| s.fleet_id.is_none());
@@ -145,39 +104,53 @@ impl App {
         } else {
             space::S1
         };
-        // A guest in no fleet has no computers of its own to open: no New.
-        // Nor has a host-only one.
-        let fleet = self
-            .snap
-            .as_ref()
-            .is_some_and(|s| s.fleet_id.is_some() && !s.host_only);
+        let guest = front.screen().is_some_and(|s| s.guest.is_some());
+        let member = front.member().to_owned();
+        let name = self.shown_of(member.trim_end_matches(" (Guest)"));
+        // The name, which gives way first in a narrow window.
+        let name_x = row.left() + start + K::NAME_LEFT;
+        let room = ((right - name_x) * 0.3).clamp(48.0, 240.0);
+        let g = widgets::elided(ui, &name, Type::Name, p.text, room);
+        let name_r = Rect::from_min_size(pos2(name_x, row.center().y - g.size().y / 2.0), g.size());
+        if g.elided {
+            let r = ui.interact(name_r, Id::unique("strip-name"), Sense::hover());
+            widgets::tooltip(ui, &r, &name, &[]);
+        }
+        ui.painter().galley(name_r.min, g, p.text);
+        // A guest's computer is no computer of its own to open more on, and
+        // a host-only one opens none.
+        let opens = !guest
+            && self
+                .snap
+                .as_ref()
+                .is_some_and(|s| s.fleet_id.is_some() && !s.host_only);
         let button = size::ICON_BUTTON + space::S1;
-        let new_w = if fleet { button } else { 0.0 };
-        // All Tabs, while some are out of sight (as the pass before found).
+        let new_w = if opens { button } else { 0.0 };
+        // All Tabs, while some are out of sight (as the pass before found),
+        // and where no sidebar leads to the other computers'.
         let over_key = Id::unique("open-tabs-overflow");
         let over = ui
             .ctx()
             .data(|d| d.get_temp::<bool>(over_key))
             .unwrap_or(false);
-        let all_w = if over { button } else { 0.0 };
+        let all = over || (no_sidebar && strip.len() < self.work.tabs.len());
+        let all_w = if all { button } else { 0.0 };
+        let left = name_r.right() + K::NAME_RIGHT;
         let track = Rect::from_min_max(
-            pos2(row.left() + start, row.top()),
-            pos2(
-                (right - new_w - all_w).max(row.left() + start),
-                row.bottom(),
-            ),
+            pos2(left, row.top()),
+            pos2((right - new_w - all_w).max(left), row.bottom()),
         );
         let mut child = ui.new_child(egui::UiBuilder::new().max_rect(track));
         let mut close = None;
         let mut pick = None;
         let mut picked = None;
         let shown = egui::ScrollArea::horizontal()
-            .id_salt("open-tabs")
+            .id_salt(("open-tabs", &member))
             .scroll_bar_visibility(egui::scroll_area::ScrollBarVisibility::AlwaysHidden)
-            // Dragging the row moves the window, never the tabs.
+            // Dragging a tab moves the tab, never the row.
             .scroll_source(egui::scroll_area::ScrollSource::MOUSE_WHEEL)
             .show(&mut child, |ui| {
-                (close, pick) = self.tabs(ui);
+                (close, pick) = self.tabs(ui, &strip);
             });
         let (content, view, offset) = (
             shown.content_size.x,
@@ -191,15 +164,14 @@ impl App {
                 .request_discard("the open tabs outgrew their track, or fit again");
         }
         // The edge that cuts a tab fades into the row, so more reads as more.
-        let p = theme::palette(ui.ctx());
         if offset > 0.5 {
-            side_fade(ui.painter(), view, p.ground, true);
+            widgets::side_fade(ui.painter(), view, p.ground, true);
         }
         if offset + view.width() < content - 0.5 {
-            side_fade(ui.painter(), view, p.ground, false);
+            widgets::side_fade(ui.painter(), view, p.ground, false);
         }
-        // New, right after the last tab in sight: at the track's end once
-        // they fill it, never scrolled away.
+        // The plus, right after the last tab in sight: at the track's end
+        // once they fill it, never scrolled away.
         let mut x = (track.left() + content - offset).min(track.right()) + space::S1;
         let at = |x: f32| {
             Rect::from_min_size(
@@ -207,17 +179,19 @@ impl App {
                 Vec2::splat(size::ICON_BUTTON),
             )
         };
-        if fleet {
+        if opens {
             let new = at(x);
             x += button;
             let new_r = ui.interact(new, Id::unique("open-new"), Sense::click());
-            IconButton::new(Icon::Plus, "New Screen, Terminal or Files")
+            let words = pace_client::home::place_words().open_more;
+            IconButton::new(Icon::Plus, &words)
                 .on_sunken()
                 .paint(ui, new, &new_r);
-            widgets::menu(&new_r).show(|ui| picked = self.host_picker(ui));
+            widgets::menu(&new_r).show(|ui| picked = self.open_picker(ui, &member));
         }
-        // All Tabs: every open tab by name, the one in front checked.
-        if over {
+        // All Tabs: every open tab of every computer by name, the one in
+        // front checked.
+        if all {
             let all = at(x);
             let all_r = ui.interact(all, Id::unique("open-all-tabs"), Sense::click());
             IconButton::new(Icon::ChevronDown, "All Tabs")
@@ -237,7 +211,7 @@ impl App {
                 });
             });
         }
-        self.act_on_picked(picked);
+        self.act_on_picked(&member, picked);
         if let Some(i) = pick {
             self.work.show(i);
         }
@@ -246,12 +220,13 @@ impl App {
         }
     }
 
-    /// One at a Time, or Show All Side by Side. The grid is of screens:
-    /// one comes to the front.
-    fn toggle_layout(&mut self) {
+    /// Side by Side, or One at a Time. The grid is of screens: one comes to
+    /// the front.
+    pub fn toggle_layout(&mut self) {
+        // Asked for from a page or a terminal, it is what should show now.
         self.work.layout = match self.work.layout {
-            Layout::Tabs => Layout::Grid,
-            Layout::Grid => Layout::Tabs,
+            Layout::Grid if self.work.open && self.work.grid_shown() => Layout::Tabs,
+            _ => Layout::Grid,
         };
         let on_screen = self
             .work
@@ -259,210 +234,167 @@ impl App {
             .get(self.work.selected)
             .is_some_and(|t| t.kind() == Kind::Screen);
         let to = match self.work.screens().next() {
-            Some((first, _)) if !on_screen || !self.work.open => first,
+            Some((first, _)) if !on_screen => first,
             _ => self.work.selected,
         };
         self.work.show(to);
     }
 
-    /// Opens what New picked.
-    fn act_on_picked(&mut self, picked: Option<Picked>) {
+    /// Opens what the plus picked on `member`.
+    fn act_on_picked(&mut self, member: &str, picked: Option<Picked>) {
+        let port = self
+            .rows()
+            .iter()
+            .find(|r| r.member.name == member)
+            .and_then(|r| r.ssh.flatten());
         match picked {
-            Some(Picked::Screen(member)) => {
-                if let Some(member) = self.member(&member) {
+            Some(Picked::Screen) => {
+                if let Some(member) = self.member(member) {
                     self.open(&member);
                 }
             }
-            Some(Picked::Computer(member, port)) => self.open_terminal_tab(&member, port),
-            Some(Picked::Files(member, port)) => {
-                self.open_files_tab(&member, port.unwrap_or(pace_ssh::DEFAULT_PORT), Start::Home)
+            Some(Picked::Terminal) => self.open_terminal_tab(member, port),
+            Some(Picked::Files) => {
+                self.open_files_tab(member, port.unwrap_or(pace_ssh::DEFAULT_PORT), Start::Home)
             }
             Some(Picked::Kept) => self.open_kept_shells(),
             None => {}
         }
     }
 
-    /// The New menu: the fleet's computers, the ones that answer first,
-    /// each as a screen, a terminal and its files; then Running Terminals.
-    fn host_picker(&mut self, ui: &mut Ui) -> Option<Picked> {
-        let mut rows: Vec<_> = self.rows().into_iter().filter(|r| r.openable()).collect();
-        let rank = |s: Status| match s {
-            s if s.in_session() => 0,
-            Status::Ready | Status::OpenElsewhere => 0,
-            Status::Checking | Status::NotAnswering => 1,
-            _ => 2,
-        };
-        // Stable: the fleet's own order within each group.
-        rows.sort_by_key(|r| (rank(r.status), r.ssh == Some(None)));
-        let current = self
-            .work
-            .tabs
-            .get(self.work.selected)
-            .filter(|t| t.kind() == Kind::Shell)
-            .map(|t| t.member().to_owned());
+    /// The plus's menu: what else can open on `member`, then Running
+    /// Terminals.
+    fn open_picker(&mut self, ui: &mut Ui, member: &str) -> Option<Picked> {
         let mut picked = None;
-        if rows.is_empty() {
-            let p = theme::palette(ui.ctx());
-            ui.add_space(space::S1);
-            widgets::text(ui, "No computers in your fleet yet.", Type::Small, p.muted);
-            ui.add_space(space::S1);
-        }
-        for r in &rows {
-            let name = &r.member.name;
-            // One verb for a screen, as every menu and the palette say it;
-            // one already open here is shown, not opened again.
-            let open_here = self.work.screen_of(name).is_some()
-                || self.sessions.get(name).is_some_and(|s| !s.state.over());
-            let label = if open_here {
-                format!("Show {}", r.member.shown())
-            } else {
-                format!("Open {}", r.member.shown())
-            };
-            let ready = r.status.answers() || r.status.in_session();
-            let row = MenuRow::new(&label)
-                .icon(Icon::Desktop)
-                .disabled_because(!ready, "It isn't ready to open.");
-            if widgets::menu_row(ui, row).clicked() {
-                picked = Some(Picked::Screen(name.clone()));
-                ui.close();
+        let rows = self.rows();
+        if let Some(r) = rows.iter().find(|r| r.member.name == member) {
+            let open = self.work.screen_of(member).is_some()
+                || self.sessions.get(member).is_some_and(|s| !s.state.over());
+            let why = r.core().why_not();
+            if !open {
+                let row = MenuRow::new("Screen")
+                    .icon(Icon::Desktop)
+                    .disabled_because(!r.status.answers(), &why);
+                if widgets::menu_row(ui, row).clicked() {
+                    picked = Some(Picked::Screen);
+                }
             }
-        }
-        if !rows.is_empty() {
-            widgets::menu_divider(ui);
-        }
-        let here = app_key("T");
-        for r in &rows {
-            let name = &r.member.name;
-            let off = r.ssh == Some(None);
-            let keys: &[&str] = if current.as_deref() == Some(name.as_str()) {
-                &here
-            } else {
-                &[]
-            };
-            let why = format!("SSH is off on {}", r.member.shown());
-            let label = format!("Terminal on {}", r.member.shown());
-            let row = MenuRow::new(&label)
+            let why = r.core().why_no_shell();
+            let keys = app_key("T");
+            let here = self
+                .work
+                .in_front()
+                .is_some_and(|t| t.kind() == Kind::Shell);
+            let row = MenuRow::new("Terminal")
                 .icon(Icon::Terminal)
-                .keys(keys)
-                .disabled_because(off, &why);
+                .keys(if here { &keys } else { &[] })
+                .disabled_because(!why.is_empty(), &why);
             if widgets::menu_row(ui, row).clicked() {
-                picked = Some(Picked::Computer(name.clone(), r.ssh.flatten()));
-                ui.close();
+                picked = Some(Picked::Terminal);
             }
-        }
-        // The same computers' files.
-        if !rows.is_empty() {
+            let row = MenuRow::new("Files")
+                .icon(Icon::Folder)
+                .disabled_because(!why.is_empty(), &why);
+            if widgets::menu_row(ui, row).clicked() {
+                picked = Some(Picked::Files);
+            }
             widgets::menu_divider(ui);
         }
-        for r in &rows {
-            let name = &r.member.name;
-            let off = r.ssh == Some(None);
-            let why = format!("SSH and Files are off on {}", r.member.shown());
-            let label = pace_client::files_words(r.member.shown().to_owned()).title;
-            let row = MenuRow::new(&label)
-                .icon(Icon::Folder)
-                .disabled_because(off, &why);
-            if widgets::menu_row(ui, row).clicked() {
-                picked = Some(Picked::Files(name.clone(), r.ssh.flatten()));
-                ui.close();
-            }
-        }
-        widgets::menu_divider(ui);
-        if widgets::menu_row(
-            ui,
-            MenuRow::new(&pace_client::running_words(None).row).icon(Icon::List),
-        )
-        .clicked()
-        {
+        let running = pace_client::running_words(None).row;
+        let row = MenuRow::new(&running).icon(Icon::List);
+        if widgets::menu_row(ui, row).clicked() {
             picked = Some(Picked::Kept);
-            ui.close();
-        }
-        if widgets::menu_row(ui, MenuRow::new("Command Palette…").icon(Icon::Search)).clicked() {
-            self.open_palette();
-            ui.close();
         }
         if widgets::menu_row(ui, MenuRow::new("Keyboard Shortcuts…").icon(Icon::Help)).clicked() {
             self.dialog = Some(Dialog::Shortcuts);
             ui.close();
         }
+        if picked.is_some() {
+            ui.close();
+        }
         picked
     }
 
-    /// The tabs, flat on the row: each its kind's icon, the computer's
-    /// name, the delay when the link is slow, and its lamp, which the
-    /// close button replaces under the pointer. The chosen tab is a block
-    /// of the surface color; the others are their label alone. New sits
-    /// right after the last one. Returns a tab to close (and whether to
-    /// end its shell), a tab picked, and what New picked.
-    pub(super) fn tabs(&mut self, ui: &mut Ui) -> (Option<(usize, bool)>, Option<usize>) {
+    /// The tabs of one computer, flat on the row: each its kind's icon and
+    /// what it is, with its lamp while there is something to say. The
+    /// chosen one is a block of the page's color. Under the pointer a tab
+    /// has its close button at its end. Returns a tab to close (and whether
+    /// to end its shell), and a tab picked.
+    pub(super) fn tabs(
+        &mut self,
+        ui: &mut Ui,
+        strip: &[usize],
+    ) -> (Option<(usize, bool)>, Option<usize>) {
         let p = theme::palette(ui.ctx());
         let ctx = ui.ctx().clone();
         let row = titlebar::height(&ctx);
         let height = titlebar::tab_height(&ctx);
+        // The chosen block: the page's color on the light ground, a step up
+        // from the dark one, where the page and a screen's room hardly
+        // differ from it.
+        let block = if p.dark { p.ground_quiet } else { p.background };
         let titles = self.work.titles();
-        let labels: Vec<_> = titles
-            .iter()
-            .map(|t| widgets::galley(ui, t, Type::Label, Color32::PLACEHOLDER))
-            .collect();
-        let delays: Vec<_> = self
-            .work
-            .tabs
-            .iter()
-            .map(|t| {
-                t.screen()
-                    .and_then(Screen::slow_delay)
-                    .map(|words| widgets::galley(ui, words, Type::Code, Color32::PLACEHOLDER))
-            })
-            .collect();
-        // "Added Screen" beside the name while its picture is one.
-        let statuses: Vec<_> = self
-            .work
-            .tabs
-            .iter()
-            .map(|t| {
-                t.screen()
-                    .and_then(Screen::added_status)
-                    .map(|words| widgets::galley(ui, words, Type::Status, Color32::PLACEHOLDER))
-            })
-            .collect();
         // A delay keeps one width, so the tabs after it stay put as it
         // changes.
         let delay_w = widgets::delay_width(ui);
-        // Each tab: 8, the icon (16), 8, the name, 8 and its status and
-        // the delay when it has them, 8, the lamp or close button (16), 4.
-        let widths: Vec<f32> = labels
+        struct Look {
+            label: Arc<egui::Galley>,
+            /// "Added Screen", while its picture is one.
+            status: Option<Arc<egui::Galley>>,
+            /// A slow link's delay; a good one needs no number.
+            delay: Option<Arc<egui::Galley>>,
+            /// The lamp, unless it is simply live.
+            lamp: Option<Lamp>,
+            word: &'static str,
+        }
+        let looks: Vec<Look> = strip
             .iter()
-            .zip(&delays)
-            .zip(&statuses)
-            .map(|((g, d), status)| {
-                space::S2
-                    + size::ICON
-                    + space::S2
-                    + g.size().x
-                    + status.as_ref().map_or(0.0, |s| space::S2 + s.size().x)
-                    + d.as_ref()
-                        .map_or(0.0, |d| space::S2 + d.size().x.max(delay_w))
-                    + space::S2
-                    + size::ICON
-                    + space::S1
+            .map(|i| {
+                let t = &self.work.tabs[*i];
+                let (lamp, word) = t.status();
+                Look {
+                    label: widgets::galley(ui, t.strip_label(), Type::Label, Color32::PLACEHOLDER),
+                    status: t
+                        .screen()
+                        .and_then(Screen::added_status)
+                        .map(|w| widgets::galley(ui, w, Type::Status, Color32::PLACEHOLDER)),
+                    delay: t
+                        .screen()
+                        .filter(|_| self.work.seen(*i))
+                        .and_then(Screen::slow_delay)
+                        .map(|w| widgets::galley(ui, w, Type::Code, Color32::PLACEHOLDER)),
+                    lamp: (lamp != Lamp::Live).then_some(lamp),
+                    word,
+                }
             })
             .collect();
-        let gap = space::S1;
+        let widths: Vec<f32> = strip
+            .iter()
+            .zip(&looks)
+            .map(|(i, l)| {
+                let w = K::TAB_INSET * 2.0
+                    + size::ICON
+                    + K::ICON_GAP
+                    + l.label.size().x
+                    + l.status.as_ref().map_or(0.0, |s| space::S2 + s.size().x)
+                    + l.delay
+                        .as_ref()
+                        .map_or(0.0, |d| space::S2 + d.size().x.max(delay_w))
+                    + l.lamp.map_or(0.0, |_| space::S2 + size::LAMP);
+                let id = self.work.tabs[*i].id;
+                theme::glide(&ctx, Id::unique(("open-tab-width", id)), w)
+            })
+            .collect();
+        let gap = K::TAB_GAP;
         let total = widths.iter().sum::<f32>() + gap * (widths.len().saturating_sub(1)) as f32;
         let (whole, _) = ui.allocate_exact_size(vec2(total, row), Sense::hover());
         let top = whole.center().y - height / 2.0;
-        let track = Rect::from_min_size(pos2(whole.left(), top), vec2(total, height));
-        let mut x = track.left();
+        let mut x = whole.left();
         let (mut close, mut pick) = (None, None);
-        let selected = self
-            .work
-            .selected
-            .min(self.work.tabs.len().saturating_sub(1));
-        // While a page is in front no tab is the chosen one.
-        let front = self.work.open && !self.work.tabs.is_empty();
+        let selected = self.work.selected;
         let grid = self.work.grid_shown();
         let several = self.work.screens().count() >= 2;
-        let side_by_side = self.work.layout == Layout::Grid;
+        let side_by_side = grid;
         let mut rects = Vec::new();
         let mut files_here = None;
         let mut rename = None;
@@ -474,66 +406,84 @@ impl App {
             rects.push(Rect::from_min_size(pos2(x, top), vec2(*w, height)));
             x += w + gap;
         }
+        let chosen_at = strip.iter().position(|i| *i == selected);
         // A tab newly chosen comes into view, wherever the strip was
         // scrolled; the strip is left where the person scrolled it after.
-        if front && let Some(tab) = self.work.tabs.get(selected) {
+        if let Some(at) = chosen_at {
+            let id = self.work.tabs[selected].id;
             let key = Id::unique("open-tabs-chosen");
-            if ctx.data(|d| d.get_temp::<u64>(key)) != Some(tab.id) {
-                ui.scroll_to_rect(rects[selected], None);
-                ctx.data_mut(|d| d.insert_temp(key, tab.id));
+            if ctx.data(|d| d.get_temp::<u64>(key)) != Some(id) {
+                ui.scroll_to_rect(rects[at], None);
+                ctx.data_mut(|d| d.insert_temp(key, id));
             }
         }
         // Where each tab is drawn: a new one fades in at its place, and the
-        // others slide to make room or close over a closed one
-        // (brand/README.md, "Motion").
+        // others slide to make room or close over a closed one; another
+        // computer's tabs are there at once (brand/README.md, "Motion").
+        let member = strip
+            .first()
+            .map(|i| self.work.tabs[*i].member().to_owned())
+            .unwrap_or_default();
         let (new, moving) = theme::list_changes(
             &ctx,
-            Id::unique("open-tabs"),
-            self.work.tabs.iter().map(|t| t.id).collect(),
+            Id::unique(("open-tabs", &member)),
+            strip.iter().map(|i| self.work.tabs[*i].id).collect(),
         );
-        let drawn: Vec<(Rect, f32)> = self
-            .work
-            .tabs
+        // A tab dragged along the strip follows the pointer, and takes its
+        // neighbor's place once it is past that one's middle.
+        let pointer = ctx.pointer_latest_pos();
+        let dragged = self.work.dragged.and_then(|(id, grip)| {
+            let at = strip.iter().position(|i| self.work.tabs[*i].id == id)?;
+            let left = (pointer?.x - grip).clamp(
+                whole.left(),
+                (whole.right() - rects[at].width()).max(whole.left()),
+            );
+            Some((at, left))
+        });
+        let drawn: Vec<(Rect, f32)> = strip
             .iter()
             .zip(&rects)
             .zip(new)
-            .map(|((tab, rect), new)| {
-                let id = Id::unique(("open-tab-motion", tab.id));
-                (
-                    theme::slide(&ctx, id, whole.min, *rect, moving),
-                    theme::arrive(&ctx, id.with("in"), new),
-                )
+            .enumerate()
+            .map(|(n, ((i, rect), new))| {
+                let id = Id::unique(("open-tab-motion", self.work.tabs[*i].id));
+                let mut at = theme::slide(&ctx, id, whole.min, *rect, moving);
+                if let Some((_, left)) = dragged.filter(|(at, _)| *at == n) {
+                    at = Rect::from_min_size(pos2(left, top), rect.size());
+                }
+                (at, theme::arrive(&ctx, id.with("in"), new))
             })
             .collect();
-        if front {
-            let target = rects[selected];
-            let left = theme::glide(&ctx, Id::unique("open-tab-x"), target.left());
-            let width = theme::glide(&ctx, Id::unique("open-tab-w"), target.width());
-            let chosen =
-                Rect::from_min_size(pos2(left, target.top()), vec2(width, target.height()));
+        if let Some(at) = chosen_at {
+            let target = rects[at];
+            let key = Id::unique(("open-tab-block", &member));
+            let left = theme::glide(&ctx, key.with("x"), target.left() - whole.left());
+            let width = theme::glide(&ctx, key.with("w"), target.width());
+            let mut chosen = Rect::from_min_size(
+                pos2(whole.left() + left, target.top()),
+                vec2(width, target.height()),
+            );
+            if dragged.is_some_and(|(d, _)| d == at) {
+                chosen = drawn[at].0;
+            }
             ui.painter()
-                .rect_filled(chosen, corner(radius::CONTROL), p.surface);
+                .rect_filled(chosen, corner(radius::CONTROL), block);
         }
 
-        for (i, ((((tab, (rect, fade)), g), delay), status)) in self
-            .work
-            .tabs
-            .iter()
-            .zip(&drawn)
-            .zip(labels)
-            .zip(delays)
-            .zip(statuses)
-            .enumerate()
+        for (n, ((i, look), (rect, fade))) in
+            strip.iter().copied().zip(looks).zip(&drawn).enumerate()
         {
-            let r = ui.interact(*rect, Id::unique(("open-tab", tab.id)), Sense::click());
+            let tab = &self.work.tabs[i];
+            let r = ui.interact(
+                *rect,
+                Id::unique(("open-tab", tab.id)),
+                Sense::click_and_drag(),
+            );
             let mut painter = ui.painter().clone();
             painter.multiply_opacity(*fade);
-            let (lamp, word) = tab.status();
+            let (lamp, word) = (look.lamp.unwrap_or(Lamp::Live), look.word);
             let kind = tab.kind();
-            let chosen = front && i == selected;
-            // In the grid every screen shows: the one with the keyboard is
-            // the chosen tab, the others keep their label in the text color.
-            let showing = front && grid && kind == Kind::Screen && !chosen;
+            let chosen = i == selected;
             let what = match kind {
                 Kind::Screen => "Screen of",
                 Kind::Files => "Files on",
@@ -547,6 +497,11 @@ impl App {
                     format!("{what} {}, {word}", tab.label),
                 )
             });
+            if r.drag_started_by(egui::PointerButton::Primary)
+                && let Some(at) = pointer
+            {
+                self.work.dragged = Some((tab.id, at.x - rect.left()));
+            }
             if r.clicked() {
                 pick = Some(i);
             }
@@ -596,7 +551,7 @@ impl App {
                         let (label, icon) = if side_by_side {
                             ("One at a Time", Icon::Tabs)
                         } else {
-                            ("Show All Side by Side", Icon::Grid)
+                            ("Side by Side", Icon::SideBySide)
                         };
                         let row = MenuRow::new(label).icon(icon).keys(&keys);
                         if widgets::menu_row(ui, row).clicked() {
@@ -647,37 +602,45 @@ impl App {
                     ui.close();
                 }
             });
-            // The lamp's place at the tab's right, which close takes.
+            let close_id = Id::unique(("open-tab-close", tab.id));
+            // The close button's place: the lamp's, or the tab's end.
             let slot = Rect::from_center_size(
-                pos2(rect.right() - space::S1 - size::ICON / 2.0, rect.center().y),
-                Vec2::splat(size::ICON),
+                pos2(
+                    if look.lamp.is_some() {
+                        rect.right() - K::TAB_INSET - size::LAMP / 2.0
+                    } else {
+                        rect.right() - space::S1 - size::ICON / 2.0
+                    },
+                    rect.center().y,
+                ),
+                Vec2::splat(size::ICON + space::S0_5),
             );
-            let close_r = ui.interact(slot, Id::unique(("open-tab-close", tab.id)), Sense::click());
-            let hovered = r.hovered() || close_r.hovered();
+            let close_r = ui.interact(slot, close_id, Sense::click());
+            let hovered = (r.hovered() || close_r.hovered() || close_r.has_focus())
+                && self.work.dragged.is_none();
             let hover = theme::animate(
                 &ctx,
                 Id::unique(("open-tab-hover", tab.id)),
                 !chosen && hovered,
                 Motion::State,
             );
-            // Under the pointer a tab takes the row-hover fill, a step
-            // short of the chosen tab's surface, so only one reads chosen.
+            // Under the pointer a tab lightens, a step short of the chosen
+            // one's block, so only one reads chosen.
             if hover > 0.0 {
                 painter.rect_filled(
                     *rect,
                     corner(radius::CONTROL),
-                    widgets::lerp_color(Color32::TRANSPARENT, p.row_hover, hover),
+                    widgets::lerp_color(Color32::TRANSPARENT, p.ground_hover, hover),
                 );
             }
-            let color = if chosen {
-                p.accent_text
-            } else if hovered || showing {
-                p.text
-            } else {
-                p.muted
-            };
+            // In the grid every screen shows; the strip's is the one with
+            // the keyboard.
+            let color = if chosen || hovered { p.text } else { p.muted };
             let glyph = Rect::from_min_size(
-                pos2(rect.left() + space::S2, rect.center().y - size::ICON / 2.0),
+                pos2(
+                    rect.left() + K::TAB_INSET,
+                    rect.center().y - size::ICON / 2.0,
+                ),
                 Vec2::splat(size::ICON),
             );
             widgets::draw_icon(
@@ -690,32 +653,21 @@ impl App {
                 glyph,
                 color,
             );
-            let text_x = glyph.right() + space::S2;
-            let mut name_w = g.size().x;
-            painter.galley(
-                pos2(text_x, rect.center().y - g.size().y / 2.0),
-                g.clone(),
-                color,
-            );
-            if let Some(status) = status {
-                let at = text_x + name_w + space::S2;
-                name_w += space::S2 + status.size().x;
-                painter.galley(
-                    pos2(at, rect.center().y - status.size().y / 2.0),
-                    status,
-                    p.muted,
+            let mut text_x = glyph.right() + K::ICON_GAP;
+            let mut words = |g: Arc<egui::Galley>, ink: Color32, width: f32| {
+                let at = pos2(
+                    text_x + (width - g.size().x).max(0.0),
+                    rect.center().y - g.size().y / 2.0,
                 );
+                text_x += g.size().x.max(width) + space::S2;
+                painter.galley(at, g, ink);
+            };
+            words(look.label, color, 0.0);
+            if let Some(status) = look.status {
+                words(status, p.muted, 0.0);
             }
-            // A slow link says so here; a good one needs no number.
-            if let Some(d) = delay {
-                painter.galley(
-                    pos2(
-                        text_x + name_w + space::S2 + (delay_w - d.size().x).max(0.0),
-                        rect.center().y - d.size().y / 2.0,
-                    ),
-                    d,
-                    p.warning_text,
-                );
+            if let Some(delay) = look.delay {
+                words(delay, p.warning_text, delay_w);
             }
             let shown = theme::animate(
                 &ctx,
@@ -723,7 +675,9 @@ impl App {
                 hovered,
                 Motion::State,
             );
-            if shown < 1.0 {
+            if shown < 1.0
+                && let Some(lamp) = look.lamp
+            {
                 let mut painter_ui = ui.new_child(egui::UiBuilder::new());
                 painter_ui.multiply_opacity((1.0 - shown) * fade);
                 widgets::paint_lamp_changing(
@@ -734,8 +688,39 @@ impl App {
                 );
             }
             if shown > 0.0 {
+                // Over the end of a label it fades out, so the two never
+                // run into each other.
+                let under = if chosen { block } else { p.ground_hover };
+                if look.lamp.is_none() {
+                    let edge = Rect::from_min_max(
+                        pos2(slot.left() - space::S1, rect.top()),
+                        pos2(rect.right(), rect.bottom()),
+                    );
+                    let mut mesh = egui::Mesh::default();
+                    let (solid, clear) = (
+                        under.gamma_multiply(shown),
+                        Color32::from_rgba_unmultiplied(under.r(), under.g(), under.b(), 0),
+                    );
+                    let rest = pos2(slot.left() + space::S0_5, rect.top() + 1.0);
+                    mesh.colored_vertex(pos2(edge.left(), rest.y), clear);
+                    mesh.colored_vertex(rest, solid);
+                    mesh.colored_vertex(pos2(rest.x, rect.bottom() - 1.0), solid);
+                    mesh.colored_vertex(pos2(edge.left(), rect.bottom() - 1.0), clear);
+                    mesh.add_triangle(0, 1, 2);
+                    mesh.add_triangle(0, 2, 3);
+                    painter.add(egui::Shape::mesh(mesh));
+                    painter.rect_filled(
+                        Rect::from_min_max(rest, rect.max),
+                        CornerRadius {
+                            ne: radius::CONTROL as u8,
+                            se: radius::CONTROL as u8,
+                            ..CornerRadius::ZERO
+                        },
+                        solid,
+                    );
+                }
                 if close_r.hovered() {
-                    painter.rect_filled(slot, corner(radius::KEY), p.row_hover);
+                    painter.rect_filled(slot, corner(radius::KEY + 1.0), p.row_press);
                 }
                 widgets::draw_icon(
                     &painter,
@@ -757,17 +742,25 @@ impl App {
             };
             close_r.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, &tip));
             widgets::tooltip(ui, &close_r, &tip, &keys);
+            widgets::focus_ring(ui, &close_r, slot, radius::KEY);
             if close_r.clicked() {
                 close = Some((i, false));
             }
             // The word for the lamp, for whoever wonders.
-            let status = match tab.screen().and_then(Screen::delay_words) {
+            let status = match tab
+                .screen()
+                .filter(|_| self.work.seen(i))
+                .and_then(Screen::delay_words)
+            {
                 Some(delay) if lamp == Lamp::Live => format!("{what} {}, {delay}", tab.label),
                 _ if lamp == Lamp::Live => format!("{what} {}", tab.label),
                 _ => format!("{what} {}: {word}", tab.label),
             };
-            widgets::tooltip(ui, &r, &status, &[]);
+            if self.work.dragged.is_none() {
+                widgets::tooltip(ui, &r, &status, &[]);
+            }
             widgets::focus_ring(ui, &r, *rect, radius::CONTROL);
+            let _ = n;
         }
         if let Some(i) = rename {
             let tab = &self.work.tabs[i];
@@ -796,26 +789,30 @@ impl App {
         if layout {
             self.toggle_layout();
         }
+        // The dragged tab past its neighbor's middle: they trade places.
+        if let Some((at, left)) = dragged {
+            let (own, middle) = (&rects[at], left + rects[at].width() / 2.0);
+            let to = if middle > own.right() + gap && at + 1 < strip.len() {
+                (middle > rects[at + 1].center().x).then_some(at + 1)
+            } else if middle < own.left() - gap && at > 0 {
+                (middle < rects[at - 1].center().x).then_some(at - 1)
+            } else {
+                None
+            };
+            if let Some(to) = to {
+                let (a, b) = (strip[at], strip[to]);
+                self.work.tabs.swap(a, b);
+                if self.work.selected == a {
+                    self.work.selected = b;
+                } else if self.work.selected == b {
+                    self.work.selected = a;
+                }
+                ctx.request_repaint();
+            }
+        }
+        if !ctx.input(|i| i.pointer.any_down()) {
+            self.work.dragged = None;
+        }
         (close, pick)
     }
-}
-
-/// A 24-point fade from `fill` over the left or right edge of `view`: a
-/// strip that scrolls sideways has more past that edge.
-fn side_fade(painter: &egui::Painter, view: Rect, fill: Color32, left: bool) {
-    const FADE: f32 = 24.0;
-    let (edge, inside) = if left {
-        (view.left(), view.left() + FADE)
-    } else {
-        (view.right(), view.right() - FADE)
-    };
-    let clear = Color32::from_rgba_unmultiplied(fill.r(), fill.g(), fill.b(), 0);
-    let mut mesh = egui::Mesh::default();
-    mesh.colored_vertex(pos2(edge, view.top()), fill);
-    mesh.colored_vertex(pos2(inside, view.top()), clear);
-    mesh.colored_vertex(pos2(inside, view.bottom()), clear);
-    mesh.colored_vertex(pos2(edge, view.bottom()), fill);
-    mesh.add_triangle(0, 1, 2);
-    mesh.add_triangle(0, 2, 3);
-    painter.add(egui::Shape::mesh(mesh));
 }

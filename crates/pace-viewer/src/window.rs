@@ -39,6 +39,7 @@ mod actions;
 mod dialogs;
 mod draw;
 mod input;
+mod last_picture;
 mod link;
 mod measure;
 mod picture;
@@ -537,6 +538,8 @@ struct View<'a> {
     gpu_shown: Option<usize>,
     /// Whether the picture to draw is the one `direct` holds.
     direct_shown: bool,
+    /// The computer's last picture, for its card (`last_picture`).
+    taking: last_picture::Taking,
     /// How the last picture reached the screen, said in the log when it
     /// changes and in Statistics.
     drawn: Option<Drawn>,
@@ -795,6 +798,7 @@ pub fn run(
             view.draw(&pass, &look, frame.as_ref());
         }
         view.account(frame, on_gpu, look.now);
+        view.keep_picture(look.now);
         view.log_now_and_then();
         if view.scripted().is_break() {
             break;

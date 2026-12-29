@@ -215,6 +215,12 @@ studio is an example computer, laptop an example device.
   screen last looked like ([Last Pictures](security.md#last-pictures)). One
   never opened from here, or a device that keeps none, shows the drawing of
   its kind, which says nothing is wrong.
+- **Going between them:** on a desktop the sidebar has every computer with
+  its picture, in an order that never changes, so the one you want is always
+  where it was. A press opens it, or brings back what was last in front
+  there: its screen, a terminal, its files. The strip in the title row is
+  that computer's alone, so a tab says what it is and never whose. **Side by
+  Side** shows every open screen at once ([sidebar.rs], [workspace.rs]).
 - **Today:** cards are asked every 10 s ([reach.rs]), in the words of
   [The App](using.md#the-app). One that stops answering keeps its card with
   "Seen 12 min ago" ([last_seen.rs]). The way is chosen per computer: the
@@ -458,7 +464,7 @@ studio is an example computer, laptop an example device.
   Mac's green button) fills the monitor the window is on, every key going
   to the computer; the top edge brings the Session Bar, and the first time
   a notice says how to leave. From the app's tab it is the app's own
-  window that goes full screen, the sidebar and the tabs away, the same
+  window that goes full screen, the sidebar and the strip away, the same
   session going on: no new connection and no other window, in and out at
   once, and back in the tab as it was (Capture Keys as before). **Pop Out** (Ctrl+Alt+Shift+B)
   is the viewer's own window, still a new session, which keeps what the
@@ -1139,6 +1145,10 @@ studio is an example computer, laptop an example device.
   changing. A computer has 20 s to answer (130 s while it is woken or its
   owner is asked to allow sharing); a session that dropped, 8 s. An app
   that asks hears how a long wait goes, about once a second.
+- **A display asleep:** the computer lights its monitors and ends its
+  screen saver before it sends the first picture, and keeps them so while
+  the agent looks; a locked one shows its lock screen. A picture black all
+  over still comes, with what it may be and what to try.
 - **Fails:** the session's own words, as a tool error the model reads,
   with the next step: a computer not in the fleet names the fleet's
   computers; one asleep points to `computer_wake`; one that doesn't answer
@@ -1519,6 +1529,8 @@ conditions it ran under.
 [home.rs]: ../crates/pace-client/src/home.rs
 [status.rs]: ../crates/pace-client/src/status.rs
 [pictures.rs]: ../crates/pace-client/src/pictures.rs
+[sidebar.rs]: ../crates/pace-app/src/sidebar.rs
+[workspace.rs]: ../crates/pace-app/src/workspace.rs
 [statistics.rs]: ../crates/pace-client/src/statistics.rs
 [session.rs]: ../crates/pace-client/src/session.rs
 [SessionScreen.swift]: ../apps/apple/PaceRemote/SessionScreen.swift

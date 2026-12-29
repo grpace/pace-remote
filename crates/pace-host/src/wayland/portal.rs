@@ -185,8 +185,16 @@ pub fn screen_locked(conn: &Connection) -> bool {
 }
 
 /// Why a locked screen shows nothing, with `whose` ("desk's") in front:
-/// no capital, no full stop.
+/// no capital, no full stop. A GNOME that only blanked itself refuses the
+/// same way, and is told apart by the login manager's word.
 pub fn locked_words(whose: &str) -> String {
+    if !pace_network::standin::only() && !crate::awake::session_locked() {
+        return format!(
+            "{whose} screen is blank, and its desktop shares no picture until someone moves the \
+             mouse there. Turn its blanking off (GNOME: Settings, Power, Screen Blank, Never), or \
+             share as the system service, which can wake it (`sudo pace share on --system`)"
+        );
+    }
     format!(
         "{whose} screen is locked, and its desktop shares no picture until someone unlocks it \
          there. To keep it open to your devices, turn off its automatic screen lock (GNOME: \

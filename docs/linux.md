@@ -311,8 +311,8 @@ missing and how to get it.
   until you allow the host. `pace doctor` prints the line for your
   config, with the program's real path:
   `hl.permission({ binary = "/usr/bin/pace-host", type = "screencopy", mode = "allow" })`.
-- **Monitors that are asleep** are woken when a viewer connects, as a
-  moved mouse would. **A computer with no monitor** gets a screen at the
+- **Monitors that are asleep** are woken when a viewer connects, as on
+  every desktop ([below](#a-display-that-is-asleep)). **A computer with no monitor** gets a screen at the
   viewer's size for the session.
 - **The pointer is part of the picture** here, because these compositors
   do not hand over its shape. It moves with the stream's delay rather
@@ -386,6 +386,24 @@ If the viewer's connection drops, rather than the viewer leaving, the made
 screen waits 60 seconds for that device to come back, with its windows
 where they were. Only that device gets it, and a guest's screen is
 never kept. The computer's own monitors show again at once.
+
+## A Display That Is Asleep
+
+Opening this computer wakes monitors that went to sleep and ends a screen
+saver, and neither comes back while a device is looking. A locked computer
+stays locked, and shows its lock screen where it can be shown. Monitors
+the privacy screen or One Screen turned off stay off.
+
+- **X11, KDE Plasma, Sway, Hyprland and others** need nothing set up.
+- **GNOME** turns its screen off after a few minutes (Settings, Power,
+  Screen Blank), and only a mouse wakes it. The system service has one of
+  its own. A host that isn't the service needs Screen Blank set to
+  **Never**, or `/dev/uinput`, which `sudo pace share controllers on`
+  opens ([Game Controllers](#game-controllers) says what else that
+  allows); without either, a device is told the screen is blank.
+
+`pace doctor wake --after 20` gives you 20 seconds to turn the display off,
+then wakes it as a session would and says what it found.
 
 ## The Privacy Screen
 

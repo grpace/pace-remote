@@ -72,6 +72,11 @@ pub const LABEL: Style = Style {
     line: brand::text::LABEL.line,
     face: Face::Medium,
 };
+/// A button's words: Label in SemiBold.
+pub const STRONG: Style = Style {
+    face: Face::SemiBold,
+    ..LABEL
+};
 pub const SMALL: Style = Style {
     size: brand::text::SMALL.size,
     line: brand::text::SMALL.line,
@@ -276,12 +281,12 @@ fn marks(icon: Icon) -> &'static [Mark] {
         ],
         // Two sliders, each line broken by its ring.
         Icon::Picture => &[
-            Line(&[(3.0, 6.5), (10.5, 6.5)]),
-            Line(&[(14.5, 6.5), (17.0, 6.5)]),
-            Line(&[(3.0, 13.5), (5.5, 13.5)]),
-            Line(&[(9.5, 13.5), (17.0, 13.5)]),
-            Arc(12.5, 6.5, 2.0, 0.0, 360.0),
-            Arc(7.5, 13.5, 2.0, 0.0, 360.0),
+            Line(&[(3.0, 6.5), (9.0, 6.5)]),
+            Line(&[(13.0, 6.5), (17.0, 6.5)]),
+            Line(&[(3.0, 13.5), (6.0, 13.5)]),
+            Line(&[(10.0, 13.5), (17.0, 13.5)]),
+            Arc(11.0, 6.5, 2.0, 0.0, 360.0),
+            Arc(8.0, 13.5, 2.0, 0.0, 360.0),
         ],
         // A dial's upper half on its base line, the needle low, toward
         // the left.
@@ -660,9 +665,9 @@ impl Painter<'_> {
     pub fn button_width(&self, label: &str, busy: Option<&str>) -> f32 {
         let pad = self.px(brand::space::S4);
         let busy_w = busy.map_or(0.0, |b| {
-            self.width_of(b, LABEL) + self.px(brand::size::ICON + brand::space::S2)
+            self.width_of(b, STRONG) + self.px(brand::size::ICON + brand::space::S2)
         });
-        self.width_of(label, LABEL).max(busy_w) + pad * 2.0
+        self.width_of(label, STRONG).max(busy_w) + pad * 2.0
     }
 
     /// Draws a button; returns its rectangle. `focused` shows the ring.
@@ -708,16 +713,16 @@ impl Painter<'_> {
         } else {
             color::TEXT
         };
-        let lh = self.line_of(LABEL);
+        let lh = self.line_of(STRONG);
         match busy {
             Some((saying, true)) => {
                 let side = self.px(brand::size::ICON);
                 self.spinner(x + pad + side / 2.0, y + h / 2.0, side, fg);
                 let at = x + pad + side + self.px(brand::space::S2);
-                self.say(saying, LABEL, at, y + (h - lh) / 2.0, fg);
+                self.say(saying, STRONG, at, y + (h - lh) / 2.0, fg);
             }
             _ => {
-                self.say(label, LABEL, x + pad, y + (h - lh) / 2.0, fg);
+                self.say(label, STRONG, x + pad, y + (h - lh) / 2.0, fg);
             }
         }
         if focused {

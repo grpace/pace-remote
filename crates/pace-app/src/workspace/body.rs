@@ -48,15 +48,13 @@ impl App {
             Some(s) => Rect::from_min_max(whole.min, pos2(whole.right(), s.top() - space::S2)),
             None => whole,
         };
-        // A screen alone sits on the viewer's dark ground in both themes.
-        // Tiles and everything else sit on the sunken surface.
-        // The file list sits on the page's ground, as a page does; a
-        // terminal on its own (the sunken surface), with the content
-        // panel's edge drawn so its corner still shows beside the sidebar.
+        // A screen alone sits on the picture's dark ground in both themes.
+        // Tiles and the file list sit on the page, as any page's content
+        // does; a terminal on its own ground.
         let ground = match kind {
-            Kind::Screen if !self.work.grid_shown() => theme::terminal(true).background,
-            Kind::Files => p.background,
-            _ => p.sunken,
+            Kind::Screen if !self.work.grid_shown() => theme::color(pace_brand::PICTURE_GROUND),
+            Kind::Shell => theme::terminal(p.dark).background,
+            _ => p.background,
         };
         // In Full Screen it reaches the screen's corners.
         let corner = if self.work.full.is_some() {
@@ -65,14 +63,6 @@ impl App {
             titlebar::BODY_CORNER
         };
         ui.painter().rect_filled(rect, corner, ground);
-        if kind == Kind::Shell {
-            ui.painter().rect_stroke(
-                rect,
-                titlebar::BODY_CORNER,
-                Stroke::new(size::BORDER, p.border),
-                egui::StrokeKind::Inside,
-            );
-        }
         let busy = self.dialog.is_some() || self.question.is_some();
         self.work.files_focused = false;
         match kind {
@@ -146,16 +136,10 @@ impl App {
         // As near a square of tiles as the count allows, wider than tall.
         let columns = (1..).find(|c| c * c >= shown.len()).unwrap_or(1);
         let rows = shown.len().div_ceil(columns);
-        let gap = space::S2;
-        // Tiles, and a screen alone, keep 8 from the edges, as a page's
-        // content does; in Full Screen the picture is all there is.
-        let full =
-            self.work.full.is_some() || ctx.input(|i| i.viewport().fullscreen.unwrap_or(false));
-        let inner = if grid || !full {
-            rect.shrink(space::S2)
-        } else {
-            rect
-        };
+        let gap = space::S3;
+        // Tiles keep their distance from the edges; a screen alone takes
+        // all there is, out to them.
+        let inner = if grid { rect.shrink(space::S3) } else { rect };
         let tile = vec2(
             (inner.width() - gap * (columns as f32 - 1.0)) / columns as f32,
             (inner.height() - gap * (rows as f32 - 1.0)) / rows as f32,
@@ -235,8 +219,8 @@ impl App {
             // The one with the keyboard, outlined among the others.
             if grid && active {
                 ui.painter().rect_stroke(
-                    area.expand(1.0),
-                    corner(radius::KEY),
+                    area.expand(size::FOCUS_OFFSET),
+                    corner(radius::CONTROL + size::FOCUS_OFFSET),
                     Stroke::new(2.0, p.accent),
                     StrokeKind::Outside,
                 );

@@ -41,6 +41,8 @@ pub struct Button<'a> {
     soft: bool,
     /// At least this wide: a group's shared width.
     min_width: f32,
+    /// Its icon's side: 16, or a page head's 18 (`Button::place`).
+    side: f32,
 }
 
 impl<'a> Button<'a> {
@@ -58,7 +60,13 @@ impl<'a> Button<'a> {
             danger_text: false,
             soft: false,
             min_width: 0.0,
+            side: size::ICON,
         }
+    }
+    /// With the 18 icon of a page's head and the lead card.
+    pub fn place(mut self) -> Self {
+        self.side = size::ICON_PLACE;
+        self
     }
     /// At least `width` wide, its words centered: the width a group of
     /// buttons shares (brand/README.md, "Button Groups and Choice Rows").
@@ -147,14 +155,14 @@ impl<'a> Button<'a> {
             Height::Control => space::S4,
             Height::Inline => space::S2,
         };
-        let text_w = galley(ui, self.label, Type::Label, Color32::PLACEHOLDER)
+        let text_w = galley(ui, self.label, Type::Strong, Color32::PLACEHOLDER)
             .size()
             .x
             .max(self.busy.map_or(0.0, |b| {
-                galley(ui, b, Type::Label, Color32::PLACEHOLDER).size().x
+                galley(ui, b, Type::Strong, Color32::PLACEHOLDER).size().x
             }));
         let lead = if self.icon.is_some() || self.busy.is_some() {
-            size::ICON + space::S2
+            self.side + space::S2
         } else {
             0.0
         };
@@ -168,12 +176,12 @@ impl<'a> Button<'a> {
             Height::Control => (theme::density(&ctx).control, space::S4),
             Height::Inline => (size::CONTROL_INLINE, space::S2),
         };
-        let label = galley(ui, self.label, Type::Label, Color32::PLACEHOLDER);
+        let label = galley(ui, self.label, Type::Strong, Color32::PLACEHOLDER);
         let busy_label = self
             .busy
-            .map(|b| galley(ui, b, Type::Label, Color32::PLACEHOLDER));
+            .map(|b| galley(ui, b, Type::Strong, Color32::PLACEHOLDER));
         let lead = if self.icon.is_some() || self.busy.is_some() {
-            size::ICON + space::S2
+            self.side + space::S2
         } else {
             0.0
         };
@@ -255,6 +263,7 @@ impl<'a> Button<'a> {
                 text: self.busy.unwrap_or(self.label).to_owned(),
                 icon: self.icon,
                 busy: self.busy.is_some(),
+                side: self.side,
             };
             // Centered in a button wider than its words.
             let x = rect.left() + pad + (rect.width() - natural).max(0.0) / 2.0;
@@ -286,17 +295,18 @@ struct Words {
     pub(super) text: String,
     pub(super) icon: Option<Icon>,
     busy: bool,
+    side: f32,
 }
 
 /// A button's icon (or spinner) and words, starting at `x`.
 fn paint_words(ui: &Ui, painter: &egui::Painter, rect: Rect, x: f32, words: &Words, fg: Color32) {
     // Its own, not the button's: the words fading out as a spinner goes
     // still stand after it.
-    let lead = size::ICON + space::S2;
+    let lead = words.side + space::S2;
     let mut x = x;
     let icon_rect = Rect::from_center_size(
-        pos2(x + size::ICON / 2.0, rect.center().y),
-        Vec2::splat(size::ICON),
+        pos2(x + words.side / 2.0, rect.center().y),
+        Vec2::splat(words.side),
     );
     if words.busy {
         paint_spinner(painter, ui.ctx(), icon_rect, fg);
@@ -305,7 +315,7 @@ fn paint_words(ui: &Ui, painter: &egui::Painter, rect: Rect, x: f32, words: &Wor
         draw_icon(painter, icon, icon_rect, fg);
         x += lead;
     }
-    let g = galley(ui, words.text.as_str(), Type::Label, Color32::PLACEHOLDER);
+    let g = galley(ui, words.text.as_str(), Type::Strong, Color32::PLACEHOLDER);
     painter.galley(pos2(x, rect.center().y - g.size().y / 2.0), g, fg);
 }
 
@@ -483,6 +493,14 @@ pub struct IconButton<'a> {
     /// On a sunken ground, where the accent's soft fill would not show.
     on_sunken: bool,
     enabled: bool,
+    /// Its icon's side: 16, or a place's 18 (`IconButton::place`).
+    side: f32,
+    /// The soft fill at rest (`IconButton::soft`).
+    soft: bool,
+    tip: Tip,
+    /// The button's own side and corner: 32 and 10, or the Session Bar's.
+    square: f32,
+    round: f32,
 }
 
 impl<'a> IconButton<'a> {
@@ -494,7 +512,34 @@ impl<'a> IconButton<'a> {
             on: false,
             on_sunken: false,
             enabled: true,
+            side: size::ICON,
+            soft: false,
+            tip: Tip::Below,
+            square: size::ICON_BUTTON,
+            round: radius::CONTROL,
         }
+    }
+    /// A button of the Session Bar: larger, its corner inside the bar's.
+    pub fn bar(mut self) -> Self {
+        self.side = size::ICON_PLACE;
+        self.square = pace_brand::bar::BUTTON;
+        self.round = radius::concentric(radius::BAR, pace_brand::bar::PADDING);
+        self
+    }
+    /// Its name at its right on hover, as the rail's icons have theirs.
+    pub fn tip_right(mut self) -> Self {
+        self.tip = Tip::Right;
+        self
+    }
+    /// With the 18 icon of the sidebar, a card and a page's head.
+    pub fn place(mut self) -> Self {
+        self.side = size::ICON_PLACE;
+        self
+    }
+    /// With the soft fill at rest: beside soft buttons, as one of them.
+    pub fn soft(mut self) -> Self {
+        self.soft = true;
+        self
     }
     pub fn keys(mut self, keys: &'a [&'a str]) -> Self {
         self.keys = keys;
@@ -518,7 +563,7 @@ impl<'a> IconButton<'a> {
 
     pub fn show(self, ui: &mut Ui) -> Response {
         let (rect, response) = ui.allocate_exact_size(
-            Vec2::splat(size::ICON_BUTTON),
+            Vec2::splat(self.square),
             if self.enabled {
                 Sense::click()
             } else {
@@ -559,6 +604,13 @@ impl<'a> IconButton<'a> {
                 },
                 p.accent_text,
             )
+        } else if self.soft {
+            (lerp_color(p.quiet, p.quiet_press, hover), p.text)
+        } else if self.on_sunken {
+            (
+                lerp_color(Color32::TRANSPARENT, p.ground_quiet, hover),
+                lerp_color(p.muted, p.text, hover),
+            )
         } else {
             (
                 lerp_color(Color32::TRANSPARENT, p.row_hover, hover),
@@ -566,15 +618,18 @@ impl<'a> IconButton<'a> {
             )
         };
         let fill = lerp_color(fill, p.row_press, pressed);
-        painter.rect_filled(rect, corner(radius::CONTROL), fill);
+        painter.rect_filled(rect, corner(self.round), fill);
         draw_icon(
             &painter,
             self.icon,
-            Rect::from_center_size(rect.center(), Vec2::splat(size::ICON)),
+            Rect::from_center_size(rect.center(), Vec2::splat(self.side)),
             fg,
         );
-        focus_ring(ui, response, rect, radius::CONTROL);
-        tooltip(ui, response, self.name, self.keys);
+        focus_ring(ui, response, rect, self.round);
+        match self.tip {
+            Tip::Right => tooltip_right(ui, response, self.name),
+            _ => tooltip(ui, response, self.name, self.keys),
+        }
     }
 }
 

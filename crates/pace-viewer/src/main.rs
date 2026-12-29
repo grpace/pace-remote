@@ -1004,6 +1004,7 @@ fn connect(
     // out: a process that exits drops the session where it stands, and the
     // host would be left waiting for a viewer that had already left.
     session.close();
+    session.finish_last_pictures();
     let said = std::time::Instant::now();
     while said.elapsed() < Duration::from_secs(1) {
         if let Ok(Event::State(SessionState::Ended { .. })) =

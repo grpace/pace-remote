@@ -270,6 +270,8 @@ impl Hint {
 
 pub struct Picture {
     settings: StreamSettings,
+    /// Keeps the computer's display awake while a viewer wants pictures.
+    awake: crate::awake::Keeper,
     /// This host's number for the picture, for what is kept of each
     /// picture outside it (the made screens, the sign).
     pub(super) key: u64,
@@ -618,6 +620,9 @@ impl Picture {
         // Its capture, input and pointer follow one another, never
         // another picture's (`Screen::for_picture`).
         settings.screen = settings.screen.for_picture();
+        // A display that is asleep has no picture to open, or a black one.
+        let awake = crate::awake::Keeper::start(&settings.screen);
+        let _ = tokio::time::timeout(crate::awake::LONGEST, awake.wanted(true)).await;
         let stop = Arc::new(AtomicBool::new(false));
         let opening = Instant::now();
         let first = frames::First {
@@ -709,6 +714,7 @@ impl Picture {
         // The picture's first scale, before the pointer's first shape.
         shape.rescale(MAIN, made.sent, made.source);
         let picture = Arc::new(Picture {
+            awake,
             key,
             second: asking.second.then_some(asking.peer),
             lost: Mutex::new(None),
@@ -774,6 +780,9 @@ impl Picture {
             threads: Mutex::default(),
             settings,
         });
+        // As it opened; every change after is said as it is told
+        // (`Picture::tell_sign`).
+        crate::awake::blanked(key, monitors.privacy_on() || monitors.one_screen_on());
         picture.wants.pixels.store(pixels, Ordering::Relaxed);
         let (viewer, steering) = picture.seat(asking, pixels);
         // A screen made for a viewer never follows a guest's.
@@ -1014,7 +1023,7 @@ impl Picture {
         }
         // Its first picture: a keyframe of the rung it is to ride, which
         // serves everyone there.
-        self.ask_key(viewer.aim());
+        self.wake_for(&viewer);
         self.merge();
         self.room.made();
         self.here.send_modify(|n| *n += 1);
@@ -1154,6 +1163,33 @@ impl Picture {
         self.room.waiting.store(false, Ordering::Release);
     }
 
+    /// `viewer` starts to want pictures: the display wakes, and then the
+    /// viewer starts from a keyframe of what it shows. Until then it is
+    /// handed nothing, as with its link out, so that its first picture is
+    /// never the black of a display on its way back.
+    fn wake_for(self: &Arc<Self>, viewer: &Arc<Viewer>) {
+        viewer.down.store(true, Ordering::Relaxed);
+        let woken = self.awake.wanted(false);
+        let (picture, viewer) = (self.clone(), viewer.clone());
+        tokio::spawn(async move {
+            let _ = tokio::time::timeout(crate::awake::LONGEST, woken).await;
+            if !viewer.hidden.load(Ordering::Relaxed) {
+                viewer.start_again(&picture);
+            }
+        });
+    }
+
+    /// Lets the display sleep once no viewer wants pictures.
+    fn let_sleep(&self) {
+        if !self
+            .lock_viewers()
+            .iter()
+            .any(|v| !v.hidden.load(Ordering::Relaxed))
+        {
+            self.awake.unwanted();
+        }
+    }
+
     /// Takes `viewer` off the list. Returns whether nobody is left.
     fn remove(&self, viewer: &Arc<Viewer>) -> bool {
         let empty = {
@@ -1189,6 +1225,7 @@ impl Picture {
         }
         self.merge();
         self.room.made();
+        self.let_sleep();
         self.here.send_modify(|n| *n += 1);
         empty
     }
@@ -1221,6 +1258,8 @@ impl Picture {
         if joined.is_err() {
             tracing::warn!("a thread of the picture panicked as it stopped");
         }
+        // Said last by the capture thread, which has ended.
+        crate::awake::blanked(self.key, false);
         self.closed.send_replace(true);
     }
 
@@ -1456,6 +1495,8 @@ impl Picture {
     /// Tells the sign what stands of what was asked, from the host's own
     /// list.
     pub fn tell_sign(&self, list: &Monitors) {
+        // Monitors that are off because a viewer asked are not asleep.
+        crate::awake::blanked(self.key, list.privacy_on() || list.one_screen_on());
         let by = *self.asked_by.lock().unwrap_or_else(|e| e.into_inner());
         let how = match list.join.as_ref().and_then(|j| j.now) {
             Some(pace_protocol::monitor::Join::Main) => pace_sign::Added::Main {

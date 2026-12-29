@@ -264,8 +264,8 @@ fun LeadCard(model: AppModel, workspace: Workspace, card: ComputerCard, beside: 
                     Spacer(Modifier.height(Kit.s2))
                     WholeParts(card.line, Type.body, kit.muted)
                 }
-                LastPictureView(
-                    card.picture, card.kind, picture, width * Tokens.Lead.pictureShare, Kit.s56,
+                CardPicture(
+                    card, picture, width * Tokens.Lead.pictureShare, Tokens.Coast.glyphLead.dp, pad - inset,
                     Modifier
                         .weight(1f)
                         .fillMaxHeight()
@@ -287,8 +287,8 @@ fun LeadCard(model: AppModel, workspace: Workspace, card: ComputerCard, beside: 
         ) { LeadIcons(model, workspace, card, menu, { menu = it }, rows) }
     }) {
         Column(Modifier.padding(inset)) {
-            LastPictureView(
-                card.picture, card.kind, picture, width, Kit.s56,
+            CardPicture(
+                card, picture, width, Tokens.Coast.glyph.dp, Kit.s8,
                 Modifier
                     .fillMaxWidth()
                     .aspectRatio(Tokens.Lead.aspectStacked),
@@ -419,7 +419,7 @@ private fun QuietButton(icon: Icon, name: String, label: String, modifier: Modif
         verticalAlignment = Alignment.CenterVertically,
     ) {
         KitIcon(icon, size = if (label.isEmpty()) Kit.iconTouch else Kit.iconPlace)
-        if (label.isNotEmpty()) KitText(label, Type.label, maxLines = 1)
+        if (label.isNotEmpty()) KitText(label, Type.name, maxLines = 1)
     }
 }
 
@@ -465,9 +465,9 @@ fun PictureCard(model: AppModel, workspace: Workspace, card: ComputerCard, width
         }
     }) {
         Column(Modifier.padding(inset)) {
-            LastPictureView(
-                card.picture, card.kind, Kit.continuous(Kit.concentric(Kit.radiusCard, inset)), width,
-                if (roomy) 48.dp else 36.dp,
+            CardPicture(
+                card, Kit.continuous(Kit.concentric(Kit.radiusCard, inset)), width,
+                (if (roomy) Tokens.Coast.glyph else Tokens.Coast.glyphPhone).dp, words,
                 Modifier
                     .fillMaxWidth()
                     .aspectRatio(if (roomy) Tokens.Card.aspect else Tokens.Card.aspectPhone),
@@ -514,7 +514,7 @@ private fun SmallButton(label: String, name: String, icon: Icon, busy: Boolean, 
             verticalAlignment = Alignment.CenterVertically,
         ) {
             if (busy) Spinner(Kit.icon) else KitIcon(icon, size = Kit.icon)
-            KitText(label, Type.label, maxLines = 1)
+            KitText(label, Type.name, maxLines = 1)
         }
     }
 }
@@ -673,7 +673,7 @@ fun SearchField(text: String, prompt: String, onChange: (String) -> Unit, close:
     androidx.compose.runtime.LaunchedEffect(Unit) { focus.requestFocus() }
     androidx.activity.compose.BackHandler { close() }
     Row(horizontalArrangement = Arrangement.spacedBy(Kit.s4), verticalAlignment = Alignment.CenterVertically) {
-        Field("", text, onChange, Modifier.weight(1f), prompt = prompt, focusRequester = focus)
+        Field("", text, onChange, Modifier.weight(1f), prompt = prompt, focusRequester = focus, icon = Icon.SEARCH)
         IconButton(Icon.CLOSE, "Close Search", close, tint = Kit.colors.muted)
     }
 }

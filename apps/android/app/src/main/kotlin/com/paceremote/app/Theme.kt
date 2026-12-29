@@ -190,6 +190,33 @@ val DarkKit = KitColors(
 
 val LocalKit = staticCompositionLocalOf { LightKit }
 
+/** The coast's grays in one theme (tokens.json, "coast"), by what a shape is. */
+fun coastColor(fill: uniffi.pace_client.CoastFill, dark: Boolean): Color = Color(
+    if (dark) {
+        when (fill) {
+            uniffi.pace_client.CoastFill.SKY -> Tokens.Coast.Dark.sky
+            uniffi.pace_client.CoastFill.SUN -> Tokens.Coast.Dark.sun
+            uniffi.pace_client.CoastFill.FAR -> Tokens.Coast.Dark.far
+            uniffi.pace_client.CoastFill.MIDDLE -> Tokens.Coast.Dark.middle
+            uniffi.pace_client.CoastFill.SEA -> Tokens.Coast.Dark.sea
+            uniffi.pace_client.CoastFill.GLINT -> Tokens.Coast.Dark.glint
+            uniffi.pace_client.CoastFill.HEADLAND -> Tokens.Coast.Dark.headland
+            uniffi.pace_client.CoastFill.NEAR -> Tokens.Coast.Dark.near
+        }
+    } else {
+        when (fill) {
+            uniffi.pace_client.CoastFill.SKY -> Tokens.Coast.Light.sky
+            uniffi.pace_client.CoastFill.SUN -> Tokens.Coast.Light.sun
+            uniffi.pace_client.CoastFill.FAR -> Tokens.Coast.Light.far
+            uniffi.pace_client.CoastFill.MIDDLE -> Tokens.Coast.Light.middle
+            uniffi.pace_client.CoastFill.SEA -> Tokens.Coast.Light.sea
+            uniffi.pace_client.CoastFill.GLINT -> Tokens.Coast.Light.glint
+            uniffi.pace_client.CoastFill.HEADLAND -> Tokens.Coast.Light.headland
+            uniffi.pace_client.CoastFill.NEAR -> Tokens.Coast.Light.near
+        }
+    },
+)
+
 /** The faces the type styles are set in (brand/fonts/static). */
 object Face {
     val sans = FontFamily(
@@ -234,7 +261,7 @@ object Type {
     /** What is said beside a name in a row, in its size. */
     val labelRegular = sans(T.Label.size, T.Label.line, FontWeight.Normal)
 
-    /** A name in a row (the sidebar, the Fleet table): Label's size, a step heavier. */
+    /** A name in a row (the sidebar, the Fleet table) and a button's label: Label's size, a step heavier. */
     val name = sans(T.Label.size, T.Label.line, FontWeight.SemiBold)
 
     /** The strip's computer, and the lead card's main button: Body's size in Heading's weight. */

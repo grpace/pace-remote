@@ -95,7 +95,10 @@ struct WindowRoot: View {
         // What a flow did floats over the page and leaves by itself: it never
         // moves the cards under a finger.
         .overlay(alignment: .top) {
-            if !GalleryView.asked { NoticeStack(board: model.notices) { model.start($0.flow) } }
+            if !GalleryView.asked {
+                NoticeStack(board: model.notices) { model.start($0.flow) }
+                    .overPicture(tablet && workspace.pictureInFront)
+            }
         }
         .background {
             Color.clear.onGeometryChange(for: CGSize.self) { $0.size } action: { size = $0 }
@@ -589,6 +592,16 @@ final class AppModel: ObservableObject {
         var group: String?
         var computers: [String]
     }
+    /// Starts what a button is for, or says why it can't now: a touch screen
+    /// has no tooltip.
+    func startOrExplain(_ entry: FlowEntry) {
+        if entry.enabled {
+            start(entry.flow)
+        } else {
+            explain = Explanation(title: entry.label, text: entry.why)
+        }
+    }
+
     /// A title and a sentence, for an alert.
     struct Explanation: Equatable {
         var title: String

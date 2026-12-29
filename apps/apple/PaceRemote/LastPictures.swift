@@ -109,41 +109,66 @@ enum PictureImages {
 
 /// What a computer's screen last showed (brand/README.md, "Last Picture"):
 /// cut to the room it is given from its bottom, with the picture's edge. With
-/// none, the device's drawing by its kind.
+/// none, the device's drawing by its kind: on a card set in the computer's
+/// piece of the coast, in a small place alone.
 struct LastPictureView: View {
     let picture: LastPicture?
     let kind: DeviceKind
     let radius: CGFloat
     /// The drawing's size, where there is no picture.
     var glyph = Kit.iconTouch
+    /// Whose coast stands in for a picture, by its name in the fleet, and how
+    /// far in from its left and foot the card's words start; none in a small
+    /// place, where a landscape is mud.
+    var coast: (name: String, setIn: CGFloat)?
     /// What is behind the drawing: a card's quiet fill, or the ground's.
     var ground = Kit.quiet
     /// A row's: read smaller.
     var small = false
     @State private var shown: (taken: UInt64, image: UIImage)?
+    /// It had no picture: the first one fades in over what stood there.
+    @State private var bare = false
 
     var body: some View {
         ZStack {
             ground
+            if picture == nil || bare { without }
             if let image {
                 Color.clear
                     .overlay(alignment: .top) { Image(uiImage: image).resizable().scaledToFill() }
                     .id(picture?.taken)
                     .transition(.opacity)
-            } else if picture == nil {
-                KitIcon(kind.icon, size: glyph).foregroundStyle(Kit.muted)
             }
         }
         .animation(Motion.animation(.state), value: shown?.taken)
         .clipShape(Kit.continuous(radius))
-        .overlay(Kit.continuous(radius).strokeBorder(Kit.pictureEdge, lineWidth: Kit.border1))
+        // A drawing alone on its fill is no picture: it has no edge.
+        .overlay {
+            if picture != nil || coast != nil {
+                Kit.continuous(radius).strokeBorder(Kit.pictureEdge, lineWidth: Kit.border1)
+            }
+        }
         .accessibilityHidden(true)
         .task(id: picture) {
             guard let picture, PictureImages.ready(picture, small: small) == nil else { return }
             if let image = await PictureImages.load(picture, small: small) { shown = (picture.taken, image) }
         }
         .onChange(of: picture, initial: true) { _, now in
+            if now == nil { bare = true }
             if let now, let ready = PictureImages.ready(now, small: small) { shown = (now.taken, ready) }
+        }
+    }
+
+    @ViewBuilder private var without: some View {
+        let drawing = KitIcon(kind.icon, size: glyph).foregroundStyle(Kit.muted)
+        if let coast {
+            CoastView(name: coast.name)
+                .overlay(alignment: .bottomLeading) {
+                    // The drawing's lines start an eighth into its square.
+                    drawing.padding([.leading, .bottom], max(0, coast.setIn - glyph / 8))
+                }
+        } else {
+            drawing
         }
     }
 
@@ -151,6 +176,55 @@ struct LastPictureView: View {
     private var image: UIImage? {
         guard let picture else { return nil }
         return PictureImages.ready(picture, small: small) ?? shown?.image
+    }
+}
+
+/// A computer's piece of the coast (`pace_client::coast`): flat shapes in the
+/// kit's grays, the same for a computer on every device.
+private struct CoastView: View {
+    let name: String
+    @Environment(\.colorScheme) private var scheme
+
+    var body: some View {
+        let dark = scheme == .dark
+        Canvas { context, size in
+            for shape in Coasts.shapes(name, size) {
+                context.fill(shape.path, with: .color(shape.fill.color(dark: dark)))
+            }
+        }
+    }
+}
+
+/// The coasts' outlines, made once for each computer and size.
+@MainActor private enum Coasts {
+    typealias Shape = (path: Path, fill: CoastFill)
+
+    private final class Made {
+        let shapes: [Shape]
+        init(_ shapes: [Shape]) { self.shapes = shapes }
+    }
+
+    private static let made: NSCache<NSString, Made> = {
+        let cache = NSCache<NSString, Made>()
+        cache.countLimit = 64
+        return cache
+    }()
+
+    static func shapes(_ name: String, _ size: CGSize) -> [Shape] {
+        guard size.width > 0, size.height > 0 else { return [] }
+        let key = "\(name)@\(size.width)x\(size.height)" as NSString
+        if let done = made.object(forKey: key) { return done.shapes }
+        let shapes = coast(name: name, aspect: Float(size.width / size.height)).map { shape -> Shape in
+            var path = Path()
+            path.addLines(
+                stride(from: 0, to: shape.points.count - 1, by: 2).map { at in
+                    CGPoint(x: CGFloat(shape.points[at]) * size.width, y: CGFloat(shape.points[at + 1]) * size.height)
+                })
+            path.closeSubpath()
+            return (path, shape.fill)
+        }
+        made.setObject(Made(shapes), forKey: key)
+        return shapes
     }
 }
 

@@ -212,7 +212,9 @@ private struct FleetRowView: View {
             }
             Text(row.device).kit(.label).foregroundStyle(Kit.muted).lineLimit(2)
             Text(row.roleLabel).kit(.label).foregroundStyle(Kit.muted).lineLimit(1)
-            status
+            // A cell of its own even while it says nothing, so the columns
+            // line up down the table.
+            ZStack(alignment: .leading) { status }.frame(maxWidth: .infinity, alignment: .leading)
             Color.clear.frame(height: 1)
         }
         .multilineTextAlignment(.leading)

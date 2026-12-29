@@ -1058,7 +1058,7 @@ private struct StripView: View {
 extension OpenKind {
     var symbol: String {
         switch self {
-        case .screen: return "desktopcomputer"
+        case .screen: return "display"
         case .terminal: return "terminal"
         case .files: return "folder"
         }
@@ -1276,11 +1276,22 @@ struct SwitcherSheet: View {
                 workspace.switching = false
             } label: {
                 HStack(spacing: Kit.s12) {
-                    Image(systemName: item.kind.symbol)
-                        .font(.system(size: Kit.iconTouch, weight: .regular))
-                        .foregroundStyle(Kit.text)
-                        .frame(width: Kit.glyph, height: Kit.glyph)
-                        .background(Kit.sunken, in: Kit.continuous(Kit.radiusControl))
+                    Group {
+                        // A screen by what it last showed; a terminal and the
+                        // files by what they are.
+                        if item.kind == .screen {
+                            let device = app.devices.first { $0.name == item.computer }
+                            LastPictureView(
+                                picture: device?.picture, kind: device?.kind ?? .desktop, radius: Kit.radiusThumb, small: true)
+                        } else {
+                            Image(systemName: item.kind.symbol)
+                                .font(.system(size: Kit.iconTouch, weight: .regular))
+                                .foregroundStyle(Kit.muted)
+                                .frame(maxWidth: .infinity, maxHeight: .infinity)
+                                .background(Kit.quiet, in: Kit.continuous(Kit.radiusThumb))
+                        }
+                    }
+                    .frame(width: Kit.thumb.width, height: Kit.thumb.height)
                     VStack(alignment: .leading, spacing: Kit.s2) {
                         Text(item.title).kit(.heading).foregroundStyle(Kit.text).lineLimit(1)
                         Text(item.what).kit(.small).foregroundStyle(Kit.muted)
@@ -1302,7 +1313,7 @@ struct SwitcherSheet: View {
             .buttonStyle(IconButtonStyle())
             .accessibilityLabel(item.close)
         }
-        .padding(.leading, Kit.cardPadding)
+        .padding(.leading, Kit.s8)
         .padding(.trailing, Kit.s4)
         .padding(.vertical, Kit.s8)
         .background(Kit.surface, in: Kit.continuous(Kit.radiusCard))

@@ -94,15 +94,31 @@ struct HomeView: View {
     /// The groups, and on a phone Open All at their right: its page head
     /// has room for icons alone.
     private func chips(_ page: HomePage) -> some View {
-        HStack(spacing: Kit.s8) {
+        // At the accessibility sizes each has its own line.
+        let layout = type.isAccessibilitySize
+            ? AnyLayout(VStackLayout(alignment: .leading, spacing: Kit.s16)) : AnyLayout(HStackLayout(spacing: Kit.s12))
+        let beside = !self.beside && !type.isAccessibilitySize && page.openAll != nil
+        return layout {
             Chips(
                 chips: page.chips.map { Chip(id: $0.group, label: $0.label, chosen: $0.chosen) },
-                menu: { model.groupMenus[$0] }
+                menu: { model.groupMenus[$0] }, runsOut: !beside
             ) { model.homeGroup = $0 }
-            if !beside, let all = page.openAll {
-                Button { model.start(all.flow) } label: { Label(all.label, systemImage: "square.split.2x1") }
-                    .kitButton(.quiet)
-                    .fixedSize()
+            if !self.beside, let all = page.openAll {
+                Button { model.start(all.flow) } label: {
+                    HStack(spacing: Kit.s8) {
+                        Image(systemName: "square.split.2x1").font(.system(size: Kit.icon, weight: .regular))
+                        Text(all.label).kit(.label).lineLimit(1)
+                    }
+                    .foregroundStyle(Kit.text)
+                    .padding(.horizontal, Kit.s12)
+                    .frame(minHeight: Tokens.Chips.touch)
+                    .overlay(Kit.continuous(Kit.radiusControl).strokeBorder(Kit.borderStrong, lineWidth: Kit.border1))
+                    .frame(minHeight: Kit.control)
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(PressStyle())
+                .fixedSize()
+                .padding(.vertical, -(Kit.control - Tokens.Chips.touch) / 2)
             }
         }
     }
@@ -240,6 +256,8 @@ struct Chip: Hashable, Identifiable {
 struct Chips: View {
     let chips: [Chip]
     let menu: (String) -> GroupMenu?
+    /// Nothing stands at its right: the row scrolls out past the page's edge.
+    var runsOut = true
     let choose: (String) -> Void
     @EnvironmentObject private var model: AppModel
     @Environment(\.accent) private var accent
@@ -274,8 +292,8 @@ struct Chips: View {
             }
             .animation(Motion.animation(.state), value: chips)
         }
-        // Its chips stand on the page's edge and scroll out past it.
-        .scrollClipDisabled()
+        // Its chips stand on the page's edge.
+        .scrollClipDisabled(runsOut)
         .frame(maxWidth: .infinity, alignment: .leading)
         .padding(.vertical, -(Kit.control - Tokens.Chips.touch) / 2)
     }
@@ -291,18 +309,21 @@ struct StatusLine: View {
     var alone = false
     /// The word in the text color (the wide lead card).
     var strong = false
+    /// A button beside it turns while the computer wakes: one spinner is
+    /// enough, so this keeps its lamp.
+    var buttonSpins = false
 
     var body: some View {
         HStack(alignment: .firstTextBaseline, spacing: Kit.s8) {
             // On the first line's middle, whatever the text size.
             Text(verbatim: "X").kit(.small).hidden().frame(width: Kit.lamp)
-                .overlay { if card.working { KitSpinner(size: 12) } else { Lamp(kind: card.lamp) } }
+                .overlay { if card.working, !buttonSpins { KitSpinner(size: 12) } else { Lamp(kind: card.lamp) } }
             if alone {
                 words(0).lineLimit(2).fixedSize(horizontal: false, vertical: true)
             } else {
                 ViewThatFits(in: .horizontal) {
                     ForEach((1...max(1, parts.count)).reversed(), id: \.self) { count in words(count).lineLimit(1) }
-                    words(0).lineLimit(1)
+                    words(0).lineLimit(2).fixedSize(horizontal: false, vertical: true)
                 }
             }
         }
@@ -391,7 +412,7 @@ struct LeadCard: View {
         let picture = width * (short ? 0.5 : Tokens.Lead.pictureShare)
         return HStack(spacing: 0) {
             VStack(alignment: .leading, spacing: 0) {
-                StatusLine(card: card, strong: true)
+                StatusLine(card: card, strong: true, buttonSpins: card.main.busy)
                 Text(unbroken(card.label)).kit(short ? .lead : .leadWide).foregroundStyle(Kit.text)
                     .lineLimit(2).minimumScaleFactor(0.6)
                     .padding(.top, short ? Kit.s4 : Kit.s12 + Kit.s2)
@@ -403,7 +424,8 @@ struct LeadCard: View {
                 }
                 .padding(.top, Kit.s2)
                 Spacer(minLength: Kit.s16)
-                Button { workspace.perform(card.main.act, on: card.name) } label: {
+                // Show Screen shows the screen, whatever was last in front there.
+                Button { workspace.perform(card.main.act == .show ? .openScreen : card.main.act, on: card.name) } label: {
                     HStack(spacing: Kit.s8) {
                         Text(card.main.label)
                         Spacer(minLength: Kit.s8)
@@ -553,7 +575,9 @@ struct PictureCard: View {
                     Text(unbroken(card.label)).kit(.heading).foregroundStyle(Kit.text)
                         .lineLimit(2).minimumScaleFactor(0.85)
                         .multilineTextAlignment(.leading)
-                    StatusLine(card: card, alone: compact || type.isAccessibilitySize)
+                    StatusLine(
+                        card: card, alone: compact || type.isAccessibilitySize,
+                        buttonSpins: !compact && card.buttons.contains(where: \.busy))
                 }
                 .frame(maxWidth: .infinity, minHeight: Kit.control, alignment: .leading)
                 .padding(.trailing, room)

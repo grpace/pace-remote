@@ -473,12 +473,12 @@ private fun TabView(workspace: Workspace, tab: StripTab, modifier: Modifier) {
     }
 }
 
-/** Simply live: the sidebar's row, or the Session Bar, has that lamp, and the tab says nothing. */
+/** Nothing to say: simply live (the sidebar's row, or the Session Bar, has that lamp), or not opened yet. */
 @Composable
 private fun liveNow(workspace: Workspace, item: OpenItem): Boolean = when (item.kind) {
     OpenKind.SCREEN -> workspace.screens[item.id]?.now == SessionNow.LIVE
     OpenKind.TERMINAL -> workspace.terminals[item.id]?.status?.phase == TerminalPhase.LIVE
-    OpenKind.FILES -> workspace.files[item.id]?.let { it.home != null && it.homeProblem == null } == true
+    OpenKind.FILES -> workspace.files[item.id]?.let { it.homeProblem == null && !it.opening } == true
 }
 
 /** What a tab's menu offers, by what it is. */
@@ -572,7 +572,8 @@ fun ItemLamp(workspace: Workspace, item: OpenItem) {
         OpenKind.FILES -> workspace.files[item.id]?.let { model ->
             when {
                 model.homeProblem != null -> Lamp(LampKind.FAILED)
-                model.home == null -> Spinner(12.dp)
+                model.opening -> Spinner(12.dp)
+                model.home == null -> Lamp(LampKind.IDLE)
                 else -> Lamp(LampKind.LIVE)
             }
         }

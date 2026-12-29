@@ -224,6 +224,10 @@ class FilesModel(private val context: Context, device: Device, val member: Strin
     /** Where a download lands first: this app's own Downloads folder. */
     private fun downloads(): File = File(context.filesDir, "Downloads").apply { mkdirs() }
 
+    /** Its first folder is being read: not yet for a tab that came back and was not looked at. */
+    var opening by mutableStateOf(false)
+        private set
+
     fun start() {
         val files = files ?: return
         val home = home
@@ -231,6 +235,7 @@ class FilesModel(private val context: Context, device: Device, val member: Strin
             if (folders[home] == null) load(home)
             return
         }
+        opening = true
         app.scope.launch {
             try {
                 val path = withContext(Dispatchers.IO) { files.home() }
@@ -239,6 +244,7 @@ class FilesModel(private val context: Context, device: Device, val member: Strin
             } catch (e: Exception) {
                 homeProblem = problemWords(e)
             }
+            opening = false
         }
     }
 

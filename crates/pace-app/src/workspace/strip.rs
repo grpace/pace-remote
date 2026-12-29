@@ -756,7 +756,8 @@ impl App {
                 _ if lamp == Lamp::Live => format!("{what} {}", tab.label),
                 _ => format!("{what} {}: {word}", tab.label),
             };
-            if self.work.dragged.is_none() {
+            // On the close button, its own says what a press does.
+            if self.work.dragged.is_none() && !close_r.hovered() {
                 widgets::tooltip(ui, &r, &status, &[]);
             }
             widgets::focus_ring(ui, &r, *rect, radius::CONTROL);

@@ -85,12 +85,40 @@ private enum Look {
         .custom(face, size: size, relativeTo: style)
     }
 
-    static let name = font("HostGrotesk-Medium", 14, relativeTo: .callout)
+    static let name = font("HostGrotesk-SemiBold", 14, relativeTo: .callout)
     static let line = font("HostGrotesk-Regular", 12, relativeTo: .caption)
     static let heading = font("HostGrotesk-SemiBold", 17, relativeTo: .headline)
 
     static func symbol(_ entry: QuickEntry) -> String {
         entry.kind == .group ? "square.grid.2x2" : "desktopcomputer"
+    }
+}
+
+/// A computer as the app draws it, in outline (the kit's desktop icon), or a
+/// group: SF Symbols has only a filled screen.
+private struct TargetIcon: View {
+    let target: QuickEntry
+    let size: CGFloat
+
+    var body: some View {
+        if target.kind == .group {
+            Image(systemName: Look.symbol(target)).font(.system(size: size * 0.85)).frame(width: size, height: size)
+        } else {
+            Screen().stroke(style: StrokeStyle(lineWidth: 1.5 * size / 20, lineCap: .round, lineJoin: .round))
+                .frame(width: size, height: size)
+        }
+    }
+
+    private struct Screen: Shape {
+        func path(in rect: CGRect) -> Path {
+            let u = rect.width / 20
+            func p(_ x: CGFloat, _ y: CGFloat) -> CGPoint { CGPoint(x: rect.minX + x * u, y: rect.minY + y * u) }
+            var path = Path(
+                roundedRect: CGRect(origin: p(2.5, 3.5), size: CGSize(width: 15 * u, height: 10 * u)), cornerRadius: 2.5 * u)
+            path.addLines([p(7, 17), p(13, 17)])
+            path.addLines([p(10, 13.5), p(10, 17)])
+            return path
+        }
     }
 }
 
@@ -162,9 +190,7 @@ struct QuickOpenView: View {
     @ViewBuilder private var small: some View {
         if let first {
             VStack(alignment: .leading, spacing: 4) {
-                Image(systemName: Look.symbol(first))
-                    .font(.system(size: 22, weight: .regular))
-                    .foregroundStyle(Look.text)
+                TargetIcon(target: first, size: 28).foregroundStyle(Look.text)
                 Spacer(minLength: 0)
                 Text(first.name).font(Look.heading).foregroundStyle(Look.text).lineLimit(1)
                     .minimumScaleFactor(0.7).privacySensitive()
@@ -197,10 +223,7 @@ struct QuickOpenView: View {
 
     private func row(_ target: QuickEntry) -> some View {
         HStack(spacing: 8) {
-            Image(systemName: Look.symbol(target))
-                .font(.system(size: 15))
-                .frame(width: 20)
-                .foregroundStyle(Look.text)
+            TargetIcon(target: target, size: 20).foregroundStyle(Look.text)
             Text(target.name).font(Look.name).foregroundStyle(Look.text).lineLimit(1)
                 .privacySensitive()
             Spacer(minLength: 4)

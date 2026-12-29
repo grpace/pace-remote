@@ -1351,12 +1351,10 @@ owner's session, the iOS simulator and the Android emulator.
   session, through the service: a thread on the saver's own desktop kept it
   on the screen after the saver ended, and the input helper follows onto it.
 - **The look:** the viewer's window loop (input, a resize, full screen,
-  the host restarted, Statistics); Pop Out and side by side; the title bar
-  and snap layouts; scales of 150% and 200%; a second QXL monitor; the
-  scaler on WARP (bilinear at another size, `--scaler sharp`).
+  the host restarted, Statistics); the app moved between two QXL monitors
+  at different scales; the scaler on WARP (`--scaler sharp`).
 - **The app's dialogs** past Add a Device's (Rename, Remove, Recovery
-  Code, Invite a Guest), a session's bar, the Files and terminal tabs; the
-  Permissions page with the service declined and allowed; the microphone
+  Code, Invite a Guest); the Permissions page with the service declined and allowed; the microphone
   switched off in Privacy & Security.
 - **What a session shows, decided in `pace-client`** (linted only on
   Windows): its labels, words and notices, the turned-down mark and its
@@ -1456,31 +1454,29 @@ owner's session, the iOS simulator and the Android emulator.
 
 ### The iPhone and iPad Simulators
 
-- **Under a finger:** every press on Home, Fleet, the dock, the sidebar, the
-  rail and the strip was made through its accessibility action, since the
-  Mac's touch runner did not work: a tap's sink, touch and hold for a card's,
-  a chip's and a sidebar row's menu, a swipe on the strip, pull to refresh,
-  and a tap outside the sidebar laid over a narrow window.
-- **Split View and Stage Manager:** Home and a session were laid out at 375,
-  694, 744 and 981 points across; a divider or a window's corner was not
-  dragged with a session open, and the sidebar's first row beside an iPad
-  window's own buttons was not seen.
-- **The iPhone Duo stood upright:** the laptop pose in the new look ran with
-  `-PaceFoldPose` on another iPhone; the Duo's own hinge ran as a book, flat
-  and closed.
+- **The rail's names under a pointer:** a finger's hold says them; no pointer
+  was in the simulator to rest on one.
+- **iOS 17:** the fades where the strip, the sidebar's list and the rail are
+  cut, and a strip folded by what its tabs measured, need iOS 18 to follow the
+  scroll; before it the row folds by its words' width alone.
+- **Split View:** a window's corner was dragged with a session open, from the
+  whole screen to a phone's width and between; two apps side by side and the
+  divider between them were not.
 - **Last Pictures on iOS:** none kept of a lock screen or a password field (a
   guest's visit ran, and kept none); a picture taken as the app leaves on a real device, where
   the system may refuse its graphics; from an HEVC, 4:4:4 or AV1 stream (the
   simulator decodes H.264 alone); a session on an external display.
-- **Home's and the switcher's rarer states:** the search button (more than six
-  computers), a card that can't be opened and says why, the Tailscale row at
-  the sidebar's foot, a host-only computer in the menu's first line.
+- **Home's and the switcher's rarer states:** a card that can't be opened and
+  says why, the Tailscale row at the sidebar's foot, a host-only computer in
+  the menu's first line.
 - **Reduce Motion** on the new pages: they ran with it on, and their fades were
-  not watched. **The app for a device** with the new pages was not built, only
-  the simulator's.
-- **The palette:** typing in it, Command K, and Return for the first row.
-- **The widget and Shortcuts** in the new look with their Open All words: built,
-  not placed on a Home Screen or run.
+  not watched. **The app on a device** with the new pages: compiled for one,
+  unsigned, and not installed.
+- **The palette:** Command K, from the sidebar and from the rail.
+- **The widget and Shortcuts:** the medium widget was placed and a computer
+  pressed in it, and Open Computer was run from Shortcuts; not the other
+  sizes, the Lock Screen's, a widget's own choice of computer, Open All from
+  either, or Siri.
 - **VoiceOver itself** on the new pages: their labels were read from the
   accessibility tree; nobody listened to it, and the large content viewer on
   the dock and rail was not raised.
@@ -1513,9 +1509,8 @@ owner's session, the iOS simulator and the Android emulator.
   the 13-inch iPad's Monitors sheet at large text.
 - **Screens built and not looked at:** a rename and Set Address across
   it; Groups' and Rename's name fields and Tailscale's control server held
-  sideways; a banner stacked at the largest text; the Share text; the
-  session's ended and no-picture panels at one width; End Terminal; the
-  lock chip counting down; a pasted invite inside a message; One Screen's
+  sideways; a banner stacked at the largest text; the Share text; End
+  Terminal; the lock chip counting down; a pasted invite inside a message; One Screen's
   failure notice, and not asked again after a reconnect; an admin phone's typed-refusal words when adding; the
   hand-off from the recovery code to Permissions with Local Network not
   yet asked.
@@ -1527,10 +1522,9 @@ owner's session, the iOS simulator and the Android emulator.
   more computers with the clipboard, sound and a controller following.
 - The Permissions page: Allow… raising the camera, microphone and Local
   Network prompts, Local Network measured by a refused browse.
-- **Copy for AI** on the iPhone and iPad: under an ended session's and a
-  no-picture panel's words, beside the statistics line, and on the
-  Permissions page (`Effect::Copy`). Built with `scripts/build-apple.sh sim`,
-  not run in a simulator.
+- **Copy for AI** on the iPhone and iPad: seen under a no-picture panel's
+  words and not pressed; under an ended session's, beside the statistics line
+  and on the Permissions page (`Effect::Copy`), not seen.
 
 ### The Android Emulator
 
@@ -1584,26 +1578,29 @@ Each ran on Linux only unless it says otherwise.
   host, that locking the computer within two seconds of leaving its session
   keeps none, and that turning the switch off while a screen shows in a
   window of its own keeps that program from writing one. The rules and the
-  store have tests. The desktop app and the viewer's window hand theirs over
-  on Linux (a tab's from memory, the window's through Vulkan); not run: the
-  viewer's on Windows (Direct3D) and on a Mac, where the decoder is asked for
-  one picture through system memory, and in full screen for over a minute.
+  store have tests. The desktop app and the viewer's window handed theirs
+  over on Linux, Windows and a Mac; not run: the viewer's on Windows while
+  its pictures stay on a real GPU (D3D11VA), and in full screen for over a
+  minute.
 - **The desktop app by computers** (Home, the Fleet table, the sidebar and
-  its rail, the strip): run on Linux under X11 with software drawing, light
-  and dark, at 100% and 125%, at every Text Size's ends, from 760 to 1400
-  points wide. Not run: Windows (linted only), its snap layouts from the
-  Maximize button's new place; a Mac (built, and its window opened), where
-  the traffic lights beside the smaller wordmark and over the rail were not
-  looked at; Wayland, with its own buttons and the compositor's frame; a 200%
-  display; a touchscreen's drag of a tab; a screen reader through the sidebar
+  its rail, the strip): run on Linux under X11 with software drawing, at
+  every Text Size's ends, from 760 to 1400 points wide; in the Windows
+  virtual machine and on the MacBook ([Platform
+  Status](platform-status.md#what-has-been-run)). Not run: Wayland, with its
+  own buttons and the compositor's frame; Windows' rounded window corners and
+  how smoothly the window resizes, which the virtual machine's software
+  drawing cannot show; on a Mac, the window seen by a person (its pictures
+  were the app's own frames and AppKit's drawing of the traffic lights),
+  dragged and resized by hand, and on a display at 1x; a touchscreen's drag
+  of a tab; a screen reader through the sidebar
   and the table; a guest's computer in the sidebar beside a fleet; the
   Tailscale row at the sidebar's foot (a real tailnet's key or outage).
 - **The coast in a last picture's place:** run on Linux (software drawing,
   100% and 125%) and in a phone and a tablet emulator, in both themes, with
-  ten computers never opened and with some opened. Not run: Windows and a
-  Mac, whose textures go through wgpu; a 200% display; the iPhone and iPad,
-  which do not draw it yet; the fade from the coast into a computer's first
-  picture, seen only as its two ends.
+  ten computers never opened and with some opened; the same in the
+  simulators of two iPhones, the Duo and an iPad. Not run: Windows and a
+  Mac, whose textures go through wgpu; a 200% display; the fade from the
+  coast into a computer's first picture, seen only as its two ends.
 - **The desktop app at rest** (`src/clock.rs`): its checks run beside the
   window and wake it only with something new. Run on Linux under X11: a host
   that stopped showed so within one check with nobody touching the window,

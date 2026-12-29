@@ -93,6 +93,12 @@ impl Recent {
         }
     }
 
+    /// How long the picture on the window has stood, with none after it.
+    pub(super) fn quiet_for(&self, now: Instant) -> Duration {
+        self.last_frame
+            .map_or(Duration::ZERO, |last| now.saturating_duration_since(last))
+    }
+
     /// A line for the trace, for an event a measurement times: input held
     /// back or let through again.
     pub(super) fn note(&mut self, what: &str) {

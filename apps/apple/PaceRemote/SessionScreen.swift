@@ -33,6 +33,8 @@ struct SessionScreen: View {
     /// How tall the reconnecting banner is, so the Session Bar stays clear
     /// of it.
     @State private var bannerHeight: CGFloat = 0
+    /// The app's theme, which the row of keys on the keyboard keeps.
+    @Environment(\.colorScheme) private var scheme
 
     /// The bar is there while there is a picture: connected, and while a
     /// dropped session reconnects (its lamp amber), the same bar, so it
@@ -183,6 +185,7 @@ struct SessionScreen: View {
                 Rectangle()
                     .strokeBorder(accent.accent, lineWidth: 3)
                     .ignoresSafeArea()
+                    .overPicture()
                     .allowsHitTesting(false)
                     .accessibilityLabel("Drop to Send to \(model.shownName)")
             }
@@ -211,15 +214,19 @@ struct SessionScreen: View {
                     shell: shellActions, topInset: 0, onDeck: false)
             }
         }
+        .overPicture()
     }
 
-    /// The computer's picture and what floats over it. `onDeck`: under a
-    /// laptop's lid the pill stays away, and the deck's session key opens
-    /// the bar.
+    /// The computer's picture and what floats over it, dark in both themes as
+    /// the picture's room is. The keyboard under it, which the stream's view
+    /// brings with its row of keys, keeps the app's. `onDeck`: under a
+    /// laptop's lid the pill stays away, and the deck's session key opens the
+    /// bar.
     private func picture(onDeck: Bool, barHere: Bool = true) -> some View {
         ZStack {
             Kit.pictureGround.ignoresSafeArea(edges: tile ? [] : .all)
             StreamRepresentable(model: model)
+                .environment(\.colorScheme, scheme)
                 .ignoresSafeArea(edges: tile ? [] : .all)
             // Under a laptop's lid the controller has the deck's half.
             if let pad = model.touchPad, !tile, !onDeck {
@@ -303,7 +310,8 @@ struct SessionScreen: View {
             default:
                 EmptyView()
             }
-            if let notice = model.notice {
+            // It speaks of the picture: a panel in its place says all there is.
+            if let notice = model.notice, stage == 1 || stage == 3 {
                 VStack {
                     PictureNotice(notice: notice, model: model)
                         .padding(.horizontal, Kit.s16)
@@ -313,6 +321,7 @@ struct SessionScreen: View {
                 .transition(Motion.arrive(from: .top))
             }
         }
+        .overPicture()
     }
 }
 
@@ -1643,18 +1652,7 @@ private struct NotLivePanel<Buttons: View>: View {
                     // On one line at one shared width while they fit
                     // (three, with Open Terminal, do not on a phone);
                     // stacked otherwise, the action at the foot.
-                    ViewThatFits(in: .horizontal) {
-                        HStack(spacing: Kit.s8) {
-                            buttons
-                        }
-                        .environment(\.stackedButtons, true)
-                        // One column, each button its full width.
-                        VStack(spacing: Kit.s8) {
-                            buttons
-                        }
-                        .environment(\.stackedButtons, true)
-                        .frame(maxWidth: .infinity)
-                    }
+                    ButtonRow { buttons }
                 }
                 .padding(Kit.s24)
                 .frame(maxWidth: Kit.dialog)
@@ -1943,14 +1941,14 @@ private struct ScrollMore<Content: View>: View {
 }
 
 /// Which edges of a scrolled choice have more past them.
-private struct ScrollCut: Equatable {
+struct ScrollCut: Equatable {
     var top = false
     var bottom = true
 }
 
 /// Where a scrolled choice is cut, as it scrolls (iOS 18); before that,
 /// the bottom edge alone, as it opens.
-private struct TrackScrollCut: ViewModifier {
+struct TrackScrollCut: ViewModifier {
     @Binding var cut: ScrollCut
 
     func body(content: Content) -> some View {

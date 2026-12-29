@@ -27,6 +27,8 @@ struct FlowMenuRow: View {
 /// A computer's menu, by its name in the fleet.
 struct ComputerMenu: View {
     let name: String
+    /// Its name heads the menu, where nothing beside it says it (the rail).
+    var named = false
     @EnvironmentObject private var model: AppModel
     @EnvironmentObject private var workspace: Workspace
     @Environment(\.supportsMultipleWindows) private var windows
@@ -59,7 +61,7 @@ struct ComputerMenu: View {
         // computer nobody is signed in to. Over them its address and its
         // role, which the card doesn't show.
         Section(
-            [host.addressGuessed ? "\(host.address), guessed" : host.address, role.badge ? role.label : ""]
+            [named ? host.label : "", host.addressGuessed ? "\(host.address), guessed" : host.address, role.badge ? role.label : ""]
                 .filter { !$0.isEmpty }.joined(separator: " · ")
         ) {
             Button {

@@ -57,6 +57,8 @@ final class Workspace: ObservableObject {
     /// The window has room for screens side by side and the side panel,
     /// and so shows the strip of tabs over everything open.
     private(set) var room = false
+    /// A computer's picture is in front, whose room is dark in both themes.
+    var pictureInFront: Bool { shown && !view.grid && view.items.contains { $0.front && $0.kind == .screen } }
     private var watching: Set<AnyCancellable> = []
     /// What says how each session is doing.
     private var following: [UInt64: AnyCancellable] = [:]
@@ -626,6 +628,11 @@ struct WorkspaceView: View {
                     StripView(workspace: workspace, app: app, room: room, beside: beside)
                 }
                 content(room: room, width: geo.size.width)
+                    .background {
+                        // The sheet runs out under a phone's round corners
+                        // and camera, held sideways.
+                        if strip { sheet.ignoresSafeArea(edges: [.horizontal, .bottom]) }
+                    }
                     .modifier(SheetCorner(on: beside && strip))
             }
             .background((strip ? Kit.ground : Kit.pictureGround).ignoresSafeArea())
@@ -644,7 +651,10 @@ struct WorkspaceView: View {
         // What the app says (a guest asking to come in, a visit that ended)
         // reaches a person in a session too, not only on the Fleet page.
         .overlay(alignment: .top) {
-            if !beside { NoticeStack(board: app.notices) { app.start($0.flow) } }
+            if !beside {
+                NoticeStack(board: app.notices) { app.start($0.flow) }
+                    .overPicture(workspace.pictureInFront && (!workspace.room || workspace.view.fullScreen))
+            }
         }
         .sheet(isPresented: $workspace.switching) {
             SwitcherSheet(workspace: workspace, app: app).kitSheet()
@@ -696,6 +706,15 @@ struct WorkspaceView: View {
             Button("Cancel", role: .cancel) { workspace.ending = nil }
         } message: {
             Text("Whatever runs in it stops. Closing the tab instead leaves it running there.")
+        }
+    }
+
+    /// The ground of what is in front, under the strip.
+    private var sheet: Color {
+        switch front?.kind {
+        case .terminal: return Kit.terminalGround
+        case .screen: return Kit.pictureGround
+        default: return Kit.background
         }
     }
 
@@ -795,7 +814,9 @@ struct SheetCorner: ViewModifier {
 /// The strip (brand/README.md, "Strip"): the name of the computer in front,
 /// then a tab for each thing open on it, then the plus, on the window's
 /// ground. At its right, how its screen shows, the side panel, and the front
-/// tab's own menu. Over a phone's pages its first button brings them back.
+/// tab's own menu. On a phone, with no sidebar beside it, its first button
+/// brings the pages back, the name opens everything that is open, and tabs
+/// that do not all fit in words fold to their icons, all but the one in front.
 private struct StripView: View {
     @ObservedObject var workspace: Workspace
     @ObservedObject var app: AppModel
@@ -810,6 +831,16 @@ private struct StripView: View {
     private var front: OpenItem? { workspace.view.items.first { $0.front } }
 
     @State private var cut = StripCut()
+    /// On a phone: the room there is for the tabs, and how wide the one in
+    /// front is.
+    @State private var tabsRoom: CGFloat = 0
+    @State private var frontWide: CGFloat = 0
+    /// How wide the tabs were in words, once they stood so: a lamp or a chip
+    /// that came to one adds to what its words take.
+    @State private var stood: (tabs: [String], wide: CGFloat) = ([], 0)
+    @Environment(\.dynamicTypeSize) private var type
+
+    private static let largest = DynamicTypeSize.xxxLarge
 
     var body: some View {
         HStack(spacing: 0) {
@@ -823,25 +854,119 @@ private struct StripView: View {
                 .accessibilityLabel(workspace.words.showFleet)
             }
             if let strip = workspace.strip {
-                Text(unbroken(strip.shown)).kit(.name).foregroundStyle(Kit.text)
-                    .lineLimit(1)
-                    .padding(.leading, beside ? Tokens.Strip.nameLeft : 0)
-                    .padding(.trailing, room ? Tokens.Strip.nameRight : Kit.s4)
-                    .layoutPriority(room ? 1 : 0)
-                    .accessibilityAddTraits(.isHeader)
-                tabs(strip)
+                if beside {
+                    Text(unbroken(strip.shown)).kit(.name).foregroundStyle(Kit.text)
+                        .lineLimit(1)
+                        .padding(.leading, Tokens.Strip.nameLeft)
+                        .padding(.trailing, Tokens.Strip.nameRight)
+                        .layoutPriority(1)
+                        .accessibilityAddTraits(.isHeader)
+                    tabs(strip, fold: nil)
+                        // While the tabs fit, the plus sits right after the
+                        // last; once they fill the row it stays at its end,
+                        // never scrolled away.
+                        .frame(maxWidth: cut.over || cut.content == 0 ? .infinity : cut.content)
+                    plus
+                    if cut.over { allTabs }
+                } else {
+                    name(strip)
+                    let fold = fold(strip)
+                    HStack(spacing: 0) {
+                        tabs(strip, fold: fold)
+                            .frame(maxWidth: fold?.width ?? (cut.content == 0 ? .infinity : cut.content))
+                        plus
+                        Spacer(minLength: 0)
+                    }
+                    .frame(maxWidth: .infinity)
+                    .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { tabsRoom = $0 - Kit.control }
+                    .onChange(of: cut.content) { _, wide in
+                        if fold == nil { stood = (Self.named(strip), wide) }
+                    }
+                }
             }
-            plus
-            if cut.over || (!room && workspace.view.items.count > (workspace.strip?.tabs.count ?? 0)) { allTabs }
-            Spacer(minLength: 0)
+            if beside { Spacer(minLength: 0) }
             trailing
         }
         .padding(.horizontal, beside ? Kit.s4 : Kit.s8)
         .frame(height: Tokens.Size.titleRow)
-        .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
+        .dynamicTypeSize(...Self.largest)
     }
 
-    private func tabs(_ strip: Strip) -> some View {
+    /// The computer in front, on a phone: a press opens everything that is
+    /// open, and the fleet's other computers.
+    private func name(_ strip: Strip) -> some View {
+        Button { workspace.switching = true } label: {
+            AtMost(width: 132) {
+                Text(unbroken(strip.shown)).kit(.name).foregroundStyle(Kit.text).lineLimit(1)
+            }
+            .fixedSize(horizontal: true, vertical: false)
+            .padding(.horizontal, Kit.s4)
+            .frame(minHeight: Kit.control)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(PressStyle())
+        .accessibilityLabel(strip.shown)
+        .accessibilityHint(workspace.words.open)
+        .accessibilityAddTraits(.isHeader)
+    }
+
+    /// How a phone's tabs stand while they do not all fit in words: the one in
+    /// front whole and as many icons beside it as fit whole, so the row ends
+    /// between two tabs.
+    private struct Fold: Equatable {
+        /// The row's width; nil until the front tab was measured.
+        var width: CGFloat?
+        /// Where each tab starts.
+        var starts: [CGFloat] = []
+    }
+
+    private static func named(_ strip: Strip) -> [String] { strip.tabs.map { "\($0.id) \($0.label) \($0.front)" } }
+
+    private func fold(_ strip: Strip) -> Fold? {
+        let gap = Tokens.Strip.tabGap
+        let traits = UITraitCollection(
+            preferredContentSizeCategory: UIContentSizeCategory(min(type, Self.largest)))
+        let font = TypeStyle.label.uiFont(traits)
+        let words = strip.tabs.reduce(-gap) { wide, tab in
+            let label = min(StripTabView.widest, (tab.label as NSString).size(withAttributes: [.font: font]).width)
+            return wide + gap + Tokens.Strip.tabInset + StripTabView.icon + Tokens.Strip.iconGap + label.rounded(.up)
+                + (tab.front ? StripTabView.close + Kit.s2 : Tokens.Strip.tabInset)
+        }
+        let needed = max(words, stood.tabs == Self.named(strip) ? stood.wide : 0)
+        guard tabsRoom > 0, needed > tabsRoom else { return nil }
+        guard frontWide > 0 else { return Fold() }
+        let unit = Tokens.Strip.tabFolded + gap
+        let others = min(max(0, Int((tabsRoom - frontWide) / unit)), strip.tabs.count - 1)
+        let front = strip.tabs.firstIndex { $0.front } ?? 0
+        let starts = strip.tabs.indices.map { at in
+            CGFloat(at) * unit + (at > front ? frontWide - Tokens.Strip.tabFolded : 0)
+        }
+        return Fold(width: min(tabsRoom, frontWide + CGFloat(others) * unit), starts: starts)
+    }
+
+    /// What puts the tab in front in another place.
+    private struct Sight: Equatable {
+        let front: UInt64?
+        let tabs: Int
+        let row: CGFloat?
+    }
+
+    /// Comes to rest on a whole tab while they are folded.
+    private struct WholeTabs: ScrollTargetBehavior {
+        let starts: [CGFloat]
+
+        func updateTarget(_ target: inout ScrollTarget, context: TargetContext) {
+            // A scroll to a tab asks with the tab's own frame, which is a
+            // whole one already; a finger's with the window it leaves.
+            guard target.rect.width >= context.containerSize.width - 1 else { return }
+            let most = max(0, context.contentSize.width - context.containerSize.width)
+            let x = target.rect.origin.x
+            guard let rest = starts.min(by: { abs($0 - x) < abs($1 - x) }) else { return }
+            target.rect.origin.x = min(rest, most)
+        }
+    }
+
+    private func tabs(_ strip: Strip, fold: Fold?) -> some View {
         ScrollViewReader { scroll in
             ScrollView(.horizontal, showsIndicators: false) {
                 HStack(spacing: Tokens.Strip.tabGap) {
@@ -849,28 +974,35 @@ private struct StripView: View {
                     // room; one closed goes, and they close up.
                     ForEach(strip.tabs, id: \.id) { tab in
                         if let item = workspace.view.items.first(where: { $0.id == tab.id }) {
-                            StripTabView(workspace: workspace, item: item, label: tab.label, chosen: chosen)
+                            StripTabView(
+                                workspace: workspace, item: item, label: tab.label, chosen: chosen,
+                                folded: fold != nil && !tab.front, closes: fold == nil)
                                 .id(tab.id)
+                                .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { wide in
+                                    if item.front { frontWide = wide }
+                                }
                                 .contextMenu { chipMenu(item) }
                                 .transition(Motion.row)
                         }
                     }
                 }
                 .animation(Motion.animation(.move), value: strip.tabs)
+                .animation(Motion.animation(.move), value: fold != nil)
             }
-            .onChange(of: workspace.view.front, initial: true) { _, front in
-                if let front { withAnimation(Motion.animation(.move)) { scroll.scrollTo(front) } }
+            .scrollTargetBehavior(WholeTabs(starts: fold?.starts ?? []))
+            .scrollBounceBehavior(.basedOnSize, axes: .horizontal)
+            // The tab in front comes into sight, once it has its place.
+            .onChange(of: Sight(front: workspace.view.front, tabs: strip.tabs.count, row: fold?.width), initial: true) { _, now in
+                guard let front = now.front else { return }
+                Task { withAnimation(Motion.animation(.move)) { scroll.scrollTo(front) } }
             }
             .modifier(WatchCut(cut: $cut))
             // The edge that cuts a tab fades into the row.
-            .overlay(alignment: .leading) { if cut.leading { edgeFade(towards: .trailing) } }
-            .overlay(alignment: .trailing) { if cut.trailing { edgeFade(towards: .leading) } }
+            .overlay(alignment: .leading) { if cut.leading { edgeFade(towards: .trailing, narrow: fold != nil) } }
+            .overlay(alignment: .trailing) { if cut.trailing { edgeFade(towards: .leading, narrow: fold != nil) } }
         }
         // Another computer's tabs are there at once.
         .id(strip.computer)
-        // While the tabs fit, the plus sits right after the last; once they
-        // fill the row it stays at its end, never scrolled away.
-        .frame(maxWidth: cut.over || cut.content == 0 ? .infinity : cut.content)
     }
 
     /// Every open tab of every computer.
@@ -936,14 +1068,15 @@ private struct StripView: View {
         }
     }
 
-    /// A 24-point fade from the row's ground over a cut edge.
-    private func edgeFade(towards: UnitPoint) -> some View {
+    /// A fade from the row's ground over a cut edge; a narrow one stands beside
+    /// a folded tab's icon, not over it.
+    private func edgeFade(towards: UnitPoint, narrow: Bool) -> some View {
         LinearGradient(
             colors: [Kit.ground, Kit.ground.opacity(0)],
             startPoint: towards == .trailing ? .leading : .trailing,
             endPoint: towards
         )
-        .frame(width: 24)
+        .frame(width: narrow ? Kit.s8 : Kit.s24)
         .allowsHitTesting(false)
     }
 
@@ -1082,12 +1215,24 @@ extension OpenKind {
 /// something to say (its computer's card has the live one), and its close
 /// button on the one in front, whose block slides to the tab picked.
 private struct StripTabView: View {
+    /// The most a label takes of the row, and the close button.
+    static let widest: CGFloat = 200
+    static let close: CGFloat = 30
+    /// The room its icon stands in, whichever it is.
+    static let icon = Kit.iconTouch
+
     @ObservedObject var workspace: Workspace
     let item: OpenItem
     let label: String
     let chosen: Namespace.ID
+    /// Its icon alone, with what there is to say at the icon's corner.
+    var folded = false
+    /// The one in front has its close button; where the row has no room for
+    /// it, the tab's menu closes it.
+    var closes = true
 
     var body: some View {
+        let closes = closes && item.front
         HStack(spacing: 0) {
             Button {
                 if !item.front { Haptic.selection() }
@@ -1104,27 +1249,34 @@ private struct StripTabView: View {
                                 .font(.system(size: Kit.icon, weight: .regular))
                         }
                     }
-                    Text(label).kit(.label).lineLimit(1)
-                    if item.kind == .screen, let model = workspace.screens[item.id] {
-                        AddedChip(model: model)
+                    .frame(width: Self.icon)
+                    .overlay(alignment: .bottomTrailing) {
+                        if folded { ItemLamp(workspace: workspace, item: item, quiet: true).offset(x: Kit.s4, y: Kit.s4) }
                     }
-                    ItemLamp(workspace: workspace, item: item, quiet: true)
+                    if !folded {
+                        AtMost(width: Self.widest) { Text(label).kit(.label).lineLimit(1) }
+                        if item.kind == .screen, let model = workspace.screens[item.id] {
+                            AddedChip(model: model)
+                        }
+                        ItemLamp(workspace: workspace, item: item, quiet: true)
+                    }
                 }
                 .foregroundStyle(item.front ? Kit.text : Kit.muted)
-                .padding(.leading, Tokens.Strip.tabInset)
-                .padding(.trailing, item.front ? Kit.s2 : Tokens.Strip.tabInset)
+                .padding(.leading, folded ? 0 : Tokens.Strip.tabInset)
+                .padding(.trailing, folded ? 0 : (closes ? Kit.s2 : Tokens.Strip.tabInset))
+                .frame(width: folded ? Tokens.Strip.tabFolded : nil)
                 .frame(minHeight: Kit.control)
                 .contentShape(Rectangle())
             }
             .buttonStyle(PressStyle())
             .accessibilityLabel(label)
             .accessibilityAddTraits(item.front ? .isSelected : [])
-            if item.front {
+            if closes {
                 Button {
                     workspace.close(item.id)
                 } label: {
                     Image(systemName: "xmark").font(.system(size: 11, weight: .medium)).foregroundStyle(Kit.muted)
-                        .frame(width: 30, height: Kit.control)
+                        .frame(width: Self.close, height: Kit.control)
                         .contentShape(Rectangle())
                 }
                 .buttonStyle(PressStyle())
@@ -1133,8 +1285,7 @@ private struct StripTabView: View {
         }
         .background {
             if item.front {
-                Kit.continuous(Kit.radiusControl).fill(Kit.surface)
-                    .overlay(Kit.continuous(Kit.radiusControl).strokeBorder(Kit.border, lineWidth: Kit.border1))
+                Kit.continuous(Kit.radiusControl).fill(Kit.tab)
                     .frame(height: Tokens.Strip.tab)
                     .matchedGeometryEffect(id: "chosen", in: chosen)
             }

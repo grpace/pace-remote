@@ -157,6 +157,12 @@ serves the Android app.
   app draws over the picture is never in it. As the app goes away the
   pictures are taken while it may still use its graphics, and a background
   task waits until they are written.
+  Where a computer has none, its card draws the shapes `coast` gives for its
+  name, their outlines made once for a size.
+- **Over the picture** all is dark in both themes (`overPicture` in
+  `Theme.swift`): the Session Bar, its menus, notices and panels. The stream's
+  own view, which brings the keyboard and its row of keys, and the laptop
+  pose's deck keep the app's theme.
 - **Keys.** The device key is made in the Secure Enclave, which signs with it
   and never gives it out.
 - **Look.** Colors, type and spacing come from `Theme.swift`, which copies

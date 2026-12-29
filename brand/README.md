@@ -2541,17 +2541,17 @@ what it shows.
 | Disclosure | `Block::Disclosure` | `Walk::disclosure` | `DisclosureBlockView` | `DisclosureBlock` |
 | Notice | `kit::notice_ms`, `kit::picture_notice_ms`, `kit::notice_release_ms`, `KitNotice`, `kit::WaitingNotice` | `App::show_notices`, `widgets::notice` | `NoticeStack` | `NoticeStack` |
 | Notice Shape (one line, several, with an action; the viewer's `Painter::notice` too) | `kit::notice_frame`, `kit::NoticeParts`, `gallery_notices` | `widgets::notice_shape`, `widgets::paint_notice` | `Notice`, `NoticeLayout` | `Notice` |
-| Home | `home_page`, `HomePage` | `App::home_page` | `HomeView` (planned) | `HomeScreen` |
-| Lead Card | `HomePage`, `ComputerCard` | `widgets::lead_card` | `LeadCard` (planned) | `LeadCard` |
-| Picture Card | `ComputerCard`, `CardAct`, `CardButton` | `widgets::picture_card` | `PictureCard` (planned) | `PictureCard` |
-| Last Picture (and the coast in its place) | `LastPicture`, `coast`, `CoastShape`, `Session::picture_due`, `Session::keep_picture`, `Device::last_pictures` | `widgets::last_picture` | `LastPictureView` (planned) | `LastPictureView`, `CardPicture` |
-| Chips | `GroupChip`, `FleetChip` | `widgets::chips` | `Chips` (planned) | `Chips` |
-| Sidebar | `sidebar_list`, `SidebarRow`, `place_words`, `tailscale_row` | `App::sidebar` | `Sidebar` (planned) | `Sidebar` |
-| Rail | `SidebarRow` | `App::rail` | `Rail` (planned) | `Rail` |
-| Strip | `Strip`, `StripTab`, `strip_label` | `strip_panel` | `StripView` (planned) | `StripView` |
-| Dock (phones) | `place_words` | A window has the sidebar | `Dock` (planned) | `Dock` |
-| Fleet Table | `fleet_table`, `FleetTable`, `FleetRow`, `FleetFilter` | `App::fleet_table` | `FleetTableView` (planned) | `FleetTableView` |
-| Fleet Panels | `FleetPanels`, `FleetPanel` | `App::fleet_panels` | `FleetPanelsView` (planned) | `FleetPanelsView` |
+| Home | `home_page`, `HomePage` | `App::home_page` | `HomeView` | `HomeScreen` |
+| Lead Card | `HomePage`, `ComputerCard` | `widgets::lead_card` | `LeadCard` | `LeadCard` |
+| Picture Card | `ComputerCard`, `CardAct`, `CardButton` | `widgets::picture_card` | `PictureCard` | `PictureCard` |
+| Last Picture (and the coast in its place) | `LastPicture`, `coast`, `CoastShape`, `Session::picture_due`, `Session::keep_picture`, `Device::last_pictures` | `widgets::last_picture` | `LastPictureView` | `LastPictureView`, `CardPicture` |
+| Chips | `GroupChip`, `FleetChip` | `widgets::chips` | `Chips` | `Chips` |
+| Sidebar | `sidebar_list`, `SidebarRow`, `place_words`, `tailscale_row` | `App::sidebar` | `Sidebar` | `Sidebar` |
+| Rail | `SidebarRow` | `App::rail` | `Rail` | `Rail` |
+| Strip | `Strip`, `StripTab`, `strip_label` | `strip_panel` | `StripView` | `StripView` |
+| Dock (phones) | `place_words` | A window has the sidebar | `Dock` | `Dock` |
+| Fleet Table | `fleet_table`, `FleetTable`, `FleetRow`, `FleetFilter` | `App::fleet_table` | `FleetTableView` | `FleetTableView` |
+| Fleet Panels | `FleetPanels`, `FleetPanel` | `App::fleet_panels` | `FleetPanelsView` | `FleetPanelsView` |
 | Picture State | `PictureState`, `Session::picture_state`, `state_cue_ms` | `state_mark`, `state_chip` | `PictureStateMark`, `PictureStateWords` | `PictureStateMark`, `PictureStateWords` |
 | Session Bar (phones and tablets) | `session_bar`, `BarShape` | `hover_bar` | `barTools` | `BarPanel` |
 | Session Bar While Typing (phones and tablets) | `pill_place`, `PillPlace` | No on-screen keyboard: the bar is the window's | `sessionTab`, `showTab` | `SessionTab` |

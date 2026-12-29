@@ -541,6 +541,11 @@ for a page that holds still, and `--scene typing` for one typed into.
 
 ### The Apps
 
+- **A Mac's viewer window closed within its first minute keeps no last
+  picture of its own** (the viewer on macOS): what it shows stays on the
+  GPU, where only its presenter draws it, so the last look the other
+  systems take as the window closes (`last_picture.rs`) has nothing to read.
+  The card keeps the picture from before.
 - Edit a computer's file in place from a Files tab, saved back with a
   check that nobody changed it meanwhile.
 - Rebindable viewer shortcuts, and a single release key in place of

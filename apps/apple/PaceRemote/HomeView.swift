@@ -43,7 +43,9 @@ struct HomeView: View {
                         )
                     }
                     if searching, !beside {
-                        Field(label: "", text: $search, prompt: placeWords().searchComputers, autofocus: true)
+                        Field(
+                            label: "", text: $search, prompt: placeWords().searchComputers, autofocus: true,
+                            symbol: "magnifyingglass")
                             .accessibilityLabel(placeWords().searchComputers)
                     }
                     if !page.chips.isEmpty { chips(page) }
@@ -82,6 +84,9 @@ struct HomeView: View {
                 }
             } else {
                 HStack(spacing: 0) {
+                    if let all = page.openAll {
+                        HeadIcon(symbol: "square.split.2x1", label: all.label) { model.start(all.flow) }
+                    }
                     if page.search || searching {
                         HeadIcon(symbol: "magnifyingglass", label: placeWords().search, on: searching) {
                             searching.toggle()
@@ -96,36 +101,11 @@ struct HomeView: View {
 
     // MARK: The Chips
 
-    /// The groups, and on a phone Open All at their right: its page head
-    /// has room for icons alone.
     private func chips(_ page: HomePage) -> some View {
-        // At the accessibility sizes each has its own line.
-        let layout = type.isAccessibilitySize
-            ? AnyLayout(VStackLayout(alignment: .leading, spacing: Kit.s16)) : AnyLayout(HStackLayout(spacing: Kit.s12))
-        let beside = !self.beside && !type.isAccessibilitySize && page.openAll != nil
-        return layout {
-            Chips(
-                chips: page.chips.map { Chip(id: $0.group, label: $0.label, chosen: $0.chosen) },
-                menu: { model.groupMenus[$0] }, runsOut: !beside
-            ) { model.homeGroup = $0 }
-            if !self.beside, let all = page.openAll {
-                Button { model.start(all.flow) } label: {
-                    HStack(spacing: Kit.s8) {
-                        Image(systemName: "square.split.2x1").font(.system(size: Kit.icon, weight: .regular))
-                        Text(all.label).kit(.label).lineLimit(1)
-                    }
-                    .foregroundStyle(Kit.text)
-                    .padding(.horizontal, Kit.s12)
-                    .frame(minHeight: Tokens.Chips.touch)
-                    .overlay(Kit.continuous(Kit.radiusControl).strokeBorder(Kit.borderStrong, lineWidth: Kit.border1))
-                    .frame(minHeight: Kit.control)
-                    .contentShape(Rectangle())
-                }
-                .buttonStyle(PressStyle())
-                .fixedSize()
-                .padding(.vertical, -(Kit.control - Tokens.Chips.touch) / 2)
-            }
-        }
+        Chips(
+            chips: page.chips.map { Chip(id: $0.group, label: $0.label, chosen: $0.chosen) },
+            menu: { model.groupMenus[$0] }
+        ) { model.homeGroup = $0 }
     }
 
     // MARK: The Cards
@@ -226,13 +206,7 @@ struct AddButton: View {
 
     var body: some View {
         if let add = model.fleetMenu?.add {
-            let press = {
-                if add.enabled {
-                    model.start(add.flow)
-                } else {
-                    model.explain = AppModel.Explanation(title: add.label, text: add.why)
-                }
-            }
+            let press = { model.startOrExplain(add) }
             if icon {
                 HeadIcon(symbol: "plus", label: add.label, enabled: add.enabled, press: press)
                     .accessibilityHint(add.enabled ? "" : add.why)
@@ -301,6 +275,20 @@ struct Chips: View {
         .scrollClipDisabled(runsOut)
         .frame(maxWidth: .infinity, alignment: .leading)
         .padding(.vertical, -(Kit.control - Tokens.Chips.touch) / 2)
+    }
+}
+
+/// A computer's name on its card and in the table: on one line where it fits, a little smaller
+/// if that is all it takes, else on two that part at a hyphen or a space.
+struct CardName: View {
+    let label: String
+    var lines = 2
+
+    var body: some View {
+        ViewThatFits(in: .horizontal) {
+            Text(unbroken(label)).lineLimit(1)
+            Text(label).lineLimit(lines).minimumScaleFactor(0.85).multilineTextAlignment(.leading)
+        }
     }
 }
 
@@ -376,11 +364,11 @@ struct LeadCard: View {
             VStack(alignment: .leading, spacing: 0) {
                 LastPictureView(
                     picture: card.picture, kind: card.kind,
-                    radius: Kit.concentric(Kit.radiusLead, Tokens.Card.inset), glyph: Kit.s40 + Kit.s8)
+                    radius: Kit.concentric(Kit.radiusLead, Tokens.Card.inset), glyph: Tokens.Coast.glyph,
+                    coast: (card.name, Tokens.Card.wordsInset))
                     .aspectRatio(Tokens.Lead.aspectStacked, contentMode: .fit)
                 VStack(alignment: .leading, spacing: Kit.s2) {
-                    Text(unbroken(card.label)).kit(.lead).foregroundStyle(Kit.text)
-                        .lineLimit(2).minimumScaleFactor(0.85)
+                    CardName(label: card.label).kit(.lead).foregroundStyle(Kit.text)
                     StatusLine(card: card, alone: type.isAccessibilitySize)
                 }
                 .frame(maxWidth: .infinity, minHeight: Kit.control, alignment: .leading)
@@ -452,7 +440,8 @@ struct LeadCard: View {
             Button { workspace.perform(card.press, on: card.name) } label: {
                 LastPictureView(
                     picture: card.picture, kind: card.kind, radius: Kit.concentric(Kit.radiusLead, inset),
-                    glyph: Kit.s40 + Kit.s16)
+                    glyph: short ? Tokens.Coast.glyph : Tokens.Coast.glyphLead,
+                    coast: (card.name, short ? Tokens.Card.wordsInset : padding - inset))
             }
             .buttonStyle(PressStyle())
             // The main button says the same.
@@ -574,12 +563,11 @@ struct PictureCard: View {
                 LastPictureView(
                     picture: card.picture, kind: card.kind,
                     radius: Kit.concentric(Kit.radiusCard, Tokens.Card.inset),
-                    glyph: compact ? Kit.s32 + Kit.s2 : Kit.s40 + Kit.s8)
+                    glyph: compact ? Tokens.Coast.glyphPhone : Tokens.Coast.glyph,
+                    coast: (card.name, Tokens.Card.wordsInset))
                     .aspectRatio(compact ? Tokens.Card.aspectPhone : Tokens.Card.aspect, contentMode: .fit)
                 VStack(alignment: .leading, spacing: Kit.s2) {
-                    Text(unbroken(card.label)).kit(.heading).foregroundStyle(Kit.text)
-                        .lineLimit(2).minimumScaleFactor(0.85)
-                        .multilineTextAlignment(.leading)
+                    CardName(label: card.label).kit(.heading).foregroundStyle(Kit.text)
                     StatusLine(
                         card: card, alone: compact || type.isAccessibilitySize,
                         buttonSpins: !compact && card.buttons.contains(where: \.busy))

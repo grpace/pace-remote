@@ -12,6 +12,7 @@ struct FleetView: View {
     /// Beside a tablet's sidebar.
     var beside = false
     @Environment(\.dockInset) private var dockInset
+    @Environment(\.dynamicTypeSize) private var type
     @State private var filter = FleetFilter.all
     @State private var search = ""
 
@@ -24,11 +25,16 @@ struct FleetView: View {
                 VStack(alignment: .leading, spacing: Kit.s16) {
                     head(table.title)
                     PageBanners(home: false)
-                    if table.search {
-                        Field(label: "", text: $search, prompt: placeWords().searchDevices)
-                            .accessibilityLabel(placeWords().searchDevices)
+                    // One row where there is room for both, as on a desktop.
+                    if beside, !type.isAccessibilitySize, table.search, !table.chips.isEmpty {
+                        HStack(spacing: Kit.s16) {
+                            chips(table, runsOut: false)
+                            find.frame(width: Tokens.Size.find)
+                        }
+                    } else {
+                        if table.search { find }
+                        if !table.chips.isEmpty { chips(table) }
                     }
-                    if !table.chips.isEmpty { chips(table) }
                     FleetTableView(table: table)
                     if let panels = model.panels { FleetPanelsView(panels: panels) }
                 }
@@ -42,6 +48,11 @@ struct FleetView: View {
         .background(Kit.background.ignoresSafeArea())
         .refreshable { await model.checkHosts() }
         .statusBarScrim()
+    }
+
+    private var find: some View {
+        Field(label: "", text: $search, prompt: placeWords().searchDevices, symbol: "magnifyingglass")
+            .accessibilityLabel(placeWords().searchDevices)
     }
 
     private func head(_ title: String) -> some View {
@@ -93,14 +104,14 @@ struct FleetView: View {
         .disabled(model.device == nil)
     }
 
-    private func chips(_ table: FleetTable) -> some View {
+    private func chips(_ table: FleetTable, runsOut: Bool = true) -> some View {
         // Each filter by what it calls itself; a group's name is its label.
         Chips(
             chips: table.chips.map { Chip(id: $0.label, label: $0.label, chosen: $0.chosen) },
             menu: { label in
                 guard case let .group(name) = table.chips.first(where: { $0.label == label })?.filter else { return nil }
                 return model.groupMenus[name]
-            }
+            }, runsOut: runsOut
         ) { label in
             filter = table.chips.first { $0.label == label }?.filter ?? .all
         }
@@ -208,7 +219,7 @@ private struct FleetRowView: View {
         ShareRow {
             HStack(spacing: Tokens.Table.inset) {
                 picture
-                Text(unbroken(row.label)).kit(.labelStrong).foregroundStyle(Kit.text).lineLimit(2)
+                CardName(label: row.label).kit(.labelStrong).foregroundStyle(Kit.text)
             }
             Text(row.device).kit(.label).foregroundStyle(Kit.muted).lineLimit(2)
             Text(row.roleLabel).kit(.label).foregroundStyle(Kit.muted).lineLimit(1)
@@ -232,11 +243,7 @@ private struct FleetRowView: View {
         return HStack(alignment: type.isAccessibilitySize ? .top : .center, spacing: Kit.s12) {
             picture
             VStack(alignment: .leading, spacing: Kit.s2) {
-                Text(unbroken(row.label)).kit(.labelStrong).foregroundStyle(Kit.text)
-                    // A long name takes a second line; a word never breaks in
-                    // its middle.
-                    .lineLimit(stacked ? 3 : 2)
-                    .minimumScaleFactor(0.85)
+                CardName(label: row.label, lines: stacked ? 3 : 2).kit(.labelStrong).foregroundStyle(Kit.text)
                 RoleLine(role: row.role, line: row.device, stacked: stacked)
                 if stacked { status.padding(.top, Kit.s2) }
             }

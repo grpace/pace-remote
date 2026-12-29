@@ -876,8 +876,10 @@ private final class KeyRow: UIInputView, UIScrollViewDelegate {
     private static let side = Kit.control
     private static let gap = Kit.s2
     private static let groupGap = Kit.s12
-    /// How far the edges fade while the strip goes on past them.
-    private static let fadeWidth: CGFloat = 24
+    /// Where the strip goes on past an edge: clear under the chevron there, so
+    /// no key shows through it, and then the fade.
+    private static let clearWidth = Kit.s20
+    private static let fadeWidth = Kit.s16
 
     /// A style's font at the system's text size, up to the largest
     /// standard size.
@@ -1077,7 +1079,7 @@ private final class KeyRow: UIInputView, UIScrollViewDelegate {
             }, for: .touchUpInside)
             addSubview(button)
             NSLayoutConstraint.activate([
-                button.widthAnchor.constraint(equalToConstant: Self.fadeWidth),
+                button.widthAnchor.constraint(equalToConstant: Kit.s24),
                 button.topAnchor.constraint(equalTo: scroll.topAnchor),
                 button.bottomAnchor.constraint(equalTo: scroll.bottomAnchor),
             ])
@@ -1178,10 +1180,10 @@ private final class KeyRow: UIInputView, UIScrollViewDelegate {
             left: scroll.contentOffset.x > 1,
             right: scroll.contentOffset.x + width < scroll.contentSize.width - 1
         )
-        let edge = NSNumber(value: Double(Self.fadeWidth / width))
+        let from = Double(Self.clearWidth / width), to = Double((Self.clearWidth + Self.fadeWidth) / width)
         let opaque = UIColor.black.cgColor, clear = UIColor.clear.cgColor
         fade.colors = [more.left ? clear : opaque, opaque, opaque, more.right ? clear : opaque]
-        fade.locations = [0, edge, NSNumber(value: 1 - edge.doubleValue), 1]
+        fade.locations = [from, to, 1 - to, 1 - from].map { NSNumber(value: $0) }
         CATransaction.commit()
         moreLeft.isHidden = !more.left
         moreRight.isHidden = !more.right

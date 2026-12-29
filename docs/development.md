@@ -362,8 +362,14 @@ invoices and recipes, and photos and a wallpaper that are drawn landscapes,
 so nothing on screen is yours or anyone else's. The bar shows the menu and
 the clock only, the file manager no disks. The clock is UTC unless
 `PICTURE_DESKTOP_TZ` names a time zone, for a picture taken beside a phone
-whose status bar shows the time. It sizes itself to the display,
-so `xrandr` studio's screen to the picture's size first.
+whose status bar shows the time, and `PICTURE_DESKTOP_CLOCK="Tue Jun 9
+09:41"` makes it say that instead. It sizes itself to the display,
+so `xrandr` studio's screen to the picture's size first. Two options of
+the script suit a picture: `--scale 1.5` draws everything that much
+larger, as a dense screen's own setting does, for a phone's or a tablet's
+screen and for a picture shown small; and `--layout photos` is another
+computer's desktop, a page of photos over a day in the hills, so Home does
+not show one screen twice.
 
 `scripts/picture-clip.py` records part of a display as an animated WebP,
 the pointer included, with Pillow and the X server's XFixes, never FFmpeg

@@ -6,7 +6,9 @@ trip plan page for the browser, and photos that are drawn landscapes. The
 wallpaper is drawn here too, so nothing in the picture comes from this
 machine or from anyone else.
 
-    home.py OUT --size 1920x1080
+    home.py OUT --size 1920x1080 [--layout photos]
+    home.py OUT --title-bars FOLDER --name NAME --scale 1.5
+        makes NAME of a window manager's theme, its pictures drawn larger
 """
 
 import argparse
@@ -150,6 +152,38 @@ PLAN_PAGE = """<!doctype html>
 </html>
 """
 
+PHOTOS_PAGE = """<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Photos</title>
+<style>
+  :root { --ink: #16211f; --soft: #64716d; --line: #e2e7e4; --paper: #fbfcfb; }
+  * { box-sizing: border-box; }
+  body { margin: 0; font: 15px/1.5 Inter, "Noto Sans", sans-serif; color: var(--ink); background: var(--paper); }
+  header { display: flex; align-items: center; gap: 28px; padding: 14px 32px; border-bottom: 1px solid var(--line); }
+  header b { font-size: 17px; }
+  nav { display: flex; gap: 22px; color: var(--soft); }
+  nav .on { color: var(--ink); font-weight: 600; }
+  main { padding: 26px 32px; }
+  h1 { font-size: 28px; line-height: 1.2; letter-spacing: -0.02em; margin: 0; }
+  p { margin: 4px 0 20px; color: var(--soft); }
+  .grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 12px; }
+  .grid img { width: 100%; height: 100%; min-height: 0; object-fit: cover; border-radius: 10px; display: block; }
+  .grid .big { grid-column: span 2; grid-row: span 2; }
+  .grid img:not(.big) { aspect-ratio: 3 / 2; }
+</style>
+</head>
+<body>
+<header><b>Photos</b><nav><span class="on">Library</span><span>Albums</span><span>Places</span></nav></header>
+<main><h1>Up on the Ridge</h1><p>May 23 &middot; 9 photos</p>
+<div class="grid"><img class="big" src="Ridge Trail.jpg" alt=""><img src="Morning Fog.jpg" alt=""><img src="Meadow.jpg" alt="">
+<img src="North Cove.jpg" alt=""><img src="Early Light.jpg" alt=""><img src="Pine Slope.jpg" alt=""><img src="Last Light.jpg" alt="">
+<img src="Lookout.jpg" alt=""><img src="Lighthouse Point.jpg" alt=""></div></main>
+</body>
+</html>
+"""
+
 
 def pdf(title: str, lines: list[str]) -> bytes:
     """A small, valid one-page PDF."""
@@ -275,12 +309,38 @@ def landscape(size, name, seed, sea=True, layers=5):
     return img.filter(ImageFilter.GaussianBlur(0.6))
 
 
+def title_bars(source: str, out: str, scale: float) -> None:
+    """The window manager's theme in `source` with its title bars `scale`
+    times as large: they are pictures, so no setting of its own does it."""
+    os.makedirs(out, exist_ok=True)
+    for name in os.listdir(source):
+        path, to = os.path.join(source, name), os.path.join(out, name)
+        if name.endswith(".png"):
+            img = Image.open(path).convert("RGBA")
+            size = [max(1, round(n * scale)) for n in img.size]
+            img.resize(size, Image.LANCZOS).save(to)
+        elif name == "themerc":
+            with open(path) as f, open(to, "w") as t:
+                for line in f:
+                    key, _, value = line.strip().partition("=")
+                    if key.startswith(("button_", "title_horizontal", "title_vertical", "frame_border")):
+                        line = f"{key}={round(int(value) * scale)}\n"
+                    t.write(line)
+
+
 def main() -> None:
     ap = argparse.ArgumentParser()
     ap.add_argument("out")
     ap.add_argument("--size", default="1920x1080")
+    ap.add_argument("--layout", default="browse")
+    ap.add_argument("--title-bars")
+    ap.add_argument("--name")
+    ap.add_argument("--scale", type=float, default=1.0)
     args = ap.parse_args()
     out = args.out
+    if args.title_bars:
+        title_bars(args.title_bars, os.path.join(out, ".themes", args.name, "xfwm4"), args.scale)
+        return
     w, h = (int(n) for n in args.size.split("x"))
     at = lambda *p: os.path.join(out, *p)  # noqa: E731
 
@@ -318,7 +378,16 @@ def main() -> None:
     for name, file in [("Lighthouse Point.jpg", "lighthouse-point.jpg"),
                        ("North Cove.jpg", "north-cove.jpg"), ("Ridge Trail.jpg", "ridge-trail.jpg")]:
         drawn[name].resize((600, 400), Image.LANCZOS).save(os.path.join(page, file), quality=88)
-    landscape((w, h), "dusk", 21, sea=True).save(at(".local/share/backgrounds/scene.png"))
+    if args.layout == "photos":
+        # Another computer's desktop: another place, and its photos in a page.
+        for name, palette, seed, sea in [("Meadow.jpg", "day", 12, False), ("Early Light.jpg", "dawn", 14, False),
+                                         ("Pine Slope.jpg", "fog", 16, False), ("Lookout.jpg", "day", 17, True)]:
+            landscape((1500, 1000), palette, seed, sea=sea).save(at("Pictures", name), quality=88)
+        with open(at("Pictures/photos.html"), "w") as f:
+            f.write(PHOTOS_PAGE)
+        landscape((w, h), "day", 8, sea=False).save(at(".local/share/backgrounds/scene.png"))
+    else:
+        landscape((w, h), "dusk", 21, sea=True).save(at(".local/share/backgrounds/scene.png"))
 
 
 if __name__ == "__main__":

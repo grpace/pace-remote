@@ -4,7 +4,7 @@
       "device": "iPhone 18 Pro Max simulator (6.9\"), upright",
       "size": [1320, 2868],
       "theme": "light",
-      "scene": "Home with five computers: studio as the lead card with its last picture (the picture desktop, browse layout) and Ready; then media-pc (last picture: the game), macbook, server (last picture: a terminal) and workshop (Asleep, no picture). Status bar at 9:41 with full signal, Wi-Fi and battery."
+      "scene": "Home with five computers: studio as the lead card with its last picture (the picture desktop, browse layout) and Ready; then macbook (last picture: the picture desktop, photos layout), media-pc (last picture: the game), server (last picture: a terminal) and workshop (Asleep, no picture). Status bar at 9:41 with full signal, Wi-Fi and battery."
     },
     "iphone/home-dark": {
       "device": "iPhone 18 Pro Max simulator (6.9\"), upright",
@@ -22,7 +22,7 @@
       "device": "iPhone 18 Pro Max simulator (6.9\"), upright",
       "size": [1320, 2868],
       "theme": "dark",
-      "scene": "A terminal on studio in ~/Projects/garden-site after `git log --oneline`, `git status --short` and `python3 build.py`; the key row (Esc, Tab, Ctrl, arrows) showing and the system keyboard put away."
+      "scene": "A terminal on studio in ~/Projects/garden-site after `ls`, `git log --oneline`, `git status -s` and `python3 build.py`; the key row (Esc, Tab, Ctrl, arrows) showing and the system keyboard put away."
     },
     "iphone/files": {
       "device": "iPhone 18 Pro Max simulator (6.9\"), upright",
@@ -34,14 +34,14 @@
       "device": "iPhone 18 Pro Max simulator (6.9\"), sideways",
       "size": [2868, 1320],
       "theme": "dark",
-      "scene": "SuperTux on studio, Tux mid-jump, with the Touch Controller over the picture and the pill at rest (docs/images/README.md, \"The Game\").",
+      "scene": "SuperTux on media-pc, Tux mid-jump, with the Touch Controller over the picture and the pill at rest (docs/images/README.md, \"The Game\").",
       "standin": "docs/images/apple/game-touch-controller.png"
     },
     "iphone/fleet": {
       "device": "iPhone 18 Pro Max simulator (6.9\"), upright",
       "size": [1320, 2868],
       "theme": "light",
-      "scene": "Fleet with seven devices and their roles: studio (Open Now), media-pc (Host Only), macbook (Admin), server (Host Only), workshop (Asleep), laptop (Admin) and this phone (You're Here). No device of another phone maker's system in the list: App Review 2.3.10 forbids it in an App Store picture."
+      "scene": "Fleet with seven devices and their roles: studio (Standard), media-pc (Host Only), macbook (Standard), server (Host Only), workshop (Asleep), laptop (Admin) and this phone (You're Here). No device of another phone maker's system in the list: App Review 2.3.10 forbids it in an App Store picture."
     },
     "ipad/home-light": {
       "device": "iPad Pro 13-inch simulator, sideways",
@@ -72,7 +72,7 @@
       "device": "iPad Pro 13-inch simulator, sideways",
       "size": [2752, 2064],
       "theme": "dark",
-      "scene": "A terminal on studio with the sidebar open and studio's Screen, terminal and Files listed under it: the same garden-site commands as iphone/terminal."
+      "scene": "A terminal on studio with the sidebar open and studio's Screen, Terminal and Files in the strip: the same garden-site commands as iphone/terminal."
     },
     "ipad/game": {
       "device": "iPad Pro 13-inch simulator, sideways",
@@ -330,7 +330,7 @@
           "name": "games",
           "headline": ["Your Games,", "Your Controller"],
           "note": "Up to 120 fps and four controllers",
-          "alt": "A game running on studio and played on an iPad.",
+          "alt": "A game running on media-pc and played on an iPad.",
           "shots": [{"capture": "ipad/game", "kind": "tablet", "x": 0.5, "top": 0.31, "w": 0.76}]
         },
         {
@@ -461,7 +461,7 @@
           "name": "games",
           "headline": ["Your Games,", "Your Controller"],
           "note": "Up to 120 fps and four controllers",
-          "alt": "A game running on studio and played on a tablet.",
+          "alt": "A game running on media-pc and played on a tablet.",
           "shots": [{"capture": "android-tablet-10/game", "kind": "tablet", "x": 0.5, "top": 0.35, "w": 0.74}]
         },
         {

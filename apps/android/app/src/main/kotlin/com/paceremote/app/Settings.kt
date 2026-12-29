@@ -79,8 +79,12 @@ object Settings {
     var dismissedNotices by mutableStateOf(setOf<String>())
         private set
 
-    /** The group the Fleet page shows, by name; empty for All Computers. */
+    /** The group Home shows, by name; empty for every computer. */
     var shownGroup by mutableStateOf("")
+        private set
+
+    /** The person folded the sidebar into the rail. */
+    var sidebarFolded by mutableStateOf(false)
         private set
 
     /** The computers whose card opens a terminal when tapped, by name. */
@@ -124,6 +128,7 @@ object Settings {
         adminUnlock = read(context, "admin.unlockWindow", AdminUnlockWindow.MINUTES_15)
         dismissedNotices = prefs.getStringSet("fleet.dismissedNotices", emptySet())!!.toSet()
         shownGroup = prefs.getString("fleet.group", "") ?: ""
+        sidebarFolded = prefs.getBoolean("sidebar.folded", false)
         terminalFirst = prefs.getStringSet("card.terminalFirst", emptySet())!!.toSet()
         // Trackpad on a phone, where fingers are large next to a desktop's
         // controls; direct on a tablet.
@@ -219,6 +224,11 @@ object Settings {
     fun setShownGroup(context: Context, name: String) {
         shownGroup = name
         Prefs.of(context).edit().putString("fleet.group", name).apply()
+    }
+
+    fun setSidebarFolded(context: Context, on: Boolean) {
+        sidebarFolded = on
+        Prefs.of(context).edit().putBoolean("sidebar.folded", on).apply()
     }
 
     fun setTerminalFirst(context: Context, computer: String, on: Boolean) {

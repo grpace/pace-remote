@@ -5,8 +5,8 @@ import android.app.ActivityOptions
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
-import android.hardware.display.DisplayManager
 import android.graphics.Rect
+import android.hardware.display.DisplayManager
 import android.net.Uri
 import android.os.Bundle
 import android.util.DisplayMetrics
@@ -18,58 +18,35 @@ import android.view.Menu
 import android.view.MotionEvent
 import android.view.Window
 import android.view.WindowManager
-import androidx.activity.compose.setContent
 import androidx.activity.compose.BackHandler
-import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.runtime.CompositionLocalProvider
-import androidx.compose.ui.graphics.Brush
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.semantics.clearAndSetSemantics
-import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.role
-import androidx.compose.ui.unit.Density
+import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
-import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.displayCutout
-import androidx.compose.foundation.layout.systemBars
-import androidx.compose.foundation.layout.union
-import androidx.compose.foundation.layout.only
-import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.WindowInsetsSides
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.only
+import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.systemBars
 import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
-import kotlinx.coroutines.delay
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.setValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.saveable.rememberSaveable
-import androidx.compose.ui.draw.alpha
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.shadow
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.layout.boundsInWindow
-import androidx.compose.ui.layout.onGloballyPositioned
-import androidx.compose.ui.platform.LocalView
-import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.semantics.selected
-import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
@@ -77,17 +54,20 @@ import androidx.core.view.WindowInsetsControllerCompat
 import androidx.fragment.app.FragmentActivity
 import androidx.window.layout.WindowMetricsCalculator
 import com.paceremote.app.session.ExternalDisplay
+import com.paceremote.app.session.PictureCopier
 import com.paceremote.app.session.ScreenAwake
 import com.paceremote.app.session.sweepCopies
 import com.paceremote.app.terminal.TerminalStore
-import uniffi.pace_client.quickLink
 import java.lang.ref.WeakReference
+import kotlinx.coroutines.delay
+import uniffi.pace_client.quickLink
 
 /**
  * One of the app's windows: the desktop app's pages as a phone has them
- * (Fleet and Settings; This Computer is the desktop's alone, since a phone
- * or tablet opens computers and is never opened), and over them what this
- * window has open (`Workspace`).
+ * (Home, Fleet and Settings; This Computer is the desktop's alone, since a
+ * phone or tablet opens computers and is never opened), and over them what
+ * this window has open (`Workspace`). At a tablet's width the sidebar
+ * stands beside both.
  *
  * The device, the fleet and the flows are the app's (`AppModel`), one for
  * every window. What is open is each window's own. The window last touched
@@ -100,6 +80,9 @@ abstract class PaceWindow : FragmentActivity() {
 
     /** What this window has open. */
     protected abstract fun makeWorkspace(): Workspace
+
+    /** A window for one computer (Open in New Window). */
+    protected open val ownWindow = false
 
     private val keepAwake: (Boolean) -> Unit = { on ->
         if (on) window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON) else window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
@@ -134,7 +117,7 @@ abstract class PaceWindow : FragmentActivity() {
                         isAppearanceLightNavigationBars = !dark
                     }
                 }
-                Root(model, workspace) { immersive(it) }
+                Root(model, workspace, ownWindow) { immersive(it) }
             }
         }
     }
@@ -159,13 +142,22 @@ abstract class PaceWindow : FragmentActivity() {
     private fun takeKeysFirst() {
         val activity = window.callback
         window.callback = object : Window.Callback by activity {
-            override fun dispatchKeyEvent(event: KeyEvent): Boolean = workspace.key(event) || activity.dispatchKeyEvent(event)
+            override fun dispatchKeyEvent(event: KeyEvent): Boolean =
+                workspace.key(event) || findKey(event) || activity.dispatchKeyEvent(event)
 
             override fun onPointerCaptureChanged(hasCapture: Boolean) = activity.onPointerCaptureChanged(hasCapture)
 
             override fun onProvideKeyboardShortcuts(data: MutableList<KeyboardShortcutGroup>?, menu: Menu?, deviceId: Int) =
                 activity.onProvideKeyboardShortcuts(data, menu, deviceId)
         }
+    }
+
+    /** Ctrl+K on a hardware keyboard, while no computer's screen has the keys: Find or Do Anything. */
+    private fun findKey(event: KeyEvent): Boolean {
+        val asked = event.keyCode == KeyEvent.KEYCODE_K && event.isCtrlPressed && !event.isShiftPressed && !event.isAltPressed
+        if (!asked || workspace.shown || !model.inFleet) return false
+        if (event.action == KeyEvent.ACTION_DOWN && event.repeatCount == 0) model.finding = true
+        return true
     }
 
     override fun dispatchGenericMotionEvent(event: MotionEvent): Boolean =
@@ -213,6 +205,9 @@ abstract class PaceWindow : FragmentActivity() {
             session.controllers.setActive(false)
             session.away(true)
         }
+        // What the screens showed is on their cards before the system may
+        // stop the app.
+        if (app.windowsOnScreen == 0) model.device?.let { PictureCopier.finish(it) }
         // The next use of the fleet's key asks again. A flow waiting on
         // something (a join code, an offer of the fleet's key) goes on: each
         // ends by its own clock.
@@ -243,7 +238,7 @@ class MainActivity : PaceWindow() {
         opened(intent)
         if (BuildConfig.DEBUG && Launch.open.isNotEmpty()) {
             // `--es PaceOpen studio,server` opens those computers' screens
-            // at launch, as Connect All would.
+            // at launch, as Open All would.
             val hosts = Launch.open.mapNotNull { name -> model.hosts.firstOrNull { it.name == name } }
             if (hosts.size > 1) workspace.openAll(hosts) else hosts.firstOrNull()?.let { workspace.open(it) }
         }
@@ -312,6 +307,8 @@ class MainActivity : PaceWindow() {
  * has closed.
  */
 class ComputerActivity : PaceWindow() {
+    override val ownWindow = true
+
     override fun makeWorkspace() = Workspace(applicationContext, model)
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -407,196 +404,115 @@ class ComputerActivity : PaceWindow() {
 }
 
 @Composable
-private fun Root(model: AppModel, workspace: Workspace, immersive: (Boolean) -> Unit) {
+private fun Root(model: AppModel, workspace: Workspace, ownWindow: Boolean, immersive: (Boolean) -> Unit) {
     val kit = Kit.colors
-    var page by rememberSaveable { mutableStateOf(0) }
-    // Why Add can't be used on this device, after its greyed tab was tapped.
-    var addWhy by remember { mutableStateOf<String?>(null) }
-    // The Fleet page is what opens these (a widget, a shortcut, an invite,
-    // what a flow finished with), so it comes forward for them.
+    val context = LocalContext.current
+    // Home is what opens these (a widget, a shortcut, an invite, what a
+    // flow finished with), so it comes forward for them.
     val waiting = model.quickLink != null || model.guestLink != null ||
         model.pairCode != null || model.opening != null || model.guestOpening != null
     val inFront = model.frontWindow == null || model.frontWindow === workspace
-    LaunchedEffect(waiting, inFront) { if (waiting && inFront) page = 0 }
-    // Keep the foreground Admin Unlock countdown live on both Fleet and Settings tabs.
+    LaunchedEffect(waiting, inFront) { if (waiting && inFront) workspace.place = Place.HOME }
+    // Keep the foreground Admin Unlock countdown live on every page.
     LaunchedEffect(model.adminUnlocked) {
         while (model.adminUnlocked) {
             delay(30_000)
             model.refreshAdminUnlock()
         }
     }
-    Box(
-        Modifier
-            .fillMaxSize()
-            .background(kit.background),
-    ) {
-        // What was open when the app last closed comes back behind the pages.
-        LaunchedEffect(model.device != null) { workspace.restoreOpen() }
-        if (workspace.shown) {
-            WorkspaceView(workspace, model, immersive)
-        } else {
-            LaunchedEffect(Unit) {
-                immersive(false)
-                model.reload()
-            }
-            // Each piece keeps clear of the system's bars itself, so its own
-            // surface runs under them. When the floating capsule dock is shown,
-            // it overlays the bottom of the screen so content scrolls behind it.
-            val showDock = model.setup == null && model.removal == null && !Launch.gallery
-            // Back from Settings goes to Fleet first, as Android's own tabs do.
-            BackHandler(page != 0) { page = 0 }
-            Box(Modifier.fillMaxSize()) {
-                // Menus on the page keep above the dock (its top, measured
-                // where it is drawn below).
-                var dockTop by remember { mutableStateOf(Int.MAX_VALUE) }
-                CompositionLocalProvider(LocalMenuFloor provides if (showDock) dockTop else Int.MAX_VALUE) {
-                    if (Launch.gallery) {
-                        GalleryScreen(model)
-                    } else if (page == 0) {
-                        FleetScreen(model, workspace, dockClearance = showDock)
+    // What was open when the app last closed comes back behind the pages.
+    LaunchedEffect(model.device != null) { workspace.restoreOpen() }
+    val noFleet = model.setup != null || model.removal != null || model.startupError != null
+    BoxWithConstraints(Modifier.fillMaxSize().background(kit.background)) {
+        // Room for the sidebar, for two pictures, or a picture and a panel,
+        // each wide enough to use: a tablet or a foldable opened out, never
+        // one stood up like a laptop, whose screen in front takes the half
+        // above the crease (`workspace_room`).
+        val room = uniffi.pace_client.workspaceRoom(maxWidth.value.toDouble(), maxHeight.value.toDouble(), Posture.fold)
+        LaunchedEffect(room) { workspace.roomChanged(room) }
+        val framed = room && !noFleet && !Launch.gallery
+        val fullScreen = workspace.shown && workspace.view.fullScreen
+        // A computer in a window of its own, and a window short of the
+        // room, keep the rail.
+        val canFold = maxWidth >= RAIL_BELOW && !ownWindow
+        val acts = SidebarActs(
+            workspace.place.takeIf { !workspace.shown },
+            go = {
+                workspace.place = it
+                workspace.showOver(false)
+            },
+            fold = if (canFold) ({ Settings.setSidebarFolded(context, !Settings.sidebarFolded) }) else null,
+        )
+        CompositionLocalProvider(LocalFramed provides framed) {
+            Row(Modifier.fillMaxSize().then(if (framed) Modifier.background(kit.ground) else Modifier)) {
+                if (framed && !fullScreen) {
+                    // The side it stands on keeps clear of a cutout here.
+                    Box(Modifier.windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Start))) {
+                        if (canFold && !Settings.sidebarFolded) Sidebar(model, workspace, acts) else Rail(model, workspace, acts)
+                    }
+                }
+                Box(Modifier.weight(1f).fillMaxHeight()) {
+                    if (workspace.shown) {
+                        WorkspaceView(workspace, model, immersive)
                     } else {
-                        SettingsScreen(model, workspace, dockClearance = showDock)
-                    }
-                }
-                // Floating capsule navigation dock at the bottom, with uniform
-                // 4dp inner padding and concentric continuous capsule pills for
-                // the active tab. Hidden during first-run setup and fleet removal.
-                if (showDock) {
-                    // Under the dock, down to the screen's edge, the page's
-                    // ground: nothing scrolls between the dock and the
-                    // gesture bar, and what scrolls fades out above it.
-                    val ground = kit.background
-                    Box(
-                        Modifier
-                            .align(Alignment.BottomCenter)
-                            .fillMaxWidth()
-                            .background(Brush.verticalGradient(0f to ground.copy(alpha = 0f), 0.4f to ground, 1f to ground))
-                            .windowInsetsPadding(
-                                WindowInsets.systemBars.union(WindowInsets.displayCutout)
-                                    .only(WindowInsetsSides.Bottom + WindowInsetsSides.Horizontal),
-                            )
-                            .padding(start = Kit.s24, end = Kit.s24, top = Kit.s20, bottom = Kit.s8),
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        val dockShape = Kit.continuous(30.dp)
-                        // Its labels grow with the system's text, up to a size
-                        // that still fits three across; the dock grows to hold them.
-                        val density = LocalDensity.current
-                        CompositionLocalProvider(
-                            LocalDensity provides Density(density.density, density.fontScale.coerceAtMost(1.5f)),
-                        ) {
-                        Row(
-                            Modifier
-                                // Never across the crease of a foldable held open as a book.
-                                .keptOffCrease(margin = Kit.s24)
-                                .widthIn(max = 360.dp)
-                                .fillMaxWidth()
-                                .onGloballyPositioned { dockTop = it.boundsInWindow().top.toInt() }
-                                .shadow(if (kit.dark) 16.dp else 12.dp, dockShape, ambientColor = Color.Black, spotColor = Color.Black)
-                                .clip(dockShape)
-                                // Opaque: a surface, never text showing through.
-                                .background(if (kit.dark) kit.surfaceHover else kit.surface, dockShape)
-                                .border(Kit.border1, kit.borderStrong, dockShape)
-                                .padding(Kit.s4),
-                            horizontalArrangement = Arrangement.spacedBy(Kit.s4),
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            // On a device that isn't an admin, Add stays visible
-                            // but dimmed, and a tap explains why.
-                            val add = model.fleetMenu?.add?.takeIf { model.inFleet && model.removal == null }
-                            PageTab("Fleet", Icon.FLEET, page == 0, Modifier.weight(1f)) { page = 0 }
-                            if (add != null) {
-                                AddTab(add.label, add.enabled, Modifier.weight(1f)) {
-                                    if (add.enabled) model.start(add.flow) else addWhy = add.why
-                                }
-                            }
-                            PageTab("Settings", Icon.SETTINGS, page == 1, Modifier.weight(1f)) { page = 1 }
-                        }
-                        }
+                        LaunchedEffect(Unit) { immersive(false) }
+                        Pages(model, workspace, noFleet)
                     }
                 }
             }
-        }
-        // Every flow that draws a screen: Add, Remove, Make Admin, the
-        // recovery code, a group's name, a computer's Recent Activity. In
-        // the window that started it.
-        addWhy?.let { why -> Message(model.fleetMenu?.add?.label ?: "Add", why) { addWhy = null } }
-        model.sheet?.takeIf { model.sheetWindow == null || model.sheetWindow === workspace }?.let { walk ->
-            FlowSheet(walk) { if (model.sheet === walk) model.sheet = null }
+            // Every flow that draws a screen: Add, Remove, Device Access,
+            // the recovery code, a group's name, a computer's Recent
+            // Activity. In the window that started it.
+            if (inFront) {
+                PageDialogs(model)
+                if (model.finding) Palette(model, workspace, go = { acts.go(it) }) { model.finding = false }
+            }
+            WorkspaceDialogs(workspace, model)
+            model.sheet?.takeIf { model.sheetWindow == null || model.sheetWindow === workspace }?.let { walk ->
+                FlowSheet(walk) { if (model.sheet === walk) model.sheet = null }
+            }
         }
     }
 }
 
-/**
- * The dock's center action: not a page, so not drawn as one. The plus in
- * the accent's filled disc, as a button is, with its label in the tabs'
- * quiet color; it is never shown chosen.
- */
+/** Under this window width the sidebar is the rail, so the page keeps room for its cards: the desktop's own. */
+private val RAIL_BELOW = 900.dp
+
+/** The page in front: on a phone with the dock over its foot, beside the sidebar one sheet on the window's ground. */
 @Composable
-private fun AddTab(label: String, enabled: Boolean, modifier: Modifier, start: () -> Unit) {
+private fun Pages(model: AppModel, workspace: Workspace, noFleet: Boolean) {
     val kit = Kit.colors
-    val shape = Kit.continuous(Kit.concentric(30.dp, Kit.s4))
-    Column(
-        modifier
-            .heightIn(min = 52.dp)
-            .clip(shape)
-            .alpha(if (enabled) 1f else Kit.disabledAlpha)
-            .clickable(role = Role.Button, onClick = start)
-            .clearAndSetSemantics {
-                contentDescription = label
-                role = Role.Button
-            }
-            .padding(vertical = Kit.s4),
-        verticalArrangement = Arrangement.spacedBy(Kit.s2, Alignment.CenterVertically),
-        horizontalAlignment = Alignment.CenterHorizontally,
-    ) {
+    val place = workspace.place
+    val pick = { to: Place -> workspace.place = to }
+    PageEffects(model, workspace)
+    val framed = LocalFramed.current
+    // Back from another place goes Home first, as Android's own tabs do.
+    BackHandler(place != Place.HOME && !noFleet) { pick(Place.HOME) }
+    val page = @Composable {
+        when {
+            Launch.gallery -> GalleryScreen(model, workspace)
+            noFleet -> NoFleetScreen(model)
+            place == Place.HOME -> HomeScreen(model, workspace)
+            place == Place.FLEET -> FleetScreen(model, workspace)
+            else -> SettingsScreen(model, workspace)
+        }
+    }
+    if (framed) {
         Box(
             Modifier
-                .size(24.dp)
-                .background(kit.accent, CircleShape),
-            contentAlignment = Alignment.Center,
-        ) {
-            KitIcon(Icon.PLUS, size = Kit.icon, color = kit.onAccent)
-        }
-        KitText(label, Type.status, color = kit.muted, maxLines = 1)
+                .fillMaxSize()
+                .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top))
+                .clip(RoundedCornerShape(topStart = Kit.radiusPage))
+                .background(kit.background),
+        ) { page() }
+        return
     }
-}
-
-@Composable
-private fun PageTab(name: String, icon: Icon, on: Boolean, modifier: Modifier, pick: () -> Unit) {
-    val kit = Kit.colors
-    val color = if (on) kit.accentText else kit.muted
-    val view = LocalView.current
-    val shape = Kit.continuous(Kit.concentric(30.dp, Kit.s4))
-    Column(
-        modifier
-            .heightIn(min = 52.dp)
-            .clip(shape)
-            .then(
-                if (on) {
-                    Modifier
-                        .background(kit.accentSoft, shape)
-                        .border(Kit.border1, kit.border, shape)
-                } else {
-                    Modifier
-                },
-            )
-            .clickable(role = Role.Tab) {
-                if (!on) Haptics.selection(view)
-                pick()
-            }
-            // One name for a screen reader: the tab's, said once.
-            .clearAndSetSemantics {
-                contentDescription = name
-                role = Role.Tab
-                selected = on
-            }
-            .padding(vertical = Kit.s4),
-        verticalArrangement = Arrangement.spacedBy(Kit.s2, Alignment.CenterVertically),
-        horizontalAlignment = Alignment.CenterHorizontally,
-    ) {
-        // In Add's disc's 24, so the three labels share a line.
-        Box(Modifier.size(24.dp), contentAlignment = Alignment.Center) { KitIcon(icon, size = 20.dp, color = color) }
-        KitText(name, Type.status, color = color, maxLines = 1)
+    val dock = !noFleet && !Launch.gallery
+    Box(Modifier.fillMaxSize()) {
+        // Menus on the page keep above the dock (its top, measured where
+        // it is drawn below).
+        var dockTop by remember { mutableStateOf(Int.MAX_VALUE) }
+        CompositionLocalProvider(LocalMenuFloor provides if (dock) dockTop else Int.MAX_VALUE) { page() }
+        if (dock) Dock(place, pick, Modifier.align(Alignment.BottomCenter)) { dockTop = it }
     }
 }

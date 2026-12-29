@@ -21,23 +21,21 @@ import kotlinx.coroutines.withContext
 import uniffi.pace_client.ClientException
 import uniffi.pace_client.Device
 import uniffi.pace_client.Effect
+import uniffi.pace_client.FleetDevice
 import uniffi.pace_client.FleetGroup
 import uniffi.pace_client.FleetMenu
 import uniffi.pace_client.FleetNotice
 import uniffi.pace_client.PermissionsSummary
+import uniffi.pace_client.FleetPanels
 import uniffi.pace_client.FleetRemoval
 import uniffi.pace_client.FleetStatus
 import uniffi.pace_client.FlowKind
+import uniffi.pace_client.HostCheck
 import uniffi.pace_client.HostEntry
-import uniffi.pace_client.LampKind
+import uniffi.pace_client.LastPicturesListener
 import uniffi.pace_client.ManagedFleet
 import uniffi.pace_client.MemberMenu
-import uniffi.pace_client.LastSeen
-import uniffi.pace_client.OfflineBanner
 import uniffi.pace_client.Reach
-import uniffi.pace_client.lastSeenWords
-import uniffi.pace_client.offlineBanner
-import uniffi.pace_client.openOnLabel
 import uniffi.pace_client.Tone
 import uniffi.pace_client.bugNotice
 import uniffi.pace_client.setAndroidKeystore
@@ -114,6 +112,25 @@ class AppModel(private val context: Context) {
     var startupError: String? = null
         private set
     var hosts by mutableStateOf(listOf<HostEntry>())
+        private set
+
+    /**
+     * Every device of the fleet with what this one remembers of it, its
+     * last picture too: what Home, the sidebar and the Fleet table are
+     * made from (`home_page`, `sidebar_list`, `fleet_table`).
+     */
+    var devices by mutableStateOf(listOf<FleetDevice>())
+        private set
+
+    /** Settings' Keep Last Pictures: the core keeps it beside the pictures. */
+    var keepsPictures by mutableStateOf(true)
+        private set
+
+    /** The reading of [devices] under way. */
+    private var reading: Job? = null
+
+    /** What stands under the Fleet page's table. */
+    var panels by mutableStateOf<FleetPanels?>(null)
         private set
 
     /** The fleet's groups (Home, Lab), in the roster's order. */
@@ -232,23 +249,15 @@ class AppModel(private val context: Context) {
     var removal by mutableStateOf<FleetRemoval?>(null)
         private set
 
-    /** What each host said to the last check, by address. */
-    var reach by mutableStateOf(mapOf<String, Reach>())
-    /** What each computer last said when it answered here, by name: its card keeps it, with its age, while it does not answer. */
-    var lastSeen by mutableStateOf(mapOf<String, LastSeen>())
+    /** What each computer said to the last check, by address. */
+    var checks by mutableStateOf(mapOf<String, HostCheck>())
+        private set
     /** Reconnect was pressed, and its check is not back yet. */
     var reconnecting by mutableStateOf(false)
-        private set
-    /** The way each computer was last reached, where it labels something. */
-    var ways by mutableStateOf(mapOf<String, String>())
         private set
     var checking by mutableStateOf(false)
         private set
     private var checkAgain = false
-
-    /** What each fleet computer said it serves, by address: whether it said, and its SSH port. */
-    var ssh by mutableStateOf(mapOf<String, Pair<Boolean, UShort?>>())
-        private set
 
     /** Computers being woken now, by name. */
     var waking by mutableStateOf(setOf<String>())
@@ -323,6 +332,18 @@ class AppModel(private val context: Context) {
         private set
     var menus by mutableStateOf(mapOf<String, MemberMenu>())
         private set
+
+    /** Why something can't be done here, after its button was pressed: a title and a sentence. */
+    var explaining by mutableStateOf<Pair<String, String>?>(null)
+
+    /** Leave the Fleet was chosen: asked first. */
+    var leaving by mutableStateOf(false)
+
+    /** Set Address was chosen for this computer. */
+    var addressFor by mutableStateOf<HostEntry?>(null)
+
+    /** Find or Do Anything is open. */
+    var finding by mutableStateOf(false)
 
     /** What a flow asked to open: one computer, or a group's. */
     var opening by mutableStateOf<Opening?>(null)
@@ -404,7 +425,14 @@ class AppModel(private val context: Context) {
                 Launch.listenAt?.let { runCatching { device.standInListen(it) } }
             }
             Log.i("pace", "device: ${device.keyStorage()}")
+            device.watchLastPictures(object : LastPicturesListener {
+                override fun lastPicturesChanged() = readDevices()
+            })
             reload()
+            // The first page is drawn whole; later the files are read off
+            // the main thread.
+            devices = device.fleetDevices()
+            keepsPictures = device.keepsLastPictures()
         } catch (e: Throwable) {
             Log.e("pace", "the device could not be opened", e)
             startupError = describe(e)
@@ -433,7 +461,9 @@ class AppModel(private val context: Context) {
         fleetMenu = device.fleetMenu()
         fleetNotices = device.fleetNotices()
         permissions = device.permissionsSummary()
-        val awake = hosts.filter { reach[it.address] is Reach.Ready }
+        readDevices()
+        panels = if (inFleet) device.fleetPanels() else null
+        val awake = hosts.filter { checks[it.address]?.reach is Reach.Ready }
         menus = device.memberMenus(awake.map { it.name }, waking.toList())
         QuickOpen.publish(context, device)
         // In no fleet: first run, the flow the Fleet page draws.
@@ -451,6 +481,29 @@ class AppModel(private val context: Context) {
             setup?.let {
                 setup = null
                 it.close()
+            }
+        }
+    }
+
+    /** Turns it on or off, off deleting them all at once. */
+    fun keepPictures(on: Boolean) {
+        val device = device ?: return
+        keepsPictures = on
+        scope.launch {
+            val failed = withContext(Dispatchers.IO) { runCatching { device.setKeepsLastPictures(on) }.exceptionOrNull() }
+            if (failed != null) problem = describe(failed)
+            keepsPictures = withContext(Dispatchers.IO) { device.keepsLastPictures() }
+        }
+    }
+
+    /** Reads the fleet's devices again, off the main thread: a check, a flow or a new picture changed one. */
+    private fun readDevices() {
+        val device = device ?: return
+        scope.launch {
+            reading?.cancel()
+            reading = launch {
+                val read = withContext(Dispatchers.IO) { runCatching { device.fleetDevices() }.getOrNull() } ?: return@launch
+                devices = read
             }
         }
     }
@@ -647,16 +700,10 @@ class AppModel(private val context: Context) {
         scope.launch {
             do {
                 checkAgain = false
-                if (lastSeen.isEmpty()) {
-                    lastSeen = withContext(Dispatchers.IO) { runCatching { device.lastSeen() }.getOrDefault(emptyMap()) }
-                }
                 val results = withContext(Dispatchers.IO) { runCatching { device.checkHosts() }.getOrDefault(emptyList()) }
-                lastSeen = withContext(Dispatchers.IO) { runCatching { device.lastSeen() }.getOrDefault(lastSeen) }
-                reach = results.associate { it.address to it.reach }
+                checks = results.associateBy { it.address }
                 // A guest knocking at one of them, wherever the invite was made.
                 for (effect in withContext(Dispatchers.IO) { device.knocksHeard() }) perform(effect)
-                ways = results.associate { it.address to it.way }
-                ssh = results.associate { it.address to (it.servicesKnown to it.sshPort) }
             } while (checkAgain)
             checking = false
             reconnecting = false
@@ -673,59 +720,11 @@ class AppModel(private val context: Context) {
     }
 
     /** Why the last check did not let this device in, in its words. */
-    fun refusal(host: HostEntry): String? = (reach[host.address] as? Reach.Refused)?.why
-
-    /** Where a host sorts: Ready first, then Not Admitted, not known yet, Offline last. */
-    fun rank(host: HostEntry): Int = when (reach[host.address]) {
-        is Reach.Ready -> 0
-        is Reach.Refused -> 1
-        null -> 2
-        is Reach.Offline -> 3
-    }
-
-    /** Where each computer last sorted, by address, while a check is under way. */
-    private val lastRank = mutableMapOf<String, Int>()
-
-    /**
-     * Where a host sorts in the list: as `rank`, but a computer being
-     * checked again (after it was opened, or on the 15-second check) keeps
-     * its place instead of dropping to "not known yet" and back.
-     */
-    fun listRank(host: HostEntry): Int {
-        val now = rank(host)
-        if (now == 2) return lastRank[host.address] ?: now
-        lastRank[host.address] = now
-        return now
-    }
-
-    /** Whether something is under way for `host`: its lamp's place shows the spinner. */
-    fun working(host: HostEntry): Boolean = host.name in waking || (reach[host.address] == null && checking)
-
-    /** The lamp and word for a host in the list. */
-    fun status(host: HostEntry): Pair<LampKind, String> {
-        if (host.name in waking) return LampKind.WARNING to "Waking"
-        return when (val r = reach[host.address]) {
-            null -> LampKind.IDLE to if (checking) "Checking" else "Not Checked"
-            // Other devices have it open: opening it joins them.
-            is Reach.Ready -> LampKind.LIVE to openOnLabel(r.openOn, r.guests).ifEmpty { "Ready" }
-            is Reach.Offline -> LampKind.IDLE to "Offline"
-            is Reach.Refused -> LampKind.WARNING to "Not Admitted"
-        }
-    }
-
-    /**
-     * The line under a computer's name: how old its last answer is while it isn't answering, or
-     * the way it was reached, first so a phone's width keeps it; then what it is.
-     */
-    fun cardLine(host: HostEntry): String {
-        // Alone: beside the status, a phone has room for this much.
-        lastSeen[host.name]?.takeIf { reach[host.address] !is Reach.Ready }?.let { return lastSeenWords(it.at) }
-        return listOf(ways[host.address].orEmpty(), host.subtitle).filter { it.isNotEmpty() }.joinToString(" · ")
-    }
+    fun refusal(host: HostEntry): String? = (checks[host.address]?.reach as? Reach.Refused)?.why
 
     /** Why what needs the computer can't run now; null while it may answer. */
     fun offlineWhy(host: HostEntry): String? =
-        if (reach[host.address] is Reach.Offline) "${host.name} is offline." else null
+        if (checks[host.address]?.reach is Reach.Offline) "${host.label} isn't answering." else null
 
     /** Reconnect, over a list that doesn't answer: checks them now. */
     fun reconnect() {
@@ -733,15 +732,11 @@ class AppModel(private val context: Context) {
         checkHosts()
     }
 
-    /** The banner over a list none of whose computers answers. */
-    val offline: OfflineBanner?
-        get() = offlineBanner(hosts.filter { reach[it.address] is Reach.Offline }.map { it.name }, hosts.size.toUInt())
-
     /** Whether `host`'s terminal and files can open, at which SSH port (0 for the default), and why not. */
     fun shell(host: HostEntry): Pair<UShort, String?> {
-        val said = ssh[host.address] ?: return 0.toUShort() to null
-        if (said.first && said.second == null) return 0.toUShort() to "SSH is off on ${host.name}."
-        return (said.second ?: 0.toUShort()) to null
+        val said = checks[host.address] ?: return 0.toUShort() to null
+        if (said.servicesKnown && said.sshPort == null) return 0.toUShort() to "SSH is off on ${host.label}."
+        return (said.sshPort ?: 0.toUShort()) to null
     }
 
     fun leaveFleet() {
@@ -782,9 +777,6 @@ class AppModel(private val context: Context) {
          * key itself is in the Android Keystore (`pace_network::keystore`);
          * the folder holds only what finds it again on this device.
          */
-        /** Every word `status` gives but the names of devices a computer is open on: a card's status keeps room for the longest. */
-        val statusWords = listOf("Checking", "Not Checked", "Ready", "Offline", "Not Admitted", "Waking")
-
         fun dataDirectory(context: Context): File {
             var name = "pace-remote"
             // `--es PaceDataDir demo` keeps a second, separate state (its
@@ -805,7 +797,7 @@ object Launch {
     var listenAt: String? = null
     var dataDir: String? = null
 
-    /** Computers to open at launch, by name, as Connect All would. */
+    /** Computers to open at launch, by name, as Open All would. */
     var open: List<String> = emptyList()
 
     /** A stand-in for the display's corner, in points: an emulator's has none to read. */

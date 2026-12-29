@@ -1,13 +1,13 @@
 package com.paceremote.app
 
 import android.content.Context
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import com.paceremote.app.files.FilesModel
 import com.paceremote.app.session.ExternalDisplay
 import com.paceremote.app.session.SessionModel
-import uniffi.pace_client.LampKind
 import com.paceremote.app.terminal.KeptComputer
 import com.paceremote.app.terminal.TerminalStore
 import com.paceremote.app.terminal.TerminalTab
@@ -15,13 +15,18 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import org.json.JSONArray
 import org.json.JSONObject
+import uniffi.pace_client.CardAct
+import uniffi.pace_client.DeviceNow
 import uniffi.pace_client.FleetRole
+import uniffi.pace_client.FlowKind
 import uniffi.pace_client.HostEntry
 import uniffi.pace_client.OpenKind
 import uniffi.pace_client.OpenSet
 import uniffi.pace_client.Opened
 import uniffi.pace_client.PanelKind
+import uniffi.pace_client.SidebarList
 import uniffi.pace_client.openWords
+import uniffi.pace_client.sidebarList
 
 /**
  * What the app has open: several computers' screens, terminals and files
@@ -50,8 +55,20 @@ class Workspace(private val context: Context, val app: AppModel) {
     var view by mutableStateOf(set.view())
         private set
 
-    /** The open things cover the pages. Off, they stay open behind the pages, and the Fleet page says so. */
+    /** The computer in front and what is open on it: the title row's strip. */
+    var strip by mutableStateOf(set.strip())
+        private set
+
+    /** The fleet's computers as the sidebar lists them, each with how it stands: worked out again only when something it shows changed. */
+    val computers: SidebarList by derivedStateOf {
+        sidebarList(app.devices, standings(), app.groups.map { it.name }, tries = true)
+    }
+
+    /** The open things cover the pages. Off, they stay open behind the pages. */
     var shown by mutableStateOf(false)
+
+    /** Which page shows while nothing open covers them. */
+    var place by mutableStateOf(Place.HOME)
 
     /** The switcher's sheet is up. */
     var switching by mutableStateOf(false)
@@ -86,24 +103,69 @@ class Workspace(private val context: Context, val app: AppModel) {
 
     /** Opens a computer's screen, or shows it when it is open; one whose session ended starts again. */
     fun open(host: HostEntry) {
+        set.setGrid(false)
         started(set.open(OpenKind.SCREEN, host.name), host)
         present()
     }
 
-    /**
-     * A computer's card status while its screen is open here: the
-     * session's own (brand/README.md, "Card"), Connecting or Reconnecting
-     * with the spinner, Open Now while a picture shows; null while none is.
-     */
-    fun sessionStatus(computer: String): Pair<LampKind, String>? {
-        val id = set.find(OpenKind.SCREEN, computer) ?: return null
-        val model = screens[id]?.takeIf { !it.ended } ?: return null
-        return when (model.phase) {
-            is com.paceremote.app.session.Phase.Connected ->
-                model.quiet?.let { LampKind.WARNING to it.chip } ?: (LampKind.LIVE to "Open Now")
-            is com.paceremote.app.session.Phase.Reconnecting -> LampKind.WARNING to (model.banner?.chip ?: "")
-            else -> LampKind.IDLE to "Connecting"
+    /** How every device stands, for the pages (`DeviceNow`): the last check, and what is open in this window. */
+    fun standings(delays: Boolean = false): List<DeviceNow> {
+        val open = view.items.map { it.computer }.toSet()
+        val front = view.items.firstOrNull { it.front }?.computer?.takeIf { shown }
+        val addresses = app.hosts.associate { it.name to it.address }
+        return app.devices.map { device ->
+            val name = device.name
+            val check = addresses[name]?.let { app.checks[it] }
+            val session = screenOf(name)
+            DeviceNow(
+                name = name,
+                session = session?.now,
+                open = name in open,
+                front = name == front,
+                check = check,
+                checking = check == null && app.checking,
+                waking = name in app.waking,
+                terminalFirst = name in Settings.terminalFirst,
+                delayMs = if (delays) session?.delayMs else null,
+            )
         }
+    }
+
+    /** The session with this computer's screen, while one is open here. */
+    private fun screenOf(computer: String): SessionModel? =
+        view.items.firstOrNull { it.kind == OpenKind.SCREEN && it.computer == computer }?.let { screens[it.id] }
+
+    /** Does what a card, a row or one of its buttons says (`CardAct`). */
+    fun act(act: CardAct, computer: String) {
+        val host = app.hosts.firstOrNull { it.name == computer }
+        when (act) {
+            is CardAct.OpenScreen -> host?.let { open(it) }
+            is CardAct.Show -> showComputer(computer)
+            is CardAct.OpenTerminal -> showTerminal(computer, act.port)
+            is CardAct.BrowseFiles -> openFiles(computer, act.port)
+            is CardAct.Wake -> app.start(FlowKind.Wake(computer))
+            is CardAct.Explain -> app.explaining = act.title to act.text
+            is CardAct.Nothing -> {}
+        }
+    }
+
+    /** Goes to a computer: what was last in front there comes back, alone. */
+    fun showComputer(computer: String) {
+        set.setGrid(false)
+        if (set.showComputer(computer) != null) present()
+    }
+
+    /** Every open screen side by side, whatever was in front; pressed again, one at a time. */
+    fun showSideBySide() {
+        val screen = view.items.firstOrNull { it.front && it.kind == OpenKind.SCREEN }
+            ?: view.items.firstOrNull { it.kind == OpenKind.SCREEN } ?: return
+        if (shown && view.grid) {
+            set.setGrid(false)
+        } else {
+            set.show(screen.id)
+            set.setGrid(true)
+        }
+        present()
     }
 
     /** Whether this window has that computer's screen open, and live. */
@@ -118,7 +180,7 @@ class Workspace(private val context: Context, val app: AppModel) {
         present()
     }
 
-    /** Connect All: a group's computers, side by side where there is room, else the first with the others behind it. */
+    /** Open All: these computers, side by side where there is room, else the first with the others behind it. */
     fun openAll(hosts: List<HostEntry>) {
         val opened = set.openAll(hosts.map { it.name })
         for ((one, host) in opened.zip(hosts)) started(one, host)
@@ -290,7 +352,7 @@ class Workspace(private val context: Context, val app: AppModel) {
         // Opened straight from a shortcut or the widget, the fleet's page
         // never asked the computers anything: ask now, so a terminal or
         // files opened beside the screen know the SSH port.
-        if (shown && app.ssh.isEmpty()) app.checkHosts()
+        if (shown && app.checks.isEmpty()) app.checkHosts()
     }
 
     // MARK: Changing What Shows
@@ -488,6 +550,7 @@ class Workspace(private val context: Context, val app: AppModel) {
             }
         }
         view = set.view()
+        strip = set.strip()
     }
 
     // MARK: The Rules
@@ -503,6 +566,7 @@ class Workspace(private val context: Context, val app: AppModel) {
             set.retitle(item.id, given)
         }
         view = set.view()
+        strip = set.strip()
         fillPanel()
         saveFiles()
         for (item in view.items) {
@@ -538,6 +602,12 @@ class Workspace(private val context: Context, val app: AppModel) {
         } else {
             hadItems = true
         }
+    }
+
+    /** Home, over what is open. */
+    fun goHome() {
+        place = Place.HOME
+        showOver(false)
     }
 
     /** The pages came back over what is open, or what is open came back over them. */

@@ -193,6 +193,12 @@ abstract class PaceWindow : FragmentActivity() {
         model.measurePermissions()
     }
 
+    override fun onPause() {
+        super.onPause()
+        // The system may take the pictures' surfaces before onStop.
+        for (session in workspace.screens.values) session.leavingScreen()
+    }
+
     override fun onStop() {
         super.onStop()
         app.windowsOnScreen--

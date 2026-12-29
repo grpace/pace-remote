@@ -562,6 +562,9 @@ class SessionModel(
         PictureCopier.copy(from, decoder.size, leaving = moment == PictureMoment.LEAVING) { session.keepPicture(it) }
     }
 
+    /** The app may be about to leave the screen: its picture is copied while its surface is there. */
+    fun leavingScreen() = keepPicture(PictureMoment.LEAVING)
+
     fun retry() {
         session = null
         decoder.reset()
@@ -979,7 +982,7 @@ class SessionModel(
      * tries again (`Session::set_away`).
      */
     fun away(away: Boolean) {
-        if (away) keepPicture(PictureMoment.LEAVING) else session?.screenLetGo()
+        if (!away) session?.screenLetGo()
         session?.setAway(away)
         if (!away) shownSince = System.currentTimeMillis()
     }

@@ -1,46 +1,66 @@
 package com.paceremote.app
 
 import android.content.Context
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.VectorConverter
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.PaddingValues
-import androidx.compose.foundation.lazy.LazyRow
-import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.WindowInsetsSides
-import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.navigationBars
+import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableStateMapOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.foundation.layout.offset
-import androidx.compose.ui.unit.IntOffset
-import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.drawOutline
+import androidx.compose.ui.graphics.drawscope.translate
+import androidx.compose.ui.layout.onPlaced
+import androidx.compose.ui.layout.positionInParent
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.Dp
@@ -53,45 +73,43 @@ import com.paceremote.app.session.SessionScreen
 import com.paceremote.app.session.icon
 import com.paceremote.app.terminal.KeptShellsSheet
 import com.paceremote.app.terminal.TerminalPane
+import kotlin.math.ceil
 import uniffi.pace_client.EndKind
-import uniffi.pace_client.HostEntry
 import uniffi.pace_client.LampKind
 import uniffi.pace_client.OpenItem
 import uniffi.pace_client.OpenKind
 import uniffi.pace_client.PanelKind
+import uniffi.pace_client.SessionNow
+import uniffi.pace_client.SidebarRow
+import uniffi.pace_client.Strip
+import uniffi.pace_client.StripTab
 import uniffi.pace_client.TerminalPhase
-import kotlin.math.ceil
 
 /**
- * What is open, over the pages: the strip of tabs where there is room or a
+ * What is open, in the pages' place: the strip where there is room or a
  * terminal or files are in front, then the one in front, every screen side
  * by side, or a screen with its side panel.
  *
  * A phone shows one thing at a time. A computer's screen there is the
  * whole screen, with the Session Bar folded over it; its switcher and a
- * swipe in from an edge reach the others. A tablet keeps the strip, as
- * the desktop app does.
+ * swipe in from an edge reach the others. A tablet keeps the strip beside
+ * its sidebar, as the desktop app does.
  */
 @Composable
 fun WorkspaceView(workspace: Workspace, app: AppModel, immersive: (Boolean) -> Unit) {
     val kit = Kit.colors
     val view = workspace.view
     val front = view.items.firstOrNull { it.front }
+    val framed = LocalFramed.current
     // Back goes to the pages; everything stays open behind them. A screen's
     // picture is its own surface and cannot follow the gesture, so only a
     // terminal or the files draw back with the finger.
     val back = predictiveBack(true) { workspace.showOver(false) }
     val followsBack = !view.grid && front != null && front.kind != OpenKind.SCREEN
     BoxWithConstraints(Modifier.fillMaxSize()) {
-        // Room for two pictures, or a picture and a panel, each wide
-        // enough to use: a tablet or a foldable opened out, never a
-        // foldable stood up like a laptop, whose screen in front takes the
-        // half above the crease (`workspace_room`).
-        val room = uniffi.pace_client.workspaceRoom(maxWidth.value.toDouble(), maxHeight.value.toDouble(), com.paceremote.app.Posture.fold)
         // A screen in front has the whole display on a phone, and on a
         // tablet in full screen.
-        val strip = (room && !view.fullScreen) || front?.kind != OpenKind.SCREEN
-        LaunchedEffect(room) { workspace.roomChanged(room) }
+        val strip = (workspace.room && !view.fullScreen) || front?.kind != OpenKind.SCREEN
         // A screen alone has the whole display: the system's bars go.
         LaunchedEffect(strip) { immersive(!strip) }
         Column(
@@ -99,28 +117,32 @@ fun WorkspaceView(workspace: Workspace, app: AppModel, immersive: (Boolean) -> U
                 .fillMaxSize()
                 // Under the status bar it is the strip's own ground, so
                 // the bar's clock and lamps stay readable.
-                .background(if (!strip && front?.kind == OpenKind.SCREEN) Kit.pictureGround else kit.background)
+                .background(if (strip) kit.ground else Kit.pictureGround)
                 // The strip keeps clear of the status bar and a cutout; what
                 // is under it keeps clear of the keyboard or the system's
-                // bar itself.
+                // bar itself. Beside the sidebar the left side is clear.
                 .then(
                     if (strip) {
-                        Modifier.windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal))
+                        val sides = if (framed) WindowInsetsSides.End else WindowInsetsSides.Horizontal
+                        Modifier.windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top + sides))
                     } else {
                         Modifier
                     },
                 ),
         ) {
-            if (strip) {
-                OpenStrip(workspace, app)
-                Divider()
-            }
+            if (strip) StripView(workspace, app)
             val width = this@BoxWithConstraints.maxWidth
             Box(
                 Modifier
                     .fillMaxSize()
                     .then(if (followsBack) Modifier.backGesture(back) else Modifier)
-                    .background(if (front?.kind == OpenKind.SCREEN) Kit.pictureGround else kit.background),
+                    .background(
+                        when {
+                            view.grid -> kit.ground
+                            front?.kind == OpenKind.SCREEN -> Kit.pictureGround
+                            else -> kit.background
+                        },
+                    ),
             ) {
                 when {
                     view.grid -> ScreenGrid(workspace, app)
@@ -167,6 +189,9 @@ fun WorkspaceView(workspace: Workspace, app: AppModel, immersive: (Boolean) -> U
                         }
                     }
                 }
+                // The page's corner where it meets the sidebar, drawn over
+                // what is there: a picture's own surface takes no clip.
+                if (framed && strip && !view.grid) SheetCorner(kit.ground)
             }
         }
         // What the app says (a guest asking to come in, a visit that ended)
@@ -181,6 +206,29 @@ fun WorkspaceView(workspace: Workspace, app: AppModel, immersive: (Boolean) -> U
             perform = { app.start(it.flow) },
         )
     }
+}
+
+/** The ground outside a page's top left corner, over what fills its place. */
+@Composable
+private fun SheetCorner(ground: Color) {
+    Canvas(Modifier.size(Kit.radiusPage)) {
+        val r = size.width
+        val path = androidx.compose.ui.graphics.Path().apply {
+            moveTo(0f, 0f)
+            lineTo(r, 0f)
+            arcTo(androidx.compose.ui.geometry.Rect(0f, 0f, r * 2, r * 2), 270f, -90f, false)
+            close()
+        }
+        drawPath(path, ground)
+    }
+}
+
+/**
+ * What is asked over a window whatever it shows: the switcher, Running
+ * Terminals, a terminal's new name, and whether to end one.
+ */
+@Composable
+fun WorkspaceDialogs(workspace: Workspace, app: AppModel) {
     if (workspace.switching) SwitcherSheet(workspace, app)
     // A shell named here or on another device: its tab says so.
     val names = workspace.terminals.values.map { it.givenName }
@@ -232,125 +280,209 @@ fun WorkspaceView(workspace: Workspace, app: AppModel, immersive: (Boolean) -> U
 }
 
 /**
- * The strip (brand/README.md, "Tabs"): one row for everything open. Each
- * tab is its icon, the computer's name and a lamp; the one in front has
- * its close button. Fleet at its left brings the pages back and leaves
- * everything open; + opens another; at its right, how screens show, the
- * side panel, and the front tab's own menu.
+ * What is open on the computer in front (brand/README.md, "Strip"): its
+ * name, a tab for each thing, and a plus for another. A tab's menu is
+ * under a long press, and the front one's at the row's right end. With no
+ * sidebar beside it, Home at its left brings the pages back and the name
+ * opens the switcher.
  */
 @Composable
-private fun OpenStrip(workspace: Workspace, app: AppModel) {
+fun StripView(workspace: Workspace, app: AppModel) {
+    val strip = workspace.strip ?: return
     val view = workspace.view
     val front = view.items.firstOrNull { it.front }
     val context = LocalContext.current
+    val kit = Kit.colors
+    val framed = LocalFramed.current
+    val density = LocalDensity.current
     Row(
         Modifier
             .fillMaxWidth()
-            .height(Kit.control + Kit.s8)
-            .background(Kit.colors.background)
-            .padding(horizontal = Kit.s8),
-        horizontalArrangement = Arrangement.spacedBy(Kit.s4),
+            .height(Tokens.Size.titleRow.dp)
+            .padding(horizontal = Kit.s4),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        IconButton(Icon.FLEET, workspace.words.showFleet, { workspace.showOver(false) })
-        // The tab in front is brought into view.
-        val tabs = rememberLazyListState()
-        LaunchedEffect(view.front, view.items.size) {
-            val at = view.items.indexOfFirst { it.front }
-            if (at >= 0) tabs.animateScrollToItem(at)
+        if (!framed) IconButton(Icon.HOME, com.paceremote.app.places.home, { workspace.goHome() }, tint = kit.muted)
+        val name = @Composable { modifier: Modifier -> KitText(strip.shown, Type.strong, modifier, maxLines = 1) }
+        if (framed) {
+            name(Modifier.padding(start = Tokens.Strip.nameLeft.dp, end = Tokens.Strip.nameRight.dp).widthIn(max = 240.dp))
+        } else {
+            Row(
+                Modifier
+                    .heightIn(min = Kit.control)
+                    .clip(Kit.continuous(Kit.radiusControl))
+                    .clickable(role = Role.Button, onClickLabel = workspace.words.open) { workspace.switching = true }
+                    .padding(horizontal = Kit.s8)
+                    .widthIn(max = 132.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) { name(Modifier) }
         }
-        // What the scroll cuts (brand/README.md, "Tab Strip"): a fade on
-        // each cut edge, and All Tabs while any is out of sight. The tabs
-        // keep one width (the row's room), so what fits never changes with
-        // where New is: while they all fit, New sits right after the last
-        // inside it; once they don't, at its end, beside All Tabs.
-        val cutStart = tabs.canScrollBackward
-        val cutEnd = tabs.canScrollForward
-        val density = LocalDensity.current
-        val newRoom = with(density) { (Kit.control + Kit.s4).roundToPx() }
-        val info = tabs.layoutInfo
-        val last = info.visibleItemsInfo.lastOrNull()
-        val end = (last?.let { it.offset + it.size } ?: 0) + with(density) { Kit.s4.roundToPx() }
-        val fits = !cutStart && !cutEnd && info.visibleItemsInfo.size == info.totalItemsCount &&
-            end + newRoom <= info.viewportEndOffset
-        val ground = Kit.colors.background
-        Box(Modifier.weight(1f)) {
-            LazyRow(
-                state = tabs,
-                contentPadding = PaddingValues(horizontal = Kit.s4),
-                horizontalArrangement = Arrangement.spacedBy(Kit.s4),
-            ) {
-                // A tab opened fades in at its place as the others make room; one
-                // closed goes, and they close up (brand/README.md, "Motion").
-                items(view.items, key = { it.id.toLong() }) { item ->
+        // The tabs, the plus right after the last in sight, and All Tabs
+        // while any is cut.
+        val scroll = rememberScrollState()
+        val places = remember(strip.computer) { mutableStateMapOf<ULong, Pair<Float, Float>>() }
+        Row(Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically) {
+            Box(Modifier.weight(1f, fill = false)) {
+                Tabs(workspace, strip, scroll, places)
+                for (start in listOf(true, false)) {
+                    if (if (start) !scroll.canScrollBackward else !scroll.canScrollForward) continue
+                    val fade = listOf(kit.ground, kit.ground.copy(alpha = 0f))
                     Box(
-                        Modifier.animateItem(
-                            fadeInSpec = Kit.motion(MotionKind.ENTER),
-                            placementSpec = Kit.motion(MotionKind.MOVE),
-                            fadeOutSpec = null,
-                        ),
-                    ) { ItemChip(workspace, item) }
+                        Modifier
+                            .align(if (start) Alignment.CenterStart else Alignment.CenterEnd)
+                            .width(Kit.s24)
+                            .height(Kit.control)
+                            .background(Brush.horizontalGradient(if (start) fade else fade.reversed())),
+                    )
                 }
             }
-            if (cutStart) {
-                Box(
-                    Modifier
-                        .align(Alignment.CenterStart)
-                        .width(24.dp)
-                        .height(Kit.control)
-                        .background(Brush.horizontalGradient(listOf(ground, ground.copy(alpha = 0f)))),
+            NewMenu(workspace, app, strip)
+            // With no sidebar the name beside them opens the switcher, which
+            // lists the same.
+            if (framed && scroll.maxValue > 0 && scroll.maxValue < Int.MAX_VALUE) {
+                MoreButton(
+                    "All Tabs",
+                    {
+                        view.items.map { item ->
+                            // Its title, with what it is unless the title says it.
+                            val label = if (" · " in item.title) item.title else "${item.title} · ${item.what}"
+                            MenuRow(label, checked = if (item.front) true else null) { workspace.show(item.id) }
+                        }
+                    },
+                    icon = Icon.CHEVRON_DOWN, size = Kit.icon, tint = kit.muted,
                 )
             }
-            if (cutEnd) {
-                Box(
-                    Modifier
-                        .align(Alignment.CenterEnd)
-                        .width(24.dp)
-                        .height(Kit.control)
-                        .background(Brush.horizontalGradient(listOf(ground.copy(alpha = 0f), ground))),
-                )
-            }
-            if (fits) {
-                Box(Modifier.align(Alignment.CenterStart).offset { IntOffset(end, 0) }) { NewMenu(workspace, app) }
+        }
+        // The tab put in front scrolls into sight.
+        val at = view.front?.let { places[it] }
+        LaunchedEffect(view.front, at != null) {
+            val (x, w) = at ?: return@LaunchedEffect
+            val edge = with(density) { Kit.s24.toPx() }
+            if (x - edge < scroll.value) {
+                scroll.animateScrollTo((x - edge).toInt().coerceAtLeast(0))
+            } else if (x + w + edge > scroll.value + scroll.viewportSize) {
+                scroll.animateScrollTo((x + w + edge - scroll.viewportSize).toInt())
             }
         }
-        if (!fits) NewMenu(workspace, app)
-        // All Tabs only while one is out of sight.
-        if (cutStart || cutEnd || info.visibleItemsInfo.size < info.totalItemsCount) {
-            MoreButton(
-                "All Tabs",
-                {
-                    view.items.map { item ->
-                        // Its title, with what it is unless the title says it.
-                        val name = if (" · " in item.title) item.title else "${item.title} · ${item.what}"
-                        MenuRow(name, checked = if (item.front) true else null) { workspace.show(item.id) }
-                    }
-                },
-                icon = Icon.CHEVRON_DOWN,
-            )
-        }
-        if (view.canGrid) IconButton(Icon.GRID, view.gridLabel, { workspace.toggleGrid() }, on = view.grid)
         if (view.canPanel) {
             IconButton(
                 Icon.WINDOW, view.panelLabel,
-                { workspace.setPanel(if (view.panel == null) PanelKind.TERMINAL else null) }, on = view.panel != null,
+                { workspace.setPanel(if (view.panel == null) PanelKind.TERMINAL else null) },
+                on = view.panel != null, tint = if (view.panel == null) kit.muted else null, size = Kit.iconPlace,
             )
         }
-        if (view.canFullScreen) IconButton(Icon.FULL_SCREEN, view.fullScreenLabel, { workspace.setFullScreen(true) })
         if (ExternalDisplay.connected && view.keysTo != null && !view.grid) {
             IconButton(
                 Icon.TV, if (ExternalDisplay.wanted) workspace.words.externalOff else workspace.words.externalOn,
-                { ExternalDisplay.toggle(context) }, on = ExternalDisplay.wanted,
+                { ExternalDisplay.toggle(context) },
+                on = ExternalDisplay.wanted, tint = if (ExternalDisplay.wanted) null else kit.muted, size = Kit.iconPlace,
             )
         }
         if (front != null) {
-            MoreButton("More for This Tab: ${front.title}, ${front.what}", { chipMenu(workspace, front, context) }, icon = Icon.MORE)
+            MoreButton("More for This Tab: ${front.title}, ${front.what}", { tabMenu(workspace, front, context) }, size = Kit.iconPlace)
         }
     }
 }
 
+/** The tabs of the computer in front, the chosen one's block sliding to the tab picked; another computer's are there at once. */
+@Composable
+private fun Tabs(workspace: Workspace, strip: Strip, scroll: androidx.compose.foundation.ScrollState, places: MutableMap<ULong, Pair<Float, Float>>) {
+    val kit = Kit.colors
+    val front = strip.tabs.firstOrNull { it.front }
+    // Over a screen, whose room is dark in both themes, the dark theme's
+    // block is the quiet ground: the page's color would not stand out.
+    val block = if (kit.dark && front?.kind == OpenKind.SCREEN) kit.groundQuiet else kit.background
+    val slide = remember(strip.computer) { Animatable(Offset.Zero, Offset.VectorConverter) }
+    val set = remember(strip.computer) { object { var once = false } }
+    val at = front?.let { places[it.id] }
+    val motion = Kit.motion<Offset>(MotionKind.MOVE)
+    LaunchedEffect(at) {
+        val (x, w) = at ?: return@LaunchedEffect
+        if (set.once) slide.animateTo(Offset(x, w), motion) else slide.snapTo(Offset(x, w))
+        set.once = true
+    }
+    val shape = Kit.continuous(Kit.radiusControl)
+    Row(
+        Modifier
+            .horizontalScroll(scroll)
+            .drawBehind {
+                val tall = Tokens.Strip.tab.dp.toPx()
+                if (slide.value.y > 0f) {
+                    translate(slide.value.x, (size.height - tall) / 2) {
+                        drawOutline(shape.createOutline(androidx.compose.ui.geometry.Size(slide.value.y, tall), layoutDirection, this), block)
+                    }
+                }
+            },
+        horizontalArrangement = Arrangement.spacedBy(Tokens.Strip.tabGap.dp),
+    ) {
+        for (tab in strip.tabs) {
+            key(tab.id.toLong()) {
+                TabView(
+                    workspace, tab,
+                    Modifier.onPlaced { places[tab.id] = it.positionInParent().x to it.size.width.toFloat() },
+                )
+            }
+        }
+    }
+}
+
+/** A tab: what it is, and its lamp while there is something to say. */
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+private fun TabView(workspace: Workspace, tab: StripTab, modifier: Modifier) {
+    val kit = Kit.colors
+    val context = LocalContext.current
+    val view = LocalView.current
+    val item = workspace.view.items.firstOrNull { it.id == tab.id } ?: return
+    val color = if (tab.front) kit.text else kit.muted
+    var menu by remember { mutableStateOf(false) }
+    val source = remember { MutableInteractionSource() }
+    Box(modifier) {
+        Row(
+            Modifier
+                .height(Kit.control)
+                .focusRing(source, Kit.radiusControl)
+                .sink(Kit.press(source))
+                .combinedClickable(
+                    source, indication = null, role = Role.Tab,
+                    onLongClickLabel = places.more,
+                    onLongClick = {
+                        Haptics.selection(view)
+                        menu = true
+                    },
+                ) {
+                    if (!tab.front) Haptics.selection(view)
+                    // Side by side, its tab is the way to it alone.
+                    if (tab.front && workspace.view.grid) workspace.showAlone(tab.id) else workspace.show(tab.id)
+                }
+                .clearAndSetSemantics {
+                    contentDescription = "${tab.label}, ${item.title}"
+                    role = Role.Tab
+                    selected = tab.front
+                }
+                .padding(horizontal = Tokens.Strip.tabInset.dp),
+            horizontalArrangement = Arrangement.spacedBy(Tokens.Strip.iconGap.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            KitIcon(tab.kind.icon, size = Kit.icon, color = color)
+            KitText(tab.label, Type.label, Modifier.widthIn(max = 200.dp), color = color, maxLines = 1)
+            if (tab.kind == OpenKind.SCREEN) workspace.screens[tab.id]?.let { com.paceremote.app.session.AddedChip(it) }
+            if (!liveNow(workspace, item)) ItemLamp(workspace, item)
+        }
+        if (menu) KitMenu(true, { menu = false }, tabMenu(workspace, item, context))
+    }
+}
+
+/** Nothing to say: simply live (the sidebar's row, or the Session Bar, has that lamp), or not opened yet. */
+@Composable
+private fun liveNow(workspace: Workspace, item: OpenItem): Boolean = when (item.kind) {
+    OpenKind.SCREEN -> workspace.screens[item.id]?.now == SessionNow.LIVE
+    OpenKind.TERMINAL -> workspace.terminals[item.id]?.status?.phase == TerminalPhase.LIVE
+    OpenKind.FILES -> workspace.files[item.id]?.let { it.homeProblem == null && !it.opening } == true
+}
+
 /** What a tab's menu offers, by what it is. */
-private fun chipMenu(workspace: Workspace, item: OpenItem, context: Context): List<MenuRow> = when (item.kind) {
+private fun tabMenu(workspace: Workspace, item: OpenItem, context: Context): List<MenuRow> = when (item.kind) {
     OpenKind.SCREEN -> listOfNotNull(
         if (ComputerActivity.available(context)) {
             MenuRow(workspace.words.newWindow, Icon.WINDOW) { workspace.openInNewWindow(context, item.computer) }
@@ -393,77 +525,32 @@ private fun chipMenu(workspace: Workspace, item: OpenItem, context: Context): Li
     )
 }
 
-/** + after the last tab: a screen, a terminal or the files of any computer, and Running Terminals. */
+/** The plus after the tabs: the computer's screen while none is open, a terminal, its files, and Running Terminals. */
 @Composable
-private fun NewMenu(workspace: Workspace, app: AppModel) {
-    MoreButton("Open Another", {
-        val hosts = app.hosts.sortedBy { app.rank(it) }
-        val rows = mutableListOf<MenuRow>()
-        rows += MenuRow("Screen", note = true)
-        for (host in hosts) rows += MenuRow(host.label, host.icon, hint = app.status(host).second) { workspace.open(host) }
-        rows += MenuRow("Terminal", note = true, divided = true)
-        for (host in hosts) {
+private fun NewMenu(workspace: Workspace, app: AppModel, strip: Strip) {
+    MoreButton(places.openMore, {
+        val host = app.hosts.firstOrNull { it.name == strip.computer }
+        if (host == null) {
+            // A guest's visit has the screen alone.
+            listOf(MenuRow(strip.shown, note = true))
+        } else {
             val (port, why) = app.shell(host)
-            rows += MenuRow(host.label, Icon.TERMINAL, enabled = why == null, why = why ?: "") { workspace.openTerminal(host.name, port) }
+            listOfNotNull(
+                if (strip.tabs.none { it.kind == OpenKind.SCREEN }) MenuRow("Screen", Icon.DESKTOP) { workspace.open(host) } else null,
+                MenuRow("Terminal", Icon.TERMINAL, enabled = why == null, why = why ?: "") { workspace.openTerminal(host.name, port) },
+                if (strip.tabs.none { it.kind == OpenKind.FILES }) {
+                    MenuRow("Files", Icon.FOLDER, enabled = why == null, why = why ?: "") { workspace.openFiles(host.name, port) }
+                } else {
+                    null
+                },
+                if (why == null) {
+                    MenuRow(uniffi.pace_client.runningWords(null).row, Icon.LIST, divided = true) { workspace.kept(host.name) }
+                } else {
+                    null
+                },
+            )
         }
-        rows += MenuRow("Files", note = true, divided = true)
-        for (host in hosts) {
-            val (port, why) = app.shell(host)
-            rows += MenuRow(host.label, Icon.FOLDER, enabled = why == null, why = why ?: "") { workspace.openFiles(host.name, port) }
-        }
-        if (hosts.any { app.shell(it).second == null }) {
-            rows += MenuRow(uniffi.pace_client.runningWords(null).row, Icon.LIST, divided = true) { workspace.keptEverywhere() }
-        }
-        rows
-    }, icon = Icon.PLUS)
-}
-
-/**
- * A tab: its icon, the computer's name and how it is doing (a lamp, or the
- * spinner while it connects), and its close button on the one in front.
- */
-@Composable
-private fun ItemChip(workspace: Workspace, item: OpenItem) {
-    val kit = Kit.colors
-    val shape = Kit.continuous(Kit.radiusControl)
-    val color = if (item.front) kit.accentText else kit.muted
-    val haptic = LocalView.current
-    Row(
-        Modifier
-            .clip(shape)
-            .background(if (item.front) kit.surface else Color.Transparent)
-            .semantics { selected = item.front },
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Row(
-            Modifier
-                .defaultMinSize(minHeight = Kit.control)
-                .clickable {
-                    if (!item.front) Haptics.selection(haptic)
-                    workspace.show(item.id)
-                }
-                .padding(start = Kit.s8, end = if (item.front) 0.dp else Kit.s4)
-                .semantics { contentDescription = "${item.title}, ${item.what}" },
-            horizontalArrangement = Arrangement.spacedBy(Kit.s8),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            KitIcon(item.kind.icon, size = Kit.icon, color = color)
-            KitText(item.title, Type.label, color = color, maxLines = 1)
-            if (item.kind == OpenKind.SCREEN) workspace.screens[item.id]?.let { com.paceremote.app.session.AddedChip(it) }
-            Box(Modifier.size(Kit.icon), contentAlignment = Alignment.Center) { ItemLamp(workspace, item) }
-        }
-        if (item.front) {
-            Box(
-                Modifier
-                    .size(Kit.control)
-                    .clickable { workspace.close(item.id) }
-                    .semantics { contentDescription = item.close },
-                contentAlignment = Alignment.Center,
-            ) {
-                KitIcon(Icon.CLOSE, size = 12.dp, color = kit.muted)
-            }
-        }
-    }
+    }, icon = Icon.PLUS, size = Kit.icon, tint = Kit.colors.muted)
 }
 
 /**
@@ -485,7 +572,8 @@ fun ItemLamp(workspace: Workspace, item: OpenItem) {
         OpenKind.FILES -> workspace.files[item.id]?.let { model ->
             when {
                 model.homeProblem != null -> Lamp(LampKind.FAILED)
-                model.home == null -> Spinner(12.dp)
+                model.opening -> Spinner(12.dp)
+                model.home == null -> Lamp(LampKind.IDLE)
                 else -> Lamp(LampKind.LIVE)
             }
         }
@@ -514,7 +602,7 @@ fun SwitcherSheet(workspace: Workspace, app: AppModel) {
     val view = workspace.view
     val close = { workspace.switching = false }
     val openNow = view.items.filter { it.kind == OpenKind.SCREEN }.map { it.computer }.toSet()
-    val others = app.hosts.filter { it.name !in openNow }.sortedBy { app.rank(it) }
+    val others = workspace.computers.sections.flatMap { it.rows }.filter { it.name !in openNow }
     KitSheet(title = workspace.words.open, leave = null, onLeave = close, action = "Done", onAction = close) {
         Column(verticalArrangement = Arrangement.spacedBy(Kit.s24)) {
             Column(verticalArrangement = Arrangement.spacedBy(Kit.s8)) {
@@ -563,34 +651,33 @@ fun SwitcherSheet(workspace: Workspace, app: AppModel) {
             if (others.isNotEmpty()) {
                 Column(verticalArrangement = Arrangement.spacedBy(Kit.s8)) {
                     Heading(workspace.words.openAnother)
-                    for (host in others) Another(workspace, app, host, close)
+                    for (row in others) Another(workspace, row, close)
                 }
             }
-            KitButton(workspace.words.showFleet, {
+            KitButton(places.home, {
                 close()
-                workspace.showOver(false)
-            }, fill = true)
+                workspace.goHome()
+            }, fill = true, icon = Icon.HOME)
         }
     }
 }
 
 @Composable
-private fun Another(workspace: Workspace, app: AppModel, host: HostEntry, close: () -> Unit) {
-    val (lamp, word) = app.status(host)
+private fun Another(workspace: Workspace, row: SidebarRow, close: () -> Unit) {
     CardButton({
         close()
-        workspace.open(host)
+        workspace.act(row.press, row.name)
     }) {
-        DeviceGlyph(host.icon)
+        RowPicture(row.picture, row.kind, Kit.radiusThumb)
         Spacer(Modifier.width(Kit.s12))
-        KitText(host.label, Type.heading, Modifier.weight(1f), maxLines = 1)
+        KitText(row.label, Type.heading, Modifier.weight(1f), maxLines = 1)
         Spacer(Modifier.width(Kit.s8))
-        Status(lamp, word, among = AppModel.statusWords)
+        StatusLine(row.lamp, row.working, row.status, emptyList(), Type.small)
     }
 }
 
 /**
- * Every open screen side by side (brand/README.md, "Tabs"): each tile
+ * Every open screen side by side (brand/README.md, "Terminal and File List"): each tile
  * under its lamp and name, the one last touched outlined, which is where
  * keys, the clipboard, sound and controllers go. A touch acts on the
  * picture it lands on.
@@ -601,8 +688,8 @@ private fun ScreenGrid(workspace: Workspace, app: AppModel) {
     BoxWithConstraints(
         Modifier
             .fillMaxSize()
-            .background(Kit.colors.background)
-            .padding(Kit.s8),
+            .windowInsetsPadding(WindowInsets.navigationBars)
+            .padding(start = Kit.s8, end = Kit.s8, bottom = Kit.s8),
     ) {
         val columns = gridColumns(items.size, maxWidth, maxHeight)
         Column(verticalArrangement = Arrangement.spacedBy(Kit.s8)) {
@@ -682,7 +769,7 @@ private fun SidePanel(workspace: Workspace, computer: String, kind: PanelKind) {
         Row(
             Modifier
                 .fillMaxWidth()
-                .height(Kit.control + Kit.s8)
+                .height(Tokens.Size.titleRow.dp)
                 .padding(horizontal = Kit.s8),
             horizontalArrangement = Arrangement.spacedBy(Kit.s4),
             verticalAlignment = Alignment.CenterVertically,
@@ -716,7 +803,7 @@ private fun PanelChoice(workspace: Workspace, now: PanelKind, panel: PanelKind, 
         Modifier
             .defaultMinSize(minHeight = Kit.control)
             .clip(shape)
-            .background(if (on) kit.surface else Color.Transparent)
+            .background(if (on) kit.quiet else Color.Transparent)
             .clickable { workspace.setPanel(panel) }
             .padding(horizontal = Kit.s12)
             .semantics { selected = on },

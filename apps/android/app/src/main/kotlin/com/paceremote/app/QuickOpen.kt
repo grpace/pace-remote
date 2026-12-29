@@ -128,7 +128,7 @@ class QuickOpenWidgetService : RemoteViewsService() {
             val entry = entries[position]
             return RemoteViews(packageName, R.layout.quick_open_row).apply {
                 setTextViewText(R.id.name, entry.name)
-                setTextViewText(R.id.detail, if (entry.group) "Connect All · ${entry.subtitle}" else entry.subtitle)
+                setTextViewText(R.id.detail, if (entry.group) "Open All · ${entry.subtitle}" else entry.subtitle)
                 setImageViewResource(R.id.glyph, if (entry.group) R.drawable.ic_shortcut_group else R.drawable.ic_shortcut_computer)
                 setContentDescription(R.id.row, entry.title)
                 setOnClickFillInIntent(R.id.row, Intent().setData(Uri.parse(entry.link)))

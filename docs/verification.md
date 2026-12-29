@@ -748,6 +748,22 @@ has never been installed.
   capital, suggestion or "." after two spaces, nothing learned.
 - Controllers: a real one over Bluetooth, both motors, several, a
   DualSense's motion and touchpad; the touch controller in a game.
+- Home, Fleet, the sidebar, the rail and the strip on a real phone, tablet and
+  foldable: run in the emulator only (Android 15).
+- A last picture from a hardware decoder: the system's copy of its surface
+  (`PixelCopy`) has run on the emulator's software decoder only; also of an
+  HEVC 4:4:4 and an AV1 stream, and on Android 8 to 13, where the copy as a
+  screen is left holds the main thread while the GPU makes it.
+- That no last picture is kept of a lock screen or a password field: decided and
+  tested in the core, not seen from the Android app.
+- The home-screen widget in its new look, and a group's shortcut and widget row
+  ("Open All"): built, not placed on a home screen.
+- TalkBack read aloud over Home, the Fleet table, the sidebar and the strip: the
+  names it reads were checked in the accessibility tree, not heard.
+- A guest's visit on a device with a fleet of its own: the card under Home's
+  others that leads back to it.
+- The external display's button in the strip, and Find or Do Anything by Ctrl+K
+  on a hardware keyboard.
 - Sound through the speaker, and Use My Microphone.
 - Displays: HDMI or USB-C, casting, a desktop mode, a file dropped on a
   tablet.

@@ -24,10 +24,12 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.unit.dp
 import uniffi.pace_client.FlowKind
 import uniffi.pace_client.Tone
 import uniffi.pace_client.galleryNotices
+import uniffi.pace_client.galleryPages
 import uniffi.pace_client.adminLockChip
 import uniffi.pace_client.fleetIdLarge
 import uniffi.pace_client.groupedFleetId
@@ -41,7 +43,7 @@ import uniffi.pace_client.groupedFleetId
  * every app draws from the same blocks (`FlowKind.Gallery`).
  */
 @Composable
-fun GalleryScreen(model: AppModel) {
+fun GalleryScreen(model: AppModel, workspace: Workspace) {
     val device = model.device ?: return
     val walk = remember(device) { Walk(device, FlowKind.Gallery, model) }
     DisposableEffect(walk) { onDispose { walk.close() } }
@@ -120,6 +122,7 @@ fun GalleryScreen(model: AppModel) {
                 SectionHeading("Fleet ID")
                 KitText(groupedFleetId(fleetId), Type.code, Modifier.clickable { large = true })
             }
+            GalleryPagesView(model, workspace)
             // The laptop pose's deck at the size it has under the crease:
             // the iPhone Duo's under a screen, an Android foldable's under
             // a terminal.
@@ -141,5 +144,29 @@ fun GalleryScreen(model: AppModel) {
                 .padding(horizontal = Kit.pageSide, vertical = if (Kit.wide) Kit.s24 else Kit.s8),
             perform = { model.start(it.flow) },
         )
+    }
+}
+
+/** The pages' own pieces, made by the core from a sample fleet with a computer in each state. */
+@Composable
+private fun GalleryPagesView(model: AppModel, workspace: Workspace) {
+    val pages = remember { galleryPages(tries = true) }
+    val width = LocalConfiguration.current.screenWidthDp.dp - Kit.pageSide * 2
+    Column(verticalArrangement = Arrangement.spacedBy(Kit.s12)) {
+        SectionHeading(pages.home.title)
+        Chips(pages.home.chips, { it.label }, { it.chosen }, onPick = {})
+        pages.home.lead?.let { LeadCard(model, workspace, it, beside = Kit.wide, width = width.coerceAtMost(Kit.pageMax)) }
+        val columns = if (Kit.wide) 3 else 2
+        for (row in pages.home.cards.chunked(columns)) {
+            Row(horizontalArrangement = Arrangement.spacedBy(Kit.s12)) {
+                for (card in row) Box(Modifier.weight(1f)) { PictureCard(model, workspace, card, width / columns) }
+                repeat(columns - row.size) { Box(Modifier.weight(1f)) }
+            }
+        }
+    }
+    Column(verticalArrangement = Arrangement.spacedBy(Kit.s12)) {
+        SectionHeading(pages.fleet.title)
+        Chips(pages.fleet.chips, { it.label }, { it.chosen }, onPick = {})
+        FleetTableView(model, workspace, pages.fleet, columns = Kit.wide)
     }
 }

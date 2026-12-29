@@ -221,12 +221,24 @@ object Type {
     /** The lead card's name on a phone. */
     val lead = sans(T.LeadPhone.size, T.LeadPhone.line, FontWeight.SemiBold, T.LeadPhone.tracking)
 
+    /** The same beside its picture, on a window with the room. */
+    val leadWide = sans(T.Lead.size, T.Lead.line, FontWeight.SemiBold, T.Lead.tracking)
+
     /** A page's title, a step larger on a phone and a tablet. */
     val display = sans(T.DisplayPhone.size, T.DisplayPhone.line, FontWeight.SemiBold, T.DisplayPhone.tracking)
     val title = sans(T.Title.size, T.Title.line, FontWeight.SemiBold, T.Title.tracking)
     val heading = sans(T.Heading.size, T.Heading.line, FontWeight.SemiBold)
     val body = sans(T.Body.size, T.Body.line, FontWeight.Normal)
     val label = sans(T.Label.size, T.Label.line, FontWeight.Medium)
+
+    /** What is said beside a name in a row, in its size. */
+    val labelRegular = sans(T.Label.size, T.Label.line, FontWeight.Normal)
+
+    /** A name in a row (the sidebar, the Fleet table): Label's size, a step heavier. */
+    val name = sans(T.Label.size, T.Label.line, FontWeight.SemiBold)
+
+    /** The strip's computer, and the lead card's main button: Body's size in Heading's weight. */
+    val strong = sans(T.Body.size, T.Body.line, FontWeight.SemiBold)
     val small = sans(T.Small.size, T.Small.line, FontWeight.Normal)
     val status = sans(T.Status.size, T.Status.line, FontWeight.Medium)
 
@@ -305,10 +317,22 @@ object Kit {
     val iconTouch = Tokens.Size.iconTouch.dp
     val glyph = Tokens.Size.glyph.dp
 
+    /** An icon of the sidebar, a card's button or a menu's head. */
+    val iconPlace = Tokens.Size.iconPlace.dp
+
+    /** A Session Bar button's corner, concentric with the bar's. */
+    val radiusBarButton = concentric(Tokens.Radius.bar.dp, Tokens.Bar.padding.dp)
+
+    /** A picture's corner in a sidebar's or a table's row. */
+    val radiusThumb = concentric(Tokens.Radius.row.dp, Tokens.Sidebar.computerInset.dp)
+
     /** A chip's pill (the lock chip), inside a finger's target. */
     val chip = Tokens.Size.chip.dp
     val border1 = Tokens.Size.border.dp
     val pageMax = Tokens.Size.pageMax.dp
+
+    /** Home's and the Fleet page's. */
+    val pageWide = Tokens.Size.pageWide.dp
     val dialog = Tokens.Size.dialog.dp
 
     /** How far a finger swipes a notice toward its edge to put it away. */
@@ -413,6 +437,10 @@ object Kit {
         return at.value
     }
 
+    /** The height of these lines of text, one under another, at the text size now. */
+    @Composable
+    fun lines(vararg styles: TextStyle): Dp = with(LocalDensity.current) { styles.fold(0.dp) { sum, style -> sum + style.lineHeight.toDp() } }
+
     /** One turn of the spinner, in milliseconds. */
     fun spinnerMs(reduced: Boolean): Int = if (reduced) spinnerReduced else spinnerTurn
 
@@ -447,11 +475,20 @@ object Kit {
                 Tokens.Layout.PagePhone.let { PaddingValues(start = it.sides.dp, end = it.sides.dp, top = it.top.dp, bottom = it.bottom.dp) }
             }
 
-    /** Bottom scroll clearance so scrollable pages clear the floating capsule dock. */
-    val dockClearance = Tokens.Layout.dockClearance.dp
+    /** The color of the light theme's shadow under what floats, at its own strength (the system's is darker). */
+    val floatShadow = Color(Tokens.Theme.Light.Shadow.color).copy(alpha = 0.5f)
+
+    /**
+     * The dock's own distance from the screen's foot, where the system's bar
+     * takes `bar` of it: over a gesture bar as high as the kit has it, and
+     * clear of the three buttons.
+     */
+    fun dockFoot(bar: Dp): Dp {
+        val lift = (Tokens.Layout.dockClearance - Tokens.Dock.height).dp
+        return if (bar <= lift) lift else bar + s8
+    }
 }
 
-/** A press moves the fill one step (brand/README.md, "Button"), behind what is pressed. */
 /** The kinds of change: a state, a move, an arrival, a leaving. */
 enum class MotionKind { STATE, MOVE, ENTER, LEAVE }
 
@@ -523,6 +560,12 @@ private class KitPressNode(private val source: InteractionSource) :
         }
     }
 }
+
+/**
+ * The window has the sidebar beside its pages: a tablet or an open
+ * foldable at a regular width. Off, it is a phone's, with the dock.
+ */
+val LocalFramed = staticCompositionLocalOf { false }
 
 /** What the app calls the device it runs on, in text that names it. */
 object ThisDevice {

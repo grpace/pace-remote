@@ -128,6 +128,7 @@ import com.paceremote.app.Face
 import com.paceremote.app.Haptics
 import com.paceremote.app.Icon
 import com.paceremote.app.icon
+import com.paceremote.app.places
 import com.paceremote.app.IconButton
 import com.paceremote.app.Kit
 import com.paceremote.app.ToneMark
@@ -137,6 +138,7 @@ import com.paceremote.app.KitMenu
 import com.paceremote.app.KitSwitch
 import com.paceremote.app.KitText
 import com.paceremote.app.Lamp
+import com.paceremote.app.LocalFramed
 import com.paceremote.app.MenuRow
 import com.paceremote.app.Meter
 import com.paceremote.app.MotionKind
@@ -149,6 +151,7 @@ import com.paceremote.app.Sentence
 import com.paceremote.app.Settings
 import com.paceremote.app.Spinner
 import com.paceremote.app.ThisDevice
+import com.paceremote.app.Tokens
 import com.paceremote.app.Type
 import com.paceremote.app.Workspace
 import com.paceremote.app.sentence
@@ -424,7 +427,7 @@ private fun Picture(
     var rowHeight by remember { mutableStateOf(0) }
     val imeVisible = WindowInsets.isImeVisible
     val imeBottom = WindowInsets.ime.getBottom(density)
-    val safe = if (framed) WindowInsets.safeDrawing.only(WindowInsetsSides.Bottom + WindowInsetsSides.Horizontal) else WindowInsets.safeDrawing
+    val safe = if (framed) WindowInsets.safeDrawing.only(WindowInsetsSides.Bottom + if (LocalFramed.current) WindowInsetsSides.End else WindowInsetsSides.Horizontal) else WindowInsets.safeDrawing
 
     // The system put the keyboard away by itself (Back): the model follows.
     var seenUp by remember { mutableStateOf(false) }
@@ -528,6 +531,7 @@ private fun Picture(
                     model, workspace, app, shell, pickFiles, pickPhotos,
                     topInset = if (reconnecting) with(density) { bannerHeight.toDp() } + Kit.s8 else 0.dp,
                     onDeck = onDeck, safe = if (onDeck) WindowInsets(0) else safe, corners = corners, cover = cover,
+                    foot = if (framed && !onDeck) safe.getBottom(density) else 0,
                 )
             }
         }
@@ -693,6 +697,8 @@ private fun SessionBar(
     corners: ScreenCorners,
     /** The key row and the keyboard under the room this moves in, in pixels. */
     cover: Int,
+    /** The system's bar at the foot, where it shows (under the strip), in pixels. */
+    foot: Int = 0,
 ) {
     val context = LocalContext.current
     val density = LocalDensity.current
@@ -766,8 +772,9 @@ private fun SessionBar(
         val left = s8 + safe.getLeft(density, direction)
         val right = w - s8 - safe.getRight(density, direction)
         val top = s8 + with(density) { topInset.toPx() } + safe.getTop(density)
-        // The pill sits in the gesture bar's band, at the screen's edge.
-        val bottom = h - s8
+        // The pill sits in the gesture bar's band, at the screen's edge,
+        // where a screen has the whole display and the bar is away.
+        val bottom = h - s8 - foot
         fun range(): RectF {
             val dx = minOf(pillSize.width / 2f, (right - left) / 2)
             val dy = minOf(pillSize.height / 2f, (bottom - top) / 2)
@@ -1112,9 +1119,9 @@ private fun Modifier.barPanel(shape: Shape): Modifier {
 private fun BarDivider() {
     Box(
         Modifier
-            .padding(horizontal = Kit.s4)
+            .padding(horizontal = Tokens.Bar.dividerGap.dp)
             .width(Kit.border1)
-            .height(Kit.s20)
+            .height(Tokens.Bar.divider.dp)
             .background(Kit.colors.border),
     )
 }
@@ -1136,11 +1143,11 @@ private fun Pill(model: SessionModel, workspace: Workspace, shape: Shape) {
         is Phase.Reconnecting -> "Session Bar: ${model.shownName}, ${model.banner?.chip ?: ""}"
         is Phase.Ended -> "Session Bar: ${model.shownName}, ended"
     }
-    val inner = Kit.continuous(Kit.concentric(Kit.radiusBar, Kit.s4))
+    val inner = Kit.continuous(Kit.radiusBarButton)
     Row(
         Modifier
             .barPanel(shape)
-            .padding(Kit.s4),
+            .padding(Tokens.Bar.padding.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Row(
@@ -1148,7 +1155,7 @@ private fun Pill(model: SessionModel, workspace: Workspace, shape: Shape) {
                 .defaultMinSize(minWidth = Kit.control, minHeight = Kit.control)
                 .clip(inner)
                 .clickable { model.barUnfolded = true }
-                .padding(horizontal = Kit.s8)
+                .padding(horizontal = Tokens.Bar.delayInset.dp)
                 .semantics { contentDescription = label },
             horizontalArrangement = Arrangement.spacedBy(Kit.s8),
             verticalAlignment = Alignment.CenterVertically,
@@ -1192,7 +1199,7 @@ private fun Pill(model: SessionModel, workspace: Workspace, shape: Shape) {
             val w = sessionWords(model.shownName)
             IconButton(
                 Icon.KEYBOARD, if (model.keyboardUp) w.hideKeyboard else w.showKeyboard,
-                { model.setKeyboard(!model.keyboardUp) }, on = model.keyboardUp,
+                { model.setKeyboard(!model.keyboardUp) }, on = model.keyboardUp, corner = Kit.radiusBarButton,
             )
         }
     }
@@ -1265,6 +1272,17 @@ fun AddedChip(model: SessionModel) {
     )
 }
 
+/** One of the bar's icon buttons: its corner turns with the bar's. */
+@Composable
+private fun BarIcon(
+    icon: Icon,
+    name: String,
+    onClick: () -> Unit,
+    on: Boolean = false,
+    ring: Boolean = false,
+    modifier: Modifier = Modifier,
+) = IconButton(icon, name, onClick, modifier, on = on, ring = ring, corner = Kit.radiusBarButton)
+
 /** The unfolded bar. */
 @Composable
 private fun BarPanel(
@@ -1304,7 +1322,7 @@ private fun BarPanel(
             // never past the screen, and says so. A choice open in it
             // scrolls under the row instead, which stays in view.
             .then(if (opened == null) Modifier.scrollSign(whole).verticalScroll(whole) else Modifier)
-            .padding(Kit.s4),
+            .padding(Tokens.Bar.padding.dp),
         verticalArrangement = Arrangement.spacedBy(Kit.s8),
     ) {
         // While a choice is open the bar keeps its row of buttons, the one
@@ -1328,7 +1346,7 @@ private fun BarPanel(
         Row(horizontalArrangement = Arrangement.spacedBy(Kit.s8), verticalAlignment = Alignment.CenterVertically) {
             Switcher(model, workspace, app, live, fold, Modifier.weight(1f))
             if (!largest) status()
-            IconButton(Icon.CHEVRON_DOWN, w.fold, fold)
+            BarIcon(Icon.CHEVRON_DOWN, w.fold, fold)
         }
         if (largest) Box(Modifier.padding(horizontal = Kit.s8)) { status() }
         if (!ThisDevice.tablet) GuestChip(model, Modifier.padding(horizontal = Kit.s8))
@@ -1363,7 +1381,7 @@ private fun BarPanel(
             BarTool.FULL_SCREEN -> {
                 // The screen alone on the whole display, or back to the tabs.
                 Labeled(workspace.words.fullScreen) {
-                IconButton(
+                BarIcon(
                     if (workspace.view.fullScreen) Icon.EXIT_FULL_SCREEN else Icon.FULL_SCREEN,
                     workspace.view.fullScreenLabel,
                     {
@@ -1375,7 +1393,7 @@ private fun BarPanel(
                 }
             }
             BarTool.KEYBOARD -> Labeled(w.keyboard) {
-            IconButton(
+            BarIcon(
                 Icon.KEYBOARD, if (model.keyboardUp) w.hideKeyboard else w.showKeyboard,
                 {
                     model.setKeyboard(!model.keyboardUp)
@@ -1386,7 +1404,7 @@ private fun BarPanel(
             )
             }
             BarTool.TRACKPAD -> Labeled(w.trackpad) {
-            IconButton(
+            BarIcon(
                 Icon.TRACKPAD, w.trackpad, { model.toggleTrackpad() }, on = model.mode == Settings.TouchMode.TRACKPAD,
                 ring = model.padFocused(SessionModel.BarItem.TRACKPAD),
             )
@@ -1396,7 +1414,7 @@ private fun BarPanel(
                 // computer takes no controllers.
                 val off = model.touchControllerOff()
                 Labeled(w.controller) {
-                    IconButton(
+                    BarIcon(
                         Icon.CONTROLLER, w.touchController,
                         {
                             if (off != null) {
@@ -1413,7 +1431,7 @@ private fun BarPanel(
                 }
             }
             BarTool.MOUSE -> Labeled(w.mouse) {
-                IconButton(
+                BarIcon(
                     Icon.MOUSE, w.lockMouse,
                     {
                         model.lockMouse(!model.mouseLocked)
@@ -1425,7 +1443,7 @@ private fun BarPanel(
             BarTool.SEND -> {
             var sending by remember { mutableStateOf(false) }
             Labeled(w.send) { Box {
-                IconButton(Icon.SHARE, w.sendTo, { sending = true })
+                BarIcon(Icon.SHARE, w.sendTo, { sending = true })
                 if (sending) {
                     KitMenu(true, { sending = false }, listOf(
                         MenuRow(w.sendFiles, Icon.FOLDER) { pickFiles() },
@@ -1438,7 +1456,7 @@ private fun BarPanel(
             // The computer's shell and files, without its screen.
             var shelling by remember { mutableStateOf(false) }
             Labeled(w.terminal) { Box {
-                IconButton(Icon.TERMINAL, w.terminalAndFiles, { shelling = true })
+                BarIcon(Icon.TERMINAL, w.terminalAndFiles, { shelling = true })
                 if (shelling) {
                     KitMenu(true, { shelling = false }, listOf(
                         MenuRow(w.openTerminal, Icon.TERMINAL, enabled = shell.why == null, why = shell.why ?: "") {
@@ -1454,7 +1472,7 @@ private fun BarPanel(
             } }
             }
             BarTool.SOUND -> Labeled(if (model.muted) w.unmute else w.mute) {
-            IconButton(
+            BarIcon(
                 if (model.soundOff != null || model.muted) Icon.SOUND_OFF else Icon.SOUND,
                 if (model.muted) w.unmute else w.mute,
                 { model.toggleMute() }, on = model.muted,
@@ -1465,7 +1483,7 @@ private fun BarPanel(
             val list = model.monitors
             if (list != null) {
                 Labeled(w.monitors) {
-                    IconButton(
+                    BarIcon(
                         // Stays on while the picture is an added screen.
                         Icon.MONITORS, w.monitors, { open(BarTool.MONITORS) },
                         on = opened == BarTool.MONITORS || list.fittedShown,
@@ -1477,7 +1495,7 @@ private fun BarPanel(
             BarTool.DISPLAY -> Labeled(w.display) {
                 // A display plugged into this device: the picture there,
                 // or back here.
-                IconButton(
+                BarIcon(
                     Icon.TV, if (model.projected) workspace.words.externalOff else workspace.words.externalOn,
                     { ExternalDisplay.toggle(context) }, on = model.projected,
                 )
@@ -1488,7 +1506,7 @@ private fun BarPanel(
                 var seated by remember { mutableStateOf(false) }
                 val seat = model.seat
                 Labeled(w.guest) { Box {
-                    IconButton(Icon.QR, seat?.label ?: w.guest, { seated = true }, on = seated)
+                    BarIcon(Icon.QR, seat?.label ?: w.guest, { seated = true }, on = seated)
                     if (seated && seat != null) {
                         KitMenu(
                             true, { seated = false },
@@ -1507,6 +1525,7 @@ private fun BarPanel(
                     Row(
                         Modifier
                             .defaultMinSize(minWidth = Kit.control, minHeight = Kit.control)
+                            .clip(Kit.continuous(Kit.radiusBarButton))
                             .clickable { here = true }
                             .padding(horizontal = Kit.s8)
                             .semantics {
@@ -1548,7 +1567,7 @@ private fun BarPanel(
                 // What the computer's picture favors, remembered for it: its
                 // presets open in the panel, each with its whole sentence.
                 Labeled(w.picture) {
-                    IconButton(Icon.SETTINGS, w.picture, { open(BarTool.PICTURE) }, on = opened == BarTool.PICTURE)
+                    BarIcon(Icon.SETTINGS, w.picture, { open(BarTool.PICTURE) }, on = opened == BarTool.PICTURE)
                 }
             }
             BarTool.CONTROLLERS -> {
@@ -1557,6 +1576,7 @@ private fun BarPanel(
                     Row(
                         Modifier
                             .defaultMinSize(minWidth = Kit.control, minHeight = Kit.control)
+                            .clip(Kit.continuous(Kit.radiusBarButton))
                             .clickable { listing = true }
                             .padding(horizontal = Kit.s8)
                             .semantics { contentDescription = "${w.controllers}: ${model.controllers.count}" },
@@ -1576,7 +1596,7 @@ private fun BarPanel(
                 } }
             }
             BarTool.STATISTICS -> Labeled(w.statistics) {
-            IconButton(
+            BarIcon(
                 Icon.STATISTICS, w.statistics, { open(BarTool.STATISTICS) }, on = opened == BarTool.STATISTICS,
                 ring = model.padFocused(SessionModel.BarItem.STATISTICS),
             )
@@ -1585,7 +1605,7 @@ private fun BarPanel(
         // Set apart at the bar's end, and always in view.
         BarDivider()
         Labeled(w.disconnect) {
-        IconButton(
+        BarIcon(
             Icon.LEAVE, w.disconnectHost,
             {
                 fold()
@@ -1661,7 +1681,7 @@ private fun BarPanel(
             Row(
                 Modifier
                     .fillMaxWidth()
-                    .clip(Kit.continuous(Kit.concentric(Kit.radiusBar, Kit.s4)))
+                    .clip(Kit.continuous(Kit.radiusBarButton))
                     .clickable { typingOpen = !typingOpen }
                     .padding(horizontal = Kit.s8)
                     .defaultMinSize(minHeight = Kit.control)
@@ -1767,7 +1787,7 @@ private fun Switcher(
         Row(
             Modifier
                 .defaultMinSize(minHeight = Kit.control)
-                .clip(Kit.continuous(Kit.concentric(Kit.radiusBar, Kit.s4)))
+                .clip(Kit.continuous(Kit.radiusBarButton))
                 .clickable { open = true }
                 .padding(horizontal = Kit.s8)
                 .semantics {
@@ -1796,20 +1816,20 @@ private fun Switcher(
                 }
             }
             val openNow = workspace.view.items.filter { it.kind == OpenKind.SCREEN }.map { it.computer }.toSet()
-            val others = app.hosts.filter { it.name !in openNow }.sortedBy { app.rank(it) }
+            val others = workspace.computers.sections.flatMap { it.rows }.filter { it.name !in openNow }
             if (others.isNotEmpty()) {
                 rows += MenuRow(workspace.words.openAnother, note = true, divided = rows.isNotEmpty())
-                for (host in others) {
+                for (row in others) {
                     // Its name, its kind and its status, as its card says.
-                    rows += MenuRow(host.label, icon = host.icon, hint = app.status(host).second) {
+                    rows += MenuRow(row.label, icon = row.kind.icon, hint = row.status) {
                         fold()
-                        workspace.open(host)
+                        workspace.act(row.press, row.name)
                     }
                 }
             }
-            rows += MenuRow(workspace.words.showFleet, icon = Icon.FLEET, divided = true) {
+            rows += MenuRow(places.home, icon = Icon.HOME, divided = true) {
                 fold()
-                workspace.showOver(false)
+                workspace.goHome()
             }
             KitMenu(true, { open = false }, rows)
         }

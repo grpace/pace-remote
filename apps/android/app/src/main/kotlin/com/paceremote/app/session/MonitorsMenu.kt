@@ -261,7 +261,7 @@ private fun MonitorRow(
         Modifier
             .fillMaxWidth()
             .defaultMinSize(minHeight = Kit.control)
-            .clip(Kit.continuous(Kit.concentric(Kit.radiusBar, Kit.s4)))
+            .clip(Kit.continuous(Kit.radiusBarButton))
             .clickable(enabled = enabled, onClick = action)
             .padding(horizontal = Kit.s8)
             // The row is read once, as its name and size: its texts are not

@@ -81,6 +81,7 @@ import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.StrokeCap
@@ -383,16 +384,18 @@ fun IconButton(
     enabled: Boolean = true,
     tint: Color? = null,
     ring: Boolean = false,
+    size: Dp = Kit.iconTouch,
+    corner: Dp = Kit.radiusControl,
 ) {
     val kit = Kit.colors
     val source = remember { MutableInteractionSource() }
     val press = Kit.press(source)
-    val shape = Kit.continuous(Kit.radiusControl)
+    val shape = Kit.continuous(corner)
     Box(
         modifier = modifier
             .size(Kit.control)
-            .then(if (ring) Modifier.ring(kit.accent, Kit.radiusControl) else Modifier)
-            .focusRing(source, Kit.radiusControl)
+            .then(if (ring) Modifier.ring(kit.accent, corner) else Modifier)
+            .focusRing(source, corner)
             .alpha(if (enabled) 1f else Kit.disabledAlpha)
             .sink(press)
             .clip(shape)
@@ -401,9 +404,26 @@ fun IconButton(
             .semantics { contentDescription = name },
         contentAlignment = Alignment.Center,
     ) {
-        KitIcon(icon, color = tint ?: if (on) kit.accentText else kit.text)
+        KitIcon(icon, size = size, color = tint ?: if (on) kit.accentText else kit.text)
     }
 }
+
+/** Runs out to the screen's sides, past a page's margin of `side`. */
+fun Modifier.bleed(side: Dp): Modifier = layout { measurable, bounds ->
+    val out = side.roundToPx()
+    val placeable = measurable.measure(bounds.copy(minWidth = bounds.maxWidth + out * 2, maxWidth = bounds.maxWidth + out * 2))
+    layout(bounds.maxWidth, placeable.height) { placeable.place(-out, 0) }
+}
+
+/** Stands `out` past its end edge, taking no more room for it. */
+fun Modifier.offsetEnd(out: Dp): Modifier = layout { measurable, bounds ->
+    val placeable = measurable.measure(bounds)
+    val by = out.roundToPx()
+    layout((placeable.width - by).coerceAtLeast(0), placeable.height) { placeable.placeRelative(0, 0) }
+}
+
+/** Tells its width, in pixels, as it changes. */
+fun Modifier.onWidth(told: (Int) -> Unit): Modifier = onSizeChanged { told(it.width) }
 
 // MARK: Spinner
 
@@ -589,7 +609,7 @@ fun DeviceGlyph(icon: Icon) {
  * (`crates/pace-app/src/widgets.rs`).
  */
 enum class Icon {
-    FLEET, DESKTOP, LAPTOP, SERVER, PHONE, TABLET, TERMINAL, SETTINGS, PLUS, PLUS_CIRCLE, CHECK, CLOSE, MORE, COPY,
+    HOME, FLEET, SIDEBAR, COLUMNS, DESKTOP, LAPTOP, SERVER, PHONE, TABLET, TERMINAL, SETTINGS, PLUS, PLUS_CIRCLE, CHECK, CLOSE, MORE, COPY,
     ARROW_RIGHT, ARROW_LEFT, ARROW_UP, CHEVRON_UP, CHEVRON_DOWN, CHEVRON_RIGHT, CHEVRON_LEFT, SEARCH, REFRESH, LEAVE, LIST, POWER, FOLDER,
     FOLDER_PLUS, FILE, DOWNLOAD, UPLOAD, EYE, EYE_OFF, GRID, TABS, KEYBOARD, KEYBOARD_HIDE, SOUND, SOUND_OFF, MONITORS,
     STATISTICS, TRACKPAD, POINTER, KEY, TRASH, PENCIL, NETWORK, QR, PASTE, SHARE, SELECT, WINDOW,
@@ -621,11 +641,25 @@ private fun DrawScope.drawIcon(icon: Icon, color: Color) {
         color, from, to - from, false, at(cx - r, cy - r), Size(2 * r * s, 2 * r * s), style = stroke,
     )
     when (icon) {
-        Icon.FLEET -> for ((x, y) in listOf(3f to 3f, 11f to 3f, 3f to 11f, 11f to 11f)) rr(x, y, x + 6f, y + 6f, 1.5f)
+        Icon.HOME -> {
+            line(
+                3.5f to 9f, 10f to 3.5f, 16.5f to 9f, 16.5f to 16f, 15.5f to 17f, 12f to 17f, 12f to 12.5f, 8f to 12.5f,
+                8f to 17f, 4.5f to 17f, 3.5f to 16f, closed = true,
+            )
+        }
+        Icon.FLEET -> for ((x, y) in listOf(3f to 3f, 11f to 3f, 3f to 11f, 11f to 11f)) rr(x, y, x + 6f, y + 6f, 1.8f)
+        Icon.SIDEBAR -> {
+            rr(2.5f, 3.5f, 17.5f, 16.5f, 2.5f)
+            line(8f to 3.5f, 8f to 16.5f)
+        }
+        // Screens beside each other.
+        Icon.COLUMNS -> {
+            rr(2.5f, 4f, 9.5f, 16f, 1.8f)
+            rr(11f, 4f, 17.5f, 16f, 1.8f)
+        }
         Icon.DESKTOP -> {
-            rr(2.5f, 3.5f, 17.5f, 13.5f, 2.5f)
+            rr(2.5f, 3.5f, 17.5f, 14f, 2.5f)
             line(7f to 17f, 13f to 17f)
-            line(10f to 13.5f, 10f to 17f)
         }
         Icon.LAPTOP -> {
             rr(4f, 4.5f, 16f, 12.5f, 2f)
@@ -693,9 +727,8 @@ private fun DrawScope.drawIcon(icon: Icon, color: Color) {
         Icon.CHEVRON_DOWN -> line(6f to 8f, 10f to 12f, 14f to 8f)
         Icon.CHEVRON_UP -> line(6f to 12f, 10f to 8f, 14f to 12f)
         Icon.SEARCH -> {
-            // The lens as an octagon of straight strokes, and its handle.
-            line(7f to 3.5f, 11f to 3.5f, 13.5f to 6f, 13.5f to 10f, 11f to 12.5f, 7f to 12.5f, 4.5f to 10f, 4.5f to 6f, 7f to 3.5f)
-            line(12.2f to 11.7f, 16f to 15.5f)
+            ring(9f, 9f, 5f)
+            line(13f to 13f, 16.5f to 16.5f)
         }
         Icon.CHEVRON_RIGHT -> line(8f to 6f, 12f to 10f, 8f to 14f)
         Icon.CHEVRON_LEFT -> line(12f to 6f, 8f to 10f, 12f to 14f)
@@ -1080,10 +1113,17 @@ fun KitMenu(open: Boolean, onClose: () -> Unit, rows: List<MenuRow>, minWidth: D
 
 /** The three dots that open a menu, 44 square. */
 @Composable
-fun MoreButton(name: String, rows: () -> List<MenuRow>, modifier: Modifier = Modifier, icon: Icon = Icon.MORE) {
+fun MoreButton(
+    name: String,
+    rows: () -> List<MenuRow>,
+    modifier: Modifier = Modifier,
+    icon: Icon = Icon.MORE,
+    size: Dp = Kit.iconTouch,
+    tint: Color? = if (icon == Icon.MORE) Kit.colors.muted else null,
+) {
     var open by remember { mutableStateOf(false) }
     Box(modifier) {
-        IconButton(icon, name, { open = true }, tint = if (icon == Icon.MORE) Kit.colors.muted else null)
+        IconButton(icon, name, { open = true }, tint = tint, size = size)
         if (open) KitMenu(true, { open = false }, rows())
     }
 }
@@ -2004,12 +2044,12 @@ fun Logo(height: Dp = 28.dp) {
     )
 }
 
-/** The wordmark (brand/logo/wordmark.svg), for About: the app's icon is already the tile. */
+/** The wordmark (brand/logo/wordmark.svg) in the text color, for the sidebar and for About, where the app's icon is already the tile. */
 @Composable
 fun Wordmark(height: Dp = 24.dp) {
     Image(
         painterResource(R.drawable.wordmark), contentDescription = "Pace Remote",
-        modifier = Modifier.height(height),
+        modifier = Modifier.height(height), colorFilter = ColorFilter.tint(Kit.colors.text),
     )
 }
 

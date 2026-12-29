@@ -154,6 +154,31 @@ pub mod scan {
 pub mod picture {
     pub const GROUND: u32 = 0x0E0E0D;
 }
+pub mod coast {
+    pub mod light {
+        pub const SKY: u32 = 0xEBEAE6;
+        pub const SUN: u32 = 0xFFFFFF;
+        pub const FAR: u32 = 0xE7E5E0;
+        pub const MIDDLE: u32 = 0xDEDCD7;
+        pub const SEA: u32 = 0xF0EFEB;
+        pub const GLINT: u32 = 0xFFFFFF;
+        pub const HEADLAND: u32 = 0xDAD8D2;
+        pub const NEAR: u32 = 0xC8C6C0;
+    }
+    pub mod dark {
+        pub const SKY: u32 = 0x292927;
+        pub const SUN: u32 = 0x65635E;
+        pub const FAR: u32 = 0x1F1F1D;
+        pub const MIDDLE: u32 = 0x1F1F1D;
+        pub const SEA: u32 = 0x242422;
+        pub const GLINT: u32 = 0x3D3C39;
+        pub const HEADLAND: u32 = 0x171716;
+        pub const NEAR: u32 = 0x0E0E0D;
+    }
+    pub const GLYPH: f32 = 24.0;
+    pub const GLYPH_LEAD: f32 = 36.0;
+    pub const GLYPH_PHONE: f32 = 18.0;
+}
 pub mod accent {
     pub mod ink {
         pub mod light {
@@ -222,7 +247,7 @@ pub mod accent {
 }
 pub mod terminal {
     pub mod light {
-        pub const BACKGROUND: u32 = 0xEBEAE6;
+        pub const BACKGROUND: u32 = 0xFAFAF8;
         pub const FOREGROUND: u32 = 0x171716;
         pub const CURSOR: u32 = 0x171716;
         pub const SELECTION: u32 = 0xC8C6C0;
@@ -437,6 +462,7 @@ pub mod size {
     pub const RAIL: f32 = 76.0;
     pub const TITLE_ROW: f32 = 52.0;
     pub const MENU: f32 = 248.0;
+    pub const FIND: f32 = 240.0;
     pub const DIALOG: f32 = 520.0;
     pub const DIALOG_WIDE: f32 = 640.0;
     pub const PAGE_MAX: f32 = 920.0;
@@ -480,6 +506,7 @@ pub mod rail {
 pub mod strip {
     pub const TAB: f32 = 34.0;
     pub const TAB_INSET: f32 = 12.0;
+    pub const TAB_FOLDED: f32 = 40.0;
     pub const TAB_GAP: f32 = 2.0;
     pub const ICON_GAP: f32 = 8.0;
     pub const NAME_LEFT: f32 = 10.0;
@@ -644,6 +671,8 @@ pub mod motion {
 pub mod feedback {
     pub const PRESS_ACKNOWLEDGED: u32 = 100;
     pub const SAYS_WHAT_IT_IS_DOING: u32 = 1000;
+    pub const TOOLTIP_DELAY: u32 = 500;
+    pub const TOOLTIP_HELD: u32 = 1500;
 }
 pub mod opacity {
     pub const DISABLED: f32 = 0.45;

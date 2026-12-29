@@ -156,6 +156,31 @@ object Tokens {
     object Picture {
         const val ground: Long = 0xFF0E0E0D
     }
+    object Coast {
+        object Light {
+            const val sky: Long = 0xFFEBEAE6
+            const val sun: Long = 0xFFFFFFFF
+            const val far: Long = 0xFFE7E5E0
+            const val middle: Long = 0xFFDEDCD7
+            const val sea: Long = 0xFFF0EFEB
+            const val glint: Long = 0xFFFFFFFF
+            const val headland: Long = 0xFFDAD8D2
+            const val near: Long = 0xFFC8C6C0
+        }
+        object Dark {
+            const val sky: Long = 0xFF292927
+            const val sun: Long = 0xFF65635E
+            const val far: Long = 0xFF1F1F1D
+            const val middle: Long = 0xFF1F1F1D
+            const val sea: Long = 0xFF242422
+            const val glint: Long = 0xFF3D3C39
+            const val headland: Long = 0xFF171716
+            const val near: Long = 0xFF0E0E0D
+        }
+        const val glyph: Float = 24f
+        const val glyphLead: Float = 36f
+        const val glyphPhone: Float = 18f
+    }
     object Accent {
         object Ink {
             object Light {
@@ -224,7 +249,7 @@ object Tokens {
     }
     object Terminal {
         object Light {
-            const val background: Long = 0xFFEBEAE6
+            const val background: Long = 0xFFFAFAF8
             const val foreground: Long = 0xFF171716
             const val cursor: Long = 0xFF171716
             const val selection: Long = 0xFFC8C6C0
@@ -439,6 +464,7 @@ object Tokens {
         const val rail: Float = 76f
         const val titleRow: Float = 52f
         const val menu: Float = 248f
+        const val find: Float = 240f
         const val dialog: Float = 520f
         const val dialogWide: Float = 640f
         const val pageMax: Float = 920f
@@ -482,6 +508,7 @@ object Tokens {
     object Strip {
         const val tab: Float = 34f
         const val tabInset: Float = 12f
+        const val tabFolded: Float = 40f
         const val tabGap: Float = 2f
         const val iconGap: Float = 8f
         const val nameLeft: Float = 10f
@@ -646,6 +673,8 @@ object Tokens {
     object Feedback {
         const val pressAcknowledged: Int = 100
         const val saysWhatItIsDoing: Int = 1000
+        const val tooltipDelay: Int = 500
+        const val tooltipHeld: Int = 1500
     }
     object Opacity {
         const val disabled: Float = 0.45f

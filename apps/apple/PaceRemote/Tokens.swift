@@ -155,6 +155,31 @@ enum Tokens {
     enum Picture {
         static let ground: UInt32 = 0x0E0E0D
     }
+    enum Coast {
+        enum Light {
+            static let sky: UInt32 = 0xEBEAE6
+            static let sun: UInt32 = 0xFFFFFF
+            static let far: UInt32 = 0xE7E5E0
+            static let middle: UInt32 = 0xDEDCD7
+            static let sea: UInt32 = 0xF0EFEB
+            static let glint: UInt32 = 0xFFFFFF
+            static let headland: UInt32 = 0xDAD8D2
+            static let near: UInt32 = 0xC8C6C0
+        }
+        enum Dark {
+            static let sky: UInt32 = 0x292927
+            static let sun: UInt32 = 0x65635E
+            static let far: UInt32 = 0x1F1F1D
+            static let middle: UInt32 = 0x1F1F1D
+            static let sea: UInt32 = 0x242422
+            static let glint: UInt32 = 0x3D3C39
+            static let headland: UInt32 = 0x171716
+            static let near: UInt32 = 0x0E0E0D
+        }
+        static let glyph: CGFloat = 24
+        static let glyphLead: CGFloat = 36
+        static let glyphPhone: CGFloat = 18
+    }
     enum Accent {
         enum Ink {
             enum Light {
@@ -223,7 +248,7 @@ enum Tokens {
     }
     enum Terminal {
         enum Light {
-            static let background: UInt32 = 0xEBEAE6
+            static let background: UInt32 = 0xFAFAF8
             static let foreground: UInt32 = 0x171716
             static let cursor: UInt32 = 0x171716
             static let selection: UInt32 = 0xC8C6C0
@@ -438,6 +463,7 @@ enum Tokens {
         static let rail: CGFloat = 76
         static let titleRow: CGFloat = 52
         static let menu: CGFloat = 248
+        static let find: CGFloat = 240
         static let dialog: CGFloat = 520
         static let dialogWide: CGFloat = 640
         static let pageMax: CGFloat = 920
@@ -481,6 +507,7 @@ enum Tokens {
     enum Strip {
         static let tab: CGFloat = 34
         static let tabInset: CGFloat = 12
+        static let tabFolded: CGFloat = 40
         static let tabGap: CGFloat = 2
         static let iconGap: CGFloat = 8
         static let nameLeft: CGFloat = 10
@@ -645,6 +672,8 @@ enum Tokens {
     enum Feedback {
         static let pressAcknowledged: Double = 100
         static let saysWhatItIsDoing: Double = 1000
+        static let tooltipDelay: Double = 500
+        static let tooltipHeld: Double = 1500
     }
     enum Opacity {
         static let disabled: CGFloat = 0.45

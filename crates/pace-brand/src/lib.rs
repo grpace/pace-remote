@@ -233,6 +233,48 @@ pub const DARK: Theme = {
 /// a full screen's bars and the room behind a picture on every platform.
 pub const PICTURE_GROUND: Rgba = Rgba::hex(tokens::picture::GROUND);
 
+/// The grays of the coast that stands where a computer has no last picture,
+/// for one theme, by the names `pace_client::CoastFill` has.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct CoastColors {
+    pub sky: Rgba,
+    pub sun: Rgba,
+    pub far: Rgba,
+    pub middle: Rgba,
+    pub sea: Rgba,
+    pub glint: Rgba,
+    pub headland: Rgba,
+    pub near: Rgba,
+}
+
+pub const COAST_LIGHT: CoastColors = {
+    use tokens::coast::light as T;
+    CoastColors {
+        sky: Rgba::hex(T::SKY),
+        sun: Rgba::hex(T::SUN),
+        far: Rgba::hex(T::FAR),
+        middle: Rgba::hex(T::MIDDLE),
+        sea: Rgba::hex(T::SEA),
+        glint: Rgba::hex(T::GLINT),
+        headland: Rgba::hex(T::HEADLAND),
+        near: Rgba::hex(T::NEAR),
+    }
+};
+
+pub const COAST_DARK: CoastColors = {
+    use tokens::coast::dark as T;
+    CoastColors {
+        sky: Rgba::hex(T::SKY),
+        sun: Rgba::hex(T::SUN),
+        far: Rgba::hex(T::FAR),
+        middle: Rgba::hex(T::MIDDLE),
+        sea: Rgba::hex(T::SEA),
+        glint: Rgba::hex(T::GLINT),
+        headland: Rgba::hex(T::HEADLAND),
+        near: Rgba::hex(T::NEAR),
+    }
+};
+
 /// The terminal drawer's colors for one theme: its ground, its text, the
 /// cursor and the selection, Find's matches (the one shown is stronger),
 /// and the sixteen colors programs name

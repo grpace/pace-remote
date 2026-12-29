@@ -243,10 +243,12 @@ impl App {
         if columns.narrow() {
             let gap = (theme::line(&ctx, Type::Strong) + theme::line(&ctx, Type::Small)) / 4.0;
             paint(ui, name_x, cy - gap, name, p.text);
-            let about = [row.device.clone(), row.role_label.clone()];
-            let about = widgets::fitted(ui, &about, Type::Small, name_w);
-            let about = widgets::elided(ui, &about, Type::Small, p.muted, name_w);
-            paint(ui, name_x, cy + gap, about, p.muted);
+            // What sets its role apart from most leads the line.
+            let badge = widgets::role_badge(ui, pos2(name_x, cy + gap), row.role, true);
+            let x = name_x + badge + if badge > 0.0 { space::S2 } else { 0.0 };
+            let room = (name_x + name_w - x).max(24.0);
+            let about = widgets::elided(ui, &row.device, Type::Small, p.muted, room);
+            paint(ui, x, cy + gap, about, p.muted);
         } else {
             paint(ui, name_x, cy, name, p.text);
         }
@@ -334,11 +336,16 @@ impl App {
             1
         };
         let w = (width - gap * (columns as f32 - 1.0)) / columns as f32;
-        ui.horizontal_wrapped(|ui| {
+        let both = |ui: &mut Ui| {
             ui.spacing_mut().item_spacing = vec2(gap, gap);
             self.fleet_panel(ui, w, Icon::Key, &panels.recovery);
             self.fleet_panel(ui, w, Icon::Fleet, &panels.groups);
-        });
+        };
+        if columns == 2 {
+            ui.horizontal(both);
+        } else {
+            ui.vertical(both);
+        }
     }
 
     fn fleet_panel(&mut self, ui: &mut Ui, width: f32, icon: Icon, panel: &FleetPanel) {

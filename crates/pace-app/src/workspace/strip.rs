@@ -360,6 +360,7 @@ impl App {
                         .map(|w| widgets::galley(ui, w, Type::Status, Color32::PLACEHOLDER)),
                     delay: t
                         .screen()
+                        .filter(|_| self.work.seen(*i))
                         .and_then(Screen::slow_delay)
                         .map(|w| widgets::galley(ui, w, Type::Code, Color32::PLACEHOLDER)),
                     lamp: (lamp != Lamp::Live).then_some(lamp),
@@ -746,7 +747,11 @@ impl App {
                 close = Some((i, false));
             }
             // The word for the lamp, for whoever wonders.
-            let status = match tab.screen().and_then(Screen::delay_words) {
+            let status = match tab
+                .screen()
+                .filter(|_| self.work.seen(i))
+                .and_then(Screen::delay_words)
+            {
                 Some(delay) if lamp == Lamp::Live => format!("{what} {}, {delay}", tab.label),
                 _ if lamp == Lamp::Live => format!("{what} {}", tab.label),
                 _ => format!("{what} {}: {word}", tab.label),

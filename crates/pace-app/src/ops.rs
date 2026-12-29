@@ -100,6 +100,8 @@ pub struct Probe {
     pub services: Option<HostServices>,
     /// The way it was reached.
     pub way: pace_network::reach::Way,
+    /// The round trip to it.
+    pub rtt: std::time::Duration,
 }
 
 /// How a message reads: done, worth knowing, or failed.
@@ -437,6 +439,7 @@ pub async fn probe(env: Env, device: Option<Arc<pace_client::Device>>) {
                     .map(|s| Probe {
                         services: s.services,
                         way: s.way,
+                        rtt: s.rtt,
                     })
                     .map_err(|e| format!("{e:#}")),
             )

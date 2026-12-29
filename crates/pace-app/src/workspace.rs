@@ -503,6 +503,12 @@ impl Workspace {
         self.tabs.get(self.selected).filter(|_| self.open)
     }
 
+    /// Whether the screen in the tab at `index` is drawn now: in front, or
+    /// a tile of the grid.
+    pub fn seen(&self, index: usize) -> bool {
+        self.open && (index == self.selected || self.grid_shown())
+    }
+
     /// The tabs of the computer in front, by their places in `tabs`.
     pub fn strip(&self) -> Vec<usize> {
         let Some(member) = self.in_front().map(Tab::member) else {

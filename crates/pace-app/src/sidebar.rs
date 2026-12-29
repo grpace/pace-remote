@@ -322,10 +322,13 @@ impl App {
         }
         // The rows' borders and focus rings reach past them.
         let ring = size::FOCUS_OFFSET + size::FOCUS_RING;
-        let mut child = ui.new_child(egui::UiBuilder::new().max_rect(view));
+        // Its scrollbar has the sidebar's own padding, beside the rows.
+        let lane = Rect::from_min_max(view.min, view.max + vec2(S::PADDING, 0.0));
+        let mut child = ui.new_child(egui::UiBuilder::new().max_rect(lane));
         child.spacing_mut().item_spacing = Vec2::ZERO;
-        child.set_clip_rect(view.expand2(vec2(ring, 0.0)).intersect(ui.clip_rect()));
+        child.set_clip_rect(lane.expand2(vec2(ring, 0.0)));
         let scrolled = widgets::scroll("sidebar-computers").show(&mut child, |ui| {
+            ui.set_max_width(area.width());
             if !list.side_by_side.is_empty() {
                 let on = self.work.open && self.work.grid_shown();
                 if place_row(ui, Icon::SideBySide, &list.side_by_side, None, on).clicked() {

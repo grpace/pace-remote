@@ -109,33 +109,34 @@ pub fn tab_height(ctx: &egui::Context) -> f32 {
     pace_brand::strip::TAB.max(theme::line(ctx, Type::Label) + space::S2)
 }
 
+/// A sheet's content, scrolling as one with the room above and below it.
+pub fn on_sheet(ui: &mut Ui, id: &str, add: impl FnOnce(&mut Ui)) {
+    use pace_brand::tokens::layout::setup_desktop as L;
+    widgets::scroll(id).show(ui, |ui| {
+        ui.add_space(L::TOP);
+        add(ui);
+        ui.add_space(L::BOTTOM);
+    });
+}
+
 /// The row's height.
 pub fn height(ctx: &egui::Context) -> f32 {
     size::TITLE_ROW.max(tab_height(ctx) + space::S4)
 }
 
 /// A page where there is no sidebar (first run, a device removed from its
-/// fleet): one sheet on the window's ground, under the title row.
+/// fleet): one sheet on the window's ground, under the title row. What
+/// scrolls on it runs to its edges ([`on_sheet`]).
 pub fn sheet(ctx: &egui::Context) -> egui::CentralPanel {
-    use pace_brand::tokens::layout::setup_desktop as L;
     let p = theme::palette(ctx);
-    egui::CentralPanel::no_frame().frame(
-        egui::Frame::new()
-            .fill(p.background)
-            .corner_radius(CornerRadius {
-                nw: radius::PAGE as u8,
-                ne: radius::PAGE as u8,
-                sw: 0,
-                se: 0,
-            })
-            .inner_margin(egui::Margin {
-                left: L::SIDES as i8,
-                right: L::SIDES as i8,
-                top: L::TOP as i8,
-                // What scrolls runs to the window's edge.
-                bottom: 0,
-            }),
-    )
+    egui::CentralPanel::no_frame().frame(egui::Frame::new().fill(p.background).corner_radius(
+        CornerRadius {
+            nw: radius::PAGE as u8,
+            ne: radius::PAGE as u8,
+            sw: 0,
+            se: 0,
+        },
+    ))
 }
 
 fn frame_id() -> Id {

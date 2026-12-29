@@ -1190,7 +1190,11 @@ impl eframe::App for App {
                 let waited = ctx.input(|i| i.time);
                 titlebar::sheet(&ctx).show(ui, |ui| {
                     if waited >= 1.0 {
-                        widgets::working(ui, "Opening your fleet…");
+                        titlebar::on_sheet(ui, "opening", |ui| {
+                            crate::setup::centered(ui, 480.0, |ui| {
+                                widgets::working(ui, "Opening your fleet…");
+                            });
+                        });
                     }
                 });
                 if waited < 1.0 {
@@ -1202,7 +1206,7 @@ impl eframe::App for App {
             Some(snap) if snap.removal.is_some() => {
                 let removal = snap.removal.clone().expect("checked");
                 titlebar::sheet(&ctx).show(ui, |ui| {
-                    widgets::scroll("removed").show(ui, |ui| self.removed(ui, &removal));
+                    titlebar::on_sheet(ui, "removed", |ui| self.removed(ui, &removal));
                 });
                 self.recovery_outside_fleet(&ctx);
             }
@@ -1222,7 +1226,7 @@ impl eframe::App for App {
                         .show(ui, |ui| self.tab_body(ui));
                 } else {
                     titlebar::sheet(&ctx).show(ui, |ui| {
-                        widgets::scroll("setup").show(ui, |ui| self.first_run(ui));
+                        titlebar::on_sheet(ui, "setup", |ui| self.first_run(ui));
                     });
                 }
                 if guest_tabs {

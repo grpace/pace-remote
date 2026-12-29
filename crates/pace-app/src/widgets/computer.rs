@@ -59,8 +59,7 @@ pub fn last_picture(ui: &Ui, rect: Rect, r: f32, shown: &Shown, stand: Stand) {
                     egui::epaint::RectShape::filled(
                         rect,
                         corner(r),
-                        // The picture's own colors, only its opacity ours.
-                        Color32::WHITE.gamma_multiply(*opacity),
+                        Color32::WHITE.gamma_multiply(*opacity), // not a kit color: the picture's own, untinted
                     )
                     .with_texture(*texture, *part),
                 );

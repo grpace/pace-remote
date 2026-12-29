@@ -125,14 +125,21 @@ pub fn ms(rtt: Duration) -> String {
 }
 
 impl App {
-    /// The delay to a computer whose screen is open here, in a tab or in a
-    /// window of its own.
-    fn delay_to(&self, name: &str) -> Option<u32> {
-        let delay = match self.work.screen_of(name) {
-            Some(at) => self.work.tabs[at].screen()?.meter()?.1,
-            None => self.sessions.get(name)?.meter?.1,
+    /// The delay to a computer: its picture's while that is seen here, in
+    /// a tab in front or a window of its own, else the last check's round
+    /// trip. A screen behind something is sent nothing to measure by.
+    fn delay_to(&self, member: &Member) -> Option<u32> {
+        let picture = match self.work.screen_of(&member.name) {
+            Some(at) if self.work.seen(at) => self.work.tabs[at].screen()?.meter().map(|m| m.1),
+            Some(_) => None,
+            None => self
+                .sessions
+                .get(&member.name)
+                .and_then(|s| s.meter)
+                .map(|m| m.1),
         };
-        Some(delay.as_millis() as u32)
+        let checked = || Some(self.probes.get(&member.host?)?.as_ref().ok()?.rtt);
+        Some(picture.or_else(checked)?.as_millis() as u32)
     }
 
     pub fn rows(&self) -> Vec<Row> {
@@ -225,7 +232,7 @@ impl App {
                     open: self.work.tabs.iter().any(|t| t.member() == m.name)
                         || self.sessions.contains_key(&m.name),
                     front: front.as_deref() == Some(m.name.as_str()),
-                    delay_ms: self.delay_to(&m.name),
+                    delay_ms: self.delay_to(m),
                     viewing_here: !computer && here.iter().any(|n| n.eq_ignore_ascii_case(&m.name)),
                     terminal_first: self.settings.terminal_first.contains(&m.name),
                     ..DeviceNow::of(&m.name)
@@ -1890,10 +1897,7 @@ impl App {
                         );
                     }
                     let icon = egui::Rect::from_center_size(
-                        egui::pos2(
-                            rect.left() + space::S3 + size::ICON / 2.0,
-                            rect.center().y,
-                        ),
+                        egui::pos2(rect.left() + space::S3 + size::ICON / 2.0, rect.center().y),
                         Vec2::splat(size::ICON),
                     );
                     widgets::draw_icon(ui.painter(), entry.icon, icon, p.muted);

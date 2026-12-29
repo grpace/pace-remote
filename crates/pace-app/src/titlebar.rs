@@ -112,7 +112,10 @@ pub fn tab_height(ctx: &egui::Context) -> f32 {
 /// A sheet's content, scrolling as one with the room above and below it.
 pub fn on_sheet(ui: &mut Ui, id: &str, add: impl FnOnce(&mut Ui)) {
     use pace_brand::tokens::layout::setup_desktop as L;
-    widgets::scroll(id).show(ui, |ui| {
+    // Its scrollbar keeps out of the sheet's round corner.
+    let mut lane = ui.available_rect_before_wrap();
+    lane.min.y += radius::PAGE;
+    widgets::scroll(id).scroll_bar_rect(lane).show(ui, |ui| {
         ui.add_space(L::TOP);
         add(ui);
         ui.add_space(L::BOTTOM);

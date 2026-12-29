@@ -48,7 +48,7 @@ by anyone outside the project.** To report a vulnerability, see
 | Where keys live | In the system's own store: TPM, Secure Enclave, Android Keystore, keyring or Windows data protection, and a file only your user can read where there is none | A host's key made in hardware |
 | Who can change the fleet | Admin devices, whose root key asks for you before it signs. A recovery code, kept on no device, can replace that key | |
 | Encryption | QUIC with TLS 1.3, both sides authenticated by pinned keys; inside WireGuard too on a tailnet | The same |
-| What a device keeps of the screens it opened | One small picture a computer, its last, on that device alone; never a guest's, a sign-in or lock screen's, or a password's. **Keep Last Pictures** turns it off and deletes them ([Last Pictures](#last-pictures)) | |
+| What a device keeps of the screens it opened | One small picture a computer, its last, on that device alone; never a guest's, nor of a sign-in screen, a lock screen or a password field the computer reports. **Keep Last Pictures** turns it off and deletes them ([Last Pictures](#last-pictures)) | |
 | Updates | Signed manifests checked against keys built into the programs, a nightly key and a stable one, with automatic rollback | |
 | Record of who came | A hash-chained audit log on each computer, with copies kept by up to four others | |
 
@@ -1099,8 +1099,8 @@ key for Pace Remote alone and asks for you.
   routine fleet edits (adding a device, renaming, grouping, reading
   activity) for your chosen **Admin Unlock** window in Settings (default
   15 minutes; configurable to Ask Every Time, 15 Minutes, 1 Hour, or Until
-  Quit), shown by an **Unlocked · X min Left** status and lock button in the
-  header that locks immediately on click. High-impact actions
+  Quit), shown by an **Unlocked · X min Left** chip on the Fleet page; pressed, it
+  says what it means and offers **Lock Now**. High-impact actions
   (`KeyImpact::Sensitive`: removing or replacing an existing device,
   adding or changing an admin device, approving a host's new key,
   protecting or replacing the fleet key, making or using a recovery code)
@@ -1152,10 +1152,10 @@ A phone that is an admin device keeps the key in the iOS Keychain as one item:
   fingerprint, or screen lock unlocks routine fleet edits for your chosen
   **Admin Unlock** window in Settings (default 15 minutes; configurable to
   Ask Every Time, 15 Minutes, or 1 Hour) while the app stays in the
-  foreground, shown by an **Unlocked · X min · Lock** countdown chip in
-  the Fleet header, and is cleared immediately when you tap Lock, when the
+  foreground, shown by an **Unlocked · X min Left** chip at the top of
+  Fleet, and is cleared at once by its **Lock Now**, when the
   app leaves the foreground, or when the phone locks. The chip then reads
-  **Locked · Unlock**; Unlock asks for Face ID ahead of the next changes. High-impact actions
+  **Locked**, and its **Unlock** asks for Face ID ahead of the next changes. High-impact actions
   (removing a device, adding or changing an admin device, approving a
   host's new key, recovery code, replacing the fleet key) always prompt
   fresh via the typed `fresh_auth` flag passed from the Rust core.

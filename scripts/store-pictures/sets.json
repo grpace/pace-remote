@@ -126,8 +126,7 @@
       "device": "Android emulator, a 1080x2400 phone, sideways",
       "size": [2400, 1080],
       "theme": "dark",
-      "scene": "As iphone/game.",
-      "standin": "docs/images/android/game-touch-controller.png"
+      "scene": "As iphone/game."
     },
     "android-phone/fleet": {
       "device": "Android emulator, a 1080x2400 phone, upright",
@@ -400,7 +399,7 @@
           "headline": ["Your Games,", "Your Controller"],
           "note": "Touch controls, or up to four real ones",
           "alt": "A game played on a phone held sideways, with a controller drawn over the picture.",
-          "shots": [{"capture": "android-phone/game", "kind": "phone", "x": 1.03, "top": 0.31, "w": 1.9}]
+          "shots": [{"capture": "android-phone/game", "kind": "phone", "x": 1.11, "top": 0.31, "w": 2.06}]
         },
         {
           "name": "private",

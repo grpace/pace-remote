@@ -237,6 +237,9 @@ build needs an Apple developer account
   `PACE_APP_LINKS=1` from a paid team, and that team's App ID in the site's
   `apple-app-site-association` (today it names a development team's). Both
   addresses: `remote.greg.tech/guest` and the old `greg.tech/remote/guest`.
+- **A transfer as a system task.** Download something that takes a minute
+  and leave the app: iOS shows its progress and lets it finish (the
+  simulator has no background tasks to ask for).
 
 ## On Real Hardware
 

@@ -221,9 +221,13 @@ private struct FleetRowView: View {
         .frame(minHeight: Tokens.Table.row)
     }
 
+    /// A word this long at the row's right would take the name's room: it
+    /// goes under it.
+    private static let longStatus = 13
+
     private var inLines: some View {
-        let stacked = type.isAccessibilitySize
-        return HStack(alignment: stacked ? .top : .center, spacing: Kit.s12) {
+        let stacked = type.isAccessibilitySize || row.status.count > Self.longStatus
+        return HStack(alignment: type.isAccessibilitySize ? .top : .center, spacing: Kit.s12) {
             picture
             VStack(alignment: .leading, spacing: Kit.s2) {
                 Text(unbroken(row.label)).kit(.labelStrong).foregroundStyle(Kit.text)
@@ -236,9 +240,9 @@ private struct FleetRowView: View {
             }
             .frame(maxWidth: .infinity, alignment: .leading)
             .layoutPriority(1)
-            // At most its own width, so a long one takes a second line
-            // before the name does.
-            if !stacked { status.frame(maxWidth: 120, alignment: .trailing) }
+            if !stacked, !row.status.isEmpty {
+                Status(kind: row.lamp, word: row.status, working: row.working)
+            }
         }
         .multilineTextAlignment(.leading)
         .padding(.leading, Kit.s8)

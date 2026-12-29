@@ -41,6 +41,7 @@ struct KitButtonStyle: ButtonStyle {
     var leading = Kit.s16
     var trailing = Kit.s16
     var height = Kit.control
+    var least = Kit.buttonMin
     @Environment(\.accent) private var accent
     @Environment(\.isEnabled) private var enabled
     @Environment(\.stackedButtons) private var stacked
@@ -62,7 +63,7 @@ struct KitButtonStyle: ButtonStyle {
         .foregroundStyle(foreground)
         .padding(.leading, leading)
         .padding(.trailing, trailing)
-        .frame(minWidth: Kit.buttonMin, minHeight: height)
+        .frame(minWidth: least, minHeight: height)
         .frame(maxWidth: fill || stacked ? .infinity : nil)
         .background(background(pressed), in: Kit.continuous(Kit.radiusControl))
         .overlay {

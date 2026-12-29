@@ -769,7 +769,11 @@ struct SheetCorner: ViewModifier {
 
     func body(content: Content) -> some View {
         if on {
-            content.clipShape(UnevenRoundedRectangle(topLeadingRadius: Kit.radiusPage, style: .continuous))
+            // The sheet runs to the window's foot, under the home indicator.
+            content.mask {
+                UnevenRoundedRectangle(topLeadingRadius: Kit.radiusPage, style: .continuous)
+                    .ignoresSafeArea(edges: [.bottom, .trailing])
+            }
         } else {
             content
         }

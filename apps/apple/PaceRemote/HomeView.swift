@@ -42,8 +42,13 @@ struct HomeView: View {
                             .accessibilityLabel(placeWords().searchComputers)
                     }
                     if !page.chips.isEmpty { chips(page) }
-                    cards(page)
-                        .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { width = $0 }
+                    VStack(spacing: 0) {
+                        // The room there is, measured apart from the cards:
+                        // one too wide would otherwise widen the page.
+                        Color.clear.frame(maxWidth: .infinity).frame(height: 0)
+                            .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { width = $0 }
+                        if width > 0 { cards(page) }
+                    }
                 }
                 .kitPage(max: Kit.pageWide)
                 .animation(Motion.animation(.move), value: searching)
@@ -408,21 +413,10 @@ struct LeadCard: View {
                 .buttonStyle(
                     KitButtonStyle(kind: .primary, fill: true, busy: card.main.busy, height: Tokens.Lead.control))
                 .modifier(CardButtonState(button: card.main))
-                HStack(spacing: Tokens.Lead.gap) {
-                    ForEach(card.buttons, id: \.label) { button in
-                        Button { workspace.perform(button.act, on: card.name) } label: {
-                            Label(button.label, systemImage: button.icon)
-                        }
-                        .buttonStyle(KitButtonStyle(kind: .quiet, fill: true, leading: Kit.s8, trailing: Kit.s8))
-                        .modifier(CardButtonState(button: button))
-                    }
-                    Menu {
-                        ComputerMenu(name: card.name)
-                    } label: {
-                        Image(systemName: "ellipsis")
-                    }
-                    .buttonStyle(SoftIconStyle())
-                    .accessibilityLabel("\(placeWords().more): \(card.label)")
+                // Where the column is narrow, the words stay and the icons go.
+                ViewThatFits(in: .horizontal) {
+                    others(icons: true)
+                    others(icons: false)
                 }
                 .padding(.top, Tokens.Lead.gap)
             }
@@ -445,6 +439,30 @@ struct LeadCard: View {
         .overlay(Kit.continuous(Kit.radiusLead).strokeBorder(Kit.border, lineWidth: Kit.border1))
         .contextMenu { ComputerMenu(name: card.name) }
         .accessibilityElement(children: .contain)
+    }
+
+    /// Terminal, Files and More under the main button.
+    private func others(icons: Bool) -> some View {
+        HStack(spacing: Tokens.Lead.gap) {
+            ForEach(card.buttons, id: \.label) { button in
+                Button { workspace.perform(button.act, on: card.name) } label: {
+                    HStack(spacing: Kit.s8) {
+                        if icons { Image(systemName: button.icon) }
+                        Text(button.label).fixedSize()
+                    }
+                }
+                .buttonStyle(
+                    KitButtonStyle(kind: .quiet, fill: true, leading: Kit.s8, trailing: Kit.s8, least: Kit.control))
+                .modifier(CardButtonState(button: button))
+            }
+            Menu {
+                ComputerMenu(name: card.name)
+            } label: {
+                Image(systemName: "ellipsis")
+            }
+            .buttonStyle(SoftIconStyle())
+            .accessibilityLabel("\(placeWords().more): \(card.label)")
+        }
     }
 }
 

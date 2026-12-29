@@ -79,6 +79,9 @@ struct WindowRoot: View {
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
                     .modifier(DockRoom(on: !keyboardUp))
                 if !keyboardUp {
+                    // What scrolls under the dock ends there: nothing shows
+                    // between it and the screen's foot.
+                    DockScrim()
                     // Never across the crease of a phone held open as a book.
                     Dock(page: $workspace.page)
                         .padding(.horizontal, Tokens.Dock.sides)
@@ -261,6 +264,22 @@ struct WindowRoot: View {
         case .fleet: FleetView(beside: beside)
         case .settings: SettingsView()
         }
+    }
+}
+
+/// The page's ground from the dock's middle to the screen's foot.
+private struct DockScrim: View {
+    var body: some View {
+        VStack(spacing: 0) {
+            LinearGradient(
+                colors: [Kit.background.opacity(0), Kit.background], startPoint: .top, endPoint: .bottom
+            )
+            .frame(height: Tokens.Dock.height / 2)
+            Kit.background.frame(height: Kit.dockClearance - Tokens.Dock.height / 2)
+        }
+        .ignoresSafeArea(.container, edges: .bottom)
+        .allowsHitTesting(false)
+        .accessibilityHidden(true)
     }
 }
 

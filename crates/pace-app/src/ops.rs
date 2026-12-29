@@ -28,6 +28,9 @@ pub enum Event {
     /// Which hosts answered, by host key, and what they serve when they
     /// said.
     Probed(HashMap<Fingerprint, Result<Probe, String>>),
+    /// The computers' last pictures, by name; and that they changed.
+    Pictures(HashMap<String, pace_client::LastPicture>),
+    PicturesChanged,
     /// This computer's host settings (`pace-host settings --json`).
     HostSettings(Result<HostSettings, String>),
     Doctor(Result<Doctor, String>),
@@ -97,6 +100,8 @@ pub struct Probe {
     pub services: Option<HostServices>,
     /// The way it was reached.
     pub way: pace_network::reach::Way,
+    /// The round trip to it.
+    pub rtt: std::time::Duration,
 }
 
 /// How a message reads: done, worth knowing, or failed.
@@ -434,6 +439,7 @@ pub async fn probe(env: Env, device: Option<Arc<pace_client::Device>>) {
                     .map(|s| Probe {
                         services: s.services,
                         way: s.way,
+                        rtt: s.rtt,
                     })
                     .map_err(|e| format!("{e:#}")),
             )

@@ -1,0 +1,34 @@
+/* The store pictures' look. build.py lays each set out as one strip of
+   panels over the coast, and puts each device's own numbers inline. */
+@font-face { font-family: "Host Grotesk"; src: url("FONTS/HostGrotesk%5Bwght%5D.ttf"); font-weight: 300 800; }
+
+* { box-sizing: border-box; margin: 0; padding: 0; }
+html, body { background: #0E0E0D; overflow: hidden; }
+#strip { position: relative; overflow: hidden; }
+#strip > svg { position: absolute; left: 0; top: 0; display: block; }
+section { position: absolute; top: 0; overflow: hidden; }
+
+.words { position: absolute; z-index: 5; color: #F9F8F6; font-family: "Host Grotesk", sans-serif; -webkit-font-smoothing: antialiased; }
+.words.center { text-align: center; }
+.words h1 { font-size: var(--size); line-height: 1.07; font-weight: 600; letter-spacing: -0.028em; }
+.words .note { margin-top: calc(var(--size) * 0.24); font-size: var(--note); line-height: 1.3; font-weight: 400; color: #C8C6C0; letter-spacing: -0.005em; }
+.words .mark { display: block; height: calc(var(--size) * 0.42); margin-bottom: calc(var(--size) * 0.5); }
+.words.center .mark { margin-left: auto; margin-right: auto; }
+
+/* A drawn device: a graphite body, one hairline, the capture as its glass. */
+.dev { position: absolute; background: #0B0B0A;
+  box-shadow: 0 0 0 calc(var(--u) * 1.6) #5B5A55, inset 0 0 0 calc(var(--u) * 2.4) #252523,
+    0 calc(var(--u) * 36) calc(var(--u) * 90) rgba(0, 0, 0, 0.5); }
+.dev .glass { width: 100%; height: 100%; border-radius: var(--in); overflow: hidden; background: #0E0E0D; }
+.dev img { display: block; width: 100%; height: 100%; }
+/* With no frame, the capture is a plain screen with its corner and an edge. */
+.dev.card { background: none; border-radius: var(--in);
+  box-shadow: 0 0 0 calc(var(--u) * 1.6) rgba(249, 248, 246, 0.28), 0 calc(var(--u) * 36) calc(var(--u) * 90) rgba(0, 0, 0, 0.5); }
+.neck, .foot { position: absolute; background: #1A1A19; box-shadow: 0 0 0 calc(var(--u) * 1.6) #3D3C39; }
+.neck { z-index: 0; }
+
+/* A capture that is not taken yet. */
+.blank { width: 100%; height: 100%; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 0.4em;
+  background: repeating-linear-gradient(135deg, #1F1F1D 0 24px, #171716 24px 48px); color: #F9F8F6;
+  font: 500 calc(var(--u) * 30) "Host Grotesk", sans-serif; }
+.blank span { color: #A3A19B; }

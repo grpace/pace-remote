@@ -388,6 +388,7 @@ impl App {
             if a != look {
                 self.set_appearance(&ctx, |current| *current = a);
             }
+            self.pictures_switch(ui);
         });
 
         let tray = if cfg!(target_os = "macos") {
@@ -701,6 +702,32 @@ impl App {
         if quit {
             self.quit();
         }
+    }
+
+    /// Keep Last Pictures: the cards' pictures, on until turned off, which
+    /// deletes them all. Kept beside the pictures, for every program of
+    /// this device's, not in the app's settings.
+    fn pictures_switch(&mut self, ui: &mut Ui) {
+        let Some(device) = self.device.clone() else {
+            return;
+        };
+        let words = pace_client::switch_words(pace_client::SessionSwitch::LastPictures);
+        let kept = *self
+            .pictures
+            .on
+            .get_or_insert_with(|| device.keeps_last_pictures());
+        widgets::settings_row(ui, &words.label, &words.hint, |ui| {
+            let mut on = kept;
+            if widgets::switch(ui, &mut on, true, false, &words.label).changed() {
+                if let Err(e) = device.set_keeps_last_pictures(on) {
+                    self.fail(ops::Problem::new(
+                        words.label.clone(),
+                        ops::sentence(&e.to_string()),
+                    ));
+                }
+                self.pictures.on = Some(device.keeps_last_pictures());
+            }
+        });
     }
 
     /// Updates, in About: this computer updates itself; here is whether a

@@ -339,6 +339,9 @@ same core the iPhone and iPad app uses.
 
 | Part | Where | What it is |
 |---|---|---|
+| Pages | `HomeScreen.kt`, `FleetScreen.kt`, `SettingsScreen.kt`, `Pages.kt` | Home, the Fleet table and Settings, drawn from what the core makes of the fleet (`home_page`, `fleet_table`) |
+| Around the pages | `Dock.kt`, `Sidebar.kt`, `WorkspaceView.kt`, `Palette.kt` | A phone's dock; beside a tablet's pages the sidebar or its rail, the strip of the computer in front, and Find or Do Anything |
+| Last pictures | `LastPictureView.kt`, `session/PictureCopier.kt` | A card's picture, and the copy it is made from |
 | Flows | `FlowView.kt` | One renderer: it draws the steps and words the core gives |
 | The picture | `session/VideoDecoder.kt`, `session/StreamView.kt`, `session/Presenter.kt` | `MediaCodec` in low-latency mode, straight onto the view at one to one and through the sharp filter (OpenGL ES 3) at another size, with one transform for drawing and touch |
 | Sound | `session/AudioPlayer.kt` | The core's decoded sound into a low-latency `AudioTrack` |
@@ -349,6 +352,19 @@ same core the iPhone and iPad app uses.
 | Controllers | `session/Controllers.kt` | `InputDevice` controllers in the wire's layout, and rumble through their vibrators |
 | External display | `session/ExternalDisplay.kt` | A `Presentation` on the display, which the decoder draws onto |
 | Windows | `MainActivity.kt` | `PaceWindow`, the main window and `ComputerActivity`, each with what it has open |
+
+**Last pictures.** The core says when a session's picture is due and whether
+it may be kept (`Session.pictureDue`; [Last Pictures](security.md#last-pictures)).
+The app then copies the surface the decoder draws onto with `PixelCopy`: the
+view's own, or the presenter's input while the picture is shown at another
+size. So the copy is the computer's whole screen however it is zoomed, holds
+nothing the app draws, and is made by the system on the GPU, off the
+decoder's thread and the presenter's. A copy is asked for once a second while
+a screen is in front (the core says yes once a minute) and as it leaves:
+another thing comes forward, the session ends, or the app is paused, which is
+the last moment Android still has the surface. When the app leaves the screen
+it waits, on a thread of its own, for what is under way to be written. Cards
+read the pictures off the main thread, at the size they show.
 
 The app prefers a hardware decoder, and offers AV1 and HEVC first only where the
 hardware decodes them, and HEVC 4:4:4 where one test frame decodes. AV1 that

@@ -31,6 +31,7 @@ of the most useful things you can send in ([Contributing](../CONTRIBUTING.md)).
 | SSH, SFTP and running terminals | Lab | Lab | Hardware |
 | Added screens and the privacy screen | Lab | Lab, with an optional driver; the privacy screen Built | Hardware |
 | One Screen While Connected (the other monitors off while you're in) | Lab | Lab | Hardware, on displays made for the check: the other displays mirror the one kept |
+| Woken when a device opens it, its screen saver ended, and kept awake while one looks | Lab (X11, KDE Plasma, labwc, the system service). A GNOME host that isn't the system service is kept awake, and woken only where it may open `/dev/uinput`: GNOME gives a program no other way that leaves its lock alone | Lab | Built; kept awake: Hardware |
 | Sign-in and lock screens | Lab | Lab | Hardware: seen, not typed at, until Apple grants its virtual keyboard entitlement ([macOS](macos.md#the-system-service)) |
 | Game controllers | Lab | Lab | Built, waits on an Apple entitlement |
 

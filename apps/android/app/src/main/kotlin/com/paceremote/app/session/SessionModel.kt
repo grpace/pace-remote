@@ -64,6 +64,7 @@ import uniffi.pace_client.Statistics
 import uniffi.pace_client.delayWords
 import uniffi.pace_client.KeyboardMove
 import uniffi.pace_client.MonitorInfo
+import uniffi.pace_client.PictureMoment
 import uniffi.pace_client.PicturePreset
 import uniffi.pace_client.PresetInfo
 import uniffi.pace_client.TouchGamepad
@@ -71,6 +72,7 @@ import uniffi.pace_client.MonitorList
 import uniffi.pace_client.NotCarried
 import uniffi.pace_client.Session
 import uniffi.pace_client.SessionListener
+import uniffi.pace_client.SessionNow
 import uniffi.pace_client.SessionState
 import uniffi.pace_client.StreamInfo
 import uniffi.pace_client.VideoFrame
@@ -183,6 +185,10 @@ class SessionModel(
     var padFocus by mutableStateOf<Int?>(null)
         private set
 
+    /** The same as a number, for the computer's card. */
+    var delayMs by mutableStateOf<UInt?>(null)
+        private set
+
     /** The picture is on a display plugged into this device, which is then its trackpad and keyboard. */
     var projected by mutableStateOf(false)
         private set
@@ -232,6 +238,8 @@ class SessionModel(
     var isShown = true
         set(value) {
             if (field == value) return
+            // Before the view lets go of its surface.
+            if (!value) keepPicture(PictureMoment.LEAVING)
             field = value
             decoder.hidden = !value
             // Opened behind another, it still gets its first picture.
@@ -416,6 +424,19 @@ class SessionModel(
     /** When the banner's next attempt starts: never for a quiet one, which waits on the connection it has. */
     val bannerNext: Long get() = (phase as? Phase.Reconnecting)?.next ?: Long.MAX_VALUE
     val ended: Boolean get() = phase is Phase.Ended
+
+    /** What the session is doing, for the computer's card and its row in the sidebar; null once it is over. */
+    val now: SessionNow?
+        get() = when (phase) {
+            is Phase.Connecting -> SessionNow.CONNECTING
+            is Phase.Reconnecting -> SessionNow.RECONNECTING
+            is Phase.Connected -> when {
+                quiet != null -> SessionNow.RECONNECTING
+                noPicture != null -> SessionNow.NO_PICTURE
+                else -> SessionNow.LIVE
+            }
+            is Phase.Ended -> null
+        }
     val wantsDismiss: Boolean
         get() = (leaving && (phase as? Phase.Ended)?.kind is EndKind.Closed) ||
             // A guest's visit that ended closes onto Your Visit Ended, which says why.
@@ -516,6 +537,7 @@ class SessionModel(
     }
 
     fun leave() {
+        keepPicture(PictureMoment.LEAVING)
         leaving = true
         statsJob?.cancel()
         stopRecording()
@@ -527,6 +549,21 @@ class SessionModel(
         session?.end()
         holdScreen()
     }
+
+    /**
+     * Copies the picture for this computer's card, when the core says one
+     * is due at this `moment` and may be kept (`pace_client::pictures`).
+     */
+    private fun keepPicture(moment: PictureMoment) {
+        val session = session ?: return
+        if (!isShown) return
+        val from = decoder.picture() ?: return
+        if (!session.pictureDue(moment)) return
+        PictureCopier.copy(from, decoder.size, leaving = moment == PictureMoment.LEAVING) { session.keepPicture(it) }
+    }
+
+    /** The app may be about to leave the screen: its picture is copied while its surface is there. */
+    fun leavingScreen() = keepPicture(PictureMoment.LEAVING)
 
     fun retry() {
         session = null
@@ -1001,6 +1038,7 @@ class SessionModel(
                 phase = Phase.Reconnecting(state.banner, System.currentTimeMillis() + state.waitMs.toLong())
             }
             is SessionState.Ended -> {
+                keepPicture(PictureMoment.LEAVING)
                 controllers.stop()
                 lockMouse(false)
                 statsJob?.cancel()
@@ -1188,6 +1226,7 @@ class SessionModel(
         followMicrophone()
         refreshMonitors()
         refreshOthers()
+        if (heard && noPicture == null) keepPicture(PictureMoment.IN_FRONT)
         val stats = session?.stats() ?: return
         // The panel follows the rate the computer sends.
         stats.panelFps.toFloat().takeIf { it > 0f && it != decoder.frameRate }?.let { decoder.frameRate = it }
@@ -1252,6 +1291,7 @@ class SessionModel(
         if (stats.rttMs > 0) {
             quality = Quality.of(stats, now < troubledUntil)
             delay = delayWords(stats)
+            delayMs = stats.delayMs.takeIf { it > 0f }?.let { Math.round(it).toUInt() }
         }
         if (heard) readStatistics(stats)
         Log.d(

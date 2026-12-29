@@ -589,7 +589,7 @@ Run once, in a virtual machine.
 | What | Runs as |
 |---|---|
 | The network listener, who is admitted, the session's transport, software encoding, the audit log | SYSTEM, in the session with no desktop |
-| Reading the screen, input, and GPU encoding | SYSTEM, in a helper in the console's session |
+| Reading the screen, input, GPU encoding, and waking the display | SYSTEM, in a helper in the console's session |
 | Clipboard, sound, dropped files | The signed-in user, unelevated |
 | SSH and SFTP, their shells, and kept shells | The account the service is installed for, unelevated, while it is signed in |
 

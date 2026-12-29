@@ -347,6 +347,15 @@ class VideoDecoder {
         gone.close()
     }
 
+    /**
+     * The surface the decoder draws the whole picture onto now, the view's
+     * or the presenter's, for a copy of it; null before the first picture.
+     */
+    fun picture(): Surface? = synchronized(lock) {
+        val run = running?.takeIf { shownOne } ?: return null
+        (run.output.via?.input ?: surface)?.takeIf { it.isValid }
+    }
+
     fun reset() {
         synchronized(lock) {
             stop()

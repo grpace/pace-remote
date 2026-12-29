@@ -574,7 +574,8 @@ fn find_bar(ui: &mut Ui, work: &mut Workspace, index: usize, inner: Rect) -> (Re
                 // which would move a row's cursor back.
                 let field = ui
                     .scope(|ui| {
-                        widgets::search_field(ui, find_id(), &mut find.query, &w.find, field_w)
+                        let h = theme::density(ui.ctx()).control;
+                        widgets::search_field(ui, find_id(), &mut find.query, &w.find, field_w, h)
                     })
                     .inner;
                 if std::mem::take(&mut find.focus) {

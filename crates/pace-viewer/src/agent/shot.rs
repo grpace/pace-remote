@@ -146,6 +146,11 @@ pub fn shown_area(list: &Monitors) -> Option<Area> {
 /// caret blinking or a clock ticking.
 const SIGNIFICANT: f64 = 0.001;
 
+/// The brightest a pixel of a wholly black picture may be, of 255: black
+/// comes back from an encoder a step or two off, and black in the studio
+/// range is 16.
+const BLACK: u8 = 2;
+
 /// The side of a square of the change grid, in the picture's pixels.
 const CELL: usize = 16;
 
@@ -218,6 +223,9 @@ struct Newest {
     changed: Option<Instant>,
     grid: Vec<u8>,
     spare: Vec<u8>,
+    /// The grid as of `changed`: what a slow fade, whose every picture is
+    /// close to the one before, still moves away from.
+    since: Vec<u8>,
 }
 
 /// A computer's screen as the agent sees it: the session's frame thread
@@ -260,13 +268,14 @@ impl Pictures {
         let (moved, cells) = if resized || newest.grid.len() != newest.spare.len() {
             (true, newest.spare.len())
         } else {
-            let cells = newest
-                .grid
-                .iter()
-                .zip(&newest.spare)
-                .filter(|(a, b)| a.abs_diff(**b) > 6)
-                .count();
-            (cells > 0, cells)
+            let apart = |from: &[u8]| {
+                from.iter()
+                    .zip(&newest.spare)
+                    .filter(|(a, b)| a.abs_diff(**b) > 6)
+                    .count()
+            };
+            let cells = apart(&newest.grid);
+            (cells > 0, cells.max(apart(&newest.since)))
         };
         std::mem::swap(&mut newest.grid, &mut newest.spare);
         newest.number += 1;
@@ -275,6 +284,7 @@ impl Pictures {
         }
         if newest.number == 1 || cells as f64 > SIGNIFICANT * newest.grid.len() as f64 {
             newest.changed = Some(now);
+            newest.since.clone_from(&newest.grid);
         }
         drop(n);
         self.came.notify_all();
@@ -303,6 +313,29 @@ impl Pictures {
     pub fn size(&self) -> Option<(u32, u32)> {
         let n = self.newest.lock().unwrap_or_else(PoisonError::into_inner);
         (n.number > 0).then_some((n.picture.width as u32, n.picture.height as u32))
+    }
+
+    /// Whether the newest picture is black all over, every pixel of it: what
+    /// a display that is off, or a screen saver, gives. A dark desktop has a
+    /// pointer, a clock or a line of text somewhere.
+    pub fn black(&self) -> bool {
+        let n = self.newest.lock().unwrap_or_else(PoisonError::into_inner);
+        if n.number == 0 {
+            return false;
+        }
+        let o = &n.picture;
+        // The grid first: a picture with anything bright on it is told
+        // apart without converting it.
+        let floor = n.grid.iter().copied().min().unwrap_or(0);
+        if n.grid.iter().any(|v| v - floor > BLACK) || floor > 16 + BLACK {
+            return false;
+        }
+        let mut rgba = vec![0u8; o.width * o.height * 4];
+        convert::to_rgba(&o.picture(), &mut rgba);
+        rgba.as_chunks::<4>()
+            .0
+            .iter()
+            .all(|p| p[..3].iter().all(|v| *v <= BLACK))
     }
 
     /// The newest picture, or the part of it between fractions `part`

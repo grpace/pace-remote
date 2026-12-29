@@ -77,6 +77,16 @@ pub fn wanted() -> bool {
 /// at the output's next repaint, which on a still screen never comes; this
 /// makes one. Does nothing where there is no virtual pointer.
 pub fn nudge() {
+    move_there_and_back(1.0);
+}
+
+/// Moves the pointer by nothing: the compositor counts someone as being
+/// here, and the pointer stays where it is.
+pub fn stay() {
+    move_there_and_back(0.0);
+}
+
+fn move_there_and_back(by: f64) {
     let nudged = || -> anyhow::Result<()> {
         let conn = Connection::connect_to_env()?;
         let (globals, mut queue) = registry_queue_init::<State>(&conn)?;
@@ -86,7 +96,7 @@ pub fn nudge() {
             globals.bind(&qh, 1..=2, ())?;
         let pointer = pointers.create_virtual_pointer(Some(&seat), &qh, ());
         let mut state = State::default();
-        for dx in [1.0, -1.0] {
+        for dx in [by, -by] {
             pointer.motion(0, dx, 0.0);
             pointer.frame();
             queue.roundtrip(&mut state)?;
@@ -96,7 +106,7 @@ pub fn nudge() {
         Ok(())
     };
     if let Err(e) = nudged() {
-        tracing::debug!("could not move the pointer to wake the portal's stream: {e:#}");
+        tracing::debug!("could not move the pointer to wake the compositor: {e:#}");
     }
 }
 

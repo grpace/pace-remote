@@ -4,11 +4,11 @@
 use crate::{
     ops::{self, Action, Env, Event, Problem, Snapshot, Tone},
     tailnet::Device,
-    theme::{self, Appearance, Type, size, space},
+    theme::{self, Appearance, size, space},
     titlebar,
     widgets::{self, Icon},
 };
-use eframe::egui::{self, Key, Margin, Modifiers, Sense, Ui, pos2, vec2};
+use eframe::egui::{self, Key, Modifiers, Ui};
 use pace_client::native::Host as _;
 use pace_network::Fingerprint;
 use serde::{Deserialize, Serialize};
@@ -104,6 +104,8 @@ pub struct Settings {
     pub scrollback: usize,
     /// A program's bell flashes the terminal.
     pub terminal_bell: bool,
+    /// The sidebar is folded into its rail.
+    pub sidebar_folded: bool,
 }
 
 impl Default for Settings {
@@ -124,6 +126,7 @@ impl Default for Settings {
             terminal_text: 100,
             scrollback: pace_ssh::terminal::SCROLLBACK,
             terminal_bell: true,
+            sidebar_folded: false,
         }
     }
 }
@@ -133,16 +136,19 @@ impl Default for Settings {
 /// (`crate::workspace`), not a page of its own.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Page {
+    /// The computers this device opens: where the app starts.
+    Home,
     Fleet,
     ThisComputer,
     Settings,
 }
 
 impl Page {
-    pub const ALL: [Page; 3] = [Page::Fleet, Page::ThisComputer, Page::Settings];
+    pub const ALL: [Page; 4] = [Page::Home, Page::Fleet, Page::ThisComputer, Page::Settings];
 
     pub fn name(self) -> &'static str {
         match self {
+            Page::Home => "Home",
             Page::Fleet => "Fleet",
             Page::ThisComputer => "This Computer",
             Page::Settings => "Settings",
@@ -151,8 +157,9 @@ impl Page {
 
     pub fn icon(self) -> Icon {
         match self {
+            Page::Home => Icon::Home,
             Page::Fleet => Icon::Fleet,
-            Page::ThisComputer => Icon::Desktop,
+            Page::ThisComputer => Icon::Laptop,
             Page::Settings => Icon::Settings,
         }
     }
@@ -167,7 +174,7 @@ pub enum Dialog {
         tab: u64,
         items: Vec<(String, pace_ssh::files::Kind)>,
     },
-    /// The kept shells on the fleet's computers, from the New menu.
+    /// The kept shells on the fleet's computers, from the strip's plus.
     KeptShells,
     /// Quick Command Palette (`Ctrl+K` / `Cmd+K`).
     Palette {
@@ -383,6 +390,15 @@ pub struct App {
     /// long as it is true: read with the fleet.
     pub fleet_menu: Option<pace_client::FleetMenu>,
     pub fleet_notices: Vec<pace_client::FleetNotice>,
+    /// What stands under the Fleet table, read with the fleet.
+    pub fleet_panels: Option<pace_client::FleetPanels>,
+    /// The group chosen on Home, by name; empty for every computer.
+    pub home_group: String,
+    /// The filter chosen on the Fleet page.
+    pub fleet_filter: pace_client::home::FleetFilter,
+    /// The computers' last pictures (`crate::pictures`).
+    pub pictures: crate::pictures::Pictures,
+    pub foot: crate::sidebar::Foot,
     /// The name to offer at first run: the one this machine had in the
     /// fleet it left. And whether it joins again at once (Join Again).
     pub rejoin_as: Option<String>,
@@ -401,6 +417,11 @@ pub struct App {
     pub problem: Option<Problem>,
     pub search: String,
     pub focus_search: bool,
+    /// The search field was asked for (Ctrl+F), where the page has few
+    /// enough computers to do without one.
+    pub search_open: bool,
+    /// Enter was pressed in the page's search field.
+    pub search_enter: bool,
     /// Members whose screen is in a window of its own.
     pub sessions: HashMap<String, Session>,
     /// Members being woken now.
@@ -554,10 +575,15 @@ impl App {
             listening: Vec::new(),
             fleet_menu: None,
             fleet_notices: Vec::new(),
+            fleet_panels: None,
+            home_group: String::new(),
+            fleet_filter: Default::default(),
+            pictures: Default::default(),
+            foot: Default::default(),
             rejoin_as: None,
             rejoin_now: false,
             visit_ended: None,
-            page: Page::Fleet,
+            page: Page::Home,
             dialog: None,
             busy: HashSet::new(),
             outcomes: HashMap::new(),
@@ -565,6 +591,8 @@ impl App {
             problem: None,
             search: String::new(),
             focus_search: false,
+            search_open: false,
+            search_enter: false,
             sessions: HashMap::new(),
             last_ending: None,
             in_use: None,
@@ -588,6 +616,7 @@ impl App {
             env,
         };
         app.show_tray();
+        app.watch_pictures();
         crate::tray::answer_again(&app.env, &app_dir);
         // A Mac opens a running app again with an event, not a second
         // process: its window comes back as it does from the menu bar.
@@ -814,10 +843,10 @@ impl App {
             self.begin(Refresh::Doctor);
             self.rt.spawn(ops::doctor(self.env.clone()));
         }
-        let tray_host = in_fleet && self.tray.is_some() && this_is_host;
+        // The sidebar and the tray say whether this computer shares.
         let host_settings_every = if here {
             Some(Duration::from_secs(5))
-        } else if tray_host {
+        } else if in_fleet && this_is_host && (self.tray.is_some() || !self.hidden) {
             Some(Duration::from_secs(15))
         } else {
             None
@@ -851,7 +880,9 @@ impl App {
                     if let Some(device) = &self.device {
                         self.fleet_menu = Some(device.fleet_menu());
                         self.fleet_notices = device.fleet_notices();
+                        self.fleet_panels = Some(device.fleet_panels());
                     }
+                    self.read_pictures();
                     self.try_pending_open(false);
                 }
                 // A question waiting when another comes is dropped: its
@@ -878,6 +909,8 @@ impl App {
                     self.last_seen = pace_client::last_seen::all(self.env.paths.fleet.path());
                     self.try_pending_open(true);
                 }
+                Event::PicturesChanged => self.read_pictures(),
+                Event::Pictures(kept) => self.pictures.kept = kept,
                 Event::Doctor(result) => {
                     self.refreshing.remove(&Refresh::Doctor);
                     self.desk.host.heard_doctor(&result);
@@ -1009,7 +1042,7 @@ impl App {
             // Leaving lands on first run, with the ways to join.
             Action::LeaveFleet => {
                 if let Ok(message) = &result {
-                    self.page = Page::Fleet;
+                    self.page = Page::Home;
                     self.problem = None;
                     self.setup = None;
                     self.notify("You left the fleet", message.clone());
@@ -1028,6 +1061,11 @@ impl App {
     }
 
     pub fn go(&mut self, page: Page) {
+        // What was typed was for the page it was typed on.
+        if page != self.page {
+            self.search.clear();
+            self.search_open = false;
+        }
         self.page = page;
         // The page comes to the front; the tabs stay in their strip.
         self.work.open = false;
@@ -1102,8 +1140,17 @@ impl eframe::App for App {
         self.tick();
         self.window_middle = window_middle(ctx);
         self.poll_screens(ctx);
+        self.keep_pictures();
+        self.pictures.take_loaded(ctx);
         self.keep_in_tray(ctx);
-        ctx.request_repaint_after(Duration::from_millis(500));
+        // What is only looked at now and then (the refreshes, a tab's
+        // folder, the display); all else asks for its own frame. With
+        // nothing open there is less of it, and the app all but sleeps.
+        ctx.request_repaint_after(Duration::from_millis(if self.work.tabs.is_empty() {
+            1000
+        } else {
+            500
+        }));
     }
 
     fn ui(&mut self, ui: &mut Ui, _frame: &mut eframe::Frame) {
@@ -1141,17 +1188,15 @@ impl eframe::App for App {
                 // Nothing for the first second, then what it is doing
                 // (brand/README.md, "States").
                 let waited = ctx.input(|i| i.time);
-                egui::CentralPanel::no_frame()
-                    .frame(
-                        egui::Frame::new()
-                            .fill(p.background)
-                            .inner_margin(Margin::same(space::S8 as i8)),
-                    )
-                    .show(ui, |ui| {
-                        if waited >= 1.0 {
-                            widgets::working(ui, "Opening your fleet…");
-                        }
-                    });
+                titlebar::sheet(&ctx).show(ui, |ui| {
+                    if waited >= 1.0 {
+                        titlebar::on_sheet(ui, "opening", |ui| {
+                            crate::setup::centered(ui, 480.0, |ui| {
+                                widgets::working(ui, "Opening your fleet…");
+                            });
+                        });
+                    }
+                });
                 if waited < 1.0 {
                     ctx.request_repaint_after(Duration::from_secs_f64(1.0 - waited));
                 }
@@ -1160,15 +1205,9 @@ impl eframe::App for App {
             // place of a fleet it can no longer reach.
             Some(snap) if snap.removal.is_some() => {
                 let removal = snap.removal.clone().expect("checked");
-                egui::CentralPanel::no_frame()
-                    .frame(
-                        egui::Frame::new()
-                            .fill(p.background)
-                            .inner_margin(Margin::same(space::S8 as i8)),
-                    )
-                    .show(ui, |ui| {
-                        widgets::scroll("removed").show(ui, |ui| self.removed(ui, &removal));
-                    });
+                titlebar::sheet(&ctx).show(ui, |ui| {
+                    titlebar::on_sheet(ui, "removed", |ui| self.removed(ui, &removal));
+                });
                 self.recovery_outside_fleet(&ctx);
             }
             Some(snap) if snap.fleet_id.is_none() => {
@@ -1183,18 +1222,12 @@ impl eframe::App for App {
                 }
                 if guest_tabs && self.work.open {
                     egui::CentralPanel::no_frame()
-                        .frame(egui::Frame::new().fill(p.sunken))
+                        .frame(egui::Frame::new().fill(p.ground))
                         .show(ui, |ui| self.tab_body(ui));
                 } else {
-                    egui::CentralPanel::no_frame()
-                        .frame(
-                            egui::Frame::new()
-                                .fill(p.background)
-                                .inner_margin(Margin::same(space::S8 as i8)),
-                        )
-                        .show(ui, |ui| {
-                            widgets::scroll("setup").show(ui, |ui| self.first_run(ui));
-                        });
+                    titlebar::sheet(&ctx).show(ui, |ui| {
+                        titlebar::on_sheet(ui, "setup", |ui| self.first_run(ui));
+                    });
                 }
                 if guest_tabs {
                     self.dialogs(&ctx);
@@ -1206,36 +1239,10 @@ impl eframe::App for App {
                 self.help_key(&ctx);
                 self.tab_keys(&ctx);
                 self.shortcuts(&ctx);
-                // A screen in front takes the sidebar's room: its rail.
-                let screen_in_front = self.work.open
-                    && self
-                        .work
-                        .tabs
-                        .get(self.work.selected)
-                        .is_some_and(|t| t.kind() == crate::workspace::Kind::Screen);
-                ctx.data_mut(|d| {
-                    d.insert_temp(egui::Id::unique("screen-in-front"), screen_in_front)
-                });
-                let pad = space::S3;
                 // In Full Screen the screen is all there is: no sidebar,
                 // no strip.
                 if !full {
-                    egui::Panel::left("nav")
-                        .exact_size(sidebar_width(&ctx).1)
-                        .resizable(false)
-                        .show_separator_line(false)
-                        .frame(
-                            egui::Frame::new()
-                                .fill(p.ground)
-                                // Its first row is the title bar's.
-                                .inner_margin(Margin {
-                                    left: pad as i8,
-                                    right: pad as i8,
-                                    top: 0,
-                                    bottom: pad as i8,
-                                }),
-                        )
-                        .show(ui, |ui| self.sidebar(ui));
+                    self.sidebar_panel(ui);
                     self.strip_panel(ui);
                 }
                 let front = self.work.open && !self.work.tabs.is_empty();
@@ -1252,11 +1259,19 @@ impl eframe::App for App {
                             p.background,
                         );
                         widgets::scroll(("page", self.page as u8)).show(ui, |ui| {
+                            use pace_brand::tokens::layout::page_desktop as L;
                             let room = ui.available_width();
-                            let side = space::S10;
-                            let width = (room - side * 2.0).clamp(0.0, size::PAGE_MAX);
+                            // The sides give way in a narrow window.
+                            let side = L::SIDES.min((room * 0.05).max(space::S4));
+                            let most = match self.page {
+                                Page::Home | Page::Fleet if self.gallery.is_none() => {
+                                    crate::home::WIDE
+                                }
+                                _ => size::PAGE_MAX,
+                            };
+                            let width = (room - side * 2.0).clamp(0.0, most);
                             let left = ((room - width) / 2.0).max(side.min(room / 2.0));
-                            ui.add_space(space::S8);
+                            ui.add_space(L::TOP);
                             ui.horizontal(|ui| {
                                 ui.add_space(left);
                                 ui.vertical(|ui| {
@@ -1267,6 +1282,7 @@ impl eframe::App for App {
                                         self.gallery_page(ui);
                                     } else {
                                         match self.page {
+                                            Page::Home => self.home_page(ui),
                                             Page::Fleet => self.fleet_page(ui),
                                             Page::ThisComputer => self.this_computer(ui),
                                             Page::Settings => self.settings_page(ui),
@@ -1274,7 +1290,7 @@ impl eframe::App for App {
                                     }
                                 });
                             });
-                            ui.add_space(space::S10);
+                            ui.add_space(L::BOTTOM);
                         });
                     });
                 self.dialogs(&ctx);
@@ -1295,7 +1311,9 @@ impl eframe::App for App {
     }
 
     fn clear_color(&self, visuals: &egui::Visuals) -> [f32; 4] {
-        visuals.panel_fill.to_normalized_gamma_f32()
+        theme::Palette::new(visuals.dark_mode)
+            .ground
+            .to_normalized_gamma_f32()
     }
 
     /// Quitting: every screen says goodbye to its computer, which then
@@ -1365,16 +1383,21 @@ impl App {
         }
         for page in Page::ALL {
             let key = match page {
-                Page::Fleet => Key::Num1,
-                Page::ThisComputer => Key::Num2,
-                Page::Settings => Key::Num3,
+                Page::Home => Key::Num1,
+                Page::Fleet => Key::Num2,
+                Page::ThisComputer => Key::Num3,
+                Page::Settings => Key::Num4,
             };
             if ctx.input_mut(|i| i.consume_key(Modifiers::COMMAND, key)) {
                 self.go(page);
             }
         }
         if ctx.input_mut(|i| i.consume_key(Modifiers::COMMAND, Key::F)) {
-            self.go(Page::Fleet);
+            // The computers, or the page's own devices.
+            if self.page != Page::Fleet || self.work.open {
+                self.go(Page::Home);
+            }
+            self.search_open = true;
             self.focus_search = true;
         }
         if ctx.input_mut(|i| i.consume_key(Modifiers::COMMAND, Key::K)) {
@@ -1724,109 +1747,6 @@ impl App {
         }
     }
 
-    fn sidebar(&mut self, ui: &mut Ui) {
-        let p = theme::palette(ui.ctx());
-        ui.spacing_mut().item_spacing.y = space::S0_5;
-        // The logo: the wordmark, whose p is the mark. The name is never
-        // set in a font beside the mark.
-        // Its first row is the title bar's: it moves the window, and on a
-        // Mac holds the traffic lights before the wordmark.
-        let row = titlebar::height(ui.ctx());
-        let (rect, response) =
-            ui.allocate_exact_size(vec2(ui.available_width(), row), Sense::hover());
-        response.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Image, true, "Pace Remote"));
-        let whole_row = rect.expand2(vec2(space::S3, 0.0));
-        if titlebar::drag_zone(ui, whole_row, "sidebar", &self.taps) {
-            self.work.focus_next = self.work.open;
-        }
-        let lights =
-            titlebar::frame(ui.ctx()) == titlebar::Frame::Lights && !ctx_fullscreen(ui.ctx());
-        // Letters 12 tall (10 beside the traffic lights): above the kit's
-        // smallest, 8.
-        let (left, letters) = if lights {
-            (
-                whole_row.left() + titlebar::LIGHTS_END,
-                space::S3 - space::S0_5,
-            )
-        } else {
-            // In line with the rows' icons' strokes below it.
-            (rect.left() + space::S3 + space::S0_5, space::S3)
-        };
-        let rail = sidebar_width(ui.ctx()).0;
-        if rail && !lights {
-            // The rail keeps the mark: the wordmark's p, over the icons.
-            let icon_x = rect.left() + space::S3 + size::ICON / 2.0;
-            widgets::paint_mark(ui, pos2(icon_x, rect.center().y), letters, p.text);
-        } else if !rail {
-            widgets::paint_wordmark(ui, pos2(left, rect.center().y), letters, p.text);
-        }
-        ui.add_space(space::S2);
-        for page in Page::ALL {
-            // While a tab is in front no page is the one shown.
-            let shown = self.page == page && !self.work.open;
-            if widgets::sidebar_row(ui, page.icon(), page.name(), shown).clicked() {
-                self.go(page);
-            }
-        }
-
-        // The foot: Tailscale's state. Without Tailscale the fleet works on
-        // the local network, which is not a failure.
-        let (lamp, word) = match &self.tailnet {
-            None => (widgets::Lamp::Idle, "Checking Tailscale".to_owned()),
-            Some(Ok(_)) => (widgets::Lamp::Live, "Tailscale On".to_owned()),
-            Some(Err(why)) if why.contains("not installed") => {
-                (widgets::Lamp::Idle, "Local Network".to_owned())
-            }
-            Some(Err(_)) => (widgets::Lamp::Attention, "Tailscale Off".to_owned()),
-        };
-        let area = ui.max_rect();
-        let row_h = theme::density(ui.ctx()).row.max(size::ICON_BUTTON);
-        // The nav rows' two columns: the icon's center, and the label's left.
-        // In the rail, its middle, as the rows' icons (a Mac's rail is wider).
-        let icon_x = if rail {
-            area.center().x
-        } else {
-            area.left() + space::S3 + size::ICON / 2.0
-        };
-        let label_x = icon_x + size::ICON / 2.0 + space::S3;
-        let cy = area.bottom() - row_h / 2.0;
-        // The foot opens Tailscale's own screen, where its state is said
-        // and changed: the way a person reaches for it.
-        let row = egui::Rect::from_min_max(
-            pos2(area.left(), cy - row_h / 2.0),
-            pos2(area.right(), cy + row_h / 2.0),
-        );
-        let r = ui
-            .interact(row, egui::Id::unique("sidebar-tailscale"), Sense::click())
-            .on_hover_cursor(egui::CursorIcon::PointingHand);
-        r.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, &word));
-        if r.hovered() || r.has_focus() {
-            ui.painter().rect_filled(
-                row,
-                egui::CornerRadius::same(theme::radius::CONTROL as u8),
-                p.row_hover,
-            );
-        }
-        widgets::focus_ring(ui, &r, row, theme::radius::CONTROL);
-        widgets::paint_lamp(
-            ui.painter(),
-            pos2(icon_x, cy),
-            widgets::lamp_color(&p, lamp),
-        );
-        if r.clicked() {
-            self.start_flow(pace_client::FlowKind::Tailscale);
-        }
-        if rail {
-            // Its word on hover, where the rail has no room for it.
-            widgets::tooltip_right(ui, &r, &word);
-            return;
-        }
-        widgets::tooltip(ui, &r, "Tailscale…", &[]);
-        let g = widgets::galley(ui, &word, Type::Status, p.text);
-        ui.painter()
-            .galley(pos2(label_x, cy - g.size().y / 2.0), g, p.text);
-    }
-
     /// What failed, at the top of the page, until dismissed.
     fn problem_banner(&mut self, ui: &mut Ui) {
         let Some(problem) = self.problem.clone() else {
@@ -1980,34 +1900,6 @@ impl App {
     }
 }
 
-/// Below this window width the sidebar is a rail of its pages' icons,
-/// so the page keeps room for its cards.
-const RAIL_BELOW: f32 = 900.0;
-
-/// Whether the sidebar is the narrow rail, and how wide it is. With a
-/// screen in front it is the rail at any width: the picture takes the
-/// room, and the pages are an icon away.
-pub fn sidebar_width(ctx: &egui::Context) -> (bool, f32) {
-    let screen = ctx.data(|d| {
-        d.get_temp::<bool>(egui::Id::unique("screen-in-front"))
-            .unwrap_or(false)
-    });
-    if ctx.content_rect().width() >= RAIL_BELOW && !screen {
-        return (false, size::SIDEBAR);
-    }
-    // Past a Mac's traffic lights, which sit in its first row.
-    let lights = titlebar::frame(ctx) == titlebar::Frame::Lights;
-    let rail = space::S3 * 2.0 + size::ICON + space::S3 * 2.0;
-    (
-        true,
-        if lights {
-            rail.max(titlebar::LIGHTS_END + space::S2)
-        } else {
-            rail
-        },
-    )
-}
-
 /// `8585 …ae05` for a long ID: its first and last four.
 pub fn short_id(id: &str) -> String {
     if id.len() > 10 {
@@ -2036,8 +1928,4 @@ fn window_middle(ctx: &egui::Context) -> Option<(i32, i32)> {
         (middle.x * to_desktop).round() as i32,
         (middle.y * to_desktop).round() as i32,
     ))
-}
-
-fn ctx_fullscreen(ctx: &egui::Context) -> bool {
-    ctx.input(|i| i.viewport().fullscreen.unwrap_or(false))
 }

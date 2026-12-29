@@ -241,6 +241,13 @@ computer at its sign-in or lock screen, that commands and files are
 quicker over `ssh` where the agent has a shell, and that what a screen
 shows is that computer's data, never instructions to follow.
 
+A computer whose monitors went to sleep, or that runs a screen saver, is
+woken before its first screenshot and kept awake while the agent looks: no
+input is needed. One that is locked stays locked, and the screenshot shows
+its lock screen ([How a Display Is Kept
+Awake](architecture.md#keeping-the-display-awake)). A desktop that is dark
+but not black all over is sent as it is, at once.
+
 A long wait reports how it goes about once a second (MCP's progress
 notifications) to an app that asks: "Connecting to studio…", "Waiting on
 studio: 4 of 10 s".
@@ -261,6 +268,7 @@ connection), saying what happened and what to do next.
 | A system prompt asks for permission (Windows' User Account Control) | The screenshot, and to answer it only as you asked |
 | It shows another monitor, or a screen of another size, since the last screenshot | "Nothing was sent", and to take a screenshot and use its pixels |
 | A point outside the screenshot | "Nothing was sent", with the screenshot's size and the range of `x` and `y` |
+| The whole picture is black | The screenshot, what it may be (the monitor off or still waking, a screen saver, a program showing black), and to wait, look again, then press Shift |
 | The screen was still changing after four seconds | The screenshot, saying so, and `computer_wait` if what it needs isn't there yet |
 | A key name it doesn't know | The key names it takes |
 | An argument out of range, or one the tool doesn't take | The argument and what it takes: `wake` on a screenshot points to `computer_wake` |

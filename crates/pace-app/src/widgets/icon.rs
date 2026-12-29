@@ -7,6 +7,12 @@ use super::*;
 /// The outline icons, on a 20-unit grid with a 1.5-unit stroke.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Icon {
+    /// Home: your computers.
+    Home,
+    /// Folds the sidebar, and back: a window with its left part ruled off.
+    Sidebar,
+    /// Screens beside each other: Open All, Side by Side.
+    SideBySide,
     Fleet,
     Desktop,
     Laptop,
@@ -55,8 +61,6 @@ pub enum Icon {
     Eye,
     /// Hide what is shown (a secret's Hide): the eye, struck through.
     EyeOff,
-    /// Show All Side by Side: four tiles.
-    Grid,
     /// One at a Time: one screen under a row of tabs.
     Tabs,
     /// Full Screen: four corners pointing out.
@@ -91,30 +95,66 @@ pub enum Icon {
     Help,
 }
 
+/// The points of a line whose corners turn on `radius`, as every corner
+/// of the kit's drawings does; its ends stay where they are.
+fn turned(points: &[Pos2], radius: f32, closed: bool) -> Vec<Pos2> {
+    const STEPS: usize = 4;
+    let n = points.len();
+    let mut out = Vec::with_capacity(n * STEPS);
+    for (i, &p) in points.iter().enumerate() {
+        if !closed && (i == 0 || i == n - 1) {
+            out.push(p);
+            continue;
+        }
+        let (from, to) = (points[(i + n - 1) % n] - p, points[(i + 1) % n] - p);
+        // Never past the middle of a side, which the next corner shares.
+        let reach = radius.min(from.length() / 2.0).min(to.length() / 2.0);
+        let (a, b) = (p + from.normalized() * reach, p + to.normalized() * reach);
+        for step in 0..=STEPS {
+            let t = step as f32 / STEPS as f32;
+            let (u, v) = (a + (p - a) * t, p + (b - p) * t);
+            out.push(u + (v - u) * t);
+        }
+    }
+    out
+}
+
 /// Draws an icon inside `rect` (square) in `color`.
 pub fn draw_icon(painter: &egui::Painter, icon: Icon, rect: Rect, color: Color32) {
     let s = rect.width() / 20.0;
     let stroke = Stroke::new(size::ICON_STROKE * s.max(0.8), color);
     let at = |x: f32, y: f32| pos2(rect.left() + x * s, rect.top() + y * s);
+    // Its corners as arcs of its own: egui rounds a corner to whole points,
+    // which at this size is a circle.
     let rr = |x0: f32, y0: f32, x1: f32, y1: f32, r: f32| {
-        painter.rect_stroke(
-            Rect::from_min_max(at(x0, y0), at(x1, y1)),
-            corner(r * s),
-            stroke,
-            StrokeKind::Middle,
-        );
+        const STEPS: usize = 6;
+        let mut pts = Vec::with_capacity((STEPS + 1) * 4);
+        for (cx, cy, from) in [
+            (x1 - r, y0 + r, -90.0f32),
+            (x1 - r, y1 - r, 0.0),
+            (x0 + r, y1 - r, 90.0),
+            (x0 + r, y0 + r, 180.0),
+        ] {
+            for i in 0..=STEPS {
+                let a = (from + 90.0 * i as f32 / STEPS as f32).to_radians();
+                pts.push(at(cx + r * a.cos(), cy + r * a.sin()));
+            }
+        }
+        painter.add(Shape::closed_line(pts, stroke));
     };
     let line = |pts: &[(f32, f32)]| {
-        painter.add(Shape::line(
-            pts.iter().map(|(x, y)| at(*x, *y)).collect(),
-            stroke,
-        ));
+        let pts: Vec<Pos2> = pts.iter().map(|(x, y)| at(*x, *y)).collect();
+        // Round ends, once the line is thick enough to show them.
+        if stroke.width >= 2.0 {
+            for end in [pts[0], pts[pts.len() - 1]] {
+                painter.circle_filled(end, stroke.width / 2.0, color);
+            }
+        }
+        painter.add(Shape::line(turned(&pts, 0.6 * s, false), stroke));
     };
     let closed = |pts: &[(f32, f32)]| {
-        painter.add(Shape::closed_line(
-            pts.iter().map(|(x, y)| at(*x, *y)).collect(),
-            stroke,
-        ));
+        let pts: Vec<Pos2> = pts.iter().map(|(x, y)| at(*x, *y)).collect();
+        painter.add(Shape::closed_line(turned(&pts, 1.5 * s, true), stroke));
     };
     let dot = |x: f32, y: f32, r: f32| painter.circle_filled(at(x, y), r * s, color);
     let arc = |cx: f32, cy: f32, r: f32, from: f32, to: f32| {
@@ -128,15 +168,37 @@ pub fn draw_icon(painter: &egui::Painter, icon: Icon, rect: Rect, color: Color32
         painter.add(Shape::line(pts, stroke));
     };
     match icon {
+        Icon::Home => {
+            // One outline: the door is a gap in it.
+            closed(&[
+                (3.5, 9.0),
+                (10.0, 3.4),
+                (16.5, 9.0),
+                (16.5, 17.0),
+                (12.0, 17.0),
+                (12.0, 12.5),
+                (8.0, 12.5),
+                (8.0, 17.0),
+                (3.5, 17.0),
+            ]);
+        }
+        Icon::Sidebar => {
+            rr(2.5, 3.5, 17.5, 16.5, 2.5);
+            line(&[(8.0, 3.5), (8.0, 16.5)]);
+        }
+        Icon::SideBySide => {
+            rr(2.5, 4.0, 9.5, 16.0, 1.8);
+            rr(11.0, 4.0, 17.5, 16.0, 1.8);
+        }
         Icon::Fleet => {
             for (x, y) in [(3.0, 3.0), (11.0, 3.0), (3.0, 11.0), (11.0, 11.0)] {
-                rr(x, y, x + 6.0, y + 6.0, 1.5);
+                rr(x, y, x + 6.0, y + 6.0, 1.8);
             }
         }
+        // The screen shape on its foot.
         Icon::Desktop => {
-            rr(2.5, 3.5, 17.5, 13.5, 2.5);
+            rr(2.5, 3.5, 17.5, 14.0, 2.5);
             line(&[(7.0, 17.0), (13.0, 17.0)]);
-            line(&[(10.0, 13.5), (10.0, 17.0)]);
         }
         Icon::Laptop => {
             rr(4.0, 4.5, 16.0, 12.5, 2.0);
@@ -162,16 +224,12 @@ pub fn draw_icon(painter: &egui::Painter, icon: Icon, rect: Rect, color: Color32
             line(&[(10.0, 12.5), (14.0, 12.5)]);
         }
         Icon::Settings => {
-            line(&[(3.0, 6.5), (17.0, 6.5)]);
-            line(&[(3.0, 13.5), (17.0, 13.5)]);
-            for (x, y) in [(12.5, 6.5), (7.5, 13.5)] {
-                painter.circle(
-                    at(x, y),
-                    2.0 * s,
-                    painter.ctx().global_style().visuals.panel_fill,
-                    stroke,
-                );
-            }
+            line(&[(3.0, 6.5), (9.0, 6.5)]);
+            line(&[(13.0, 6.5), (17.0, 6.5)]);
+            line(&[(3.0, 13.5), (6.0, 13.5)]);
+            line(&[(10.0, 13.5), (17.0, 13.5)]);
+            painter.circle_stroke(at(11.0, 6.5), 2.0 * s, stroke);
+            painter.circle_stroke(at(8.0, 13.5), 2.0 * s, stroke);
         }
         Icon::Plus => {
             line(&[(10.0, 4.0), (10.0, 16.0)]);
@@ -203,7 +261,7 @@ pub fn draw_icon(painter: &egui::Painter, icon: Icon, rect: Rect, color: Color32
         }
         Icon::ArrowRight => {
             line(&[(4.0, 10.0), (16.0, 10.0)]);
-            line(&[(11.0, 5.0), (16.0, 10.0), (11.0, 15.0)]);
+            line(&[(11.5, 5.5), (16.0, 10.0), (11.5, 14.5)]);
         }
         Icon::ChevronDown => line(&[(6.0, 8.0), (10.0, 12.0), (14.0, 8.0)]),
         Icon::ChevronUp => line(&[(6.0, 12.0), (10.0, 8.0), (14.0, 12.0)]),
@@ -221,14 +279,7 @@ pub fn draw_icon(painter: &egui::Painter, icon: Icon, rect: Rect, color: Color32
             line(&[(13.0, 2.8), (13.0, 4.8), (11.0, 4.8)]);
         }
         Icon::Leave => {
-            line(&[
-                (8.0, 3.5),
-                (4.5, 3.5),
-                (3.5, 4.5),
-                (3.5, 15.5),
-                (4.5, 16.5),
-                (8.0, 16.5),
-            ]);
+            line(&[(8.0, 3.5), (3.5, 3.5), (3.5, 16.5), (8.0, 16.5)]);
             line(&[(8.0, 10.0), (17.0, 10.0)]);
             line(&[(13.5, 6.5), (17.0, 10.0), (13.5, 13.5)]);
         }
@@ -300,16 +351,12 @@ pub fn draw_icon(painter: &egui::Painter, icon: Icon, rect: Rect, color: Color32
         }
         Icon::Folder | Icon::FolderPlus => {
             closed(&[
-                (2.5, 5.0),
-                (3.5, 4.0),
-                (7.5, 4.0),
-                (9.5, 6.0),
-                (16.5, 6.0),
-                (17.5, 7.0),
-                (17.5, 15.0),
-                (16.5, 16.0),
-                (3.5, 16.0),
-                (2.5, 15.0),
+                (2.5, 4.5),
+                (7.5, 4.5),
+                (9.5, 6.5),
+                (17.5, 6.5),
+                (17.5, 16.0),
+                (2.5, 16.0),
             ]);
             if icon == Icon::FolderPlus {
                 line(&[(10.0, 8.5), (10.0, 13.5)]);
@@ -372,11 +419,6 @@ pub fn draw_icon(painter: &egui::Painter, icon: Icon, rect: Rect, color: Color32
             closed(&[top, bottom[1..bottom.len() - 1].to_vec()].concat());
             painter.circle_stroke(at(10.0, 10.0), 2.5 * s, stroke);
             line(&[(3.5, 16.5), (16.5, 3.5)]);
-        }
-        Icon::Grid => {
-            for (x, y) in [(3.0, 3.5), (11.0, 3.5), (3.0, 11.0), (11.0, 11.0)] {
-                rr(x, y, x + 6.0, y + 5.5, 1.5);
-            }
         }
         Icon::Tabs => {
             rr(2.5, 6.5, 17.5, 16.5, 2.0);

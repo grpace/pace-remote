@@ -403,6 +403,7 @@ fn engine_command(cli: Cli) -> anyhow::Result<Option<Cli>> {
             Some("bench") => (host(&["bench"], "pace doctor bench"), p),
             Some("focus") => (host(&["focus"], "pace doctor focus"), p),
             Some("screen") => (host(&["screen"], "pace doctor screen"), p),
+            Some("wake") => (host(&["wake"], "pace doctor wake"), p),
             #[cfg(target_os = "linux")]
             Some("console") => (host(&["console"], "pace doctor console"), p),
             #[cfg(target_os = "macos")]
@@ -433,7 +434,12 @@ fn engine_command(cli: Cli) -> anyhow::Result<Option<Cli>> {
     };
     let mut args = args.args.clone();
     // The word that chose the engine's own subcommand is not its option.
-    if run.words.len() == 1 && matches!(run.words[0], "bench" | "console" | "focus" | "screen") {
+    if run.words.len() == 1
+        && matches!(
+            run.words[0],
+            "bench" | "console" | "focus" | "screen" | "wake"
+        )
+    {
         args.remove(0);
     }
     run.hand_over(args)?;

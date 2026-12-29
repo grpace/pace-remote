@@ -312,7 +312,7 @@ impl App {
 /// A column of `width`, centered in the space.
 pub fn centered(ui: &mut Ui, width: f32, add: impl FnOnce(&mut Ui)) {
     let avail = ui.available_width();
-    let w = width.min(avail);
+    let w = width.min(avail - space::S8 * 2.0);
     ui.horizontal(|ui| {
         ui.add_space(((avail - w) / 2.0).max(0.0));
         ui.vertical(|ui| {

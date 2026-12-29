@@ -106,7 +106,8 @@ studio is an example computer, laptop an example device.
 
 - **Goal:** a new phone, laptop or headless server in the fleet, known to
   work.
-- **Way in:** **Add a Device** on the Fleet page, in a phone's dock and in
+- **Way in:** **Add a Device** in the head of Home and the Fleet page (a
+  plus on a phone), beside the sidebar's Computers and in
   the tray (admin devices; others see why not); CLI `pace add CODE`.
 - **Today** ([flows/add]): **Show Join Code** first, a QR code and code
   that work once for 5 minutes, counting down, which a phone's Join a
@@ -223,6 +224,12 @@ studio is an example computer, laptop an example device.
   **On an iPad** the sidebar keeps every computer one press away from any page
   or screen, and brings back what was last in front there ([HomeView.swift],
   [Places.swift]).
+- **Going between them:** on a desktop the sidebar has every computer with
+  its picture, in an order that never changes, so the one you want is always
+  where it was. A press opens it, or brings back what was last in front
+  there: its screen, a terminal, its files. The strip in the title row is
+  that computer's alone, so a tab says what it is and never whose. **Side by
+  Side** shows every open screen at once ([sidebar.rs], [workspace.rs]).
 - **Today:** cards are asked every 10 s ([reach.rs]), in the words of
   [The App](using.md#the-app). One that stops answering keeps its card with
   "Seen 12 min ago" ([last_seen.rs]). The way is chosen per computer: the
@@ -466,7 +473,7 @@ studio is an example computer, laptop an example device.
   Mac's green button) fills the monitor the window is on, every key going
   to the computer; the top edge brings the Session Bar, and the first time
   a notice says how to leave. From the app's tab it is the app's own
-  window that goes full screen, the sidebar and the tabs away, the same
+  window that goes full screen, the sidebar and the strip away, the same
   session going on: no new connection and no other window, in and out at
   once, and back in the tab as it was (Capture Keys as before). **Pop Out** (Ctrl+Alt+Shift+B)
   is the viewer's own window, still a new session, which keeps what the
@@ -1101,7 +1108,9 @@ studio is an example computer, laptop an example device.
   add a second screen" and why, with nothing on the computer resized or
   replaced; a Mac with no screen lit asks first, as above.
 - **Room:** a tablet, or a foldable opened out, shows screens side by side
-  and a side panel (`workspace_room`, [open.rs]); a phone's external
+  and a side panel (`workspace_room`, [open.rs]), beside the computers'
+  sidebar, which folds into a rail of their pictures and is one in a window
+  under 900 wide; in a narrower window it is a phone, with the dock; a phone's external
   display shows the picture ([apple](apple.md#an-external-display),
   [android](android.md#an-external-display)).
 - **Breaks under:** Windows without the display driver (**Add Screens on
@@ -1145,6 +1154,10 @@ studio is an example computer, laptop an example device.
   changing. A computer has 20 s to answer (130 s while it is woken or its
   owner is asked to allow sharing); a session that dropped, 8 s. An app
   that asks hears how a long wait goes, about once a second.
+- **A display asleep:** the computer lights its monitors and ends its
+  screen saver before it sends the first picture, and keeps them so while
+  the agent looks; a locked one shows its lock screen. A picture black all
+  over still comes, with what it may be and what to try.
 - **Fails:** the session's own words, as a tool error the model reads,
   with the next step: a computer not in the fleet names the fleet's
   computers; one asleep points to `computer_wake`; one that doesn't answer
@@ -1525,6 +1538,8 @@ conditions it ran under.
 [home.rs]: ../crates/pace-client/src/home.rs
 [status.rs]: ../crates/pace-client/src/status.rs
 [pictures.rs]: ../crates/pace-client/src/pictures.rs
+[sidebar.rs]: ../crates/pace-app/src/sidebar.rs
+[workspace.rs]: ../crates/pace-app/src/workspace.rs
 [statistics.rs]: ../crates/pace-client/src/statistics.rs
 [session.rs]: ../crates/pace-client/src/session.rs
 [SessionScreen.swift]: ../apps/apple/PaceRemote/SessionScreen.swift

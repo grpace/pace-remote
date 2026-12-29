@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <!-- The window before Compose draws: the kit's background, light (brand/tokens.json). -->
-    <color name="background">#F4F3F0</color>
+    <color name="background">#FAFAF8</color>
     <color name="surface">#FFFFFF</color>
     <color name="border">#DEDCD7</color>
     <color name="text">#171716</color>

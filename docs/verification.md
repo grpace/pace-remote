@@ -533,6 +533,11 @@ it, its administrator's password, a signed build, or hardware it lacks.
 
 ### With a Person at It
 
+- A Mac's display asleep, then a running screen saver, each ended by
+  opening the Mac, by the host and by the system service, and at the login
+  window; one that locks shows its lock screen. `pace doctor wake --after
+  20` at the Mac says what it found. Only the hold has run (its power
+  assertion seen with `pmset -g assertions`, and gone after `kill -9`).
 - In a small window with Picture expanded, reach Actual Size by trackpad
   and keyboard in both a tab and the separate viewer.
 - The viewer's Session Bar in full screen: More's menu walked into with
@@ -743,6 +748,22 @@ has never been installed.
   capital, suggestion or "." after two spaces, nothing learned.
 - Controllers: a real one over Bluetooth, both motors, several, a
   DualSense's motion and touchpad; the touch controller in a game.
+- Home, Fleet, the sidebar, the rail and the strip on a real phone, tablet and
+  foldable: run in the emulator only (Android 15).
+- A last picture from a hardware decoder: the system's copy of its surface
+  (`PixelCopy`) has run on the emulator's software decoder only; also of an
+  HEVC 4:4:4 and an AV1 stream, and on Android 8 to 13, where the copy as a
+  screen is left holds the main thread while the GPU makes it.
+- That no last picture is kept of a lock screen or a password field: decided and
+  tested in the core, not seen from the Android app.
+- The home-screen widget in its new look, and a group's shortcut and widget row
+  ("Open All"): built, not placed on a home screen.
+- TalkBack read aloud over Home, the Fleet table, the sidebar and the strip: the
+  names it reads were checked in the accessibility tree, not heard.
+- A guest's visit on a device with a fleet of its own: the card under Home's
+  others that leads back to it.
+- The external display's button in the strip, and Find or Do Anything by Ctrl+K
+  on a hardware keyboard.
 - Sound through the speaker, and Use My Microphone.
 - Displays: HDMI or USB-C, casting, a desktop mode, a file dropped on a
   tablet.
@@ -1201,6 +1222,11 @@ owner's session, the iOS simulator and the Android emulator.
 
 ### Linux Stand-Ins and the Lab's Virtual Machines
 
+- **Waking a display:** MATE's, Xfce's and Cinnamon's screen savers and
+  KDE on X11; DPMS on a real Xorg (Xvnc has none); Sway and Hyprland (labwc
+  ran); KDE locked, its inhibitor against PowerDevil's own timer, and the
+  system service on KDE Plasma (GNOME's ran, at the desktop, the lock screen
+  and the sign-in screen).
 - **Host Only** on a computer whose host is a system service (its own
   roster and the app's), on Windows and on a Mac. Run on Linux stand-ins,
   with 0.1.8 on either side.
@@ -1318,6 +1344,12 @@ owner's session, the iOS simulator and the Android emulator.
 
 ### The Windows Virtual Machine
 
+- **Waking a display:** a whole session to a Windows computer whose
+  display is off or whose screen saver runs. `pace doctor wake` ran both,
+  and the service's helper lit and held a dark lock screen, with no viewer
+  open. And a viewer's mouse on a screen saver somebody starts during a
+  session, through the service: a thread on the saver's own desktop kept it
+  on the screen after the saver ended, and the input helper follows onto it.
 - **The look:** the viewer's window loop (input, a resize, full screen,
   the host restarted, Statistics); Pop Out and side by side; the title bar
   and snap layouts; scales of 150% and 200%; a second QXL monitor; the
@@ -1552,7 +1584,25 @@ Each ran on Linux only unless it says otherwise.
   host, that locking the computer within two seconds of leaving its session
   keeps none, and that turning the switch off while a screen shows in a
   window of its own keeps that program from writing one. The rules and the
-  store have tests; no app hands over pictures yet.
+  store have tests. The desktop app and the viewer's window hand theirs over
+  on Linux (a tab's from memory, the window's through Vulkan); not run: the
+  viewer's on Windows (Direct3D) and on a Mac, where the decoder is asked for
+  one picture through system memory, and in full screen for over a minute.
+- **The desktop app by computers** (Home, the Fleet table, the sidebar and
+  its rail, the strip): run on Linux under X11 with software drawing, light
+  and dark, at 100% and 125%, at every Text Size's ends, from 760 to 1400
+  points wide. Not run: Windows (linted only), its snap layouts from the
+  Maximize button's new place; a Mac (built, and its window opened), where
+  the traffic lights beside the smaller wordmark and over the rail were not
+  looked at; Wayland, with its own buttons and the compositor's frame; a 200%
+  display; a touchscreen's drag of a tab; a screen reader through the sidebar
+  and the table; a guest's computer in the sidebar beside a fleet; the
+  Tailscale row at the sidebar's foot (a real tailnet's key or outage).
+- **The store pictures** (`scripts/store-pictures`): every set was built
+  and looked at with stand-in captures only. No real capture of the
+  redesigned app is in `captures/` yet, so `build.py --final` has not
+  passed, and no set has been uploaded to App Store Connect or the Play
+  Console.
 - **The session controls of the desktop viewing pass:** Full Screen from
   the app's tab in place (run on X11 under xfwm4 only: not a Mac's green
   button and Spaces, Windows, KDE or GNOME on Wayland, a monitor at

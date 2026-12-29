@@ -128,6 +128,7 @@ people are in `CONTRIBUTING.md`.
 | Time capture and encode alone | `pace doctor bench --display :55 [--encoder nvenc\|software]` |
 | Check a host or viewer against the protocol | `cargo run --release -p pace-conform -- host --at ADDR --key PEM` or `viewer --listen ADDR --key PEM` (see `docs/protocol.md`, "Checking an Implementation") |
 | Check a host's setup | `pace doctor` (`--json` for scripts, `--for-ai` to paste into an assistant) |
+| Wake this computer's display and hold it awake, as a session does | `pace doctor wake --display :55 [--after SECONDS] [--seconds N]` |
 | Make a screen as a viewer of that size would get, for a few seconds, and blank the monitors meanwhile | `pace doctor screen --display :55 --size 2420x1668 [--scale 200] [--privacy] [--then 1668x2420]` (see `docs/linux.md`, "A Screen the Viewer's Size") |
 | Check what a system service can read of a Linux computer's own screens (the sign-in and lock screens) | `sudo pace doctor console` (`--shot FILE`; see `docs/linux.md`, "The System Service") |
 | A stand-in fleet to try a change on: hosts, devices, an agent, the app | `scripts/standin.sh up` (`--help`; `--stores` gives each machine a keyring or a software TPM of its own; see `docs/development.md`, "Trying a Change") |
@@ -139,6 +140,7 @@ people are in `CONTRIBUTING.md`.
 | Check the docs alone | `python3 scripts/check-docs.py` |
 | Regenerate `THIRD_PARTY_NOTICES.md` | `scripts/notices.sh` |
 | Recompile the viewer's shaders after changing one (`crates/pace-viewer/shaders`) | `scripts/shaders.sh` |
+| Make the store listings' pictures from captures of the apps (needs Chromium and Pillow) | `scripts/store-pictures/build.py` (`--list` for the captures to take; see `scripts/store-pictures/README.md`) |
 | iPhone and iPad app (on the Mac) | `scripts/build-apple.sh [sim\|device]` |
 | Android app (needs the Android SDK and NDK) | `scripts/build-android.sh [emulator\|device\|check]` |
 | The Android app in an emulator, against the stand-in fleet | `scripts/android-emulator.sh up AVD` (see `docs/phone-apps.md`, "Trying It in the Emulator") |

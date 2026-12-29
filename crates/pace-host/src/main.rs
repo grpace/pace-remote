@@ -14,6 +14,8 @@ mod audio;
 #[cfg(any(target_os = "linux", windows, target_os = "macos"))]
 mod audit;
 #[cfg(any(target_os = "linux", windows, target_os = "macos"))]
+mod awake;
+#[cfg(any(target_os = "linux", windows, target_os = "macos"))]
 mod brake;
 #[cfg(any(target_os = "linux", windows, target_os = "macos"))]
 mod clipboard;

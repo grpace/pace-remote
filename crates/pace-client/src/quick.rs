@@ -29,7 +29,7 @@ pub struct QuickTarget {
     /// The computer's or group's name.
     pub name: String,
     /// What it does, in the words a shortcut says: "Open studio",
-    /// "Open All Lab".
+    /// "Open All in Lab".
     pub title: String,
     /// The line under it: "Linux", "3 Computers".
     pub subtitle: String,
@@ -132,7 +132,7 @@ impl Device {
                 .filter(|group| !group.computers.is_empty())
                 .map(|group| QuickTarget {
                     kind: QuickKind::Group,
-                    title: format!("Open All {}", group.name),
+                    title: format!("Open All in {}", group.name),
                     subtitle: match group.computers.len() {
                         1 => "1 Computer".to_owned(),
                         n => format!("{n} Computers"),

@@ -1,7 +1,7 @@
 //! The Keyboard Shortcuts sheet: every key the app keeps for itself, by
 //! where it works. F1 or `?` opens it from a page, F1 from a Files tab, and
-//! the Fleet page's menu and the New menu from anywhere, since a terminal
-//! and a screen send those keys to their computer.
+//! the Fleet page's menu and the strip's plus from anywhere, since a
+//! terminal and a screen send those keys to their computer.
 
 use crate::{
     app::{App, Dialog},
@@ -73,10 +73,11 @@ fn sections() -> Vec<(&'static str, Vec<Row>)> {
             "On a Page",
             vec![
                 ("Command Palette", vec![vec![c, "K"]]),
-                ("Fleet", vec![vec![c, "1"]]),
-                ("This Computer", vec![vec![c, "2"]]),
-                ("Settings", vec![vec![c, "3"]]),
-                ("Find a Device", vec![vec![c, "F"]]),
+                ("Home", vec![vec![c, "1"]]),
+                ("Fleet", vec![vec![c, "2"]]),
+                ("This Computer", vec![vec![c, "3"]]),
+                ("Settings", vec![vec![c, "4"]]),
+                ("Find on This Page", vec![vec![c, "F"]]),
                 ("Show the Tabs or the Page", vec![vec!["Ctrl", "`"]]),
                 ("Keyboard Shortcuts", vec![vec!["F1"], vec!["?"]]),
             ],
@@ -90,7 +91,7 @@ fn sections() -> Vec<(&'static str, Vec<Row>)> {
                 ("Lock the Mouse", vec![on_screen("R")]),
                 ("Full Screen", vec![on_screen("F")]),
                 ("Pop Out", vec![on_screen("B")]),
-                ("Show All Side by Side", vec![on_screen("A")]),
+                ("Side by Side", vec![on_screen("A")]),
                 ("Next Monitor", vec![on_screen("N")]),
                 ("Mute", vec![on_screen("S")]),
                 ("Next Tab", vec![on_screen("PgDn")]),

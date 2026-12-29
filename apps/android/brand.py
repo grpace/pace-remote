@@ -11,6 +11,7 @@ never carries a copy of the logo that could drift from the kit:
 
     drawable/logo.xml, drawable-night/logo.xml   the lockup, ink and paper
     drawable/wordmark.xml, drawable-night/...   the wordmark, ink and paper
+    drawable/mark.xml                            the mark, for the rail
     drawable/ic_launcher_background.xml          the icon's tile
     drawable/ic_launcher_foreground.xml          the mark on it
 
@@ -190,7 +191,9 @@ def main():
     (res / "drawable-night").mkdir(parents=True, exist_ok=True)
     (res / "drawable" / "logo.xml").write_text(whole(brand / "logo" / "lockup.svg"))
     (res / "drawable-night" / "logo.xml").write_text(whole(brand / "logo" / "lockup-on-dark.svg"))
-    # The wordmark alone, for About, where the icon is already the app's.
+    # The mark alone, at the rail's top, where the app tints it.
+    (res / "drawable" / "mark.xml").write_text(whole(brand / "logo" / "mark.svg"))
+    # The wordmark alone, for About and the sidebar.
     (res / "drawable" / "wordmark.xml").write_text(whole(brand / "logo" / "wordmark.svg"))
     (res / "drawable-night" / "wordmark.xml").write_text(whole(brand / "logo" / "wordmark-on-dark.svg"))
     background, foreground = icon(brand / "icon" / "app-icon-square.svg")

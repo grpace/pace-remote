@@ -172,9 +172,9 @@ screen).
 
 ## Open a Screen
 
-In the app, a computer's card says **Ready** once it answers. Click it,
-and its screen opens in a tab. Open another and it gets a tab beside the
-first; a button at the right of the tabs shows them **Side by Side**.
+In the app, a computer's card on Home says **Ready** once it answers. Click
+it, and its screen opens. Open another from the sidebar, and go between them
+there; **Side by Side**, above the computers, shows them all at once.
 Keys, the clipboard and sound follow the screen you last clicked.
 
 ![The app with a computer's screen in a tab, in one strip with terminals and files](images/app/tabs-light.png)

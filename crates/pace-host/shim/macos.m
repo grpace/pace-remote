@@ -19,6 +19,7 @@
 #import <IOKit/hid/IOHIDKeys.h>
 #import <ImageIO/ImageIO.h>
 #import <IOKit/hidsystem/IOHIDUserDevice.h>
+#import <IOKit/pwr_mgt/IOPMLib.h>
 #import <ScreenCaptureKit/ScreenCaptureKit.h>
 #import <Security/SecTask.h>
 #import <Security/Security.h>
@@ -1324,6 +1325,57 @@ void pace_mac_ask_permission(int which) {
             NSDictionary *options = @{(__bridge NSString *)kAXTrustedCheckOptionPrompt : @YES};
             AXIsProcessTrustedWithOptions((__bridge CFDictionaryRef)options);
         }
+    }
+}
+
+// ---------------------------------------------------------------------------
+// The display's sleep (src/awake/macos.rs)
+// ---------------------------------------------------------------------------
+
+// Declares that a person is here, which lights a sleeping display. `id` is
+// the declaration's number from the call before, or 0, and is updated.
+void pace_awake_declare(uint32_t *id) {
+    IOPMAssertionID assertion = *id;
+    if (IOPMAssertionDeclareUserActivity(CFSTR("Pace Remote: someone opened this Mac's screen"),
+                                         kIOPMUserActiveLocal, &assertion) == kIOReturnSuccess)
+        *id = assertion;
+}
+
+// Holds the display awake until the assertion is released or the process
+// ends. Returns the assertion's number, or 0.
+uint32_t pace_awake_hold(void) {
+    IOPMAssertionID assertion = kIOPMNullAssertionID;
+    IOReturn made = IOPMAssertionCreateWithName(
+        kIOPMAssertionTypePreventUserIdleDisplaySleep, kIOPMAssertionLevelOn,
+        CFSTR("Pace Remote: someone is viewing this Mac's screen"), &assertion);
+    return made == kIOReturnSuccess ? assertion : 0;
+}
+
+void pace_awake_release(uint32_t id) { IOPMAssertionRelease(id); }
+
+int pace_awake_display_asleep(void) { return CGDisplayIsAsleep(CGMainDisplayID()) ? 1 : 0; }
+
+int pace_awake_saver_running(void) {
+    @autoreleasepool {
+        return [NSRunningApplication
+                   runningApplicationsWithBundleIdentifier:@"com.apple.ScreenSaver.Engine"]
+                       .count > 0;
+    }
+}
+
+// Moves the pointer a point and back, which ends a screen saver.
+void pace_awake_nudge(void) {
+    CGEventRef now = CGEventCreate(NULL);
+    if (!now) return;
+    CGPoint at = CGEventGetLocation(now);
+    CFRelease(now);
+    CGPoint points[] = {CGPointMake(at.x + 1, at.y), at};
+    for (int i = 0; i < 2; i++) {
+        CGEventRef move =
+            CGEventCreateMouseEvent(NULL, kCGEventMouseMoved, points[i], kCGMouseButtonLeft);
+        if (!move) return;
+        CGEventPost(kCGHIDEventTap, move);
+        CFRelease(move);
     }
 }
 

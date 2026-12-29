@@ -32,6 +32,22 @@ enum Lead {
     Word(&'static str),
 }
 
+/// The corners of `area`, as far as `picture` reaches into them: one with
+/// ground beside it is square, as the screen it shows is.
+fn corners_reached(corners: CornerRadius, area: Rect, picture: Rect) -> CornerRadius {
+    let left = (picture.left() - area.left()).max(0.0);
+    let right = (area.right() - picture.right()).max(0.0);
+    let top = (picture.top() - area.top()).max(0.0);
+    let bottom = (area.bottom() - picture.bottom()).max(0.0);
+    let reached = |r: u8, x: f32, y: f32| (f32::from(r) - x.max(y)).max(0.0).round() as u8;
+    CornerRadius {
+        nw: reached(corners.nw, left, top),
+        ne: reached(corners.ne, right, top),
+        sw: reached(corners.sw, left, bottom),
+        se: reached(corners.se, right, bottom),
+    }
+}
+
 fn corner(r: f32) -> CornerRadius {
     CornerRadius::same(r as u8)
 }
@@ -243,6 +259,7 @@ impl Screen {
             .gamma_multiply(first);
             let clip = ui.clip_rect();
             ui.set_clip_rect(view.intersect(clip));
+            let corners = corners_reached(rounded, area, rect);
             // One to one, bilinear in Games, or through the sharp scaler at another size.
             let filter = super::picture::Filter::of(
                 self.picture,
@@ -257,7 +274,7 @@ impl Screen {
                 super::picture::Draw {
                     planes: planes.clone(),
                     rect,
-                    corners: rounded,
+                    corners,
                     tint,
                     filter,
                 },
@@ -265,7 +282,7 @@ impl Screen {
             if !drawn {
                 let texture = self.rgba_texture(&ctx, &planes, filter);
                 ui.painter().add(
-                    egui::epaint::RectShape::filled(rect, rounded, tint)
+                    egui::epaint::RectShape::filled(rect, corners, tint)
                         .with_texture(texture, Rect::from_min_max(pos2(0.0, 0.0), pos2(1.0, 1.0))),
                 );
             }

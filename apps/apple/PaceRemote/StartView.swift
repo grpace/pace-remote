@@ -22,7 +22,9 @@ struct StartView: View {
                         PageHeader(removal.replaced ? "Replaced in Your Fleet" : "Removed From Your Fleet")
                     }
                     // A visit open behind this page, and the way back to it.
-                    if !workspace.view.items.isEmpty { behind }
+                    if !workspace.view.items.isEmpty {
+                        OpenBehind(says: workspace.view.summary) { workspace.shown = true }
+                    }
                     if let problem = model.problem {
                         Banner(kind: .danger, text: problem, action: "Close") { model.problem = nil }
                     }
@@ -45,23 +47,6 @@ struct StartView: View {
             }
         }
         .statusBarScrim()
-    }
-
-    private var behind: some View {
-        Button {
-            workspace.shown = true
-        } label: {
-            HStack(spacing: Kit.s12) {
-                Lamp(kind: .live)
-                Text(workspace.view.summary).kit(.label).foregroundStyle(Kit.text).lineLimit(2)
-                Spacer(minLength: Kit.s8)
-                Text(workspace.words.show).kit(.label).foregroundStyle(Kit.text)
-                Image(systemName: "arrow.right")
-                    .font(.system(size: Kit.icon, weight: .regular))
-                    .foregroundStyle(Kit.muted)
-            }
-        }
-        .buttonStyle(CardButtonStyle())
     }
 
     @ViewBuilder private var content: some View {
@@ -118,6 +103,27 @@ struct StartView: View {
                 }
             }
         }
+    }
+}
+
+/// What is open behind a page that has no card for it, and the way back.
+struct OpenBehind: View {
+    let says: String
+    let show: () -> Void
+
+    var body: some View {
+        Button(action: show) {
+            HStack(spacing: Kit.s12) {
+                Lamp(kind: .live)
+                Text(says).kit(.label).foregroundStyle(Kit.text).lineLimit(2)
+                Spacer(minLength: Kit.s8)
+                Text(openWords().show).kit(.label).foregroundStyle(Kit.text)
+                Image(systemName: "arrow.right")
+                    .font(.system(size: Kit.icon, weight: .regular))
+                    .foregroundStyle(Kit.muted)
+            }
+        }
+        .buttonStyle(CardButtonStyle())
     }
 }
 

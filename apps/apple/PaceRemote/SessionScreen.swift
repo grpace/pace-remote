@@ -1106,7 +1106,7 @@ private struct SessionBar: View {
                     ForEach(others, id: \.name) { row in
                         Button {
                             fold()
-                            workspace.perform(row.press, on: row.name)
+                            workspace.openOther(row)
                         } label: {
                             Image(uiImage: row.lamp.image)
                             Text(row.label)

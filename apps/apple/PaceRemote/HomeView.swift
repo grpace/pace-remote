@@ -30,6 +30,11 @@ struct HomeView: View {
                 VStack(alignment: .leading, spacing: Kit.s16) {
                     head(page)
                     PageBanners(home: true)
+                    if !beside {
+                        ForEach(workspace.visits, id: \.name) { visit in
+                            OpenBehind(says: "\(visit.label) is open, as a guest") { workspace.showComputer(visit.name) }
+                        }
+                    }
                     if let offline = page.offline {
                         FlowBanner(
                             tone: .warning, title: offline.title, text: offline.text,

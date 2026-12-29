@@ -96,6 +96,13 @@ final class Workspace: ObservableObject {
     /// device visits as a guest is in no fleet of its own, and follows them.
     var computers: SidebarList {
         var list = sidebarList(devices: app.devices, now: now, groups: app.groups.map(\.name), tries: true)
+        let visits = visits
+        if !visits.isEmpty { list.sections.append(SidebarSection(title: "As a Guest", rows: visits)) }
+        return list
+    }
+
+    /// The computers this device visits as a guest.
+    var visits: [SidebarRow] {
         let known = Set(app.devices.map(\.name))
         var visits: [SidebarRow] = []
         for item in view.items where !known.contains(item.computer) && !visits.contains(where: { $0.name == item.computer }) {
@@ -107,14 +114,19 @@ final class Workspace: ObservableObject {
                     status: live ? "Open Now" : "Not Live", open: true, front: shown && item.front, press: .show,
                     spoken: "\(item.shown), open as a guest"))
         }
-        if !visits.isEmpty { list.sections.append(SidebarSection(title: "As a Guest", rows: visits)) }
-        return list
+        return visits
     }
 
     /// The fleet's computers with no screen open here, for the switcher.
     var others: [SidebarRow] {
         let open = Set(view.items.filter { $0.kind == .screen }.map(\.computer))
         return computers.sections.flatMap(\.rows).filter { !open.contains($0.name) }
+    }
+
+    /// Opens one of `others`: its screen, though a terminal or its files are
+    /// open already.
+    func openOther(_ row: SidebarRow) {
+        perform(row.press == .show ? .openScreen : row.press, on: row.name)
     }
 
     /// Does what the core says a press on a computer does.
@@ -885,7 +897,8 @@ private struct StripView: View {
     }
 
     @ViewBuilder private var trailing: some View {
-        if workspace.view.canPanel {
+        // A guest has no terminal or files there to put in it.
+        if workspace.view.canPanel, app.hosts.contains(where: { $0.name == workspace.frontComputer }) {
             Button {
                 workspace.setPanel(workspace.view.panel == nil ? .terminal : nil)
             } label: {
@@ -1325,7 +1338,7 @@ struct SwitcherSheet: View {
     private func another(_ row: SidebarRow) -> some View {
         Button {
             workspace.switching = false
-            workspace.perform(row.press, on: row.name)
+            workspace.openOther(row)
         } label: {
             HStack(spacing: Kit.s12) {
                 LastPictureView(picture: row.picture, kind: row.kind, radius: Kit.radiusThumb, small: true)

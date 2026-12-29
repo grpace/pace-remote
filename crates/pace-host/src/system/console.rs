@@ -156,9 +156,13 @@ fn lit(source: &mut Source) -> anyhow::Result<(Vec<Screen>, Vec<OwnedFd>)> {
     }
     let until = Instant::now() + Duration::from_secs(6);
     loop {
-        let found = ask(source)?;
-        if !found.0.is_empty() {
-            return Ok(found);
+        if !ask(source)?.0.is_empty() {
+            // Lit, and still black until who has it draws again.
+            std::thread::sleep(crate::awake::REPAINT);
+            let found = ask(source)?;
+            if !found.0.is_empty() {
+                return Ok(found);
+            }
         }
         if Instant::now() >= until {
             return Err(failure(

@@ -48,6 +48,7 @@ pub enum HelperJob {
     Focus,
     Sign,
     Drag,
+    Awake,
 }
 
 type Out = BufWriter<std::io::Stdout>;
@@ -72,6 +73,7 @@ pub fn run(job: HelperJob) -> anyhow::Result<()> {
         HelperJob::Focus => focus(input, out),
         HelperJob::Sign => crate::sign::run(false),
         HelperJob::Drag => crate::drag::helper_job(&mut input, &mut out, &Screen::default()),
+        HelperJob::Awake => crate::awake::helper_job(&mut input, &mut out, &Screen::default()),
     };
     match served {
         // The service closed the pipe: the ordinary end.
@@ -794,8 +796,10 @@ fn capture(input: &mut impl Read, out: &mut Out) -> anyhow::Result<()> {
                 soft,
                 private,
                 injected_ms,
+                before_ms,
             } => {
-                crate::display::join::told_input(injected_ms.map(std::time::Duration::from_millis));
+                let ms = |ms: Option<u64>| ms.map(std::time::Duration::from_millis);
+                crate::display::join::told_input(ms(injected_ms), ms(before_ms));
                 // A later word keeps what was said before it.
                 screens.join = (how.or(screens.join.0), soft, private);
                 if let Some(c) = &mut screens.capture {
@@ -803,8 +807,12 @@ fn capture(input: &mut impl Read, out: &mut Out) -> anyhow::Result<()> {
                 }
                 wire::send(out, &screens.told(), &[])?;
             }
-            Request::SomeoneHere { injected_ms } => {
-                crate::display::join::told_input(injected_ms.map(std::time::Duration::from_millis));
+            Request::SomeoneHere {
+                injected_ms,
+                before_ms,
+            } => {
+                let ms = |ms: Option<u64>| ms.map(std::time::Duration::from_millis);
+                crate::display::join::told_input(ms(injected_ms), ms(before_ms));
                 let someone = screens.capture.as_mut().is_none_or(|c| c.someone_here());
                 wire::send(out, &Reply::SomeoneHere(someone), &[])?;
             }

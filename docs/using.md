@@ -1102,6 +1102,8 @@ Opening a computer that doesn't answer offers **Wake** too, and opens it
 once it answers; so does the banner of a session whose computer went to
 sleep. A computer you have just asked to wake can be opened at once: the
 session waits for it, up to 2 minutes, and says so.
+Opening a computer that is on wakes its monitors and ends its screen
+saver by itself, and keeps them so while you look. It never unlocks one.
 A wake gives nobody any access. No computer has yet been put to sleep and
 woken this way: only the request and its packet have been run.
 

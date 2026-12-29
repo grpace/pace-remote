@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <protocol name="pace_kwin_private">
   <copyright>
-    Pace Remote's own description of the two private KWin interfaces it
+    Pace Remote's own description of the private KWin interfaces it
     speaks: only their names, the order of their requests and events, and
     the types on the wire, which is what a client must match. Requests the
     host never sends are listed because their place sets the opcode of those
@@ -112,5 +112,26 @@
       <arg name="keysym" type="uint"/>
       <arg name="state" type="uint"/>
     </request>
+  </interface>
+
+  <interface name="org_kde_kwin_dpms_manager" version="1">
+    <request name="get">
+      <arg name="id" type="new_id" interface="org_kde_kwin_dpms"/>
+      <arg name="output" type="object" interface="wl_output"/>
+    </request>
+  </interface>
+
+  <interface name="org_kde_kwin_dpms" version="1">
+    <event name="supported">
+      <arg name="supported" type="uint"/>
+    </event>
+    <event name="mode">
+      <arg name="mode" type="uint"/>
+    </event>
+    <event name="done"/>
+    <request name="set">
+      <arg name="mode" type="uint"/>
+    </request>
+    <request name="release" type="destructor"/>
   </interface>
 </protocol>

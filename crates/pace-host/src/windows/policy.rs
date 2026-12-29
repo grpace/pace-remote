@@ -98,6 +98,8 @@ pub enum Job {
     Sign,
     /// What is being dragged on the person's desktop (`crate::drag`).
     Drag,
+    /// Waking the display and holding it awake (`crate::awake`).
+    Awake,
 }
 
 impl Job {
@@ -111,6 +113,7 @@ impl Job {
             Self::Sound => "sound",
             Self::Files => "files",
             Self::Drag => "drag",
+            Self::Awake => "awake",
             Self::Ssh => "ssh",
             Self::Focus => "focus",
             Self::Sign => "sign",
@@ -130,12 +133,15 @@ pub enum Who {
 }
 
 /// Whose token the helper for `job` gets: SYSTEM only where Windows
-/// leaves no other way, a person's viewer seeing and using every desktop.
+/// leaves no other way, a person's viewer seeing and using every desktop
+/// (and that desktop's display woken for it).
 /// Everything that touches the user's own things (clipboard, sound,
 /// files, shells) is the user's.
 pub fn helper_identity(job: Job) -> Who {
     match job {
-        Job::Capture | Job::Input | Job::Pointer => Who::System,
+        // Awake: a screen saver that asks for the password runs on a desktop
+        // of its own, and the lock screen is on the secure one.
+        Job::Capture | Job::Input | Job::Pointer | Job::Awake => Who::System,
         Job::Clipboard
         | Job::Sound
         | Job::Files
@@ -229,8 +235,9 @@ mod tests {
     /// The whole table: who reaches what, on which screen, as which user.
     #[test]
     fn who_is_admitted_to_what_on_which_desktop_as_which_user() {
-        // Only a viewer's eyes and hands are ever SYSTEM.
-        for job in [Job::Capture, Job::Input, Job::Pointer] {
+        // Only a viewer's eyes and hands are ever SYSTEM, and what wakes
+        // the display for them, which is told nothing but to do it.
+        for job in [Job::Capture, Job::Input, Job::Pointer, Job::Awake] {
             assert_eq!(helper_identity(job), Who::System);
         }
         // Nothing that touches the user's own things is.

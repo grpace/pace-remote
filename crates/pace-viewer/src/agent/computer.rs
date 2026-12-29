@@ -41,6 +41,11 @@ const QUIET: Duration = Duration::from_millis(250);
 const GAP: Duration = Duration::from_millis(100);
 /// The longest a screenshot waits for the screen to settle.
 const MOST: Duration = Duration::from_secs(4);
+/// How long a wholly black picture that a look started the stream for is
+/// given to become something else: the computer wakes its display before it
+/// sends one, and a desktop may draw itself a moment later. Short, since a
+/// screen may be black for good.
+const LIGHTS_UP: Duration = Duration::from_millis(700);
 /// How long a computer has to answer.
 const ANSWER: Duration = Duration::from_secs(20);
 /// While the computer is being woken, or its owner asked to allow sharing.
@@ -232,6 +237,8 @@ pub struct Look {
     /// How long the screen took to settle, and whether it did.
     pub waited: Duration,
     pub settled: bool,
+    /// The whole screen is black, every pixel of it.
+    pub black: bool,
 }
 
 impl Computer {
@@ -602,7 +609,22 @@ impl Computer {
                 self.opened.elapsed().as_millis()
             );
         }
-        let (waited, settled) = self.settle();
+        let (mut waited, mut settled) = self.settle();
+        let mut black = self.pictures.black();
+        if black && (hidden || before == 0) {
+            let started = Instant::now();
+            while black && started.elapsed() < LIGHTS_UP {
+                let n = self.pictures.standing().number;
+                self.pictures
+                    .wait_after(n, LIGHTS_UP.saturating_sub(started.elapsed()));
+                black = self.pictures.black();
+            }
+            if !black {
+                (_, settled) = self.settle();
+                black = self.pictures.black();
+            }
+            waited += started.elapsed();
+        }
         let view = self.view()?;
         let (part, (width, height)) = match region {
             None => {
@@ -641,6 +663,7 @@ impl Computer {
             view,
             waited,
             settled,
+            black,
         })
     }
 

@@ -258,6 +258,7 @@ pub fn main() -> anyhow::Result<()> {
         if let Command::Run { screen, .. }
         | Command::Bench { screen, .. }
         | Command::Screen { screen, .. }
+        | Command::Wake { screen, .. }
         | Command::Focus { screen, .. } = &cli.command
             && !console_test
             && screen.display.is_none()
@@ -408,6 +409,23 @@ pub fn main() -> anyhow::Result<()> {
     }
     if let Command::Focus { screen, seconds } = &cli.command {
         return crate::focus::check(screen, *seconds);
+    }
+    if let Command::Wake {
+        screen,
+        after,
+        seconds,
+        #[cfg(windows)]
+        through_helper,
+    } = &cli.command
+    {
+        #[cfg(windows)]
+        if *through_helper {
+            let log = std::env::temp_dir().join("pace-host-wake-helper.log");
+            println!("The helper's log: {}", log.display());
+            crate::windows::remote::serve_through_helpers(log);
+        }
+        crate::awake::try_out(screen, *after, *seconds);
+        return Ok(());
     }
     if let Command::Screen {
         screen,
@@ -1002,7 +1020,10 @@ pub fn main() -> anyhow::Result<()> {
         }
         #[cfg(any(target_os = "linux", windows))]
         Command::DisplayGuard => unreachable!("handled above"),
-        Command::Focus { .. } | Command::Screen { .. } | Command::Sign { .. } => {
+        Command::Focus { .. }
+        | Command::Screen { .. }
+        | Command::Wake { .. }
+        | Command::Sign { .. } => {
             unreachable!("handled above")
         }
         #[cfg(unix)]

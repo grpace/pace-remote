@@ -145,6 +145,33 @@ pub fn list_monitors() -> anyhow::Result<Vec<pace_protocol::monitor::Monitor>> {
     }
 }
 
+/// The awake helper's hold on the display (`crate::awake`): it lets go as
+/// the helper ends.
+pub struct RemoteAwake(Helper);
+
+impl RemoteAwake {
+    pub fn open() -> anyhow::Result<Self> {
+        Helper::start(Job::Awake)
+            .map(Self)
+            .map_err(|e| anyhow::anyhow!("can't start the awake helper: {e}"))
+    }
+
+    /// Wakes the display when `wake`, and holds it either way. `None` when
+    /// the helper is gone, or the screen is another session's now.
+    pub fn ask(&mut self, wake: bool) -> Option<crate::awake::Woken> {
+        if self.0.stranded() {
+            return None;
+        }
+        match self.0.call(&Request::Awake { wake }, &[]) {
+            Ok(Reply::Awake {
+                was_asleep,
+                idle_ms,
+            }) => Some(crate::awake::told(was_asleep, idle_ms)),
+            _ => None,
+        }
+    }
+}
+
 /// The capture helper, which two things talk to in turn from the session's
 /// one capture thread: the capture, and the GPU encoder that runs beside
 /// it there. A pipe end is written and read through a shared reference,
@@ -567,11 +594,13 @@ pub struct RemoteCapture {
 /// How a made screen joins, with how recent the viewer's input is: the
 /// helper's idle reading counts that input too.
 fn join_request(how: Option<pace_protocol::monitor::Join>, soft: bool, private: bool) -> Request {
+    let (injected_ms, before_ms) = crate::display::join::for_helper();
     Request::Join {
         how,
         soft,
         private,
-        injected_ms: crate::display::join::since_input().map(|d| d.as_millis() as u64),
+        injected_ms,
+        before_ms,
     }
 }
 
@@ -1018,8 +1047,11 @@ impl ScreenCapture for RemoteCapture {
     }
 
     fn someone_here(&mut self) -> bool {
-        let injected_ms = crate::display::join::since_input().map(|d| d.as_millis() as u64);
-        match self.ask(&Request::SomeoneHere { injected_ms }) {
+        let (injected_ms, before_ms) = crate::display::join::for_helper();
+        match self.ask(&Request::SomeoneHere {
+            injected_ms,
+            before_ms,
+        }) {
             Some(Reply::SomeoneHere(someone)) => someone,
             _ => true,
         }

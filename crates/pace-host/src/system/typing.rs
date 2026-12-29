@@ -191,14 +191,23 @@ pub fn nudge(keeper: &mut Keeper) -> anyhow::Result<()> {
         None => Ok(()),
     };
     ours()?;
-    let mut mouse = Device::create(
-        keeper.uinput()?,
-        "Pace Remote Mouse",
-        3,
-        [BTN_LEFT],
-        &[REL_X, REL_Y],
-        &[],
-    )?;
+    move_mouse(keeper.uinput()?, ours)
+}
+
+/// The same for a host that is not the system service, where this account
+/// may make input devices of its own (`pace share controllers on`).
+pub fn nudge_own() -> anyhow::Result<()> {
+    anyhow::ensure!(
+        !pace_network::standin::only(),
+        "a stand-in moves no mouse of the computer it runs on"
+    );
+    move_mouse(crate::uinput::open_uinput()?, || Ok(()))
+}
+
+/// Makes a mouse from `fd` for as long as it takes to move it a step and
+/// back; `ours` is asked before each step.
+fn move_mouse(fd: InputFd, ours: impl Fn() -> anyhow::Result<()>) -> anyhow::Result<()> {
+    let mut mouse = Device::create(fd, "Pace Remote Mouse", 3, [BTN_LEFT], &[REL_X, REL_Y], &[])?;
     // The session that has the seat opens a new device a moment after it
     // appears.
     std::thread::sleep(std::time::Duration::from_millis(500));

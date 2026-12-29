@@ -537,6 +537,10 @@ fn look_line(c: &Computer, look: &computer::Look, zoomed: bool) -> String {
         line.push(' ');
         line.push_str(&showing);
     }
+    if look.black {
+        line.push(' ');
+        line.push_str(&black_words(c));
+    }
     if !look.settled {
         line.push_str(&format!(
             " The screen was still changing after {:.0} s.",
@@ -544,6 +548,24 @@ fn look_line(c: &Computer, look: &computer::Look, zoomed: bool) -> String {
         ));
     }
     line
+}
+
+/// What a wholly black screen may be, and what to do about it.
+fn black_words(c: &Computer) -> String {
+    let withheld = c.monitors().and_then(|list| list.withheld);
+    match withheld {
+        Some(why) => format!(
+            "The picture is black: {}. Choose a monitor.",
+            pace_protocol::text::shown_within(&why, 300)
+        ),
+        None => format!(
+            "The whole picture is black: {name}'s monitor may be off or still waking, a screen \
+             saver may be running, or a program may be showing black. Wait a few seconds and look \
+             again; if it is still black, press Shift, which types nothing, and look once more. \
+             After that someone has to look at {name} itself.",
+            name = c.name
+        ),
+    }
 }
 
 /// The `pace` words for computer use, each one run.

@@ -68,6 +68,8 @@ advice.
 | `desk needs an update`, `This device needs an update` | The two run versions of Pace Remote that can't talk to each other, and the message names both: update the one it says. A stable release also speaks the stable release before it ([protocol.md](protocol.md#13-compatibility)); nightlies need not |
 | `the computer's screen went away` | The user logged out or the display manager restarted. Connect again once someone is signed in |
 | `nobody is signed in to a desktop on this computer` | The host runs as a service and nobody is signed in. Sign in, or use **Keep Sharing at the Sign-In and Lock Screen** |
+| `desk's screen is blank, and its desktop shares no picture until someone moves the mouse there` | GNOME turned its screen off, and lets no program wake it but a mouse. On the computer: Settings, Power, Screen Blank, **Never**; or share as the system service, which has a mouse of its own (`sudo pace share on --system`) |
+| The picture is black, and the computer's monitors were asleep | The computer wakes them, or ends its screen saver, when you open it and keeps them awake while you look; a locked one shows its lock screen. If it stays black, run `pace doctor wake` there: it does the same and says what it found |
 | `the computer stopped sharing its screen: …` | Capture or the encoder failed. Connect again, and if it repeats, run `pace doctor` there |
 | **No picture from desk** | The connection works and no picture comes. The message names the stage. Run `pace doctor` there; on a Mac, check Screen Recording. If it is the encoder, change the screen's resolution or turn sharing off and on |
 

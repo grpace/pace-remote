@@ -34,7 +34,7 @@ use wayland_client::{
     unused_imports
 )]
 #[allow(clippy::all)]
-mod protocol {
+pub(super) mod protocol {
     use wayland_client;
     use wayland_client::protocol::*;
 

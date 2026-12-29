@@ -533,6 +533,11 @@ it, its administrator's password, a signed build, or hardware it lacks.
 
 ### With a Person at It
 
+- A Mac's display asleep, then a running screen saver, each ended by
+  opening the Mac, by the host and by the system service, and at the login
+  window; one that locks shows its lock screen. `pace doctor wake --after
+  20` at the Mac says what it found. Only the hold has run (its power
+  assertion seen with `pmset -g assertions`, and gone after `kill -9`).
 - In a small window with Picture expanded, reach Actual Size by trackpad
   and keyboard in both a tab and the separate viewer.
 - The viewer's Session Bar in full screen: More's menu walked into with
@@ -1201,6 +1206,11 @@ owner's session, the iOS simulator and the Android emulator.
 
 ### Linux Stand-Ins and the Lab's Virtual Machines
 
+- **Waking a display:** MATE's, Xfce's and Cinnamon's screen savers and
+  KDE on X11; DPMS on a real Xorg (Xvnc has none); Sway and Hyprland (labwc
+  ran); KDE locked, its inhibitor against PowerDevil's own timer, and the
+  system service on KDE Plasma (GNOME's ran, at the desktop, the lock screen
+  and the sign-in screen).
 - **Host Only** on a computer whose host is a system service (its own
   roster and the app's), on Windows and on a Mac. Run on Linux stand-ins,
   with 0.1.8 on either side.
@@ -1318,6 +1328,12 @@ owner's session, the iOS simulator and the Android emulator.
 
 ### The Windows Virtual Machine
 
+- **Waking a display:** a whole session to a Windows computer whose
+  display is off or whose screen saver runs. `pace doctor wake` ran both,
+  and the service's helper lit and held a dark lock screen, with no viewer
+  open. And a viewer's mouse on a screen saver somebody starts during a
+  session, through the service: a thread on the saver's own desktop kept it
+  on the screen after the saver ended, and the input helper follows onto it.
 - **The look:** the viewer's window loop (input, a resize, full screen,
   the host restarted, Statistics); Pop Out and side by side; the title bar
   and snap layouts; scales of 150% and 200%; a second QXL monitor; the

@@ -131,6 +131,10 @@ pub enum Request {
         soft: bool,
         private: bool,
         injected_ms: Option<u64>,
+        /// How long the computer had been idle before that
+        /// (`crate::display::join::waking`).
+        #[serde(default)]
+        before_ms: Option<u64>,
     },
     /// Whether someone is using the computer
     /// (`ScreenCapture::someone_here`), given how many milliseconds ago
@@ -138,6 +142,17 @@ pub enum Request {
     /// `SomeoneHere`.
     SomeoneHere {
         injected_ms: Option<u64>,
+        /// How long the computer had been idle before that
+        /// (`crate::display::join::waking`).
+        #[serde(default)]
+        before_ms: Option<u64>,
+    },
+    // The awake helper: wakes the display when `wake`, and holds it awake
+    // from then on, until its input closes (`crate::awake`). Sent again
+    // without `wake` now and then, to renew the hold. Answered with
+    // `Awake`.
+    Awake {
+        wake: bool,
     },
     /// The privacy screen, on or off (`ScreenCapture::set_privacy`).
     /// Answered with `Capture`, whose monitors say what came of it.
@@ -429,6 +444,12 @@ pub enum Reply {
         /// The pointer in the helper's picture, when that changed.
         #[serde(default)]
         pointer: Option<HelperPointer>,
+    },
+    /// What came of `Request::Awake`: whether the display was asleep, and
+    /// how long the computer had been idle until then.
+    Awake {
+        was_asleep: bool,
+        idle_ms: Option<u64>,
     },
     /// Whether someone is using the computer.
     SomeoneHere(bool),

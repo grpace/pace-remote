@@ -9,8 +9,11 @@ object Tokens {
             const val g0: Long = 0xFFFFFFFF
             const val g25: Long = 0xFFFAFAF8
             const val g50: Long = 0xFFF4F3F0
+            const val g75: Long = 0xFFF0EFEB
             const val g100: Long = 0xFFEBEAE6
+            const val g150: Long = 0xFFE7E5E0
             const val g200: Long = 0xFFDEDCD7
+            const val g225: Long = 0xFFDAD8D2
             const val g300: Long = 0xFFC8C6C0
             const val g400: Long = 0xFFA3A19B
             const val g450: Long = 0xFF8C8A84
@@ -52,10 +55,13 @@ object Tokens {
     }
     object Theme {
         object Light {
-            const val background: Long = 0xFFF4F3F0
+            const val ground: Long = 0xFFE7E5E0
+            const val groundHover: Long = 0xFFF0EFEB
+            const val groundQuiet: Long = 0xFFDAD8D2
+            const val background: Long = 0xFFFAFAF8
             const val surface: Long = 0xFFFFFFFF
             const val surfaceSunken: Long = 0xFFEBEAE6
-            const val surfaceHover: Long = 0xFFFAFAF8
+            const val surfaceHover: Long = 0xFFF4F3F0
             const val border: Long = 0xFFDEDCD7
             const val borderStrong: Long = 0xFFC8C6C0
             const val text: Long = 0xFF171716
@@ -79,6 +85,10 @@ object Tokens {
                 const val color: Long = 0xFF0E0E0D
                 const val alpha: Float = 0.1f
             }
+            object PictureEdge {
+                const val color: Long = 0xFF0E0E0D
+                const val alpha: Float = 0.1f
+            }
             const val popover: Long = 0xFFFFFFFF
             const val rowHover: Long = 0xFFEBEAE6
             const val rowPress: Long = 0xFFDEDCD7
@@ -87,6 +97,9 @@ object Tokens {
             const val quietPress: Long = 0xFFDEDCD7
         }
         object Dark {
+            const val ground: Long = 0xFF0E0E0D
+            const val groundHover: Long = 0xFF171716
+            const val groundQuiet: Long = 0xFF292927
             const val background: Long = 0xFF171716
             const val surface: Long = 0xFF1F1F1D
             const val surfaceSunken: Long = 0xFF0E0E0D
@@ -109,6 +122,10 @@ object Tokens {
             object Backdrop {
                 const val color: Long = 0xFF000000
                 const val alpha: Float = 0.6f
+            }
+            object PictureEdge {
+                const val color: Long = 0xFFFFFFFF
+                const val alpha: Float = 0.1f
             }
             const val popover: Long = 0xFF242422
             const val rowHover: Long = 0xFF292927
@@ -256,11 +273,29 @@ object Tokens {
         }
     }
     object TypeScale {
-        object Display {
-            const val size: Float = 26f
-            const val line: Float = 32f
+        object Lead {
+            const val size: Float = 34f
+            const val line: Float = 42f
             const val weight: Float = 600f
-            const val tracking: Float = -0.25f
+            const val tracking: Float = -0.68f
+        }
+        object LeadPhone {
+            const val size: Float = 20f
+            const val line: Float = 26f
+            const val weight: Float = 600f
+            const val tracking: Float = -0.2f
+        }
+        object Display {
+            const val size: Float = 28f
+            const val line: Float = 36f
+            const val weight: Float = 600f
+            const val tracking: Float = -0.56f
+        }
+        object DisplayPhone {
+            const val size: Float = 32f
+            const val line: Float = 40f
+            const val weight: Float = 600f
+            const val tracking: Float = -0.64f
         }
         object Title {
             const val size: Float = 19f
@@ -269,7 +304,7 @@ object Tokens {
             const val tracking: Float = -0.2f
         }
         object Heading {
-            const val size: Float = 16f
+            const val size: Float = 17f
             const val line: Float = 22f
             const val weight: Float = 600f
             const val tracking: Float = 0f
@@ -295,6 +330,18 @@ object Tokens {
         object Status {
             const val size: Float = 13f
             const val line: Float = 16f
+            const val weight: Float = 500f
+            const val tracking: Float = 0f
+        }
+        object Caption {
+            const val size: Float = 12f
+            const val line: Float = 16f
+            const val weight: Float = 500f
+            const val tracking: Float = 0f
+        }
+        object Dock {
+            const val size: Float = 11f
+            const val line: Float = 14f
             const val weight: Float = 500f
             const val tracking: Float = 0f
         }
@@ -346,9 +393,15 @@ object Tokens {
     object Radius {
         const val lamp: Float = 999f
         const val key: Float = 4f
-        const val control: Float = 8f
-        const val card: Float = 12f
-        const val sheet: Float = 16f
+        const val control: Float = 10f
+        const val row: Float = 12f
+        const val panel: Float = 14f
+        const val page: Float = 16f
+        const val bar: Float = 16f
+        const val card: Float = 18f
+        const val lead: Float = 20f
+        const val sheet: Float = 20f
+        const val dock: Float = 22f
         const val tileRatio: Float = 0.226f
         const val concentricFloor: Float = 4f
         object Continuous {
@@ -364,16 +417,10 @@ object Tokens {
     }
     object Density {
         object Comfortable {
-            const val control: Float = 36f
+            const val control: Float = 38f
             const val row: Float = 36f
             const val cardPadding: Float = 20f
-            const val gap: Float = 12f
-        }
-        object Compact {
-            const val control: Float = 28f
-            const val row: Float = 28f
-            const val cardPadding: Float = 12f
-            const val gap: Float = 8f
+            const val gap: Float = 16f
         }
         object Touch {
             const val control: Float = 44f
@@ -384,13 +431,18 @@ object Tokens {
     }
     object Size {
         const val icon: Float = 16f
+        const val iconPlace: Float = 18f
         const val iconStroke: Float = 1.5f
         const val iconButton: Float = 32f
         const val lamp: Float = 8f
-        const val sidebar: Float = 248f
+        const val sidebar: Float = 264f
+        const val rail: Float = 76f
+        const val titleRow: Float = 52f
+        const val menu: Float = 248f
         const val dialog: Float = 520f
         const val dialogWide: Float = 640f
         const val pageMax: Float = 920f
+        const val pageWide: Float = 1280f
         const val border: Float = 1f
         const val focusRing: Float = 2f
         const val focusOffset: Float = 2f
@@ -403,6 +455,86 @@ object Tokens {
         const val iconTouch: Float = 20f
         const val glyph: Float = 40f
         const val chip: Float = 36f
+    }
+    object Sidebar {
+        const val padding: Float = 12f
+        const val rowInset: Float = 10f
+        const val rowGap: Float = 2f
+        const val iconGap: Float = 12f
+        const val searchBottom: Float = 12f
+        const val headingTop: Float = 20f
+        const val headingBottom: Float = 8f
+        const val computerRow: Float = 52f
+        const val computerInset: Float = 6f
+        val thumb: FloatArray = floatArrayOf(58f, 38f)
+        const val thumbGap: Float = 12f
+        const val footRow: Float = 44f
+    }
+    object Rail {
+        const val padding: Float = 10f
+        val thumb: FloatArray = floatArrayOf(54f, 38f)
+        const val gap: Float = 10f
+        const val icon: Float = 20f
+        const val lamp: Float = 11f
+        const val lampOut: Float = 3f
+        const val lampRing: Float = 2f
+    }
+    object Strip {
+        const val tab: Float = 34f
+        const val tabInset: Float = 12f
+        const val tabGap: Float = 2f
+        const val iconGap: Float = 8f
+        const val nameLeft: Float = 10f
+        const val nameRight: Float = 14f
+    }
+    object Lead {
+        const val height: Float = 330f
+        const val inset: Float = 10f
+        const val padding: Float = 28f
+        const val pictureShare: Float = 0.62f
+        const val stackBelow: Float = 720f
+        const val aspectStacked: Float = 1.7f
+        const val control: Float = 46f
+        const val gap: Float = 8f
+    }
+    object Card {
+        const val inset: Float = 8f
+        const val aspect: Float = 2.05f
+        const val aspectPhone: Float = 1.7f
+        const val wordsInset: Float = 8f
+        const val wordsTop: Float = 12f
+        const val wordsBottom: Float = 6f
+        const val minWidth: Float = 280f
+        const val columnsMax: Float = 4f
+    }
+    object Chips {
+        const val height: Float = 34f
+        const val touch: Float = 36f
+        const val inset: Float = 14f
+        const val gap: Float = 6f
+    }
+    object Table {
+        const val row: Float = 60f
+        const val head: Float = 36f
+        const val padding: Float = 6f
+        const val inset: Float = 14f
+        val columns: FloatArray = floatArrayOf(2.2f, 1.3f, 1.2f, 1.2f)
+        const val menu: Float = 36f
+    }
+    object Dock {
+        const val height: Float = 62f
+        const val padding: Float = 5f
+        const val sides: Float = 16f
+        const val iconGap: Float = 3f
+    }
+    object Bar {
+        const val button: Float = 38f
+        const val touch: Float = 44f
+        const val padding: Float = 5f
+        const val gap: Float = 2f
+        const val divider: Float = 20f
+        const val dividerGap: Float = 5f
+        const val delayInset: Float = 12f
     }
     object Notice {
         const val width: Float = 400f
@@ -426,7 +558,7 @@ object Tokens {
     object Layout {
         object PageDesktop {
             const val sides: Float = 40f
-            const val top: Float = 32f
+            const val top: Float = 28f
             const val bottom: Float = 40f
         }
         object SetupDesktop {
@@ -435,9 +567,10 @@ object Tokens {
             const val bottom: Float = 32f
         }
         object PagePhone {
-            const val sides: Float = 20f
+            const val sides: Float = 16f
             const val top: Float = 16f
             const val bottom: Float = 24f
+            const val headInset: Float = 4f
         }
         object PageTablet {
             const val sides: Float = 24f
@@ -465,11 +598,11 @@ object Tokens {
         const val groupToGroup: Float = 24f
         const val headingToGroup: Float = 8f
         object CardGrid {
-            const val comfortable: Float = 12f
-            const val compact: Float = 8f
+            const val comfortable: Float = 16f
+            const val touch: Float = 12f
         }
         const val rowsInCard: Float = 16f
-        const val dockClearance: Float = 84f
+        const val dockClearance: Float = 86f
     }
     object Elevation {
         object Card {

@@ -882,8 +882,8 @@ private struct FlowBlock: View {
             }
             .padding(Kit.s20)
             .frame(maxWidth: .infinity)
-            .background(Kit.sunken, in: Kit.continuous(Kit.radiusCard))
-            .overlay(Kit.continuous(Kit.radiusCard).strokeBorder(Kit.border, lineWidth: Kit.border1))
+            .background(Kit.sunken, in: Kit.continuous(Kit.radiusPanel))
+            .overlay(Kit.continuous(Kit.radiusPanel).strokeBorder(Kit.border, lineWidth: Kit.border1))
             if !note.isEmpty {
                 sentence(note).kit(.small).foregroundStyle(Kit.muted)
                     .fixedSize(horizontal: false, vertical: true)

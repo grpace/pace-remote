@@ -80,7 +80,7 @@ private fun PresetRow(name: String, says: String, chosen: Boolean, action: () ->
         Modifier
             .fillMaxWidth()
             .defaultMinSize(minHeight = Kit.control)
-            .clip(Kit.continuous(Kit.concentric(Kit.radiusCard, Kit.s4)))
+            .clip(Kit.continuous(Kit.concentric(Kit.radiusBar, Kit.s4)))
             .clickable(onClick = action)
             .padding(horizontal = Kit.s8, vertical = Kit.s8)
             // Read once, as its name and what it does.

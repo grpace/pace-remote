@@ -1544,7 +1544,7 @@ private struct ReconnectingBannerView: View {
         .padding(.horizontal, Kit.s16)
         .padding(.vertical, Kit.s12)
         .frame(maxWidth: Kit.dialog)
-        .background { EdgeFill(fill: Kit.surface, border: Kit.borderStrong) }
+        .background { EdgeFill(fill: Kit.surface, radius: Kit.radiusPanel, border: Kit.borderStrong) }
         .floatingShadow()
         .accessibilityElement(children: .contain)
     }
@@ -1936,9 +1936,9 @@ extension View {
     /// Clipped to the shape `EdgeFill` draws at the radius of a card.
     @ViewBuilder fileprivate func clippedToEdge() -> some View {
         if #available(iOS 26.0, *) {
-            clipShape(ConcentricRectangle(corners: .concentric(minimum: .fixed(Kit.radiusCard)), isUniform: false))
+            clipShape(ConcentricRectangle(corners: .concentric(minimum: .fixed(Kit.radiusBar)), isUniform: false))
         } else {
-            clipShape(Kit.continuous(Kit.radiusCard))
+            clipShape(Kit.continuous(Kit.radiusBar))
         }
     }
 }

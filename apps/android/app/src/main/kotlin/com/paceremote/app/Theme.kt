@@ -63,6 +63,13 @@ import kotlinx.coroutines.launch
 /** The theme's roles (tokens.json, "theme" and "accent": Ink). */
 data class KitColors(
     val dark: Boolean,
+    /** The window's ground (a tablet's sidebar and title row). */
+    val ground: Color,
+    /** A row on the ground while pressed. */
+    val groundHover: Color,
+    /** What is set into the ground: the search field, a computer with no picture. Its words are never the faint text. */
+    val groundQuiet: Color,
+    /** The page. */
     val background: Color,
     val surface: Color,
     val sunken: Color,
@@ -94,6 +101,8 @@ data class KitColors(
     val quiet: Color,
     /** A Quiet button's fill while pressed. */
     val quietPressed: Color,
+    /** The 1-point line inside a picture's edge. */
+    val pictureEdge: Color,
 ) {
     /** The lamp of something idle: the faint text's step, 3:1 on a surface. */
     val idle get() = faint
@@ -107,6 +116,9 @@ data class KitColors(
 
 val LightKit = KitColors(
     dark = false,
+    ground = Color(Tokens.Theme.Light.ground),
+    groundHover = Color(Tokens.Theme.Light.groundHover),
+    groundQuiet = Color(Tokens.Theme.Light.groundQuiet),
     background = Color(Tokens.Theme.Light.background),
     surface = Color(Tokens.Theme.Light.surface),
     sunken = Color(Tokens.Theme.Light.surfaceSunken),
@@ -136,10 +148,14 @@ val LightKit = KitColors(
     accentText = Color(Tokens.Accent.Ink.Light.accentText),
     quiet = Color(Tokens.Theme.Light.quiet),
     quietPressed = Color(Tokens.Theme.Light.quietPress),
+    pictureEdge = Color(Tokens.Theme.Light.PictureEdge.color).copy(alpha = Tokens.Theme.Light.PictureEdge.alpha),
 )
 
 val DarkKit = KitColors(
     dark = true,
+    ground = Color(Tokens.Theme.Dark.ground),
+    groundHover = Color(Tokens.Theme.Dark.groundHover),
+    groundQuiet = Color(Tokens.Theme.Dark.groundQuiet),
     background = Color(Tokens.Theme.Dark.background),
     surface = Color(Tokens.Theme.Dark.surface),
     sunken = Color(Tokens.Theme.Dark.surfaceSunken),
@@ -169,6 +185,7 @@ val DarkKit = KitColors(
     accentText = Color(Tokens.Accent.Ink.Dark.accentText),
     quiet = Color(Tokens.Theme.Dark.quiet),
     quietPressed = Color(Tokens.Theme.Dark.quietPress),
+    pictureEdge = Color(Tokens.Theme.Dark.PictureEdge.color).copy(alpha = Tokens.Theme.Dark.PictureEdge.alpha),
 )
 
 val LocalKit = staticCompositionLocalOf { LightKit }
@@ -201,13 +218,23 @@ object Type {
         letterSpacing = tracking.sp,
     )
 
-    val display = sans(T.Display.size, T.Display.line, FontWeight.SemiBold, T.Display.tracking)
+    /** The lead card's name on a phone. */
+    val lead = sans(T.LeadPhone.size, T.LeadPhone.line, FontWeight.SemiBold, T.LeadPhone.tracking)
+
+    /** A page's title, a step larger on a phone and a tablet. */
+    val display = sans(T.DisplayPhone.size, T.DisplayPhone.line, FontWeight.SemiBold, T.DisplayPhone.tracking)
     val title = sans(T.Title.size, T.Title.line, FontWeight.SemiBold, T.Title.tracking)
     val heading = sans(T.Heading.size, T.Heading.line, FontWeight.SemiBold)
     val body = sans(T.Body.size, T.Body.line, FontWeight.Normal)
     val label = sans(T.Label.size, T.Label.line, FontWeight.Medium)
     val small = sans(T.Small.size, T.Small.line, FontWeight.Normal)
     val status = sans(T.Status.size, T.Status.line, FontWeight.Medium)
+
+    /** A sidebar's status and headings. */
+    val caption = sans(T.Caption.size, T.Caption.line, FontWeight.Medium)
+
+    /** A place's name in the dock. */
+    val dock = sans(T.Dock.size, T.Dock.line, FontWeight.Medium)
     val code = mono(T.Code.size, T.Code.line, FontWeight.Normal)
     val codeMedium = mono(T.Code.size, T.Code.line, FontWeight.Medium)
 
@@ -244,8 +271,20 @@ object Kit {
 
     val radiusKey = Tokens.Radius.key.dp
     val radiusControl = Tokens.Radius.control.dp
+
+    /** A sidebar's computer row. */
+    val radiusRow = Tokens.Radius.row.dp
+
+    /** What floats or sits in a page and is no card: a menu, a notice, a banner, a code block. */
+    val radiusPanel = Tokens.Radius.panel.dp
+
+    /** The page's sheet on the window's ground. */
+    val radiusPage = Tokens.Radius.page.dp
+    val radiusBar = Tokens.Radius.bar.dp
     val radiusCard = Tokens.Radius.card.dp
+    val radiusLead = Tokens.Radius.lead.dp
     val radiusSheet = Tokens.Radius.sheet.dp
+    val radiusDock = Tokens.Radius.dock.dp
 
     /** A control under a finger: every button on a touch screen, one height. */
     val control = Tokens.Density.Touch.control.dp
@@ -278,8 +317,8 @@ object Kit {
     /** A dialog that holds a code or a list. */
     val dialogWide = Tokens.Size.dialogWide.dp
 
-    /** A menu, unless a row needs more: the sidebar's width. */
-    val menu = Tokens.Size.sidebar.dp
+    /** A menu, unless a row needs more. */
+    val menu = Tokens.Size.menu.dp
 
     /** Disabled controls (brand/README.md, "Button"). */
     const val disabledAlpha = Tokens.Opacity.disabled

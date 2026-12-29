@@ -35,8 +35,11 @@ pub mod graphite {
     pub const G0: Rgba = Rgba::hex(crate::tokens::color::graphite::G0);
     pub const G25: Rgba = Rgba::hex(crate::tokens::color::graphite::G25);
     pub const G50: Rgba = Rgba::hex(crate::tokens::color::graphite::G50);
+    pub const G75: Rgba = Rgba::hex(crate::tokens::color::graphite::G75);
     pub const G100: Rgba = Rgba::hex(crate::tokens::color::graphite::G100);
+    pub const G150: Rgba = Rgba::hex(crate::tokens::color::graphite::G150);
     pub const G200: Rgba = Rgba::hex(crate::tokens::color::graphite::G200);
+    pub const G225: Rgba = Rgba::hex(crate::tokens::color::graphite::G225);
     pub const G300: Rgba = Rgba::hex(crate::tokens::color::graphite::G300);
     pub const G400: Rgba = Rgba::hex(crate::tokens::color::graphite::G400);
     pub const G450: Rgba = Rgba::hex(crate::tokens::color::graphite::G450);
@@ -101,6 +104,15 @@ pub mod red {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Theme {
     pub dark: bool,
+    /// The window's ground: the sidebar, the rail and the title row, with
+    /// the page one lifted sheet on it.
+    pub ground: Rgba,
+    /// A row on the ground, under the pointer.
+    pub ground_hover: Rgba,
+    /// What is set into the ground: the search field, a computer with no
+    /// picture. Its words are the muted text, never the faint.
+    pub ground_quiet: Rgba,
+    /// The page.
     pub background: Rgba,
     pub surface: Rgba,
     pub surface_sunken: Rgba,
@@ -124,6 +136,9 @@ pub struct Theme {
     pub backdrop: Rgba,
     /// Under something floating, with its alpha; none in the dark theme.
     pub shadow: Option<Rgba>,
+    /// The 1-point line inside a picture's edge, with its alpha, so a
+    /// white screen still ends on a white card.
+    pub picture_edge: Rgba,
     pub popover: Rgba,
     pub row_hover: Rgba,
     /// A pressed row or quiet button: one step past the hover.
@@ -140,6 +155,9 @@ pub const LIGHT: Theme = {
     use tokens::theme::light as T;
     Theme {
         dark: false,
+        ground: Rgba::hex(T::GROUND),
+        ground_hover: Rgba::hex(T::GROUND_HOVER),
+        ground_quiet: Rgba::hex(T::GROUND_QUIET),
         background: Rgba::hex(T::BACKGROUND),
         surface: Rgba::hex(T::SURFACE),
         surface_sunken: Rgba::hex(T::SURFACE_SUNKEN),
@@ -167,6 +185,7 @@ pub const LIGHT: Theme = {
         quiet_press: Rgba::hex(T::QUIET_PRESS),
         backdrop: Rgba::hex(T::backdrop::COLOR).alpha(T::backdrop::ALPHA),
         shadow: Some(Rgba::hex(T::shadow::COLOR).alpha(T::shadow::ALPHA)),
+        picture_edge: Rgba::hex(T::picture_edge::COLOR).alpha(T::picture_edge::ALPHA),
     }
 };
 
@@ -174,6 +193,9 @@ pub const DARK: Theme = {
     use tokens::theme::dark as T;
     Theme {
         dark: true,
+        ground: Rgba::hex(T::GROUND),
+        ground_hover: Rgba::hex(T::GROUND_HOVER),
+        ground_quiet: Rgba::hex(T::GROUND_QUIET),
         background: Rgba::hex(T::BACKGROUND),
         surface: Rgba::hex(T::SURFACE),
         surface_sunken: Rgba::hex(T::SURFACE_SUNKEN),
@@ -201,6 +223,7 @@ pub const DARK: Theme = {
         quiet_press: Rgba::hex(T::QUIET_PRESS),
         backdrop: Rgba::hex(T::backdrop::COLOR).alpha(T::backdrop::ALPHA),
         shadow: None,
+        picture_edge: Rgba::hex(T::picture_edge::COLOR).alpha(T::picture_edge::ALPHA),
     }
 };
 
@@ -367,6 +390,14 @@ const fn style(size: f32, line: f32, weight: u16, face: Face, tracking: f32) -> 
 /// The type scale, in points.
 pub mod text {
     use super::{Face::*, TypeStyle, style, tokens::type_scale as T};
+    /// The lead card's name.
+    pub const LEAD: TypeStyle = style(
+        T::lead::SIZE,
+        T::lead::LINE,
+        T::lead::WEIGHT as u16,
+        Sans,
+        T::lead::TRACKING,
+    );
     /// A page's title.
     pub const DISPLAY: TypeStyle = style(
         T::display::SIZE,
@@ -423,6 +454,14 @@ pub mod text {
         Sans,
         T::status::TRACKING,
     );
+    /// A sidebar's status and headings.
+    pub const CAPTION: TypeStyle = style(
+        T::caption::SIZE,
+        T::caption::LINE,
+        T::caption::WEIGHT as u16,
+        Sans,
+        T::caption::TRACKING,
+    );
     /// Anything copied.
     pub const CODE: TypeStyle = style(
         T::code::SIZE,
@@ -472,7 +511,7 @@ pub mod space {
 
 pub mod radius {
     /// Fully round.
-    pub use crate::tokens::radius::{CARD, CONTROL, KEY, LAMP, SHEET};
+    pub use crate::tokens::radius::{BAR, CARD, CONTROL, KEY, LAMP, LEAD, PAGE, PANEL, ROW, SHEET};
     /// The least a nested corner is.
     pub const CONCENTRIC_FLOOR: f32 = KEY;
 
@@ -561,7 +600,7 @@ pub mod corner {
     }
 }
 
-/// The sizes of controls, rows and cards: the kit's Comfortable density.
+/// The sizes of controls, rows and cards under a pointer.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Density {
     pub control: f32,
@@ -582,8 +621,8 @@ pub const COMFORTABLE: Density = {
 pub mod size {
     pub use crate::tokens::size::*;
 }
-/// `brand/README.md`, "Notice and Banner": one notice's shape.
-pub use tokens::notice;
+/// Each component's own sizes, by its name in `brand/README.md`.
+pub use tokens::{bar, card, chips, lead, notice, rail, sidebar, strip, table};
 
 /// Shadows, light theme only: x offset, y offset, blur.
 pub mod elevation {

@@ -15,8 +15,8 @@
 
 /* A panel carries one theme. Everything inside reads the theme's names. */
 .panel{border-radius:16px;padding:20px;background:var(--bg);color:var(--text);border:1px solid var(--border);display:grid;gap:16px;align-content:start}
-.light{--bg:#F4F3F0;--surface:#FFFFFF;--sunken:#EBEAE6;--hover:#FAFAF8;--border:#DEDCD7;--strong:#C8C6C0;--text:#171716;--muted:#575652;--faint:#65635E;--live:#14964F;--warn:#B36B00;--bad:#CF3B2F;--bad-text:#AB2C22;--bad-soft:#FBE6E4;--warn-soft:#FBF0D9;--on-bad:#FFFFFF;--accent:#171716;--accent-hover:#3D3C39;--on-accent:#FFFFFF;--accent-text:#171716;--shadow:0 8px 24px rgba(14,14,13,.10)}
-.dark{--bg:#171716;--surface:#1F1F1D;--sunken:#0E0E0D;--hover:#242422;--border:#292927;--strong:#3D3C39;--text:#F4F3F0;--muted:#A3A19B;--faint:#8C8A84;--live:#36D07A;--warn:#F2B441;--bad:#F26D62;--bad-text:#F26D62;--bad-soft:#33191A;--warn-soft:#2C2212;--on-bad:#0E0E0D;--accent:#F4F3F0;--accent-hover:#FFFFFF;--on-accent:#0E0E0D;--accent-text:#F4F3F0;--shadow:none}
+.light{--quiet:#EBEAE6;--ground:#E7E5E0;--ground-hover:#F0EFEB;--ground-quiet:#DAD8D2;--edge:#0E0E0D1A;--bg:#FAFAF8;--surface:#FFFFFF;--sunken:#EBEAE6;--hover:#F4F3F0;--border:#DEDCD7;--strong:#C8C6C0;--text:#171716;--muted:#575652;--faint:#65635E;--live:#14964F;--warn:#B36B00;--bad:#CF3B2F;--bad-text:#AB2C22;--bad-soft:#FBE6E4;--warn-soft:#FBF0D9;--on-bad:#FFFFFF;--accent:#171716;--accent-hover:#3D3C39;--on-accent:#FFFFFF;--accent-text:#171716;--shadow:0 8px 24px rgba(14,14,13,.10)}
+.dark{--quiet:#292927;--ground:#0E0E0D;--ground-hover:#171716;--ground-quiet:#292927;--edge:#FFFFFF1A;--bg:#171716;--surface:#1F1F1D;--sunken:#0E0E0D;--hover:#242422;--border:#292927;--strong:#3D3C39;--text:#F4F3F0;--muted:#A3A19B;--faint:#8C8A84;--live:#36D07A;--warn:#F2B441;--bad:#F26D62;--bad-text:#F26D62;--bad-soft:#33191A;--warn-soft:#2C2212;--on-bad:#0E0E0D;--accent:#F4F3F0;--accent-hover:#FFFFFF;--on-accent:#0E0E0D;--accent-text:#F4F3F0;--shadow:none}
 .row{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
 .cap{font:400 13px/18px "Host Grotesk",sans-serif;color:var(--muted)}
 .mono{font-family:"Martian Mono",ui-monospace,monospace;font-stretch:87.5%;font-size:12px;line-height:18px}
@@ -30,20 +30,20 @@
 .tiles img{display:block}
 
 /* Color */
-.ramp{display:grid;grid-template-columns:repeat(16,1fr);border-radius:8px;overflow:hidden;border:1px solid var(--border)}
+.ramp{display:grid;grid-template-columns:repeat(19,1fr);border-radius:10px;overflow:hidden;border:1px solid var(--border)}
 .ramp i{height:44px}
 .swatches{display:grid;grid-template-columns:repeat(4,1fr);gap:8px}
 .sw{border-radius:8px;height:44px;display:grid;place-items:center;font:500 13px/16px "Host Grotesk",sans-serif}
-.qr{background:#fff;border:1px solid var(--strong);border-radius:12px;width:72px;height:72px;display:grid;place-items:center}
+.qr{background:#fff;border:1px solid var(--strong);border-radius:14px;width:72px;height:72px;display:grid;place-items:center}
 
 /* Type */
-.display{font:600 26px/32px "Host Grotesk",sans-serif;letter-spacing:-.01em}
-.heading{font:600 16px/22px "Host Grotesk",sans-serif}
+.display{font:600 28px/36px "Host Grotesk",sans-serif;letter-spacing:-.02em}
+.heading{font:600 17px/22px "Host Grotesk",sans-serif}
 .label{font:500 14px/20px "Host Grotesk",sans-serif}
 .small{font:400 13px/18px "Host Grotesk",sans-serif;color:var(--muted)}
 
 /* Components */
-.btn{height:36px;padding:0 16px;border-radius:8px;border:1px solid transparent;font:500 14px/20px "Host Grotesk",sans-serif;display:inline-flex;align-items:center;gap:8px;cursor:pointer;transition:background-color .12s cubic-bezier(.2,.8,.2,1),border-color .12s cubic-bezier(.2,.8,.2,1)}
+.btn{height:38px;padding:0 16px;border-radius:10px;border:1px solid transparent;font:500 14px/20px "Host Grotesk",sans-serif;display:inline-flex;align-items:center;gap:8px;cursor:pointer;transition:background-color .12s cubic-bezier(.2,.8,.2,1),border-color .12s cubic-bezier(.2,.8,.2,1)}
 .btn.primary{background:var(--accent);color:var(--on-accent)}
 .btn.primary:hover{background:var(--accent-hover)}
 .btn.secondary{background:var(--surface);color:var(--text);border-color:var(--strong)}
@@ -53,9 +53,9 @@
 .btn.danger{background:var(--bad);color:var(--on-bad)}
 /* A destructive action before its confirmation: red words, no fill. */
 .btn.dtext{color:var(--bad-text)}
-.tbanner{background:var(--bad-soft);border:1px solid var(--strong);border-radius:12px;padding:12px 16px;display:grid;grid-template-columns:auto 1fr auto;gap:2px 12px;align-items:center}
+.tbanner{background:var(--bad-soft);border:1px solid var(--strong);border-radius:14px;padding:12px 16px;display:grid;grid-template-columns:auto 1fr auto;gap:2px 12px;align-items:center}
 .tbanner .small{grid-column:2;color:var(--text)}
-.strip{background:var(--surface);border:1px solid var(--border);border-radius:12px;padding:8px 12px;display:flex;align-items:center;gap:8px}
+.strip{background:var(--surface);border:1px solid var(--border);border-radius:14px;padding:8px 12px;display:flex;align-items:center;gap:8px}
 .btn:focus-visible,.switch:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
 .lamp{width:8px;height:8px;border-radius:50%;background:var(--faint);flex:none}
 .lamp.live{background:var(--live)}.lamp.warn{background:var(--warn)}.lamp.bad{background:var(--bad)}
@@ -66,9 +66,9 @@
 .status{display:inline-flex;align-items:center;gap:8px;font:500 13px/16px "Host Grotesk",sans-serif}
 .status.passed{color:var(--muted);gap:4px}
 .status.passed svg{width:16px;height:16px;stroke:var(--muted);fill:none;stroke-width:1.5;stroke-linecap:round;stroke-linejoin:round}
-.card{background:var(--surface);border:1px solid var(--border);border-radius:12px;padding:20px;display:grid;grid-template-columns:40px 1fr auto;gap:4px 12px;align-items:center;transition:border-color .12s,background-color .12s}
+.card{background:var(--surface);border:1px solid var(--border);border-radius:18px;padding:20px;display:grid;grid-template-columns:40px 1fr auto;gap:4px 12px;align-items:center;transition:border-color .12s,background-color .12s}
 .card:hover{border-color:var(--strong);background:var(--hover)}
-.glyph{width:40px;height:40px;border-radius:8px;background:var(--sunken);display:grid;place-items:center;grid-row:span 2}
+.glyph{width:40px;height:40px;border-radius:10px;background:var(--sunken);display:grid;place-items:center;grid-row:span 2}
 .glyph svg{width:20px;height:20px;stroke:var(--text);fill:none;stroke-width:1.5;stroke-linecap:round;stroke-linejoin:round}
 .card .status{grid-column:2/4;margin-top:8px}
 .card .opens{grid-column:3;grid-row:3;justify-self:end;margin-top:8px;display:inline-flex;align-items:center;gap:8px;font:500 13px/16px "Host Grotesk",sans-serif;color:var(--text)}
@@ -82,28 +82,28 @@
 .switch[aria-checked=true]::after{transform:translateX(16px);background:var(--on-accent)}
 .setting{display:grid;grid-template-columns:1fr auto;gap:4px 16px;align-items:center}
 .setting .small{grid-column:1}
-.tabs{display:inline-grid;grid-auto-flow:column;grid-auto-columns:1fr;background:var(--sunken);border-radius:8px;padding:4px;position:relative}
-.tabs button{position:relative;z-index:1;height:28px;padding:0 16px;border:0;background:none;color:var(--muted);font:500 14px/20px "Host Grotesk",sans-serif;cursor:pointer;border-radius:4px}
+.tabs{display:inline-grid;grid-auto-flow:column;grid-auto-columns:1fr;background:var(--sunken);border-radius:10px;padding:4px;position:relative}
+.tabs button{position:relative;z-index:1;height:28px;padding:0 16px;border:0;background:none;color:var(--muted);font:500 14px/20px "Host Grotesk",sans-serif;cursor:pointer;border-radius:6px}
 .tabs button[aria-selected=true]{color:var(--accent-text)}
-.tabs .thumb{position:absolute;top:4px;bottom:4px;left:4px;width:calc((100% - 8px)/3);background:var(--surface);border:1px solid var(--border);border-radius:4px;transition:transform .18s cubic-bezier(.2,.8,.2,1)}
+.tabs .thumb{position:absolute;top:4px;bottom:4px;left:4px;width:calc((100% - 8px)/3);background:var(--surface);border:1px solid var(--border);border-radius:6px;transition:transform .18s cubic-bezier(.2,.8,.2,1)}
 .field{display:grid;gap:8px}
-.input{height:36px;border-radius:8px;border:1px solid var(--strong);background:var(--surface);display:flex;align-items:center;justify-content:space-between;padding:0 4px 0 12px;gap:8px}
+.input{height:38px;border-radius:10px;border:1px solid var(--strong);background:var(--surface);display:flex;align-items:center;justify-content:space-between;padding:0 4px 0 12px;gap:8px}
 /* One outline, thicker at the bottom: not a line under the cap. */
 .key{display:inline-grid;place-items:center;min-width:20px;height:20px;padding:0 4px;border-radius:4px;background:var(--surface);border:1px solid var(--strong);border-bottom-width:2px;font:500 12px/16px "Host Grotesk",sans-serif;color:var(--text)}
 .meter{display:inline-flex;gap:2px;align-items:flex-end;height:16px}
 .meter i{width:2px;border-radius:1px;background:var(--strong)}
-@supports (corner-shape: squircle){.panel,.logo-box,.ramp,.sw,.qr,.btn,.tbanner,.strip,.card,.glyph,.tabs,.input{corner-shape:squircle}}
-@supports (corner-shape: superellipse(2)){.panel,.logo-box,.ramp,.sw,.qr,.btn,.tbanner,.strip,.card,.glyph,.tabs,.input{corner-shape:superellipse(1.31)}}
+@supports (corner-shape: squircle){.panel,.logo-box,.ramp,.sw,.qr,.btn,.tbanner,.strip,.card,.glyph,.tabs,.input,.win,.page,.lead,.pcard,.shot,.pc,.place,.find,.chip{corner-shape:squircle}}
+@supports (corner-shape: superellipse(2)){.panel,.logo-box,.ramp,.sw,.qr,.btn,.tbanner,.strip,.card,.glyph,.tabs,.input,.win,.page,.lead,.pcard,.shot,.pc,.place,.find,.chip{corner-shape:superellipse(1.31)}}
 .meter i:nth-child(1){height:4px}.meter i:nth-child(2){height:8px}.meter i:nth-child(3){height:12px}.meter i:nth-child(4){height:16px}
 .meter.good i:nth-child(-n+3){background:var(--text)}
-.tip{display:inline-flex;gap:8px;align-items:center;background:var(--text);color:var(--bg);border-radius:8px;padding:4px 8px;font:500 13px/16px "Host Grotesk",sans-serif}
+.tip{display:inline-flex;gap:8px;align-items:center;background:var(--text);color:var(--bg);border-radius:10px;padding:4px 8px;font:500 13px/16px "Host Grotesk",sans-serif}
 .tip .key{background:transparent;border-color:color-mix(in srgb,var(--bg) 35%,transparent);color:var(--bg)}
-.notice{background:var(--surface);border:1px solid var(--strong);border-radius:12px;padding:12px 16px;display:grid;grid-template-columns:auto 1fr;gap:2px 12px;align-items:center;box-shadow:var(--shadow)}
+.notice{background:var(--surface);border:1px solid var(--strong);border-radius:14px;padding:12px 16px;display:grid;grid-template-columns:auto 1fr;gap:2px 12px;align-items:center;box-shadow:var(--shadow)}
 .notice .small{grid-column:2}
-.code{background:var(--sunken);border-radius:12px;padding:16px;display:flex;justify-content:space-between;gap:12px;align-items:center}
+.code{background:var(--sunken);border-radius:14px;padding:16px;display:flex;justify-content:space-between;gap:12px;align-items:center}
 /* Menu: rows 32 tall, the chosen one checked; a divider before the last group. */
 /* On a phone: the folded Session Bar and the key row's strip (README, "On Each Platform"). */
-.pill{display:inline-flex;align-items:center;height:44px;border-radius:12px;background:var(--surface);border:1px solid var(--strong);box-shadow:var(--shadow);font:400 12px/18px "Martian Mono",ui-monospace,monospace;color:var(--text)}
+.pill{display:inline-flex;align-items:center;height:44px;border-radius:16px;background:var(--surface);border:1px solid var(--strong);box-shadow:var(--shadow);font:400 12px/18px "Martian Mono",ui-monospace,monospace;color:var(--text)}
 .pill .read{display:inline-flex;align-items:center;gap:8px;padding:0 8px 0 12px}
 .pill .div{width:1px;height:20px;background:var(--border)}
 .pill .kb{width:44px;height:44px;display:grid;place-items:center}
@@ -112,11 +112,11 @@
 .krow .strip{display:flex;gap:2px;overflow:hidden;flex:1;-webkit-mask-image:linear-gradient(90deg,#000 calc(100% - 24px),transparent);mask-image:linear-gradient(90deg,#000 calc(100% - 24px),transparent)}
 .kcap{flex:none;width:44px;height:44px;box-sizing:border-box;border-radius:4px;background:var(--surface);border:1px solid var(--strong);border-bottom-width:2px;display:grid;place-items:center;font:500 14px/20px "Host Grotesk",sans-serif;color:var(--text)}
 .kcap.mono{font:500 12px/18px "Martian Mono",ui-monospace,monospace}
-.ibtn{width:32px;height:32px;border-radius:8px;display:inline-grid;place-items:center;background:var(--hover)}
+.ibtn{width:32px;height:32px;border-radius:10px;display:inline-grid;place-items:center;background:var(--hover)}
 .ibtn svg,.mrow svg{width:16px;height:16px;fill:none;stroke-width:1.5;stroke-linecap:round;stroke-linejoin:round}
 .ibtn svg{stroke:var(--text)}
-.menu{background:var(--surface);border:1px solid var(--strong);border-radius:12px;padding:4px;min-width:248px;width:max-content;box-shadow:var(--shadow)}
-.mrow{display:grid;grid-template-columns:16px 1fr auto;gap:8px 24px;align-items:center;height:32px;padding:0 8px;border-radius:8px;white-space:nowrap}
+.menu{background:var(--surface);border:1px solid var(--strong);border-radius:14px;padding:4px;min-width:248px;width:max-content;box-shadow:var(--shadow)}
+.mrow{display:grid;grid-template-columns:16px 1fr auto;gap:8px 24px;align-items:center;height:32px;padding:0 8px;border-radius:10px;white-space:nowrap}
 .mrow:hover{background:var(--hover)}
 .mrow svg{stroke:var(--accent-text)}
 .mrow[aria-checked=true] .label{color:var(--accent-text)}
@@ -131,13 +131,47 @@
 .dark .term,.dark.term{--t-bg:#0E0E0D;--t-fg:#F4F3F0;--t-sel:#3D3C39;--t0:#292927;--t1:#F26D62;--t2:#36D07A;--t3:#F2B441;--t4:#8496FF;--t5:#A68DFF;--t6:#58C4E8;--t7:#C8C6C0;--t8:#8C8A84;--t9:#F58A80;--t10:#6FE09B;--t11:#F7CC75;--t12:#A0AEFF;--t13:#BBA8FF;--t14:#80D3EF;--t15:#FFFFFF}
 .drawer{display:grid;gap:8px}
 .drawer .head{display:flex;align-items:center;justify-content:space-between}
-.ttabs{display:inline-flex;background:var(--sunken);border-radius:8px;padding:4px;gap:0}
-.ttabs>span{display:inline-flex;align-items:center;gap:8px;height:28px;padding:0 32px 0 12px;border-radius:4px;font:500 14px/20px "Host Grotesk",sans-serif;color:var(--muted)}
+.ttabs{display:inline-flex;align-items:center;gap:2px}
+.ttabs>span{display:inline-flex;align-items:center;gap:8px;height:34px;padding:0 12px;border-radius:10px;font:500 14px/20px "Host Grotesk",sans-serif;color:var(--muted)}
 .ttabs>span[aria-selected=true]{background:var(--surface);border:1px solid var(--border);color:var(--accent-text)}
-.term{background:var(--t-bg);color:var(--t-fg);border-radius:12px;padding:12px;font:400 12px/16px "Martian Mono",ui-monospace,monospace;font-stretch:87.5%;white-space:pre;overflow:hidden}
+.term{background:var(--t-bg);color:var(--t-fg);border-radius:14px;padding:12px;font:400 12px/16px "Martian Mono",ui-monospace,monospace;font-stretch:87.5%;white-space:pre;overflow:hidden}
 .term b{font-weight:500}
 .tswatches{display:grid;grid-template-columns:repeat(8,1fr);border-radius:8px;overflow:hidden;border:1px solid var(--border)}
 .tswatches i{height:28px}
+
+/* Home, the sidebar and the title row: a small window. */
+.win{display:grid;grid-template-columns:200px 1fr;background:var(--ground);color:var(--text);border:1px solid var(--strong);border-radius:16px;overflow:hidden}
+.side{padding:0 12px 12px;display:grid;gap:2px;align-content:start}
+.side .top{height:52px;display:flex;align-items:center;padding:0 10px}
+.side .top img{height:14px}
+.light .side .top .on-dark,.dark .side .top .on-light{display:none}
+.find{height:36px;border-radius:10px;background:var(--ground-quiet);color:var(--muted);display:flex;align-items:center;padding:0 10px;margin-bottom:12px}
+.place{height:36px;border-radius:10px;display:flex;align-items:center;padding:0 10px;color:var(--muted);font:500 14px/20px "Host Grotesk",sans-serif;border:1px solid transparent}
+.place.on{background:var(--surface);border-color:var(--border);color:var(--accent-text)}
+.lab{font:500 12px/16px "Host Grotesk",sans-serif;color:var(--faint);padding:20px 10px 8px}
+.pc{height:52px;border-radius:12px;padding:6px;display:flex;gap:12px;align-items:center;transition:background-color .12s cubic-bezier(.2,.8,.2,1)}
+.pc:hover,.place:hover:not(.on){background:var(--ground-hover)}
+.pc b{display:block;font:600 14px/18px "Host Grotesk",sans-serif}
+.pc .status{font:500 12px/16px "Host Grotesk",sans-serif;color:var(--muted);gap:6px}
+.shot{border-radius:10px;box-shadow:inset 0 0 0 1px var(--edge);background:var(--sunken) center top/cover;display:grid;place-items:center;color:var(--muted)}
+.shot svg{width:40%;max-width:44px;fill:none;stroke:currentColor;stroke-width:1.25;stroke-linecap:round;stroke-linejoin:round}
+.pc .shot{width:58px;height:38px;border-radius:6px;flex:none}
+.pc .shot:not([style]){background:var(--ground-quiet)}
+.page{background:var(--bg);margin-top:52px;border-radius:16px 0 0 0;padding:28px;display:grid;gap:16px;align-content:start}
+.lead{background:var(--surface);border:1px solid var(--border);border-radius:20px;padding:10px;display:grid;grid-template-columns:38fr 62fr;min-height:220px}
+.lead .words{padding:18px;display:grid;grid-template-rows:auto auto auto 1fr auto;gap:0}
+.lead .name{font:600 34px/42px "Host Grotesk",sans-serif;letter-spacing:-.02em;margin-top:14px}
+.lead .main{height:46px;justify-content:space-between;align-self:end;font-size:15px}
+.cards{display:grid;grid-template-columns:repeat(3,1fr);gap:16px}
+.pcard{background:var(--surface);border:1px solid var(--border);border-radius:18px;padding:8px;transition:border-color .12s,background-color .12s}
+.pcard:hover{border-color:var(--strong);background:var(--hover)}
+.pcard .shot{aspect-ratio:2.05}
+.pcard .words{padding:12px 8px 6px}
+.pcard .status{color:var(--muted)}
+.chips{display:flex;gap:6px}
+.chip{height:34px;padding:0 14px;border-radius:10px;display:inline-flex;align-items:center;background:var(--quiet);color:var(--muted);font:500 14px/20px "Host Grotesk",sans-serif}
+.chip.on{background:var(--accent);color:var(--on-accent)}
+@media (max-width:760px){.win{grid-template-columns:1fr}.side{display:none}.page{margin:0;border-radius:0;padding:16px}.lead{grid-template-columns:1fr}.lead .shot{order:-1;aspect-ratio:1.7}.cards{grid-template-columns:1fr 1fr;gap:12px}}
 </style>
 
 <div class="kit">
@@ -172,7 +206,7 @@
   <h2>Color</h2>
   <p class="say">Graphite and paper, and one lamp. Signal green means live and appears only as a small light beside a word; something working shows a spinner in its place, and something that passed and stays passed gets a quiet check instead. The accent fills the primary button, the switch and the focus ring, and colors the selected item's label: ink by default, and a person can choose another.</p>
   <div class="panel light">
-    <div class="ramp"><i style="background:#FFFFFF"></i><i style="background:#FAFAF8"></i><i style="background:#F4F3F0"></i><i style="background:#EBEAE6"></i><i style="background:#DEDCD7"></i><i style="background:#C8C6C0"></i><i style="background:#A3A19B"></i><i style="background:#8C8A84"></i><i style="background:#65635E"></i><i style="background:#575652"></i><i style="background:#3D3C39"></i><i style="background:#292927"></i><i style="background:#242422"></i><i style="background:#1F1F1D"></i><i style="background:#171716"></i><i style="background:#0E0E0D"></i></div>
+    <div class="ramp"><i style="background:#FFFFFF"></i><i style="background:#FAFAF8"></i><i style="background:#F4F3F0"></i><i style="background:#F0EFEB"></i><i style="background:#EBEAE6"></i><i style="background:#E7E5E0"></i><i style="background:#DEDCD7"></i><i style="background:#DAD8D2"></i><i style="background:#C8C6C0"></i><i style="background:#A3A19B"></i><i style="background:#8C8A84"></i><i style="background:#65635E"></i><i style="background:#575652"></i><i style="background:#3D3C39"></i><i style="background:#292927"></i><i style="background:#242422"></i><i style="background:#1F1F1D"></i><i style="background:#171716"></i><i style="background:#0E0E0D"></i></div>
     <div class="row">
       <span class="status"><span class="lamp live"></span>Live</span>
       <span class="status"><span class="lamp"></span>Idle</span>
@@ -195,15 +229,24 @@
   <h2>Type</h2>
   <p class="say">The wordmark is the only wide thing, so the type beside it is plain. Host Grotesk for what a person reads, Martian Mono for what a person copies, three weights, nothing heavier than SemiBold.</p>
   <div class="panel light">
-    <div><div class="display">Your Fleet</div><div class="cap">Display: Host Grotesk SemiBold, 26 / 32</div></div>
-    <div><div class="heading">studio</div><div>Your other devices can open this computer. It shares its screen only inside your tailnet.</div><div class="cap">Heading and Body: Host Grotesk, 16 / 22 and 15 / 22</div></div>
+    <div><div class="display">Home</div><div class="cap">Display: Host Grotesk SemiBold, 28 / 36</div></div>
+    <div><div class="heading">studio</div><div>Your other devices can open this computer. It shares its screen only inside your tailnet.</div><div class="cap">Heading and Body: Host Grotesk, 17 / 22 and 15 / 22</div></div>
     <div><div class="mono">sha256:4d1b b642 9154 6568 18ae 126f 85c3 77a1 &nbsp; 7 ms · 60 fps · 20 Mb/s</div><div class="cap">Code: Martian Mono, narrowed, 12 / 18</div></div>
   </div>
 </section>
 
 <section>
+  <h2>Home</h2>
+  <p class="say">The window is the ground; the page is one lifted sheet on it. A computer is known by what its screen last showed: the one used last leads, the others stand by name. The screens are the only color.</p>
+  <div style="display:grid;gap:12px">
+    <div class="light" data-home></div>
+    <div class="dark" data-home></div>
+  </div>
+</section>
+
+<section>
   <h2>Terminal</h2>
-  <p class="say">A shell on a computer of the fleet, in a drawer at the bottom of the window with a tab for each. Mono on the sunken surface in both themes; its sixteen colors are the graphite ramp and the signal, amber, red and accent hues, each readable as text on its ground.</p>
+  <p class="say">A shell on a computer of the fleet, a tab among what is open on it: the computer's name, then its tabs. Mono on the sunken surface in both themes; its sixteen colors are the graphite ramp and the signal, amber, red and accent hues, each readable as text on its ground.</p>
   <div class="pair">
     <div class="panel light" data-term></div>
     <div class="panel dark" data-term></div>
@@ -231,9 +274,35 @@
 
 </div>
 
+<template id="home">
+  <div class="win">
+    <div class="side">
+      <div class="top"><img class="on-light" src="logo/wordmark.svg" alt="Pace Remote"><img class="on-dark" src="logo/wordmark-on-dark.svg" alt="Pace Remote"></div>
+      <div class="find">Find or Do Anything</div>
+      <div class="place on">Home</div>
+      <div class="place">Fleet</div>
+      <div class="lab">Computers</div>
+    <div class="pc"><span class="shot" style="background-image:url(&quot;data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 160 90'%3E%3Crect width='160' height='90' fill='%23418FDE'/%3E%3Cpath d='M0 58l20-22 18 22 24-30 22 30 20-18 26 18 30-26v58H0z' fill='%232E7D4F'/%3E%3Crect y='68' width='160' height='22' fill='%23805A36'/%3E%3C/svg%3E&quot;)" ></span><span><b>media-pc</b><span class="status"><span class="lamp live"></span>Ready</span></span></div>
+    <div class="pc"><span class="shot" style="background-image:url(&quot;data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 160 90'%3E%3Crect width='160' height='90' fill='%230E0E0D'/%3E%3Cg fill='%2336D07A'%3E%3Crect x='8' y='10' width='34' height='3'/%3E%3Crect x='8' y='34' width='34' height='3'/%3E%3C/g%3E%3Cg fill='%23A3A19B'%3E%3Crect x='46' y='10' width='28' height='3'/%3E%3Crect x='8' y='18' width='90' height='3'/%3E%3Crect x='8' y='26' width='64' height='3'/%3E%3Crect x='46' y='34' width='40' height='3'/%3E%3Crect x='8' y='42' width='110' height='3'/%3E%3C/g%3E%3C/svg%3E&quot;)" ></span><span><b>server</b><span class="status"><span class="lamp live"></span>Ready</span></span></div>
+    <div class="pc"><span class="shot" style="background-image:url(&quot;data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 160 90'%3E%3Crect width='160' height='90' fill='%23274060'/%3E%3Crect y='40' width='160' height='50' fill='%23E08E5A'/%3E%3Cpath d='M0 62q40-26 80-6t80-10v44H0z' fill='%23512B52'/%3E%3Crect x='22' y='16' width='74' height='46' rx='3' fill='%23fff'/%3E%3Crect x='22' y='16' width='74' height='18' rx='3' fill='%235FA8C9'/%3E%3Crect x='28' y='42' width='40' height='3' fill='%23999'/%3E%3Crect x='28' y='49' width='54' height='3' fill='%23bbb'/%3E%3C/svg%3E&quot;)" ></span><span><b>studio</b><span class="status"><span class="lamp live"></span>Open Now</span></span></div>
+    <div class="pc"><span class="shot"><svg viewBox="0 0 20 20"><rect x="2.5" y="3.5" width="15" height="10.5" rx="2.5"/><path d="M7 17h6"/></svg></span><span><b>workshop</b><span class="status"><span class="lamp"></span>Asleep</span></span></div>
+    </div>
+    <div class="page">
+      <div class="row" style="justify-content:space-between"><div class="display">Home</div><button class="btn primary">Add a Device</button></div>
+      <div class="chips"><span class="chip on">All</span><span class="chip">Home</span><span class="chip">Lab</span></div>
+      <div class="lead"><div class="words"><span class="status"><span class="lamp live"></span>Open Now<span style="color:var(--muted)">· 4 ms</span></span><div class="name">studio</div><div style="color:var(--muted)">Linux desktop</div><span></span><button class="btn primary main">Show Screen<svg viewBox="0 0 20 20" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M4 10h12M11.5 5.5 16 10l-4.5 4.5"/></svg></button></div><div class="shot" style="background-image:url(&quot;data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 160 90'%3E%3Crect width='160' height='90' fill='%23274060'/%3E%3Crect y='40' width='160' height='50' fill='%23E08E5A'/%3E%3Cpath d='M0 62q40-26 80-6t80-10v44H0z' fill='%23512B52'/%3E%3Crect x='22' y='16' width='74' height='46' rx='3' fill='%23fff'/%3E%3Crect x='22' y='16' width='74' height='18' rx='3' fill='%235FA8C9'/%3E%3Crect x='28' y='42' width='40' height='3' fill='%23999'/%3E%3Crect x='28' y='49' width='54' height='3' fill='%23bbb'/%3E%3C/svg%3E&quot;)"></div></div>
+      <div class="cards">
+      <div class="pcard" tabindex="0"><div class="shot" style="background-image:url(&quot;data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 160 90'%3E%3Crect width='160' height='90' fill='%23418FDE'/%3E%3Cpath d='M0 58l20-22 18 22 24-30 22 30 20-18 26 18 30-26v58H0z' fill='%232E7D4F'/%3E%3Crect y='68' width='160' height='22' fill='%23805A36'/%3E%3C/svg%3E&quot;)" ></div><div class="words"><div class="heading">media-pc</div><span class="status"><span class="lamp live"></span>Ready · Windows desktop</span></div></div>
+      <div class="pcard" tabindex="0"><div class="shot" style="background-image:url(&quot;data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 160 90'%3E%3Crect width='160' height='90' fill='%230E0E0D'/%3E%3Cg fill='%2336D07A'%3E%3Crect x='8' y='10' width='34' height='3'/%3E%3Crect x='8' y='34' width='34' height='3'/%3E%3C/g%3E%3Cg fill='%23A3A19B'%3E%3Crect x='46' y='10' width='28' height='3'/%3E%3Crect x='8' y='18' width='90' height='3'/%3E%3Crect x='8' y='26' width='64' height='3'/%3E%3Crect x='46' y='34' width='40' height='3'/%3E%3Crect x='8' y='42' width='110' height='3'/%3E%3C/g%3E%3C/svg%3E&quot;)" ></div><div class="words"><div class="heading">server</div><span class="status"><span class="lamp live"></span>Ready · Linux server</span></div></div>
+      <div class="pcard" tabindex="0"><div class="shot"><svg viewBox="0 0 20 20"><rect x="2.5" y="3.5" width="15" height="10.5" rx="2.5"/><path d="M7 17h6"/></svg></div><div class="words"><div class="heading">workshop</div><span class="status"><span class="lamp"></span>Asleep · Windows desktop</span></div></div>
+      </div>
+    </div>
+  </div>
+</template>
+
 <template id="term">
   <div class="drawer">
-    <div class="head"><span class="ttabs"><span aria-selected="true"><span class="lamp live"></span>studio</span><span><span class="lamp bad"></span>server</span></span><span class="row" style="gap:4px"><span class="key">Ctrl</span><span class="key">`</span></span></div>
+    <div class="head"><span class="ttabs"><span class="heading" style="font-size:15px;padding-right:14px;color:var(--text)">studio</span><span aria-selected="true">garden-site</span><span>Files</span></span><span class="row" style="gap:4px"><span class="key">Ctrl</span><span class="key">`</span></span></div>
     <div class="term"><span style="color:var(--t2)">you@studio</span>:<span style="color:var(--t4)">~</span>$ ls --color
 <b style="color:var(--t12)">backups</b>  <b style="color:var(--t10)">deploy.sh</b>  <span style="color:var(--t3)">notes.md</span>  <b style="color:var(--t12)">photos</b>  <b style="color:var(--t14)">site</b>
 <span style="color:var(--t2)">you@studio</span>:<span style="color:var(--t4)">~</span>$ git diff --stat
@@ -292,6 +361,8 @@
 </template>
 
 <script>
+for (const panel of document.querySelectorAll('[data-home]'))
+  panel.append(document.getElementById('home').content.cloneNode(true));
 for (const panel of document.querySelectorAll('[data-phone]'))
   panel.append(document.getElementById('phone').content.cloneNode(true));
 for (const panel of document.querySelectorAll('[data-term]'))

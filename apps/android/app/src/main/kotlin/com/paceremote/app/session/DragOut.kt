@@ -87,7 +87,7 @@ data class DragChip(
 @Composable
 fun DragChipView(chip: DragChip, modifier: Modifier = Modifier, done: () -> Unit) {
     val view = LocalView.current
-    val shape = Kit.continuous(Kit.radiusCard)
+    val shape = Kit.continuous(Kit.radiusPanel)
     Column(
         modifier
             .widthIn(max = 320.dp)

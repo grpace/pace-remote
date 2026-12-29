@@ -370,7 +370,7 @@ impl Touchscreen {
         );
         let (bx, by) = pad.bar_place(w / k, h / k, pace_brand::space::S2 * p.scale / k);
         let (bx, by) = (bx * k, by * k);
-        let radius = px(pace_brand::radius::CARD);
+        let radius = px(pace_brand::radius::BAR);
         p.float(Rect { x: bx, y: by, w, h }, radius, crate::kit::color::BAR);
         p.say(
             hint,

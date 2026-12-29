@@ -89,6 +89,13 @@ impl Appearance {
 #[derive(Clone, Copy, Debug)]
 pub struct Palette {
     pub dark: bool,
+    /// The window's ground (the sidebar and the title row), a row on it
+    /// under the pointer, and what is set into it (the search field, a
+    /// computer with no picture).
+    pub ground: Color32,
+    pub ground_hover: Color32,
+    pub ground_quiet: Color32,
+    /// The page: one sheet on the ground.
     pub background: Color32,
     pub surface: Color32,
     pub sunken: Color32,
@@ -134,6 +141,9 @@ impl Palette {
         let a = kit::Accent::Ink.colors(dark);
         Self {
             dark,
+            ground: color(t.ground),
+            ground_hover: color(t.ground_hover),
+            ground_quiet: color(t.ground_quiet),
             background: color(t.background),
             surface: color(t.surface),
             sunken: color(t.surface_sunken),
@@ -778,7 +788,7 @@ fn style(p: &Palette, look: &Appearance) -> Style {
     v.window_fill = p.popover;
     v.window_stroke = Stroke::new(size::BORDER, p.float_border());
     v.window_corner_radius = CornerRadius::same(radius::SHEET as u8);
-    v.menu_corner_radius = CornerRadius::same(radius::CARD as u8);
+    v.menu_corner_radius = CornerRadius::same(radius::PANEL as u8);
     v.window_shadow = p.float_shadow(true);
     v.popup_shadow = p.float_shadow(false);
     v.weak_text_color = Some(p.faint);

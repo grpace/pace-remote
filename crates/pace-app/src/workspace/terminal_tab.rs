@@ -564,7 +564,7 @@ fn find_bar(ui: &mut Ui, work: &mut Workspace, index: usize, inner: Rect) -> (Re
     egui::Frame::new()
         .fill(p.surface)
         .stroke(Stroke::new(size::BORDER, p.border_strong))
-        .corner_radius(corner(radius::CARD))
+        .corner_radius(corner(radius::PANEL))
         .shadow(p.float_shadow(false))
         .inner_margin(egui::Margin::same(space::S1 as i8))
         .show(&mut child, |ui| {
@@ -752,7 +752,7 @@ pub(crate) fn status_banner(
     let shown = egui::Frame::new()
         .fill(fill)
         .stroke(Stroke::new(size::BORDER, p.border_strong))
-        .corner_radius(corner(radius::CARD))
+        .corner_radius(corner(radius::PANEL))
         .shadow(p.float_shadow(false))
         .inner_margin(egui::Margin::symmetric(space::S4 as i8, space::S3 as i8))
         .show(&mut child, |ui| {

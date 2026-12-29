@@ -551,7 +551,7 @@ private fun TerminalBody(
 @Composable
 private fun TerminalFindBar(tab: TerminalTab, close: () -> Unit) {
     val kit = Kit.colors
-    val shape = Kit.continuous(Kit.radiusCard)
+    val shape = Kit.continuous(Kit.radiusPanel)
     var query by remember { mutableStateOf("") }
     var state by remember { mutableStateOf(FindState(0u, false, 0u, "")) }
     val w = remember { terminalWords("") }
@@ -595,7 +595,7 @@ private fun TerminalFindBar(tab: TerminalTab, close: () -> Unit) {
 @Composable
 private fun SizeTakenBanner(taken: SizeTaken, use: () -> Unit) {
     val kit = Kit.colors
-    val shape = Kit.continuous(Kit.radiusCard)
+    val shape = Kit.continuous(Kit.radiusPanel)
     Row(
         Modifier
             .widthIn(max = Kit.dialog)

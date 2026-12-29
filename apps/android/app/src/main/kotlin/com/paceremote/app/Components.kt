@@ -964,7 +964,7 @@ private class MenuPlace(private val gap: Int, private val margin: Int, private v
 fun KitPopover(onClose: () -> Unit, minWidth: Dp = Kit.menu, maxWidth: Dp = 360.dp, content: @Composable ColumnScope.() -> Unit) {
     val kit = Kit.colors
     val density = LocalDensity.current
-    val shape = Kit.continuous(Kit.radiusCard)
+    val shape = Kit.continuous(Kit.radiusPanel)
     val reduced = Kit.reducedMotion(LocalContext.current)
     val margin = Kit.pageSide
     val floor = LocalMenuFloor.current
@@ -1008,7 +1008,7 @@ fun KitMenu(open: Boolean, onClose: () -> Unit, rows: List<MenuRow>, minWidth: D
     val kit = Kit.colors
     // A row without an icon keeps the column empty, so every label starts on one line.
     val iconColumn = rows.any { !it.note && (it.icon != null || it.checked != null) }
-    val rowShape = Kit.continuous(Kit.concentric(Kit.radiusCard, Kit.s4))
+    val rowShape = Kit.continuous(Kit.concentric(Kit.radiusPanel, Kit.s4))
     KitPopover(onClose, minWidth = minWidth) {
         for (row in rows) {
             if (row.divided) {
@@ -1389,7 +1389,7 @@ private fun CopyButton(name: String, modifier: Modifier, text: () -> String) {
     val source = remember { MutableInteractionSource() }
     val press = Kit.press(source)
     // In a card's corner, 8 from its edge: its own corner turns with the card's.
-    val shape = Kit.continuous(Kit.concentric(Kit.radiusCard, Kit.s8))
+    val shape = Kit.continuous(Kit.concentric(Kit.radiusPanel, Kit.s8))
     Box(
         modifier
             .defaultMinSize(minWidth = Kit.control, minHeight = Kit.control)
@@ -1439,7 +1439,7 @@ fun CodeBlock(
     val singleLine = !code.contains('\n')
     val vPad = if (singleLine) Kit.s12 else Kit.s16
     val reach = (Kit.control - Kit.controlInline) / 2
-    val shape = Kit.continuous(Kit.radiusCard)
+    val shape = Kit.continuous(Kit.radiusPanel)
     Row(
         Modifier
             .fillMaxWidth()
@@ -1535,7 +1535,7 @@ fun Meter(quality: Quality) {
 fun QRPanel(text: String, width: Dp = 220.dp, name: String = "QR Code of the Join Code") {
     val code = remember(text) { qrModules(text) } ?: return
     val modules = code.width.toInt()
-    val shape = Kit.continuous(Kit.radiusCard)
+    val shape = Kit.continuous(Kit.radiusPanel)
     Canvas(
         Modifier
             .size(width)
@@ -1614,7 +1614,7 @@ fun Notice(
     overPicture: Boolean = false,
 ) {
     val kit = Kit.colors
-    val shape = Kit.continuous(Kit.radiusCard)
+    val shape = Kit.continuous(Kit.radiusPanel)
     val marked = notice.working || notice.lamp != null || quietMark
     val action = if (notice.action != null && perform != null) notice.action else null
     val padX = (if (overPicture) Tokens.Notice.PicturePadding.x else Tokens.Notice.Padding.x).dp
@@ -1745,7 +1745,7 @@ fun KitBanner(
 ) {
     val kit = Kit.colors
     val wide = Kit.wide
-    val shape = Kit.continuous(Kit.radiusCard)
+    val shape = Kit.continuous(Kit.radiusPanel)
     // On a phone its one button goes under the words at their width.
     val press: (@Composable () -> Unit)? = button ?: action?.let { { KitButton(it, perform, fill = !wide) } }
     if (!wide) {

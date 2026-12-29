@@ -841,7 +841,7 @@ impl Screen {
             egui::Frame::new()
                 .fill(p.surface)
                 .stroke(Stroke::new(size::BORDER, p.border_strong))
-                .corner_radius(corner(radius::CARD))
+                .corner_radius(corner(radius::BAR))
                 .shadow(p.float_shadow(false))
                 .paint(bar),
         );
@@ -1501,10 +1501,10 @@ pub(super) fn panel(
     let height = (pad * 2.0 + title_h + body_h + copy_h + buttons_h).min(area.height() - space::S2);
     let rect = Rect::from_center_size(area.center(), vec2(width, height));
     ui.painter()
-        .add(p.float_shadow(false).as_shape(rect, corner(radius::CARD)));
+        .add(p.float_shadow(false).as_shape(rect, corner(radius::SHEET)));
     ui.painter().rect(
         rect,
-        corner(radius::CARD),
+        corner(radius::SHEET),
         p.surface,
         Stroke::new(size::BORDER, p.float_border()),
         StrokeKind::Inside,
@@ -1615,7 +1615,7 @@ fn drop_target(ui: &mut Ui, picture: Rect, words: &str) {
     );
     ui.painter().rect_stroke(
         picture.shrink(space::S1),
-        corner(radius::CARD),
+        corner(radius::PANEL),
         Stroke::new(2.0, p.accent),
         StrokeKind::Inside,
     );
@@ -1628,7 +1628,7 @@ fn drop_target(ui: &mut Ui, picture: Rect, words: &str) {
         egui::Frame::new()
             .fill(p.surface)
             .stroke(Stroke::new(size::BORDER, p.border_strong))
-            .corner_radius(corner(radius::CARD))
+            .corner_radius(corner(radius::PANEL))
             .shadow(p.float_shadow(false))
             .paint(chip),
     );

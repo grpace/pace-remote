@@ -71,7 +71,7 @@ pub fn large_overlay(ctx: &egui::Context) {
         egui::Frame::new()
             .fill(p.sunken)
             .stroke(Stroke::new(size::BORDER, p.border))
-            .corner_radius(corner(radius::CARD))
+            .corner_radius(corner(radius::PANEL))
             .inner_margin(Margin::symmetric(space::S4 as i8, space::S6 as i8))
             .show(ui, |ui| {
                 ui.set_width(ui.available_width());

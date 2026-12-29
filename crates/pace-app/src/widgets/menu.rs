@@ -10,16 +10,16 @@ pub fn popover_frame(ctx: &egui::Context) -> egui::Frame {
     egui::Frame::new()
         .fill(p.popover)
         .stroke(Stroke::new(size::BORDER, p.float_border()))
-        .corner_radius(corner(radius::CARD))
+        .corner_radius(corner(radius::PANEL))
         .shadow(p.float_shadow(false))
         .inner_margin(Margin::same(space::S1 as i8))
 }
 
 /// A menu's width, unless a row needs more.
-const MENU_WIDTH: f32 = 248.0;
+const MENU_WIDTH: f32 = size::MENU;
 
 /// A menu row's corner: inside the popover's, 4 in.
-const MENU_ROW_CORNER: f32 = radius::concentric(radius::CARD, space::S1);
+const MENU_ROW_CORNER: f32 = radius::concentric(radius::PANEL, space::S1);
 
 /// A menu that opens from `response`. It fades in (egui's arrival, at the
 /// kit's time) while traveling the last 4 points away from its button.
@@ -307,7 +307,7 @@ pub fn submenu<R>(ui: &Ui, row: &Response, add: impl FnOnce(&mut Ui) -> R) -> Op
             move |s: &mut egui::Style| {
                 s.visuals.window_fill = fill;
                 s.visuals.window_stroke = stroke;
-                s.visuals.menu_corner_radius = corner(radius::CARD);
+                s.visuals.menu_corner_radius = corner(radius::PANEL);
                 s.visuals.popup_shadow = shadow;
                 s.spacing.menu_margin = Margin::same(space::S1 as i8);
                 s.spacing.item_spacing.y = 0.0;

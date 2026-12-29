@@ -2,10 +2,13 @@
 
 :root {
   color-scheme: light dark;
-  --background: #F4F3F0;
+  --ground: #E7E5E0;
+  --ground-hover: #F0EFEB;
+  --ground-quiet: #DAD8D2;
+  --background: #FAFAF8;
   --surface: #FFFFFF;
   --surface-sunken: #EBEAE6;
-  --surface-hover: #FAFAF8;
+  --surface-hover: #F4F3F0;
   --border: #DEDCD7;
   --border-strong: #C8C6C0;
   --text: #171716;
@@ -23,6 +26,7 @@
   --on-danger: #FFFFFF;
   --backdrop: rgba(14, 14, 13, 0.4);
   --shadow: rgba(14, 14, 13, 0.1);
+  --picture-edge: rgba(14, 14, 13, 0.1);
   --popover: #FFFFFF;
   --row-hover: #EBEAE6;
   --row-press: #DEDCD7;
@@ -48,17 +52,22 @@
   --type-status: 500 15px/20px var(--sans);
   --type-code: 400 14px/22px var(--mono);
   --radius-key: 4px;
-  --radius-control: 8px;
-  --radius-card: 12px;
-  --radius-sheet: 16px;
+  --radius-control: 10px;
+  --radius-card: 18px;
+  --radius-sheet: 20px;
   --size-icon: 16px;
+  --size-icon-place: 18px;
   --size-icon-stroke: 1.5px;
   --size-icon-button: 32px;
   --size-lamp: 8px;
-  --size-sidebar: 248px;
+  --size-sidebar: 264px;
+  --size-rail: 76px;
+  --size-title-row: 52px;
+  --size-menu: 248px;
   --size-dialog: 520px;
   --size-dialog-wide: 640px;
   --size-page-max: 920px;
+  --size-page-wide: 1280px;
   --size-border: 1px;
   --size-focus-ring: 2px;
   --size-focus-offset: 2px;
@@ -83,6 +92,9 @@
 
 @media (prefers-color-scheme: dark) {
   :root {
+    --ground: #0E0E0D;
+    --ground-hover: #171716;
+    --ground-quiet: #292927;
     --background: #171716;
     --surface: #1F1F1D;
     --surface-sunken: #0E0E0D;
@@ -104,6 +116,7 @@
     --on-danger: #0E0E0D;
     --backdrop: rgba(0, 0, 0, 0.6);
     --shadow: transparent;
+    --picture-edge: rgba(255, 255, 255, 0.1);
     --popover: #242422;
     --row-hover: #292927;
     --row-press: #3D3C39;

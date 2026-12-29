@@ -1226,7 +1226,7 @@ impl eframe::App for App {
                         .show_separator_line(false)
                         .frame(
                             egui::Frame::new()
-                                .fill(p.sunken)
+                                .fill(p.ground)
                                 // Its first row is the title bar's.
                                 .inner_margin(Margin {
                                     left: pad as i8,
@@ -1240,7 +1240,7 @@ impl eframe::App for App {
                 }
                 let front = self.work.open && !self.work.tabs.is_empty();
                 egui::CentralPanel::no_frame()
-                    .frame(egui::Frame::new().fill(p.sunken))
+                    .frame(egui::Frame::new().fill(p.ground))
                     .show(ui, |ui| {
                         // A tab in front takes the page's place.
                         if front {

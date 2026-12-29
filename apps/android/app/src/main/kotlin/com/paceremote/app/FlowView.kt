@@ -1573,7 +1573,7 @@ private fun QrPairBlock(block: Block.QrPair) {
     var showing by remember { mutableStateOf(false) }
     val large = block.large
     if (showing && large != null) LargeCodeSheet(large) { showing = false }
-    val stageShape = Kit.continuous(Kit.radiusCard)
+    val stageShape = Kit.continuous(Kit.radiusPanel)
     val codeShape = Kit.continuous(Kit.radiusControl)
     val reach = (Kit.control - Kit.controlInline) / 2
     Column(
@@ -1799,7 +1799,7 @@ fun LargeCodeSheet(code: LargeCode, onClose: () -> Unit) {
     KitSheet(title = code.title, leave = null, onLeave = onClose, action = "Done", onAction = onClose, secure = code.secret) {
         Column(verticalArrangement = Arrangement.spacedBy(Kit.s20)) {
             if (code.intro.isNotEmpty()) Sentence(code.intro, Type.body)
-            val panelShape = Kit.continuous(Kit.radiusCard)
+            val panelShape = Kit.continuous(Kit.radiusPanel)
             Column(
                 Modifier
                     .fillMaxWidth()

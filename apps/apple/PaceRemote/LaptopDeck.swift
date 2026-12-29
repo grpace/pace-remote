@@ -135,7 +135,7 @@ final class DeckPad: UIView {
     override init(frame: CGRect) {
         super.init(frame: frame)
         isMultipleTouchEnabled = true
-        layer.cornerRadius = Kit.radiusCard
+        layer.cornerRadius = Kit.radiusPanel
         layer.cornerCurve = .continuous
         layer.borderWidth = Kit.border1
         isAccessibilityElement = true

@@ -365,7 +365,7 @@ impl Painter<'_> {
             w: f.width,
             h: f.height,
         };
-        self.float(area, self.px(pace_brand::radius::CARD), color::POPOVER);
+        self.float(area, self.px(pace_brand::radius::PANEL), color::POPOVER);
         let mut y = area.y + f.words_top;
         let mut last = kit::LABEL.face;
         for (line, style) in &wrapped {

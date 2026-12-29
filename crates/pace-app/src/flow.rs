@@ -964,7 +964,7 @@ impl Walk {
             egui::Frame::NONE
                 .fill(p.sunken)
                 .stroke(egui::Stroke::new(theme::size::BORDER, p.border))
-                .corner_radius(egui::CornerRadius::same(theme::radius::CARD as u8))
+                .corner_radius(egui::CornerRadius::same(theme::radius::PANEL as u8))
                 .inner_margin(egui::Margin::same(space::S5 as i8))
                 .show(ui, |ui| {
                     ui.set_width(ui.available_width());

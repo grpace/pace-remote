@@ -174,7 +174,7 @@ impl Screen {
                 egui::Frame::new()
                     .fill(p.surface)
                     .stroke(Stroke::new(size::BORDER, p.border_strong))
-                    .corner_radius(CornerRadius::same(radius::CARD as u8))
+                    .corner_radius(CornerRadius::same(radius::PANEL as u8))
                     .shadow(p.float_shadow(false))
                     .inner_margin(space::S2)
                     .show(ui, |ui| {

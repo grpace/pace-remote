@@ -25,20 +25,27 @@ enum Face: String, CaseIterable {
 }
 
 enum TypeStyle: CaseIterable {
-    case display, title, heading, body, label, small, status, code, codeMedium, keyName, keyCap, pairing, fingerprint
+    case lead, display, title, heading, body, label, small, status, caption, dock, code, codeMedium, keyName, keyCap, pairing, fingerprint
 
     /// Face, size and line height in points at the default text size, and
     /// the Dynamic Type style it grows with (tokens.json "type").
     var spec: (face: Face, size: CGFloat, line: CGFloat, grows: Font.TextStyle, uiGrows: UIFont.TextStyle) {
         typealias T = Tokens.TypeScale
         switch self {
-        case .display: return (.semibold, T.Display.size, T.Display.line, .title, .title1)
+        // The lead card's name on a phone.
+        case .lead: return (.semibold, T.LeadPhone.size, T.LeadPhone.line, .title3, .title3)
+        // A page's title, a step larger on a phone and a tablet.
+        case .display: return (.semibold, T.DisplayPhone.size, T.DisplayPhone.line, .title, .title1)
         case .title: return (.semibold, T.Title.size, T.Title.line, .title3, .title3)
         case .heading: return (.semibold, T.Heading.size, T.Heading.line, .headline, .headline)
         case .body: return (.regular, T.Body.size, T.Body.line, .body, .body)
         case .label: return (.medium, T.Label.size, T.Label.line, .callout, .callout)
         case .small: return (.regular, T.Small.size, T.Small.line, .footnote, .footnote)
         case .status: return (.medium, T.Status.size, T.Status.line, .footnote, .footnote)
+        // A sidebar's status and headings.
+        case .caption: return (.medium, T.Caption.size, T.Caption.line, .caption, .caption1)
+        // A place's name in the dock.
+        case .dock: return (.medium, T.Dock.size, T.Dock.line, .caption2, .caption2)
         case .code: return (.mono, T.Code.size, T.Code.line, .caption, .caption1)
         case .codeMedium: return (.monoMedium, T.Code.size, T.Code.line, .caption, .caption1)
         // A key's name on a key cap in text (a tooltip, a menu).
@@ -56,7 +63,8 @@ enum TypeStyle: CaseIterable {
     /// Letter spacing in points (tokens.json "tracking").
     var tracking: CGFloat {
         switch self {
-        case .display: return Tokens.TypeScale.Display.tracking
+        case .lead: return Tokens.TypeScale.LeadPhone.tracking
+        case .display: return Tokens.TypeScale.DisplayPhone.tracking
         case .title: return Tokens.TypeScale.Title.tracking
         case .pairing: return Tokens.TypeScale.PairingCode.tracking
         default: return 0
@@ -132,6 +140,13 @@ private func hex(_ v: UInt32, _ alpha: CGFloat = 1) -> UIColor {
 enum KitUI {
     private typealias L = Tokens.Theme.Light
     private typealias D = Tokens.Theme.Dark
+    /// The window's ground (a tablet's sidebar and title row), a row on it
+    /// while pressed, and what is set into it (the search field, a
+    /// computer with no picture), whose words are never the faint text.
+    static let ground = pair(L.ground, D.ground)
+    static let groundHover = pair(L.groundHover, D.groundHover)
+    static let groundQuiet = pair(L.groundQuiet, D.groundQuiet)
+    /// The page.
     static let background = pair(L.background, D.background)
     static let surface = pair(L.surface, D.surface)
     static let sunken = pair(L.surfaceSunken, D.surfaceSunken)
@@ -158,6 +173,11 @@ enum KitUI {
     /// in the dark (tokens.json "elevation").
     static let popover = pair(L.popover, D.popover)
     static let floatBorder = pair(L.border, D.borderStrong)
+    /// The 1-point line inside a picture's edge.
+    static let pictureEdge = UIColor {
+        $0.userInterfaceStyle == .dark
+            ? hex(D.PictureEdge.color, D.PictureEdge.alpha) : hex(L.PictureEdge.color, L.PictureEdge.alpha)
+    }
     /// The light theme's shadow under what floats.
     static let shadow = hex(L.Shadow.color, L.Shadow.alpha)
     /// A Quiet button's fill at rest under a finger, and pressed.
@@ -197,10 +217,14 @@ enum KitUI {
 
 /// The theme's roles as SwiftUI colors.
 enum Kit {
+    static let ground = Color(uiColor: KitUI.ground)
+    static let groundHover = Color(uiColor: KitUI.groundHover)
+    static let groundQuiet = Color(uiColor: KitUI.groundQuiet)
     static let background = Color(uiColor: KitUI.background)
     static let surface = Color(uiColor: KitUI.surface)
     static let sunken = Color(uiColor: KitUI.sunken)
     static let pictureGround = Color(uiColor: KitUI.pictureGround)
+    static let pictureEdge = Color(uiColor: KitUI.pictureEdge)
     static let surfaceHover = Color(uiColor: KitUI.surfaceHover)
     static let border = Color(uiColor: KitUI.border)
     static let borderStrong = Color(uiColor: KitUI.borderStrong)
@@ -249,8 +273,18 @@ enum Kit {
 
     static let radiusKey = Tokens.Radius.key
     static let radiusControl = Tokens.Radius.control
+    /// A sidebar's computer row.
+    static let radiusRow = Tokens.Radius.row
+    /// What floats or sits in a page and is no card: a menu, a notice, a
+    /// banner, a code block.
+    static let radiusPanel = Tokens.Radius.panel
+    /// The page's sheet on the window's ground.
+    static let radiusPage = Tokens.Radius.page
+    static let radiusBar = Tokens.Radius.bar
     static let radiusCard = Tokens.Radius.card
+    static let radiusLead = Tokens.Radius.lead
     static let radiusSheet = Tokens.Radius.sheet
+    static let radiusDock = Tokens.Radius.dock
 
     /// A control under a finger.
     static let control = Tokens.Density.Touch.control

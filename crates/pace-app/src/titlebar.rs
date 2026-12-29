@@ -55,7 +55,7 @@ pub const LIGHTS_END: f32 = 78.0;
 
 /// The corner where the page meets the sidebar and the row.
 pub const BODY_CORNER: CornerRadius = CornerRadius {
-    nw: radius::CARD as u8,
+    nw: radius::PAGE as u8,
     ne: 0,
     sw: 0,
     se: 0,

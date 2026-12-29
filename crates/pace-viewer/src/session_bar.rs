@@ -126,7 +126,7 @@ pub fn menu_actions(shape: &MenuShape) -> Vec<Action> {
 const MENU_HINT_WIDTH: f32 = 320.0;
 
 /// A menu row's corner: inside the menu's, 4 in.
-const MENU_ROW_CORNER: f32 = brand::radius::concentric(brand::radius::CARD, brand::space::S1);
+const MENU_ROW_CORNER: f32 = brand::radius::concentric(brand::radius::PANEL, brand::space::S1);
 
 /// What only the kit's bar keeps.
 #[derive(Default)]
@@ -435,7 +435,7 @@ pub fn draw(p: &mut Painter, output: (f32, f32), state: &BarState, l: Layout) {
         h: height,
     };
     let area = *l.area;
-    p.float(area, px(brand::radius::CARD), color::BAR);
+    p.float(area, px(brand::radius::BAR), color::BAR);
 
     let cy = area.y + area.h / 2.0;
     let mut x = area.x + pad + px(brand::space::S1);
@@ -534,7 +534,7 @@ pub fn draw(p: &mut Painter, output: (f32, f32), state: &BarState, l: Layout) {
         };
         l.buttons[*i] = r;
         let radius = px(brand::radius::concentric(
-            brand::radius::CARD,
+            brand::radius::BAR,
             brand::space::S1,
         ));
         if on(slot, state, l.extras) {
@@ -753,7 +753,7 @@ fn statistics(
             + p.copy_height()
             + pad * 2.0,
     };
-    p.float(r, px(brand::radius::CARD), color::SURFACE);
+    p.float(r, px(brand::radius::PANEL), color::SURFACE);
     let mut y = r.y + pad;
     for (name, value) in &facts {
         let cy = y + row / 2.0;
@@ -1012,7 +1012,7 @@ fn menu(
                 .map(|l| gap * 2.0 + p.width_of(l, kit::SMALL))
                 .fold(0.0, f32::max),
         )
-        .max(px(brand::size::SIDEBAR) - pad * 2.0);
+        .max(px(brand::size::MENU) - pad * 2.0);
     // The presets say what each gives and gives up, under its name,
     // before one is chosen: wide enough for that to read in a few lines.
     let presets_open = actions.iter().any(|a| matches!(a, Action::Preset(_)));
@@ -1579,7 +1579,7 @@ fn begin_menu(
     extras.menu_scroll = extras.menu_scroll.clamp(0.0, extras.menu_most);
     extras.menu_seen = (r.y + pad, r.y + r.h - pad);
     let scrolls = extras.menu_most > 0.0;
-    p.float(r, px(brand::radius::CARD), color::SURFACE);
+    p.float(r, px(brand::radius::PANEL), color::SURFACE);
     if scrolls {
         p.clip(Some(Rect {
             x: r.x,
@@ -1994,7 +1994,7 @@ impl Banner {
             w: width,
             h: inner + 2.0 * pad_y,
         };
-        p.float(area, p.px(brand::radius::CARD), color::WARNING_SOFT);
+        p.float(area, p.px(brand::radius::PANEL), color::WARNING_SOFT);
         let cy = area.y + area.h / 2.0;
         let lead_x = area.x + pad_x + side / 2.0;
         // One spinner: here while it waits, on Reconnect Now during an

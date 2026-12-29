@@ -807,7 +807,7 @@ private fun TransfersStrip(model: FilesModel) {
     val shown = model.listed
     var unfolded by remember { mutableStateOf(true) }
     if (shown.isNotEmpty()) {
-        val strip = Kit.continuous(Kit.radiusCard)
+        val strip = Kit.continuous(Kit.radiusPanel)
         Column(
             Modifier
                 .fillMaxWidth()

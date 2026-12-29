@@ -545,7 +545,7 @@ private fun Picture(
                 val side = Kit.s8 + with(density) { maxOf(safe.getLeft(density, direction), safe.getRight(density, direction)).toDp() }
                 ReconnectingBannerView(
                     banner, model.bannerNext,
-                    corners.shape(Kit.radiusCard, side, top, side, top + Kit.s56),
+                    corners.shape(Kit.radiusPanel, side, top, side, top + Kit.s56),
                 ) { model.act(it, dismiss) }
             }
         }
@@ -828,7 +828,7 @@ private fun SessionBar(
             val x = clear.left
             val y = clear.top
             val panelShape = with(density) {
-                corners.shape(Kit.radiusCard, x.toDp(), y.toDp(), (w - x - pw).toDp(), (h + cover - y - ph).toDp())
+                corners.shape(Kit.radiusBar, x.toDp(), y.toDp(), (w - x - pw).toDp(), (h + cover - y - ph).toDp())
             }
             Box(
                 Modifier
@@ -845,7 +845,7 @@ private fun SessionBar(
             val center = pillCenter()
             val pillShape = with(density) {
                 corners.shape(
-                    Kit.radiusCard,
+                    Kit.radiusBar,
                     (center.x - pillSize.width / 2f).toDp(), (center.y - pillSize.height / 2f).toDp(),
                     (w - center.x - pillSize.width / 2f).toDp(), (h + cover - center.y - pillSize.height / 2f).toDp(),
                 )
@@ -937,7 +937,7 @@ private fun PadEditBar(pad: TouchPadView, safe: WindowInsets) {
             ?: (safe.getLeft(density, direction) + (w - safe.getLeft(density, direction) - safe.getRight(density, direction) - size.width) / 2)
         val y = spot?.y?.toInt()
             ?: if (pickedLow) safe.getTop(density) + s8 else h - safe.getBottom(density) - s8 - size.height
-        val shape = Kit.continuous(Kit.radiusCard)
+        val shape = Kit.continuous(Kit.radiusBar)
         AnimatedVisibility(
             visibleState = shown,
             modifier = Modifier.offset { IntOffset(maxOf(x, 0), y) },
@@ -1136,7 +1136,7 @@ private fun Pill(model: SessionModel, workspace: Workspace, shape: Shape) {
         is Phase.Reconnecting -> "Session Bar: ${model.shownName}, ${model.banner?.chip ?: ""}"
         is Phase.Ended -> "Session Bar: ${model.shownName}, ended"
     }
-    val inner = Kit.continuous(Kit.concentric(Kit.radiusCard, Kit.s4))
+    val inner = Kit.continuous(Kit.concentric(Kit.radiusBar, Kit.s4))
     Row(
         Modifier
             .barPanel(shape)
@@ -1661,7 +1661,7 @@ private fun BarPanel(
             Row(
                 Modifier
                     .fillMaxWidth()
-                    .clip(Kit.continuous(Kit.concentric(Kit.radiusCard, Kit.s4)))
+                    .clip(Kit.continuous(Kit.concentric(Kit.radiusBar, Kit.s4)))
                     .clickable { typingOpen = !typingOpen }
                     .padding(horizontal = Kit.s8)
                     .defaultMinSize(minHeight = Kit.control)
@@ -1767,7 +1767,7 @@ private fun Switcher(
         Row(
             Modifier
                 .defaultMinSize(minHeight = Kit.control)
-                .clip(Kit.continuous(Kit.concentric(Kit.radiusCard, Kit.s4)))
+                .clip(Kit.continuous(Kit.concentric(Kit.radiusBar, Kit.s4)))
                 .clickable { open = true }
                 .padding(horizontal = Kit.s8)
                 .semantics {

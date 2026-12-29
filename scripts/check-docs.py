@@ -14,8 +14,11 @@ Each check prints what to fix, with the file and line. The checks:
              GitHub repository's, which still has it
   tokens     each platform's generated token file is current, and no theme
              writes a shared color, size or timing as a literal
+  contrast   the kit's contrast floors (brand/README.md, "Color") hold for
+             every pair of colors that meet, in both themes
   parity     every shared component brand/README.md's parity table lists
-             is there, by its name, on every platform
+             is there, by its name, on every platform, but for a name the
+             table marks (planned)
 
 The checks that compare documents with the code are Rust tests, run with
 the rest (cargo test): crates/pace-protocol/tests/docs.rs and
@@ -254,6 +257,54 @@ COMPONENTS = {
 }
 
 
+# What is drawn on what, and the least contrast it keeps (WCAG's ratio;
+# brand/README.md, "Color"): roles of a theme, or of its accent.
+GROUNDS = ("ground", "ground-hover", "background", "surface", "surface-sunken", "surface-hover", "popover")
+FLOORS = [
+    (("text",), GROUNDS + ("ground-quiet", "row-hover", "quiet"), 7.0),
+    (("text-muted",), GROUNDS + ("ground-quiet", "row-hover", "quiet"), 4.5),
+    (("text-faint",), ("ground", "background", "surface", "surface-sunken"), 4.5),
+    (("warning-text", "danger-text", "accent-text"), ("ground", "background", "surface", "surface-sunken"), 4.5),
+    (("live", "warning", "danger"), ("ground", "ground-hover", "background", "surface", "surface-hover"), 3.0),
+    (("accent",), ("ground", "background", "surface"), 3.0),
+    (("on-accent",), ("accent", "accent-hover"), 4.5),
+]
+# The page is one sheet lifted off the window's ground, so the two are told
+# apart in either theme without a line between them.
+SHEET_FLOOR = {"light": 1.18, "dark": 1.07}
+
+
+def luminance(rgb):
+    def linear(v):
+        return v / 12.92 if v <= 0.03928 else ((v + 0.055) / 1.055) ** 2.4
+
+    r, g, b = (linear(int(rgb[i : i + 2], 16) / 255) for i in (0, 2, 4))
+    return 0.2126 * r + 0.7152 * g + 0.0722 * b
+
+
+def contrast(a, b):
+    light, dark = sorted((luminance(a), luminance(b)), reverse=True)
+    return (light + 0.05) / (dark + 0.05)
+
+
+def check_contrast(tokens):
+    path = "brand/tokens.json"
+    kit = tokens.load()
+    for theme, roles in kit["theme"].items():
+        for name, accent in ((k, v) for k, v in kit["accent"].items() if isinstance(v, dict)):
+            colors = {**roles, **accent[theme]}
+            of = lambda role: tokens.resolve(kit, colors[role])
+            for texts, grounds, floor in FLOORS:
+                for text in texts:
+                    for ground in grounds:
+                        ratio = contrast(of(text), of(ground))
+                        if ratio < floor:
+                            problem(path, 1, f"{theme}, {name}: {text} on {ground} is {ratio:.2f}:1, under the kit's {floor}:1")
+        apart = contrast(tokens.resolve(kit, roles["ground"]), tokens.resolve(kit, roles["background"]))
+        if apart < SHEET_FLOOR[theme]:
+            problem(path, 1, f"{theme}: the page and the window's ground are {apart:.2f}:1 apart, under {SHEET_FLOOR[theme]}:1")
+
+
 def check_tokens():
     """The generated token files are what brand/tokens.json makes, and no
     theme or component writes a shared value as a literal."""
@@ -265,6 +316,7 @@ def check_tokens():
     spec.loader.exec_module(tokens)
     for path in tokens.stale():
         problem(path, 1, "is not what brand/tokens.json makes: run python3 scripts/tokens.py")
+    check_contrast(tokens)
     rules = dict(THEMES)
     rules.update(COMPONENTS)
     for f in glob.glob(os.path.join(ROOT, "crates/pace-app/src/widgets/*.rs")):
@@ -356,7 +408,8 @@ def check_parity():
         if len(cells) != 5 or cells[0] in ("Component", "---") or set(cells[0]) <= {"-"}:
             continue
         for (dirs, ext, lang), cell in zip(PARITY, cells[1:]):
-            for name in re.findall(r"`([^`]+)`", cell):
+            # A name marked (planned) is what that platform will call it.
+            for name in re.findall(r"`([^`]+)`(?! \(planned\))", cell):
                 if "/" in name:
                     if not os.path.exists(os.path.join(ROOT, name)):
                         problem(path, n, f"{cells[0]}: {name} does not exist")
@@ -387,7 +440,7 @@ def main():
     if problems:
         print(f"\n{len(problems)} problem(s) in the documentation. Each line says the file, the line and what to fix.")
         return 1
-    print(f"Docs: {len(md_files)} Markdown files: fences, links and anchors, test vectors and the old name all hold; every platform's theme takes its values from the generated tokens, and every shared component is on every platform.")
+    print(f"Docs: {len(md_files)} Markdown files: fences, links and anchors, test vectors and the old name all hold; every platform's theme takes its values from the generated tokens, and every shared component is on every platform or marked (planned).")
     return 0
 
 

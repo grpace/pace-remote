@@ -45,7 +45,7 @@ fn qr_drawn(
     // white surface in the light theme.
     painter.rect(
         rect,
-        corner(radius::CARD),
+        corner(radius::PANEL),
         theme::color(pace_brand::qr::PANEL),
         Stroke::new(size::BORDER, p.border_strong),
         StrokeKind::Outside,
@@ -149,8 +149,8 @@ pub fn sidebar_row(ui: &mut Ui, icon: Icon, label: &str, selected: bool) -> Resp
         p.surface
     } else {
         lerp_color(
-            lerp_color(Color32::TRANSPARENT, p.surface_hover, hover),
-            p.row_hover,
+            lerp_color(Color32::TRANSPARENT, p.ground_hover, hover),
+            p.ground_quiet,
             pressed,
         )
     };

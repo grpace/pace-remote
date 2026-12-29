@@ -7,8 +7,11 @@ pub mod color {
         pub const G0: u32 = 0xFFFFFF;
         pub const G25: u32 = 0xFAFAF8;
         pub const G50: u32 = 0xF4F3F0;
+        pub const G75: u32 = 0xF0EFEB;
         pub const G100: u32 = 0xEBEAE6;
+        pub const G150: u32 = 0xE7E5E0;
         pub const G200: u32 = 0xDEDCD7;
+        pub const G225: u32 = 0xDAD8D2;
         pub const G300: u32 = 0xC8C6C0;
         pub const G400: u32 = 0xA3A19B;
         pub const G450: u32 = 0x8C8A84;
@@ -50,10 +53,13 @@ pub mod color {
 }
 pub mod theme {
     pub mod light {
-        pub const BACKGROUND: u32 = 0xF4F3F0;
+        pub const GROUND: u32 = 0xE7E5E0;
+        pub const GROUND_HOVER: u32 = 0xF0EFEB;
+        pub const GROUND_QUIET: u32 = 0xDAD8D2;
+        pub const BACKGROUND: u32 = 0xFAFAF8;
         pub const SURFACE: u32 = 0xFFFFFF;
         pub const SURFACE_SUNKEN: u32 = 0xEBEAE6;
-        pub const SURFACE_HOVER: u32 = 0xFAFAF8;
+        pub const SURFACE_HOVER: u32 = 0xF4F3F0;
         pub const BORDER: u32 = 0xDEDCD7;
         pub const BORDER_STRONG: u32 = 0xC8C6C0;
         pub const TEXT: u32 = 0x171716;
@@ -77,6 +83,10 @@ pub mod theme {
             pub const COLOR: u32 = 0x0E0E0D;
             pub const ALPHA: f32 = 0.1;
         }
+        pub mod picture_edge {
+            pub const COLOR: u32 = 0x0E0E0D;
+            pub const ALPHA: f32 = 0.1;
+        }
         pub const POPOVER: u32 = 0xFFFFFF;
         pub const ROW_HOVER: u32 = 0xEBEAE6;
         pub const ROW_PRESS: u32 = 0xDEDCD7;
@@ -85,6 +95,9 @@ pub mod theme {
         pub const QUIET_PRESS: u32 = 0xDEDCD7;
     }
     pub mod dark {
+        pub const GROUND: u32 = 0x0E0E0D;
+        pub const GROUND_HOVER: u32 = 0x171716;
+        pub const GROUND_QUIET: u32 = 0x292927;
         pub const BACKGROUND: u32 = 0x171716;
         pub const SURFACE: u32 = 0x1F1F1D;
         pub const SURFACE_SUNKEN: u32 = 0x0E0E0D;
@@ -107,6 +120,10 @@ pub mod theme {
         pub mod backdrop {
             pub const COLOR: u32 = 0x000000;
             pub const ALPHA: f32 = 0.6;
+        }
+        pub mod picture_edge {
+            pub const COLOR: u32 = 0xFFFFFF;
+            pub const ALPHA: f32 = 0.1;
         }
         pub const POPOVER: u32 = 0x242422;
         pub const ROW_HOVER: u32 = 0x292927;
@@ -254,11 +271,29 @@ pub mod terminal {
     }
 }
 pub mod type_scale {
-    pub mod display {
-        pub const SIZE: f32 = 26.0;
-        pub const LINE: f32 = 32.0;
+    pub mod lead {
+        pub const SIZE: f32 = 34.0;
+        pub const LINE: f32 = 42.0;
         pub const WEIGHT: f32 = 600.0;
-        pub const TRACKING: f32 = -0.25;
+        pub const TRACKING: f32 = -0.68;
+    }
+    pub mod lead_phone {
+        pub const SIZE: f32 = 20.0;
+        pub const LINE: f32 = 26.0;
+        pub const WEIGHT: f32 = 600.0;
+        pub const TRACKING: f32 = -0.2;
+    }
+    pub mod display {
+        pub const SIZE: f32 = 28.0;
+        pub const LINE: f32 = 36.0;
+        pub const WEIGHT: f32 = 600.0;
+        pub const TRACKING: f32 = -0.56;
+    }
+    pub mod display_phone {
+        pub const SIZE: f32 = 32.0;
+        pub const LINE: f32 = 40.0;
+        pub const WEIGHT: f32 = 600.0;
+        pub const TRACKING: f32 = -0.64;
     }
     pub mod title {
         pub const SIZE: f32 = 19.0;
@@ -267,7 +302,7 @@ pub mod type_scale {
         pub const TRACKING: f32 = -0.2;
     }
     pub mod heading {
-        pub const SIZE: f32 = 16.0;
+        pub const SIZE: f32 = 17.0;
         pub const LINE: f32 = 22.0;
         pub const WEIGHT: f32 = 600.0;
         pub const TRACKING: f32 = 0.0;
@@ -293,6 +328,18 @@ pub mod type_scale {
     pub mod status {
         pub const SIZE: f32 = 13.0;
         pub const LINE: f32 = 16.0;
+        pub const WEIGHT: f32 = 500.0;
+        pub const TRACKING: f32 = 0.0;
+    }
+    pub mod caption {
+        pub const SIZE: f32 = 12.0;
+        pub const LINE: f32 = 16.0;
+        pub const WEIGHT: f32 = 500.0;
+        pub const TRACKING: f32 = 0.0;
+    }
+    pub mod dock {
+        pub const SIZE: f32 = 11.0;
+        pub const LINE: f32 = 14.0;
         pub const WEIGHT: f32 = 500.0;
         pub const TRACKING: f32 = 0.0;
     }
@@ -344,9 +391,15 @@ pub mod space {
 pub mod radius {
     pub const LAMP: f32 = 999.0;
     pub const KEY: f32 = 4.0;
-    pub const CONTROL: f32 = 8.0;
-    pub const CARD: f32 = 12.0;
-    pub const SHEET: f32 = 16.0;
+    pub const CONTROL: f32 = 10.0;
+    pub const ROW: f32 = 12.0;
+    pub const PANEL: f32 = 14.0;
+    pub const PAGE: f32 = 16.0;
+    pub const BAR: f32 = 16.0;
+    pub const CARD: f32 = 18.0;
+    pub const LEAD: f32 = 20.0;
+    pub const SHEET: f32 = 20.0;
+    pub const DOCK: f32 = 22.0;
     pub const TILE_RATIO: f32 = 0.226;
     pub const CONCENTRIC_FLOOR: f32 = 4.0;
     pub mod continuous {
@@ -362,16 +415,10 @@ pub mod screen_corner {
 }
 pub mod density {
     pub mod comfortable {
-        pub const CONTROL: f32 = 36.0;
+        pub const CONTROL: f32 = 38.0;
         pub const ROW: f32 = 36.0;
         pub const CARD_PADDING: f32 = 20.0;
-        pub const GAP: f32 = 12.0;
-    }
-    pub mod compact {
-        pub const CONTROL: f32 = 28.0;
-        pub const ROW: f32 = 28.0;
-        pub const CARD_PADDING: f32 = 12.0;
-        pub const GAP: f32 = 8.0;
+        pub const GAP: f32 = 16.0;
     }
     pub mod touch {
         pub const CONTROL: f32 = 44.0;
@@ -382,13 +429,18 @@ pub mod density {
 }
 pub mod size {
     pub const ICON: f32 = 16.0;
+    pub const ICON_PLACE: f32 = 18.0;
     pub const ICON_STROKE: f32 = 1.5;
     pub const ICON_BUTTON: f32 = 32.0;
     pub const LAMP: f32 = 8.0;
-    pub const SIDEBAR: f32 = 248.0;
+    pub const SIDEBAR: f32 = 264.0;
+    pub const RAIL: f32 = 76.0;
+    pub const TITLE_ROW: f32 = 52.0;
+    pub const MENU: f32 = 248.0;
     pub const DIALOG: f32 = 520.0;
     pub const DIALOG_WIDE: f32 = 640.0;
     pub const PAGE_MAX: f32 = 920.0;
+    pub const PAGE_WIDE: f32 = 1280.0;
     pub const BORDER: f32 = 1.0;
     pub const FOCUS_RING: f32 = 2.0;
     pub const FOCUS_OFFSET: f32 = 2.0;
@@ -401,6 +453,86 @@ pub mod size {
     pub const ICON_TOUCH: f32 = 20.0;
     pub const GLYPH: f32 = 40.0;
     pub const CHIP: f32 = 36.0;
+}
+pub mod sidebar {
+    pub const PADDING: f32 = 12.0;
+    pub const ROW_INSET: f32 = 10.0;
+    pub const ROW_GAP: f32 = 2.0;
+    pub const ICON_GAP: f32 = 12.0;
+    pub const SEARCH_BOTTOM: f32 = 12.0;
+    pub const HEADING_TOP: f32 = 20.0;
+    pub const HEADING_BOTTOM: f32 = 8.0;
+    pub const COMPUTER_ROW: f32 = 52.0;
+    pub const COMPUTER_INSET: f32 = 6.0;
+    pub const THUMB: [f32; 2] = [58.0, 38.0];
+    pub const THUMB_GAP: f32 = 12.0;
+    pub const FOOT_ROW: f32 = 44.0;
+}
+pub mod rail {
+    pub const PADDING: f32 = 10.0;
+    pub const THUMB: [f32; 2] = [54.0, 38.0];
+    pub const GAP: f32 = 10.0;
+    pub const ICON: f32 = 20.0;
+    pub const LAMP: f32 = 11.0;
+    pub const LAMP_OUT: f32 = 3.0;
+    pub const LAMP_RING: f32 = 2.0;
+}
+pub mod strip {
+    pub const TAB: f32 = 34.0;
+    pub const TAB_INSET: f32 = 12.0;
+    pub const TAB_GAP: f32 = 2.0;
+    pub const ICON_GAP: f32 = 8.0;
+    pub const NAME_LEFT: f32 = 10.0;
+    pub const NAME_RIGHT: f32 = 14.0;
+}
+pub mod lead {
+    pub const HEIGHT: f32 = 330.0;
+    pub const INSET: f32 = 10.0;
+    pub const PADDING: f32 = 28.0;
+    pub const PICTURE_SHARE: f32 = 0.62;
+    pub const STACK_BELOW: f32 = 720.0;
+    pub const ASPECT_STACKED: f32 = 1.7;
+    pub const CONTROL: f32 = 46.0;
+    pub const GAP: f32 = 8.0;
+}
+pub mod card {
+    pub const INSET: f32 = 8.0;
+    pub const ASPECT: f32 = 2.05;
+    pub const ASPECT_PHONE: f32 = 1.7;
+    pub const WORDS_INSET: f32 = 8.0;
+    pub const WORDS_TOP: f32 = 12.0;
+    pub const WORDS_BOTTOM: f32 = 6.0;
+    pub const MIN_WIDTH: f32 = 280.0;
+    pub const COLUMNS_MAX: f32 = 4.0;
+}
+pub mod chips {
+    pub const HEIGHT: f32 = 34.0;
+    pub const TOUCH: f32 = 36.0;
+    pub const INSET: f32 = 14.0;
+    pub const GAP: f32 = 6.0;
+}
+pub mod table {
+    pub const ROW: f32 = 60.0;
+    pub const HEAD: f32 = 36.0;
+    pub const PADDING: f32 = 6.0;
+    pub const INSET: f32 = 14.0;
+    pub const COLUMNS: [f32; 4] = [2.2, 1.3, 1.2, 1.2];
+    pub const MENU: f32 = 36.0;
+}
+pub mod dock {
+    pub const HEIGHT: f32 = 62.0;
+    pub const PADDING: f32 = 5.0;
+    pub const SIDES: f32 = 16.0;
+    pub const ICON_GAP: f32 = 3.0;
+}
+pub mod bar {
+    pub const BUTTON: f32 = 38.0;
+    pub const TOUCH: f32 = 44.0;
+    pub const PADDING: f32 = 5.0;
+    pub const GAP: f32 = 2.0;
+    pub const DIVIDER: f32 = 20.0;
+    pub const DIVIDER_GAP: f32 = 5.0;
+    pub const DELAY_INSET: f32 = 12.0;
 }
 pub mod notice {
     pub const WIDTH: f32 = 400.0;
@@ -424,7 +556,7 @@ pub mod notice {
 pub mod layout {
     pub mod page_desktop {
         pub const SIDES: f32 = 40.0;
-        pub const TOP: f32 = 32.0;
+        pub const TOP: f32 = 28.0;
         pub const BOTTOM: f32 = 40.0;
     }
     pub mod setup_desktop {
@@ -433,9 +565,10 @@ pub mod layout {
         pub const BOTTOM: f32 = 32.0;
     }
     pub mod page_phone {
-        pub const SIDES: f32 = 20.0;
+        pub const SIDES: f32 = 16.0;
         pub const TOP: f32 = 16.0;
         pub const BOTTOM: f32 = 24.0;
+        pub const HEAD_INSET: f32 = 4.0;
     }
     pub mod page_tablet {
         pub const SIDES: f32 = 24.0;
@@ -463,11 +596,11 @@ pub mod layout {
     pub const GROUP_TO_GROUP: f32 = 24.0;
     pub const HEADING_TO_GROUP: f32 = 8.0;
     pub mod card_grid {
-        pub const COMFORTABLE: f32 = 12.0;
-        pub const COMPACT: f32 = 8.0;
+        pub const COMFORTABLE: f32 = 16.0;
+        pub const TOUCH: f32 = 12.0;
     }
     pub const ROWS_IN_CARD: f32 = 16.0;
-    pub const DOCK_CLEARANCE: f32 = 84.0;
+    pub const DOCK_CLEARANCE: f32 = 86.0;
 }
 pub mod elevation {
     pub mod card {

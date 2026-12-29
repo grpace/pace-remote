@@ -239,7 +239,7 @@ private class DeckView(
 
     private fun stylePad() {
         val kit = kit ?: return
-        pad.background = ContinuousDrawable(kit.surface.toArgb(), kit.borderStrong.toArgb(), Kit.radiusCard, density)
+        pad.background = ContinuousDrawable(kit.surface.toArgb(), kit.borderStrong.toArgb(), Kit.radiusPanel, density)
     }
 
     override fun onLayout(changed: Boolean, l: Int, t: Int, r: Int, b: Int) {

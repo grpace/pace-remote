@@ -158,7 +158,7 @@ struct IconButtonStyle: ButtonStyle {
 /// knows the real corner; the same math on the kit's table before that.
 struct EdgeFill<Fill: ShapeStyle>: View {
     let fill: Fill
-    var radius: CGFloat = Kit.radiusCard
+    var radius: CGFloat = Kit.radiusBar
     /// A 1-point border inside its edge.
     var border: Color?
     @State private var corners: RectangleCornerRadii?
@@ -924,8 +924,8 @@ struct CodeBlock: View {
         }
         .padding(.horizontal, Kit.s16)
         .padding(.vertical, singleLine ? Kit.s12 : Kit.s16)
-        .background(Kit.sunken, in: Kit.continuous(Kit.radiusCard))
-        .overlay(Kit.continuous(Kit.radiusCard).strokeBorder(Kit.border, lineWidth: Kit.border1))
+        .background(Kit.sunken, in: Kit.continuous(Kit.radiusPanel))
+        .overlay(Kit.continuous(Kit.radiusPanel).strokeBorder(Kit.border, lineWidth: Kit.border1))
         .sheet(item: $showing) { LargeCodeSheet(code: $0).kitSheet() }
     }
 
@@ -1000,8 +1000,8 @@ struct LargeCodeSheet: View {
                     .frame(maxWidth: .infinity)
                     .padding(.vertical, Kit.s24)
                     .padding(.horizontal, Kit.s16)
-                    .background(Kit.sunken, in: Kit.continuous(Kit.radiusCard))
-                    .overlay(Kit.continuous(Kit.radiusCard).strokeBorder(Kit.border, lineWidth: Kit.border1))
+                    .background(Kit.sunken, in: Kit.continuous(Kit.radiusPanel))
+                    .overlay(Kit.continuous(Kit.radiusPanel).strokeBorder(Kit.border, lineWidth: Kit.border1))
                     ButtonRow {
                         Button {
                             UIPasteboard.general.string = code.copy
@@ -1203,8 +1203,8 @@ struct QRPanel: View {
                 .resizable()
                 .frame(width: perModule * CGFloat(modules) / scale, height: perModule * CGFloat(modules) / scale)
                 .frame(width: side, height: side)
-                .background(Kit.qrPanel, in: Kit.continuous(Kit.radiusCard))
-                .overlay(Kit.continuous(Kit.radiusCard).strokeBorder(Kit.borderStrong, lineWidth: Kit.border1))
+                .background(Kit.qrPanel, in: Kit.continuous(Kit.radiusPanel))
+                .overlay(Kit.continuous(Kit.radiusPanel).strokeBorder(Kit.borderStrong, lineWidth: Kit.border1))
         }
     }
 }
@@ -1258,8 +1258,8 @@ struct Notice: View {
                 Button(name, action: perform).kitButton(.secondary)
             }
         }
-        .background(Kit.popover, in: Kit.continuous(Kit.radiusCard))
-        .overlay(Kit.continuous(Kit.radiusCard).strokeBorder(Kit.floatBorder, lineWidth: Kit.border1))
+        .background(Kit.popover, in: Kit.continuous(Kit.radiusPanel))
+        .overlay(Kit.continuous(Kit.radiusPanel).strokeBorder(Kit.floatBorder, lineWidth: Kit.border1))
         .floatingShadow()
         .accessibilityElement(children: .contain)
     }
@@ -1482,9 +1482,9 @@ struct KitBanner<Words: View, Press: View>: View {
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .padding(Kit.s12)
-        .background(Kit.surface, in: Kit.continuous(Kit.radiusCard))
+        .background(Kit.surface, in: Kit.continuous(Kit.radiusPanel))
         .overlay(
-            Kit.continuous(Kit.radiusCard)
+            Kit.continuous(Kit.radiusPanel)
                 .strokeBorder(floating ? Kit.borderStrong : Kit.border, lineWidth: Kit.border1)
         )
         .modifier(FloatsIf(on: floating))
@@ -1517,9 +1517,9 @@ struct KitBanner<Words: View, Press: View>: View {
             }
         }
         .padding(Kit.s12)
-        .background(Kit.surface, in: Kit.continuous(Kit.radiusCard))
+        .background(Kit.surface, in: Kit.continuous(Kit.radiusPanel))
         .overlay(
-            Kit.continuous(Kit.radiusCard)
+            Kit.continuous(Kit.radiusPanel)
                 .strokeBorder(floating ? Kit.borderStrong : Kit.border, lineWidth: Kit.border1)
         )
         .modifier(FloatsIf(on: floating))

@@ -16,7 +16,7 @@ impl App {
         let row = egui::Panel::top("open-strip")
             .resizable(false)
             .show_separator_line(false)
-            .frame(egui::Frame::new().fill(p.sunken))
+            .frame(egui::Frame::new().fill(p.ground))
             .show(ui, |ui| {
                 let height = titlebar::height(ui.ctx());
                 let (row, _) =
@@ -193,10 +193,10 @@ impl App {
         // The edge that cuts a tab fades into the row, so more reads as more.
         let p = theme::palette(ui.ctx());
         if offset > 0.5 {
-            side_fade(ui.painter(), view, p.sunken, true);
+            side_fade(ui.painter(), view, p.ground, true);
         }
         if offset + view.width() < content - 0.5 {
-            side_fade(ui.painter(), view, p.sunken, false);
+            side_fade(ui.painter(), view, p.ground, false);
         }
         // New, right after the last tab in sight: at the track's end once
         // they fill it, never scrolled away.

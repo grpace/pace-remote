@@ -76,7 +76,7 @@ pub fn peek_body(ui: &mut Ui, peek: &Peek, texture: &mut Option<egui::TextureHan
         Peek::Text { text, cut } => {
             egui::Frame::new()
                 .fill(p.sunken)
-                .corner_radius(corner(radius::CARD))
+                .corner_radius(corner(radius::PANEL))
                 .inner_margin(egui::Margin::same(space::S4 as i8))
                 .show(ui, |ui| {
                     ui.set_width(ui.available_width());

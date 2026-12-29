@@ -138,10 +138,10 @@ pub fn paint_notice(
     let p = theme::palette(ui.ctx());
     let f = shape.frame;
     let painter = ui.painter().clone();
-    painter.add(p.float_shadow(false).as_shape(rect, corner(radius::CARD)));
+    painter.add(p.float_shadow(false).as_shape(rect, corner(radius::PANEL)));
     painter.rect(
         rect,
-        corner(radius::CARD),
+        corner(radius::PANEL),
         p.popover,
         Stroke::new(size::BORDER, p.float_border()),
         StrokeKind::Inside,
@@ -331,7 +331,7 @@ pub fn banner_with_button(
     egui::Frame::new()
         .fill(p.surface)
         .stroke(Stroke::new(size::BORDER, p.border))
-        .corner_radius(corner(radius::CARD))
+        .corner_radius(corner(radius::PANEL))
         .inner_margin(Margin::symmetric(space::S3 as i8, space::S3 as i8))
         .show(ui, |ui| {
             ui.set_width(ui.available_width());
@@ -496,7 +496,7 @@ fn code_block_in(ui: &mut Ui, id: Id, code: &str, larger: bool, face: Type) -> b
     egui::Frame::new()
         .fill(p.sunken)
         .stroke(Stroke::new(size::BORDER, p.border))
-        .corner_radius(corner(radius::CARD))
+        .corner_radius(corner(radius::PANEL))
         .inner_margin(Margin::symmetric(space::S4 as i8, pad_y as i8))
         .show(ui, |ui| {
             ui.set_width(ui.available_width());

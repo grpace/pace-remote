@@ -41,8 +41,8 @@ struct DragChipView: View {
         }
         .padding(Kit.s12)
         .frame(maxWidth: 320)
-        .background(Kit.surface, in: Kit.continuous(Kit.radiusCard))
-        .overlay(Kit.continuous(Kit.radiusCard).strokeBorder(Kit.borderStrong, lineWidth: Kit.border1))
+        .background(Kit.surface, in: Kit.continuous(Kit.radiusPanel))
+        .overlay(Kit.continuous(Kit.radiusPanel).strokeBorder(Kit.borderStrong, lineWidth: Kit.border1))
         .overlay(DragHandle(chip: chip, session: session, done: done))
         .accessibilityElement(children: .combine)
         .accessibilityLabel("\(chip.title), from the computer. Hold and drag into another app.")

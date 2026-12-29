@@ -456,8 +456,8 @@ private struct TerminalFindBar: View {
         .padding(.trailing, Kit.s4)
         .padding(.vertical, Kit.s4)
         .frame(maxWidth: Kit.dialog)
-        .background(Kit.surface, in: Kit.continuous(Kit.radiusCard))
-        .overlay(Kit.continuous(Kit.radiusCard).strokeBorder(Kit.borderStrong, lineWidth: Kit.border1))
+        .background(Kit.surface, in: Kit.continuous(Kit.radiusPanel))
+        .overlay(Kit.continuous(Kit.radiusPanel).strokeBorder(Kit.borderStrong, lineWidth: Kit.border1))
         .floatingShadow()
         .onAppear { field = true }
         .onChange(of: query) { _, text in
@@ -489,8 +489,8 @@ private struct SizeTakenBanner: View {
         .padding(.horizontal, Kit.s16)
         .padding(.vertical, Kit.s12)
         .frame(maxWidth: Kit.dialog)
-        .background(Kit.surface, in: Kit.continuous(Kit.radiusCard))
-        .overlay(Kit.continuous(Kit.radiusCard).strokeBorder(Kit.borderStrong, lineWidth: Kit.border1))
+        .background(Kit.surface, in: Kit.continuous(Kit.radiusPanel))
+        .overlay(Kit.continuous(Kit.radiusPanel).strokeBorder(Kit.borderStrong, lineWidth: Kit.border1))
         .floatingShadow()
         .accessibilityElement(children: .contain)
     }

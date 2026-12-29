@@ -49,7 +49,7 @@ pub fn transfers_strip(
     let mut press = None;
     ui.painter().rect(
         rect,
-        corner(radius::CARD),
+        corner(radius::PANEL),
         p.surface,
         Stroke::new(size::BORDER, p.border),
         egui::StrokeKind::Inside,

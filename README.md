@@ -141,8 +141,8 @@ pace add                           # on your first device: type the code
 ```
 
 <details>
-<summary><b>Watch the 25-second setup clip</b></summary>
-<p align="center"><img alt="A 25-second clip of the Pace Remote app. Add a Device opens a dialog, a join code is typed, and the computer studio joins the fleet and appears on Home. Opening it brings its screen up, and a line typed there appears in its text editor" src="docs/images/app/add-and-open.webp"></p>
+<summary><b>Watch the 20-second setup clip</b></summary>
+<p align="center"><img alt="A 20-second clip of the Pace Remote app. Add a Device opens a dialog, a join code is typed, and the computer studio joins the fleet and appears on Home. Opening it brings its screen up, and a line typed there appears in its text editor" src="docs/images/app/add-and-open.webp"></p>
 </details>
 
 [Getting Started](docs/getting-started.md) has the whole path. Or hand

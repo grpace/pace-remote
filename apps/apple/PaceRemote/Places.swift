@@ -122,6 +122,7 @@ struct Sidebar: View {
                 }
             }
             .scrollBounceBehavior(.basedOnSize)
+            .modifier(FadesWhereCut())
             VStack(spacing: Tokens.Sidebar.rowGap) {
                 if let tailscale = tailscaleRow(off: false, key: model.keyWarning) {
                     Button { model.start(.tailscale) } label: {
@@ -171,13 +172,7 @@ struct Sidebar: View {
             Text(title).kit(.caption).foregroundStyle(Kit.faint).accessibilityAddTraits(.isHeader)
             Spacer(minLength: Kit.s8)
             if add, let entry = model.fleetMenu?.add {
-                Button {
-                    if entry.enabled {
-                        model.start(entry.flow)
-                    } else {
-                        model.explain = AppModel.Explanation(title: entry.label, text: entry.why)
-                    }
-                } label: {
+                Button { model.startOrExplain(entry) } label: {
                     Image(systemName: "plus").font(.system(size: Kit.icon, weight: .regular)).foregroundStyle(Kit.muted)
                         .frame(width: Kit.control, height: Kit.control)
                         .contentShape(Rectangle())
@@ -301,11 +296,16 @@ private struct ComputerRow: View {
 // MARK: Rail
 
 /// The sidebar folded: the computers' pictures alone, with a lamp on each
-/// that has something open here.
+/// that has something open here. Each says its name beside it under a pointer
+/// at rest, and an icon under a finger held on it; a computer's hold opens
+/// its menu.
 struct Rail: View {
     @ObservedObject var workspace: Workspace
     let unfold: () -> Void
     @EnvironmentObject private var model: AppModel
+    @State private var said: RailName?
+
+    fileprivate static let space = "rail"
 
     var body: some View {
         let list = workspace.computers
@@ -313,6 +313,9 @@ struct Rail: View {
             Mark(height: Kit.s20)
                 .frame(height: Tokens.Size.titleRow)
                 .modifier(ClearOfWindowControls())
+            icon("magnifyingglass", placeWords().find, on: false) { workspace.finding = true }
+                // With a computer's screen in front, the keys are the computer's.
+                .keyboardShortcut(workspace.shown ? nil : KeyboardShortcut("k"))
             place(.home)
             place(.fleet)
             ScrollView {
@@ -322,21 +325,23 @@ struct Rail: View {
                             workspace.showSideBySide()
                         }
                     }
-                    ForEach(list.sections.flatMap(\.rows), id: \.name) { row in RailPicture(workspace: workspace, row: row) }
-                    if let add = model.fleetMenu?.add, add.enabled {
-                        icon("plus", add.label, on: false) { model.start(add.flow) }
+                    ForEach(list.sections.flatMap(\.rows), id: \.name) { row in
+                        RailPicture(workspace: workspace, row: row, said: $said)
+                    }
+                    if let add = model.fleetMenu?.add {
+                        icon("plus", add.label, on: false) { model.startOrExplain(add) }
+                            .opacity(add.enabled ? 1 : Kit.disabledOpacity)
                     }
                 }
                 .padding(.vertical, Kit.s8)
                 .frame(maxWidth: .infinity)
             }
             .scrollBounceBehavior(.basedOnSize)
+            .modifier(FadesWhereCut())
             if let tailscale = tailscaleRow(off: false, key: model.keyWarning) {
-                Button { model.start(.tailscale) } label: {
-                    Lamp(kind: tailscale.lamp).frame(width: Kit.control, height: Kit.control).contentShape(Rectangle())
+                RailButton(name: tailscale.word, said: $said) { model.start(.tailscale) } label: {
+                    Lamp(kind: tailscale.lamp).frame(width: Kit.control, height: Kit.control)
                 }
-                .buttonStyle(PressStyle())
-                .accessibilityLabel(tailscale.word)
             }
             icon("sidebar.leading", placeWords().unfoldSidebar, on: false, press: unfold)
             place(.settings)
@@ -345,6 +350,17 @@ struct Rail: View {
         .frame(width: Tokens.Size.rail)
         .frame(maxHeight: .infinity)
         .background(Kit.ground.ignoresSafeArea())
+        .coordinateSpace(.named(Self.space))
+        .overlay(alignment: .topLeading) {
+            if let said {
+                RailNameView(name: said.name)
+                    .frame(height: 0)
+                    .offset(x: (Tokens.Size.rail + Tokens.Rail.thumb[0]) / 2 + Kit.s8, y: said.middle)
+                    .transition(.opacity)
+                    .id(said.name)
+            }
+        }
+        .animation(Motion.animation(said == nil ? .leave : .enter), value: said)
         .accessibilityElement(children: .contain)
     }
 
@@ -353,32 +369,135 @@ struct Rail: View {
     }
 
     private func icon(_ symbol: String, _ label: String, on: Bool, press: @escaping () -> Void) -> some View {
-        Button(action: press) {
+        RailButton(name: label, said: $said, press: press) {
             Image(systemName: symbol).font(.system(size: Tokens.Rail.icon, weight: .regular))
                 .foregroundStyle(on ? Kit.text : Kit.muted)
                 .frame(width: Kit.thumb.width - Kit.s4, height: Kit.control)
                 .background(on ? Kit.surface : .clear, in: Kit.continuous(Kit.radiusControl))
                 .overlay { if on { Kit.continuous(Kit.radiusControl).strokeBorder(Kit.border, lineWidth: Kit.border1) } }
-                .contentShape(Rectangle())
         }
-        .buttonStyle(PressStyle())
-        .accessibilityLabel(label)
         .accessibilityAddTraits(on ? .isSelected : [])
         .accessibilityShowsLargeContentViewer { Label(label, systemImage: symbol) }
-        // Its name, for a pointer.
-        .help(label)
+    }
+}
+
+/// The name the rail says now, and how far down.
+private struct RailName: Equatable {
+    var name: String
+    var middle: CGFloat
+}
+
+/// A name beside what is drawn as an icon or a picture alone (brand/README.md,
+/// "Icon Button and Tooltip"): the one inverted thing in the app. A screen
+/// reader has it from the button itself.
+private struct RailNameView: View {
+    let name: String
+
+    var body: some View {
+        AtMost(width: 240) {
+            Text(name).kit(.small).foregroundStyle(Kit.background)
+        }
+        .padding(.horizontal, Kit.s8)
+        .padding(.vertical, Kit.s4)
+        .background(Kit.text, in: Kit.continuous(Kit.radiusControl))
+        .fixedSize()
+        .allowsHitTesting(false)
+        .accessibilityHidden(true)
+    }
+}
+
+/// One of the rail's: a press acts; a pointer at rest on it, and a finger held
+/// on it, say its name. A hold is no press, so lifting the finger then does
+/// nothing.
+private struct RailButton<Content: View>: View {
+    let name: String
+    @Binding var said: RailName?
+    /// A finger held on it says its name; a computer's opens its menu instead.
+    var holds = true
+    let press: () -> Void
+    @ViewBuilder let label: Content
+    @State private var middle: CGFloat = 0
+    @State private var held = false
+    @State private var waiting: Task<Void, Never>?
+
+    var body: some View {
+        Button {
+            guard !held else {
+                held = false
+                return
+            }
+            hush()
+            press()
+        } label: {
+            label.contentShape(Rectangle())
+        }
+        .buttonStyle(ToldPressStyle(pressed: pressed))
+        .onGeometryChange(for: CGFloat.self) { $0.frame(in: .named(Rail.space)).midY } action: { middle = $0 }
+        .onHover { over in
+            guard over else { return hush() }
+            wait(Tokens.Feedback.tooltipDelay) { say() }
+        }
+        .onDisappear { hush() }
+        .accessibilityLabel(name)
+    }
+
+    private func pressed(_ down: Bool) {
+        if down {
+            held = false
+            hush()
+            guard holds else { return }
+            wait(Tokens.Feedback.tooltipDelay) {
+                held = true
+                Haptic.selection()
+                say()
+                wait(Tokens.Feedback.tooltipHeld) { hush() }
+            }
+        } else if held {
+            // Lifted off it, no press follows to take the hold back.
+            Task { held = false }
+        } else if said?.name != name {
+            // Let go before it was a hold; a name being said keeps its time.
+            waiting?.cancel()
+        }
+    }
+
+    private func say() { said = RailName(name: name, middle: middle) }
+
+    private func hush() {
+        waiting?.cancel()
+        if said?.name == name { said = nil }
+    }
+
+    private func wait(_ ms: Double, then act: @escaping @MainActor () -> Void) {
+        waiting?.cancel()
+        waiting = Task { @MainActor in
+            try? await Task.sleep(for: .milliseconds(ms))
+            if !Task.isCancelled { act() }
+        }
+    }
+}
+
+/// A plain press that says when it begins and ends.
+private struct ToldPressStyle: ButtonStyle {
+    let pressed: (Bool) -> Void
+
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+            .kitPress(configuration.isPressed)
+            .onChange(of: configuration.isPressed) { _, down in pressed(down) }
     }
 }
 
 private struct RailPicture: View {
     @ObservedObject var workspace: Workspace
     let row: SidebarRow
+    @Binding var said: RailName?
 
     var body: some View {
         let on = row.front && !workspace.view.grid
         let (width, height) = (Tokens.Rail.thumb[0], Tokens.Rail.thumb[1])
         let ring = Kit.focusRing
-        Button {
+        RailButton(name: row.spoken, said: $said, holds: false) {
             if !on { Haptic.selection() }
             workspace.perform(row.press, on: row.name)
         } label: {
@@ -404,14 +523,10 @@ private struct RailPicture: View {
                 }
                 // A finger's height around the picture.
                 .frame(minHeight: Kit.control)
-                .contentShape(Rectangle())
         }
-        .buttonStyle(PressStyle())
-        .contextMenu { ComputerMenu(name: row.name) }
-        .accessibilityLabel(row.spoken)
+        .contextMenu { ComputerMenu(name: row.name, named: true) }
         .accessibilityAddTraits(on ? .isSelected : [])
         .accessibilityShowsLargeContentViewer { Text(row.spoken) }
-        .help(row.spoken)
     }
 }
 
@@ -455,6 +570,8 @@ struct TabletWindow<Page: View>: View {
                     Sidebar(workspace: workspace) { folded = true }
                 } else {
                     Rail(workspace: workspace) { if roomy { folded = false } else { over = true } }
+                        // A name it says reaches over the page.
+                        .zIndex(1)
                 }
             }
             ZStack {

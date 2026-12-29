@@ -139,6 +139,7 @@ people are in `CONTRIBUTING.md`.
 | Check the docs alone | `python3 scripts/check-docs.py` |
 | Regenerate `THIRD_PARTY_NOTICES.md` | `scripts/notices.sh` |
 | Recompile the viewer's shaders after changing one (`crates/pace-viewer/shaders`) | `scripts/shaders.sh` |
+| Make the store listings' pictures from captures of the apps (needs Chromium and Pillow) | `scripts/store-pictures/build.py` (`--list` for the captures to take; see `scripts/store-pictures/README.md`) |
 | iPhone and iPad app (on the Mac) | `scripts/build-apple.sh [sim\|device]` |
 | Android app (needs the Android SDK and NDK) | `scripts/build-android.sh [emulator\|device\|check]` |
 | The Android app in an emulator, against the stand-in fleet | `scripts/android-emulator.sh up AVD` (see `docs/phone-apps.md`, "Trying It in the Emulator") |

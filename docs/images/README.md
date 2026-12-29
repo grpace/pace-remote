@@ -12,6 +12,11 @@ machines; `scripts/standin.sh shot` saves the desktop app's window.
 Taken for the landing page and the store listings. Not all of them are
 used in the docs yet.
 
+The stores' own pictures (a headline, a drawn device, the exact sizes each
+store asks for) are made from captures by
+[scripts/store-pictures](../../scripts/store-pictures/README.md), which lists
+the captures it needs and the scene to stage for each.
+
 | Picture | Size | What it shows |
 |---|---|---|
 | `app/hero-light.png`, `app/hero-dark.png` | 2560×1311 | The desktop app at 125% with five tabs (three screens, a terminal, files) and studio's 2458×1244 screen filling the tab, one of its pixels to each of the window's, the Session Bar open over it. studio shows the picture desktop: a browser on a trip plan, photos in the file manager and a garden plan in the text editor. Light and dark themes |

@@ -218,6 +218,16 @@ studio is an example computer, laptop an example device.
   the same on every device, so ten new computers are told apart before their
   names are read, and nobody takes it for the computer's screen. That is the
   whole first Home after an update from a version that kept no pictures.
+  The iPhone and iPad draw the computer's kind alone there for now (the coast
+  is planned). On them the picture is taken from the decoder as the screen
+  leaves the front and as the app goes away, before iOS suspends it, so the
+  card already shows it on the way back ([LastPictures.swift]).
+- **On an iPhone** the lead card is the whole width and a press anywhere on
+  it opens the computer, with Terminal and Files under the same thumb; the
+  rest are two to a row. Search joins the head once there are more than six.
+  **On an iPad** the sidebar keeps every computer one press away from any page
+  or screen, and brings back what was last in front there ([HomeView.swift],
+  [Places.swift]).
 - **Going between them:** on a desktop the sidebar has every computer with
   its picture, in an order that never changes, so the one you want is always
   where it was. A press opens it, or brings back what was last in front
@@ -1540,6 +1550,9 @@ conditions it ran under.
 [statistics.rs]: ../crates/pace-client/src/statistics.rs
 [session.rs]: ../crates/pace-client/src/session.rs
 [SessionScreen.swift]: ../apps/apple/PaceRemote/SessionScreen.swift
+[HomeView.swift]: ../apps/apple/PaceRemote/HomeView.swift
+[Places.swift]: ../apps/apple/PaceRemote/Places.swift
+[LastPictures.swift]: ../apps/apple/PaceRemote/LastPictures.swift
 [share.rs]: ../crates/pace-client/src/share.rs
 [shell.rs]: ../crates/pace-client/src/shell.rs
 [sound.rs]: ../crates/pace-client/src/sound.rs

@@ -3,7 +3,7 @@ import SwiftUI
 import UIKit
 
 /// What one window has open: several computers' screens, terminals and
-/// files in one set, as the desktop app has them in one strip of tabs.
+/// files in one set, as the desktop app has them.
 ///
 /// The Rust core keeps the set (`pace_client::open`): the order, which
 /// one is in front, side by side or one at a time, the side panel, and
@@ -20,9 +20,20 @@ final class Workspace: ObservableObject {
     private let set = OpenSet()
     /// The set as it stands, for drawing.
     @Published private(set) var view: OpenView
-    /// The open things cover the pages. Off, they stay open behind the
-    /// pages, and the Fleet page says so.
-    @Published var shown = false
+    /// The computer in front and what is open on it.
+    @Published private(set) var strip: Strip?
+    /// What is open is in front: over the pages on a phone, in the page's
+    /// place beside a tablet's sidebar. Off, it stays open behind the pages,
+    /// and Home's lead card is the way back.
+    @Published var shown = false {
+        didSet { if shown != oldValue { sayInView() } }
+    }
+    /// The page behind them, or in front while nothing is shown.
+    @Published var page = Place.home
+    /// What each open screen's session is doing; one that ended is not here.
+    @Published private(set) var sessions: [UInt64: SessionNow] = [:]
+    /// The palette is up (a tablet).
+    @Published var finding = false
     /// The switcher's sheet is up.
     @Published var switching = false
     /// Running Terminals is up, for these computers.
@@ -31,10 +42,12 @@ final class Workspace: ObservableObject {
     @Published var renaming: UInt64?
     /// The name being typed for it.
     @Published var renameText = ""
+    /// Set Address was chosen for this computer.
+    @Published var settingAddress: HostEntry?
     /// Why the last rename did not take.
     @Published var renameProblem: String?
     /// The terminals with Find open.
-    @Published var finding: Set<UInt64> = []
+    @Published var searching: Set<UInt64> = []
     private var restoredOpen = false
     /// Close and End Shell was chosen for this terminal: asked first.
     @Published var ending: UInt64?
@@ -45,6 +58,8 @@ final class Workspace: ObservableObject {
     /// and so shows the strip of tabs over everything open.
     private(set) var room = false
     private var watching: Set<AnyCancellable> = []
+    /// What says how each session is doing.
+    private var following: [UInt64: AnyCancellable] = [:]
 
     init(app: AppModel) {
         self.app = app
@@ -60,6 +75,106 @@ final class Workspace: ObservableObject {
             .receive(on: DispatchQueue.main)
             .sink { [weak self] in self?.refresh() }
             .store(in: &watching)
+    }
+
+    // MARK: The Computers
+
+    /// How each computer stands, for the core's pages.
+    var now: [DeviceNow] {
+        let front = shown ? view.items.first { $0.front }?.computer : nil
+        let open = Set(view.items.map(\.computer))
+        return app.hosts.map { host in
+            let screen = view.items.first { $0.kind == .screen && $0.computer == host.name }
+            return DeviceNow(
+                name: host.name, session: screen.flatMap { sessions[$0.id] }, open: open.contains(host.name),
+                front: front == host.name, check: app.checks[host.address], checking: app.checking,
+                waking: app.waking.contains(host.name), terminalFirst: app.terminalFirst.contains(host.name))
+        }
+    }
+
+    /// The fleet's computers as the sidebar lists them. A computer this
+    /// device visits as a guest is in no fleet of its own, and follows them.
+    var computers: SidebarList {
+        var list = sidebarList(devices: app.devices, now: now, groups: app.groups.map(\.name), tries: true)
+        let visits = visits
+        if !visits.isEmpty { list.sections.append(SidebarSection(title: "As a Guest", rows: visits)) }
+        return list
+    }
+
+    /// The computers this device visits as a guest.
+    var visits: [SidebarRow] {
+        let known = Set(app.devices.map(\.name))
+        var visits: [SidebarRow] = []
+        for item in view.items where !known.contains(item.computer) && !visits.contains(where: { $0.name == item.computer }) {
+            let live = sessions[item.id] == .live
+            visits.append(
+                SidebarRow(
+                    name: item.computer, label: item.shown, kind: .desktop, picture: nil, lamp: live ? .live : .warning,
+                    working: sessions[item.id] == .connecting || sessions[item.id] == .reconnecting,
+                    status: live ? "Open Now" : "Not Live", open: true, front: shown && item.front, press: .show,
+                    spoken: "\(item.shown), open as a guest"))
+        }
+        return visits
+    }
+
+    /// The fleet's computers with no screen open here, for the switcher.
+    var others: [SidebarRow] {
+        let open = Set(view.items.filter { $0.kind == .screen }.map(\.computer))
+        return computers.sections.flatMap(\.rows).filter { !open.contains($0.name) }
+    }
+
+    /// Opens one of `others`: its screen, though a terminal or its files are
+    /// open already.
+    func openOther(_ row: SidebarRow) {
+        perform(row.press == .show ? .openScreen : row.press, on: row.name)
+    }
+
+    /// Does what the core says a press on a computer does.
+    func perform(_ act: CardAct, on computer: String) {
+        let host = app.hosts.first { $0.name == computer }
+        switch act {
+        case .openScreen: if let host { open(host) }
+        case .show: showComputer(computer)
+        case let .openTerminal(port): showTerminal(member: computer, port: port)
+        case let .browseFiles(port): openFiles(member: computer, port: port)
+        case .wake: app.start(.wake(computer: computer))
+        case let .explain(title, text): app.explain = AppModel.Explanation(title: title, text: text)
+        case .nothing: break
+        }
+    }
+
+    /// Goes to a computer: what was last in front of its own, alone.
+    func showComputer(_ computer: String) {
+        if view.grid { set.setGrid(on: false) }
+        guard set.showComputer(computer: computer) != nil else { return }
+        present()
+    }
+
+    /// Every open screen beside the others.
+    func showSideBySide() {
+        if view.items.first(where: { $0.front })?.kind != .screen,
+            let screen = view.items.last(where: { $0.kind == .screen })
+        {
+            set.show(id: screen.id)
+        }
+        set.setGrid(on: true)
+        present()
+    }
+
+    /// A page of the app, with what is open kept behind it.
+    func go(_ place: Place) {
+        page = place
+        shown = false
+    }
+
+    /// Tells each session whether its picture is on the screen.
+    private func sayInView() {
+        for (id, model) in screens { model.inView = shown && (view.grid || view.front == id) }
+    }
+
+    /// Takes the picture of each screen in view, as the app goes away.
+    func keepPictures() {
+        for model in screens.values where model.inView { model.keepPicture(.leaving) }
     }
 
     // MARK: Opening
@@ -86,7 +201,7 @@ final class Workspace: ObservableObject {
         present()
     }
 
-    /// Connect All: a group's computers, side by side where there is
+    /// Open All: a group's computers, side by side where there is
     /// room, else the first with the others behind it.
     func openAll(_ hosts: [HostEntry]) {
         let opened = set.openAll(computers: hosts.map(\.name))
@@ -130,6 +245,18 @@ final class Workspace: ObservableObject {
         model.onTouched = { [weak self] in self?.touched(id) }
         model.onEdgeSwipe = { [weak self] way in self?.step(way) }
         screens[id] = model
+        following[id] = model.$phase.combineLatest(model.$noPicture, model.$quiet)
+            .map { phase, noPicture, quiet -> SessionNow? in
+                switch phase {
+                case .connecting: return .connecting
+                case .reconnecting: return .reconnecting
+                case .connected: return noPicture != nil ? .noPicture : (quiet != nil ? .reconnecting : .live)
+                case .ended: return nil
+                }
+            }
+            .removeDuplicates()
+            .receive(on: DispatchQueue.main)
+            .sink { [weak self] now in self?.sessions[id] = now }
         model.start()
     }
 
@@ -265,6 +392,8 @@ final class Workspace: ObservableObject {
     private func present() {
         refresh()
         if !view.items.isEmpty { shown = true }
+        // Something new in front, though what was open was shown already.
+        sayInView()
     }
 
     // MARK: Changing What Shows
@@ -330,6 +459,8 @@ final class Workspace: ObservableObject {
     /// unless `endShell`, a file list lets go of its connection.
     func close(_ id: UInt64, endShell: Bool = false) {
         if let model = screens.removeValue(forKey: id) {
+            following[id] = nil
+            sessions[id] = nil
             let (ended, said) = model.endedHow
             model.leave()
             // A guest's visit is over: the page says why, with Join Again
@@ -417,6 +548,7 @@ final class Workspace: ObservableObject {
             remember(model)
         }
         view = set.view()
+        strip = set.strip()
     }
 
     // MARK: The Rules
@@ -430,6 +562,7 @@ final class Workspace: ObservableObject {
             if let given = terminals[item.id]?.givenName { set.retitle(id: item.id, title: given) }
         }
         view = set.view()
+        strip = set.strip()
         fillPanel()
         saveFiles()
         for item in view.items where item.kind == .terminal {
@@ -444,6 +577,7 @@ final class Workspace: ObservableObject {
             // an edge goes to the next.
             model.edgeSwipes = !room && view.items.count > 1
         }
+        sayInView()
         // The screen in front goes to a display plugged into the device,
         // unless they are side by side.
         let external = ExternalDisplay.shared
@@ -458,17 +592,18 @@ final class Workspace: ObservableObject {
 
 // MARK: The Open Things, Drawn
 
-/// What is open, over the pages: the strip of tabs where there is room
-/// or a terminal or files are in front, then the one in front, every
-/// screen side by side, or a screen with its side panel.
+/// What is open: the strip of the computer in front, then the thing in
+/// front, every screen side by side, or a screen with its side panel.
 ///
-/// A phone shows one thing at a time. A computer's screen there is the
-/// whole screen, with the Session Bar folded over it; its switcher and a
-/// swipe in from an edge reach the others. A tablet keeps the strip, as
-/// the desktop app does.
+/// Beside a tablet's sidebar (`beside`) it takes the page's place, its strip
+/// on the window's ground. A phone shows one thing at a time over its pages:
+/// a computer's screen there is the whole screen, with the Session Bar folded
+/// over it; its switcher and a swipe in from an edge reach the others.
 struct WorkspaceView: View {
     @ObservedObject var workspace: Workspace
     @ObservedObject var app: AppModel
+    /// The sidebar or the rail stands beside it.
+    var beside = false
     @EnvironmentObject private var posture: Posture
 
     private var front: OpenItem? { workspace.view.items.first { $0.front } }
@@ -481,18 +616,19 @@ struct WorkspaceView: View {
             // out; never a phone held sideways, which is wide but short,
             // or a fold stood up like a laptop, whose screen in front
             // takes the half above the crease (`workspace_room`).
-            let room = workspaceRoom(width: Double(geo.size.width), height: Double(geo.size.height), fold: posture.fold)
+            let room = beside
+                || workspaceRoom(width: Double(geo.size.width), height: Double(geo.size.height), fold: posture.fold)
             // A screen in front has the whole display on a phone, and on
             // a tablet in full screen.
             let strip = (room && !workspace.view.fullScreen) || front?.kind != .screen
             VStack(spacing: 0) {
                 if strip {
-                    OpenStrip(workspace: workspace, app: app, room: room)
-                    Rectangle().fill(Kit.border).frame(height: Kit.border1)
+                    StripView(workspace: workspace, app: app, room: room, beside: beside)
                 }
                 content(room: room, width: geo.size.width)
+                    .modifier(SheetCorner(on: beside && strip))
             }
-            .background((front?.kind == .screen ? Kit.pictureGround : Kit.background).ignoresSafeArea())
+            .background((strip ? Kit.ground : Kit.pictureGround).ignoresSafeArea())
             .animation(Motion.animation(.move), value: workspace.view.fullScreen)
             .onChange(of: room, initial: true) { _, room in workspace.setRoom(room) }
             .statusBarHidden(!strip)
@@ -508,14 +644,14 @@ struct WorkspaceView: View {
         // What the app says (a guest asking to come in, a visit that ended)
         // reaches a person in a session too, not only on the Fleet page.
         .overlay(alignment: .top) {
-            NoticeStack(board: app.notices) { app.start($0.flow) }
+            if !beside { NoticeStack(board: app.notices) { app.start($0.flow) } }
         }
         .sheet(isPresented: $workspace.switching) {
             SwitcherSheet(workspace: workspace, app: app).kitSheet()
         }
         // A flow started from an open screen (Guests, in its bar) shows
         // over it.
-        .sheet(item: app.sheet(in: workspace.id)) { walk in FlowSheet(walk: walk).kitSheet().environmentObject(posture) }
+        .sheet(item: beside ? .constant(nil) : app.sheet(in: workspace.id)) { walk in FlowSheet(walk: walk).kitSheet().environmentObject(posture) }
         .sheet(item: $workspace.keptFor) { target in
             if let device = app.device {
                 KeptShellsView(
@@ -589,8 +725,8 @@ struct WorkspaceView: View {
             case .terminal:
                 if let tab = workspace.terminals[item.id] {
                     TerminalPane(tab: tab, finding: Binding(
-                        get: { workspace.finding.contains(front?.id ?? 0) },
-                        set: { if !$0, let id = front?.id { workspace.finding.remove(id) } }
+                        get: { workspace.searching.contains(front?.id ?? 0) },
+                        set: { if !$0, let id = front?.id { workspace.searching.remove(id) } }
                     ), close: { workspace.close(item.id) },
                     hostOS: app.hosts.first { $0.name == tab.member }?.os ?? "").id(tab.id)
                 }
@@ -639,140 +775,171 @@ fileprivate struct WatchCut: ViewModifier {
     }
 }
 
-/// The strip (brand/README.md, "Tabs"): one row for everything open.
-/// Each tab is its icon, the computer's name and a lamp; the one in front
-/// has its close button. Fleet at its left brings the pages back and
-/// leaves everything open; + opens another; at its right, how screens
-/// show, the side panel, and the front tab's own menu.
-private struct OpenStrip: View {
+/// The page's 16 corner where it meets the sidebar.
+struct SheetCorner: ViewModifier {
+    let on: Bool
+
+    func body(content: Content) -> some View {
+        if on {
+            // The sheet runs to the window's foot, under the home indicator.
+            content.mask {
+                UnevenRoundedRectangle(topLeadingRadius: Kit.radiusPage, style: .continuous)
+                    .ignoresSafeArea(edges: [.bottom, .trailing])
+            }
+        } else {
+            content
+        }
+    }
+}
+
+/// The strip (brand/README.md, "Strip"): the name of the computer in front,
+/// then a tab for each thing open on it, then the plus, on the window's
+/// ground. At its right, how its screen shows, the side panel, and the front
+/// tab's own menu. Over a phone's pages its first button brings them back.
+private struct StripView: View {
     @ObservedObject var workspace: Workspace
     @ObservedObject var app: AppModel
     let room: Bool
+    /// The sidebar or the rail beside it brings the pages back.
+    let beside: Bool
     @ObservedObject private var external = ExternalDisplay.shared
     @Environment(\.supportsMultipleWindows) private var windows
     @Environment(\.openWindow) private var openWindow
+    @Namespace private var chosen
 
     private var front: OpenItem? { workspace.view.items.first { $0.front } }
 
     @State private var cut = StripCut()
 
     var body: some View {
-        HStack(spacing: Kit.s4) {
-            Button {
-                workspace.shown = false
-            } label: {
-                Image(systemName: "square.grid.2x2")
+        HStack(spacing: 0) {
+            if !beside {
+                Button {
+                    workspace.shown = false
+                } label: {
+                    Image(systemName: "house")
+                }
+                .buttonStyle(IconButtonStyle())
+                .accessibilityLabel(workspace.words.showFleet)
             }
-            .buttonStyle(IconButtonStyle())
-            .accessibilityLabel(workspace.words.showFleet)
-            ScrollViewReader { scroll in
-                ScrollView(.horizontal, showsIndicators: false) {
-                    HStack(spacing: Kit.s4) {
-                        // A tab opened fades in at its place as the others
-                        // make room; one closed goes, and they close up.
-                        ForEach(workspace.view.items, id: \.id) { item in
-                            ItemChip(workspace: workspace, item: item)
-                                .id(item.id)
+            if let strip = workspace.strip {
+                Text(unbroken(strip.shown)).kit(.name).foregroundStyle(Kit.text)
+                    .lineLimit(1)
+                    .padding(.leading, beside ? Tokens.Strip.nameLeft : 0)
+                    .padding(.trailing, room ? Tokens.Strip.nameRight : Kit.s4)
+                    .layoutPriority(room ? 1 : 0)
+                    .accessibilityAddTraits(.isHeader)
+                tabs(strip)
+            }
+            plus
+            if cut.over || (!room && workspace.view.items.count > (workspace.strip?.tabs.count ?? 0)) { allTabs }
+            Spacer(minLength: 0)
+            trailing
+        }
+        .padding(.horizontal, beside ? Kit.s4 : Kit.s8)
+        .frame(height: Tokens.Size.titleRow)
+        .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
+    }
+
+    private func tabs(_ strip: Strip) -> some View {
+        ScrollViewReader { scroll in
+            ScrollView(.horizontal, showsIndicators: false) {
+                HStack(spacing: Tokens.Strip.tabGap) {
+                    // A tab opened fades in at its place as the others make
+                    // room; one closed goes, and they close up.
+                    ForEach(strip.tabs, id: \.id) { tab in
+                        if let item = workspace.view.items.first(where: { $0.id == tab.id }) {
+                            StripTabView(workspace: workspace, item: item, label: tab.label, chosen: chosen)
+                                .id(tab.id)
                                 .contextMenu { chipMenu(item) }
                                 .transition(Motion.row)
                         }
                     }
-                    .animation(Motion.animation(.move), value: workspace.view.items.map(\.id))
-                    .padding(.horizontal, Kit.s4)
                 }
-                .onChange(of: workspace.view.front, initial: true) { _, front in
-                    if let front { withAnimation(Motion.animation(.move)) { scroll.scrollTo(front) } }
-                }
-                .modifier(WatchCut(cut: $cut))
-                // The edge that cuts a tab fades into the row.
-                .overlay(alignment: .leading) {
-                    if cut.leading { edgeFade(towards: .trailing) }
-                }
-                .overlay(alignment: .trailing) {
-                    if cut.trailing { edgeFade(towards: .leading) }
-                }
+                .animation(Motion.animation(.move), value: strip.tabs)
             }
-            // While the tabs fit, New sits right after the last; once they
-            // fill the row it stays at its end, never scrolled away.
-            .frame(maxWidth: cut.over || cut.content == 0 ? .infinity : cut.content)
-            newMenu
-            if cut.over {
-                Menu {
-                    ForEach(workspace.view.items, id: \.id) { item in
-                        Button {
-                            workspace.show(item.id)
-                        } label: {
-                            // Its title, with what it is unless the title says it.
-                            let name = item.title.contains(" · ") ? item.title : "\(item.title) · \(item.what)"
-                            if item.front {
-                                Label(name, systemImage: "checkmark")
-                            } else {
-                                Text(name)
-                            }
-                        }
-                    }
-                } label: {
-                    Image(systemName: "chevron.down")
-                }
-                .buttonStyle(IconButtonStyle())
-                .accessibilityLabel("All Tabs")
+            .onChange(of: workspace.view.front, initial: true) { _, front in
+                if let front { withAnimation(Motion.animation(.move)) { scroll.scrollTo(front) } }
             }
-            if !cut.over { Spacer(minLength: 0) }
-            if workspace.view.canGrid {
-                Button {
-                    workspace.toggleGrid()
-                } label: {
-                    Image(systemName: "square.split.2x1")
-                }
-                .buttonStyle(IconButtonStyle(on: workspace.view.grid))
-                .accessibilityLabel(workspace.view.gridLabel)
-            }
-            if workspace.view.canPanel {
-                Button {
-                    workspace.setPanel(workspace.view.panel == nil ? .terminal : nil)
-                } label: {
-                    Image(systemName: "sidebar.trailing")
-                }
-                .buttonStyle(IconButtonStyle(on: workspace.view.panel != nil))
-                .accessibilityLabel(workspace.view.panelLabel)
-            }
-            if workspace.view.canFullScreen {
-                Button {
-                    workspace.setFullScreen(true)
-                } label: {
-                    Image(systemName: "arrow.up.left.and.arrow.down.right")
-                }
-                .buttonStyle(IconButtonStyle())
-                .accessibilityLabel(workspace.view.fullScreenLabel)
-            }
-            if external.connected, workspace.view.keysTo != nil, !workspace.view.grid {
-                Button {
-                    external.wanted.toggle()
-                } label: {
-                    Image(systemName: "tv")
-                }
-                .buttonStyle(IconButtonStyle(on: external.wanted))
-                .accessibilityLabel(external.wanted ? workspace.words.externalOff : workspace.words.externalOn)
-            }
-            if let front, front.kind != .screen || windows {
-                Menu {
-                    chipMenu(front)
-                } label: {
-                    Image(systemName: "ellipsis")
-                }
-                .buttonStyle(IconButtonStyle())
-                .accessibilityLabel("More for This Tab: \(front.title), \(front.what)")
-            }
+            .modifier(WatchCut(cut: $cut))
+            // The edge that cuts a tab fades into the row.
+            .overlay(alignment: .leading) { if cut.leading { edgeFade(towards: .trailing) } }
+            .overlay(alignment: .trailing) { if cut.trailing { edgeFade(towards: .leading) } }
         }
-        .padding(.horizontal, Kit.s8)
-        .frame(height: Kit.control + Kit.s8)
-        .background(Kit.background)
+        // Another computer's tabs are there at once.
+        .id(strip.computer)
+        // While the tabs fit, the plus sits right after the last; once they
+        // fill the row it stays at its end, never scrolled away.
+        .frame(maxWidth: cut.over || cut.content == 0 ? .infinity : cut.content)
+    }
+
+    /// Every open tab of every computer.
+    private var allTabs: some View {
+        Menu {
+            ForEach(workspace.view.items, id: \.id) { item in
+                Button {
+                    workspace.show(item.id)
+                } label: {
+                    // Its title, with what it is unless the title says it.
+                    let name = item.title.contains(" · ") ? item.title : "\(item.title) · \(item.what)"
+                    if item.front {
+                        Label(name, systemImage: "checkmark")
+                    } else {
+                        Text(name)
+                    }
+                }
+            }
+        } label: {
+            Image(systemName: "chevron.down")
+        }
+        .buttonStyle(IconButtonStyle())
+        .accessibilityLabel("All Tabs")
+    }
+
+    @ViewBuilder private var trailing: some View {
+        // A guest has no terminal or files there to put in it.
+        if workspace.view.canPanel, app.hosts.contains(where: { $0.name == workspace.frontComputer }) {
+            Button {
+                workspace.setPanel(workspace.view.panel == nil ? .terminal : nil)
+            } label: {
+                Image(systemName: "sidebar.trailing")
+            }
+            .buttonStyle(IconButtonStyle(on: workspace.view.panel != nil))
+            .accessibilityLabel(workspace.view.panelLabel)
+        }
+        if workspace.view.canFullScreen {
+            Button {
+                workspace.setFullScreen(true)
+            } label: {
+                Image(systemName: "arrow.up.left.and.arrow.down.right")
+            }
+            .buttonStyle(IconButtonStyle())
+            .accessibilityLabel(workspace.view.fullScreenLabel)
+        }
+        if external.connected, workspace.view.keysTo != nil, !workspace.view.grid {
+            Button {
+                external.wanted.toggle()
+            } label: {
+                Image(systemName: "tv")
+            }
+            .buttonStyle(IconButtonStyle(on: external.wanted))
+            .accessibilityLabel(external.wanted ? workspace.words.externalOff : workspace.words.externalOn)
+        }
+        if let front, front.kind != .screen || windows {
+            Menu {
+                chipMenu(front)
+            } label: {
+                Image(systemName: "ellipsis")
+            }
+            .buttonStyle(IconButtonStyle())
+            .accessibilityLabel("More for This Tab: \(front.title), \(front.what)")
+        }
     }
 
     /// A 24-point fade from the row's ground over a cut edge.
     private func edgeFade(towards: UnitPoint) -> some View {
         LinearGradient(
-            colors: [Kit.background, Kit.background.opacity(0)],
+            colors: [Kit.ground, Kit.ground.opacity(0)],
             startPoint: towards == .trailing ? .leading : .trailing,
             endPoint: towards
         )
@@ -814,7 +981,7 @@ private struct OpenStrip: View {
             }
         case .terminal:
             Button {
-                workspace.finding.insert(item.id)
+                workspace.searching.insert(item.id)
             } label: {
                 Label("Find", systemImage: "magnifyingglass")
             }
@@ -856,67 +1023,47 @@ private struct OpenStrip: View {
         }
     }
 
-    /// + after the last tab: a screen, a terminal or the files of any
-    /// computer, and Running Terminals.
-    private var newMenu: some View {
-        let computers = app.terminalComputers()
-        return Menu {
+    /// After the last tab: this computer's screen while none is open, a
+    /// terminal, its files, and Running Terminals.
+    @ViewBuilder private var plus: some View {
+        if let strip = workspace.strip, let host = app.hosts.first(where: { $0.name == strip.computer }) {
+            let shell = app.shell(of: host)
             Menu {
-                ForEach(sorted(app.hosts)) { host in
-                    let (lamp, word) = app.status(of: host)
+                if !strip.tabs.contains(where: { $0.kind == .screen }) {
                     Button {
                         workspace.open(host)
                     } label: {
-                        Image(uiImage: lamp.image)
-                        Text(host.label)
-                        Text(word)
+                        Label("Screen", systemImage: "display")
                     }
                 }
-            } label: {
-                Label("Screen", systemImage: "display")
-            }
-            Menu {
-                ForEach(computers, id: \.name) { c in
-                    Button {
-                        workspace.openTerminal(member: c.name, port: c.port)
-                    } label: {
-                        Text(c.label)
-                        if let why = c.why { Text(why) }
-                    }
-                    .disabled(c.why != nil)
-                }
-            } label: {
-                Label("Terminal", systemImage: "terminal")
-            }
-            Menu {
-                ForEach(computers, id: \.name) { c in
-                    Button {
-                        workspace.openFiles(member: c.name, port: c.port)
-                    } label: {
-                        Text(c.label)
-                        if let why = c.why { Text(why) }
-                    }
-                    .disabled(c.why != nil)
-                }
-            } label: {
-                Label("Files", systemImage: "folder")
-            }
-            Section {
                 Button {
-                    workspace.keptEverywhere()
+                    workspace.openTerminal(member: host.name, port: shell.port)
                 } label: {
-                    Label(runningWords(host: nil).row, systemImage: "rectangle.stack")
+                    Label("Terminal", systemImage: "terminal")
+                    if let why = shell.why { Text(why) }
                 }
+                .disabled(shell.why != nil)
+                Button {
+                    workspace.openFiles(member: host.name, port: shell.port)
+                } label: {
+                    Label("Files", systemImage: "folder")
+                    if let why = shell.why { Text(why) }
+                }
+                .disabled(shell.why != nil)
+                Section {
+                    Button {
+                        workspace.kept(on: host.name)
+                    } label: {
+                        Label(runningWords(host: host.label).row, systemImage: "rectangle.stack")
+                    }
+                    .disabled(shell.why != nil)
+                }
+            } label: {
+                Image(systemName: "plus")
             }
-        } label: {
-            Image(systemName: "plus")
+            .buttonStyle(IconButtonStyle())
+            .accessibilityLabel(placeWords().openMore)
         }
-        .buttonStyle(IconButtonStyle())
-        .accessibilityLabel("Open Another")
-    }
-
-    private func sorted(_ hosts: [HostEntry]) -> [HostEntry] {
-        hosts.sorted { app.rank(of: $0) < app.rank(of: $1) }
     }
 }
 
@@ -924,27 +1071,29 @@ private struct OpenStrip: View {
 extension OpenKind {
     var symbol: String {
         switch self {
-        case .screen: return "desktopcomputer"
+        case .screen: return "display"
         case .terminal: return "terminal"
         case .files: return "folder"
         }
     }
 }
 
-/// A tab: its icon, the computer's name and how it is doing (a lamp, or
-/// the spinner while it connects), and its close button on the one in
-/// front.
-private struct ItemChip: View {
+/// A tab of the strip: its icon and what it is, its lamp only while there is
+/// something to say (its computer's card has the live one), and its close
+/// button on the one in front, whose block slides to the tab picked.
+private struct StripTabView: View {
     @ObservedObject var workspace: Workspace
     let item: OpenItem
+    let label: String
+    let chosen: Namespace.ID
 
     var body: some View {
-        HStack(spacing: Kit.s8) {
+        HStack(spacing: 0) {
             Button {
                 if !item.front { Haptic.selection() }
                 workspace.show(item.id)
             } label: {
-                HStack(spacing: Kit.s8) {
+                HStack(spacing: Tokens.Strip.iconGap) {
                     Group {
                         // The kit's outline, where SF Symbols has only a
                         // filled screen.
@@ -955,39 +1104,42 @@ private struct ItemChip: View {
                                 .font(.system(size: Kit.icon, weight: .regular))
                         }
                     }
-                    .foregroundStyle(item.front ? Kit.text : Kit.muted)
-                    Text(item.title).kit(.label).foregroundStyle(item.front ? Kit.text : Kit.muted).lineLimit(1)
+                    Text(label).kit(.label).lineLimit(1)
                     if item.kind == .screen, let model = workspace.screens[item.id] {
                         AddedChip(model: model)
                     }
-                    ItemLamp(workspace: workspace, item: item)
+                    ItemLamp(workspace: workspace, item: item, quiet: true)
                 }
+                .foregroundStyle(item.front ? Kit.text : Kit.muted)
+                .padding(.leading, Tokens.Strip.tabInset)
+                .padding(.trailing, item.front ? Kit.s2 : Tokens.Strip.tabInset)
                 .frame(minHeight: Kit.control)
                 .contentShape(Rectangle())
             }
             .buttonStyle(PressStyle())
-            .accessibilityLabel("\(item.title), \(item.what)")
+            .accessibilityLabel(label)
+            .accessibilityAddTraits(item.front ? .isSelected : [])
             if item.front {
                 Button {
                     workspace.close(item.id)
                 } label: {
-                    Image(systemName: "xmark").font(.system(size: 12, weight: .medium)).foregroundStyle(Kit.muted)
-                        .frame(width: 28, height: Kit.control)
+                    Image(systemName: "xmark").font(.system(size: 11, weight: .medium)).foregroundStyle(Kit.muted)
+                        .frame(width: 30, height: Kit.control)
                         .contentShape(Rectangle())
                 }
                 .buttonStyle(PressStyle())
                 .accessibilityLabel(item.close)
             }
         }
-        .padding(.leading, Kit.s12)
-        .padding(.trailing, item.front ? Kit.s4 : Kit.s12)
-        .background(item.front ? Kit.surface : .clear, in: Kit.continuous(Kit.radiusControl))
-        .overlay {
-            if item.front { Kit.continuous(Kit.radiusControl).strokeBorder(Kit.border, lineWidth: Kit.border1) }
+        .background {
+            if item.front {
+                Kit.continuous(Kit.radiusControl).fill(Kit.surface)
+                    .overlay(Kit.continuous(Kit.radiusControl).strokeBorder(Kit.border, lineWidth: Kit.border1))
+                    .frame(height: Tokens.Strip.tab)
+                    .matchedGeometryEffect(id: "chosen", in: chosen)
+            }
         }
-        .animation(Motion.animation(.state), value: item.front)
         .accessibilityElement(children: .contain)
-        .accessibilityAddTraits(item.front ? .isSelected : [])
     }
 }
 
@@ -1016,26 +1168,34 @@ struct AddedChip: View {
 struct ItemLamp: View {
     @ObservedObject var workspace: Workspace
     let item: OpenItem
+    /// Nothing while it is simply live: in the strip.
+    var quiet = false
 
     var body: some View {
         switch item.kind {
         case .screen:
-            if let model = workspace.screens[item.id] { ScreenLamp(model: model) }
+            if let model = workspace.screens[item.id] { ScreenLamp(model: model, quiet: quiet) }
         case .terminal:
-            if let tab = workspace.terminals[item.id] { TerminalLamp(tab: tab) }
+            if let tab = workspace.terminals[item.id] { TerminalLamp(tab: tab, quiet: quiet) }
         case .files:
-            if let model = workspace.files[item.id] { FilesLamp(model: model) }
+            if let model = workspace.files[item.id] { FilesLamp(model: model, quiet: quiet) }
         }
     }
 }
 
 private struct ScreenLamp: View {
     @ObservedObject var model: SessionModel
+    var quiet = false
 
     var body: some View {
         switch model.phase {
         case .connecting, .reconnecting: KitSpinner(size: 12)
-        case .connected: Lamp(kind: model.noPicture == nil && model.quiet == nil ? .live : .warning)
+        case .connected:
+            if model.noPicture != nil || model.quiet != nil {
+                Lamp(kind: .warning)
+            } else if !quiet {
+                Lamp(kind: .live)
+            }
         case let .ended(kind, _, _): Lamp(kind: kind == .closed ? .idle : .failed)
         }
     }
@@ -1043,11 +1203,12 @@ private struct ScreenLamp: View {
 
 private struct TerminalLamp: View {
     @ObservedObject var tab: TerminalTab
+    var quiet = false
 
     var body: some View {
         switch tab.status.phase {
         case .connecting, .reconnecting: KitSpinner(size: 12)
-        case .live: Lamp(kind: .live)
+        case .live: if !quiet { Lamp(kind: .live) }
         case .ended: Lamp(kind: tab.status.failed ? .failed : .idle)
         }
     }
@@ -1055,13 +1216,14 @@ private struct TerminalLamp: View {
 
 private struct FilesLamp: View {
     @ObservedObject var model: FilesModel
+    var quiet = false
 
     var body: some View {
         if model.homeProblem != nil {
             Lamp(kind: .failed)
         } else if model.home == nil {
             KitSpinner(size: 12)
-        } else {
+        } else if !quiet {
             Lamp(kind: .live)
         }
     }
@@ -1077,10 +1239,7 @@ struct SwitcherSheet: View {
     @ObservedObject var app: AppModel
     @Environment(\.horizontalSizeClass) private var widthClass
 
-    private var others: [HostEntry] {
-        let open = Set(workspace.view.items.filter { $0.kind == .screen }.map(\.computer))
-        return app.hosts.filter { !open.contains($0.name) }.sorted { app.rank(of: $0) < app.rank(of: $1) }
-    }
+    private var others: [SidebarRow] { workspace.others }
 
     var body: some View {
         NavigationStack {
@@ -1099,7 +1258,7 @@ struct SwitcherSheet: View {
                             Text(workspace.words.openAnother).kit(.heading).foregroundStyle(Kit.text)
                                 .accessibilityAddTraits(.isHeader)
                             VStack(spacing: Kit.s12) {
-                                ForEach(others) { host in another(host) }
+                                ForEach(others, id: \.name) { row in another(row) }
                             }
                         }
                     }
@@ -1130,11 +1289,22 @@ struct SwitcherSheet: View {
                 workspace.switching = false
             } label: {
                 HStack(spacing: Kit.s12) {
-                    Image(systemName: item.kind.symbol)
-                        .font(.system(size: Kit.iconTouch, weight: .regular))
-                        .foregroundStyle(Kit.text)
-                        .frame(width: Kit.glyph, height: Kit.glyph)
-                        .background(Kit.sunken, in: Kit.continuous(Kit.radiusControl))
+                    Group {
+                        // A screen by what it last showed; a terminal and the
+                        // files by what they are.
+                        if item.kind == .screen {
+                            let device = app.devices.first { $0.name == item.computer }
+                            LastPictureView(
+                                picture: device?.picture, kind: device?.kind ?? .desktop, radius: Kit.radiusThumb, small: true)
+                        } else {
+                            Image(systemName: item.kind.symbol)
+                                .font(.system(size: Kit.iconTouch, weight: .regular))
+                                .foregroundStyle(Kit.muted)
+                                .frame(maxWidth: .infinity, maxHeight: .infinity)
+                                .background(Kit.quiet, in: Kit.continuous(Kit.radiusThumb))
+                        }
+                    }
+                    .frame(width: Kit.thumb.width, height: Kit.thumb.height)
                     VStack(alignment: .leading, spacing: Kit.s2) {
                         Text(item.title).kit(.heading).foregroundStyle(Kit.text).lineLimit(1)
                         Text(item.what).kit(.small).foregroundStyle(Kit.muted)
@@ -1156,7 +1326,7 @@ struct SwitcherSheet: View {
             .buttonStyle(IconButtonStyle())
             .accessibilityLabel(item.close)
         }
-        .padding(.leading, Kit.cardPadding)
+        .padding(.leading, Kit.s8)
         .padding(.trailing, Kit.s4)
         .padding(.vertical, Kit.s8)
         .background(Kit.surface, in: Kit.continuous(Kit.radiusCard))
@@ -1165,20 +1335,21 @@ struct SwitcherSheet: View {
                 .strokeBorder(item.front ? Kit.borderStrong : Kit.border, lineWidth: item.front ? 2 : Kit.border1))
     }
 
-    private func another(_ host: HostEntry) -> some View {
-        let (lamp, word) = app.status(of: host)
-        return Button {
+    private func another(_ row: SidebarRow) -> some View {
+        Button {
             workspace.switching = false
-            workspace.open(host)
+            workspace.openOther(row)
         } label: {
             HStack(spacing: Kit.s12) {
-                DeviceGlyph(kind: host.kind)
-                Text(host.label).kit(.heading).foregroundStyle(Kit.text).lineLimit(1)
+                LastPictureView(picture: row.picture, kind: row.kind, radius: Kit.radiusThumb, small: true)
+                    .frame(width: Kit.thumb.width, height: Kit.thumb.height)
+                Text(unbroken(row.label)).kit(.heading).foregroundStyle(Kit.text).lineLimit(1)
                 Spacer(minLength: Kit.s8)
-                Status(kind: lamp, word: word, among: AppModel.statusWords)
+                Status(kind: row.lamp, word: row.status, working: row.working)
             }
         }
-        .buttonStyle(CardButtonStyle())
+        .buttonStyle(CardButtonStyle(padding: EdgeInsets(top: Kit.s8, leading: Kit.s8, bottom: Kit.s8, trailing: Kit.s16)))
+        .accessibilityLabel(row.spoken)
     }
 }
 

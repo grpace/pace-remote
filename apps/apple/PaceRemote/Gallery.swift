@@ -16,6 +16,34 @@ struct GalleryView: View {
 
     private let fleetId = "85854a2cc0de1f2e9b7d3a61e04f5c28"
 
+    /// Home's cards, the sidebar, the rail and the Fleet table, from the
+    /// core's sample fleet. None of its computers has a picture.
+    private var pages: some View {
+        let sample = galleryPages(tries: true)
+        return VStack(alignment: .leading, spacing: Kit.s24) {
+            VStack(alignment: .leading, spacing: Kit.s12) {
+                SectionHeading(title: "Home")
+                Chips(
+                    chips: sample.home.chips.map { Chip(id: $0.group, label: $0.label, chosen: $0.chosen) },
+                    menu: { _ in nil }) { _ in }
+                if let lead = sample.home.lead { LeadCard(card: lead, width: 0) }
+                ForEach(sample.home.cards, id: \.name) { card in PictureCard(card: card, compact: false) }
+                HStack(alignment: .top, spacing: Tokens.Layout.CardGrid.touch) {
+                    ForEach(sample.home.cards.prefix(2), id: \.name) { card in PictureCard(card: card, compact: true) }
+                }
+                .fixedSize(horizontal: false, vertical: true)
+            }
+            VStack(alignment: .leading, spacing: Kit.s12) {
+                SectionHeading(title: "Fleet")
+                FleetTableView(table: sample.fleet)
+            }
+            VStack(alignment: .leading, spacing: Kit.s12) {
+                SectionHeading(title: "Dock")
+                Dock(page: .constant(.home))
+            }
+        }
+    }
+
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: Kit.s24) {
@@ -73,6 +101,7 @@ struct GalleryView: View {
                         }
                     }
                 }
+                pages
                 // The kit's Menu, every kind of row in it.
                 VStack(alignment: .leading, spacing: Kit.s8) {
                     SectionHeading(title: "Menu")

@@ -26,10 +26,14 @@ struct PaceRemoteApp: App {
     }
 }
 
-/// One window of the app: the desktop app's pages as the phone has them
-/// (Fleet and Settings; This Computer is the desktop's alone, since a
-/// phone or tablet opens computers and is never opened), and over them
-/// what this window has open (`Workspace`).
+/// One window of the app: its places (Home, Fleet, Settings; This Computer
+/// is the desktop's alone, since a phone or tablet opens computers and is
+/// never opened), and what this window has open (`Workspace`).
+///
+/// With room (`workspace_room`: a tablet's window, a folding phone opened
+/// out) it is the desktop's: the sidebar or its rail, and beside it a page
+/// or what is open. A phone, a narrow Split View and a fold stood up like a
+/// laptop have the dock, and what is open covers the pages.
 struct WindowRoot: View {
     @ObservedObject var model: AppModel
     @StateObject private var workspace: Workspace
@@ -43,18 +47,17 @@ struct WindowRoot: View {
     /// itself, so no computer is opened that nobody asked for just now.
     @SceneStorage("window.opened") private var openedBefore = false
     @State private var opened = false
-    /// The page showing. The Fleet page is what opens a link, and draws
-    /// the flows, so a link brings it forward.
-    @State private var page = Page.fleet
-    /// The on-screen keyboard is up: the bar stays under it, as a tab bar
+    /// The on-screen keyboard is up: the dock stays under it, as a tab bar
     /// does.
     @State private var keyboardUp = false
-    /// Why Add can't be used on this device, shown when its greyed tab is
-    /// tapped: a touch screen has no tooltip.
-    @State private var addWhy: String?
-    @Environment(\.accent) private var accent
+    /// The window's room, whatever the keyboard covers of it.
+    @State private var size = CGSize.zero
 
-    private enum Page { case fleet, settings }
+    /// The window is laid out as a tablet's.
+    private var tablet: Bool {
+        !StartView.shows(model)
+            && workspaceRoom(width: Double(size.width), height: Double(size.height), fold: posture.fold)
+    }
 
     init(model: AppModel, opening: String?) {
         self.model = model
@@ -63,25 +66,42 @@ struct WindowRoot: View {
     }
 
     var body: some View {
-        let showDock = !keyboardUp && model.setup == nil && model.removal == nil && !GalleryView.asked
+        let tablet = tablet
         ZStack(alignment: .bottom) {
-            Group {
-                if GalleryView.asked {
-                    GalleryView()
-                } else if page == .fleet {
-                    HostsView()
-                } else {
-                    SettingsView()
+            if GalleryView.asked {
+                GalleryView()
+            } else if StartView.shows(model) {
+                StartView()
+            } else if tablet {
+                TabletWindow(workspace: workspace, model: model, width: size.width) { page(beside: true) }
+            } else {
+                page(beside: false)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+                    .modifier(DockRoom(on: !keyboardUp))
+                if !keyboardUp {
+                    // What scrolls under the dock ends there: nothing shows
+                    // between it and the screen's foot.
+                    DockScrim()
+                    // Never across the crease of a phone held open as a book.
+                    Dock(page: $workspace.page)
+                        .padding(.horizontal, Tokens.Dock.sides)
+                        .padding(.bottom, Kit.dockClearance - Tokens.Dock.height)
+                        .keptOffCrease(posture)
+                        // Its place is from the screen's foot.
+                        .ignoresSafeArea(.container, edges: .bottom)
                 }
             }
-            .frame(maxWidth: .infinity, maxHeight: .infinity)
-            .environment(\.dockInset, showDock ? Kit.dockClearance : 0)
-
-            if showDock {
-                // Never across the crease of a phone held open as a book.
-                pageBar.keptOffCrease(posture)
-            }
         }
+        // What a flow did floats over the page and leaves by itself: it never
+        // moves the cards under a finger.
+        .overlay(alignment: .top) {
+            if !GalleryView.asked { NoticeStack(board: model.notices) { model.start($0.flow) } }
+        }
+        .background {
+            Color.clear.onGeometryChange(for: CGSize.self) { $0.size } action: { size = $0 }
+                .ignoresSafeArea(.keyboard)
+        }
+        .modifier(FleetWatch(model: model, workspace: workspace, quickOpen: quickOpen))
         .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillShowNotification)) { _ in
             keyboardUp = true
         }
@@ -98,8 +118,18 @@ struct WindowRoot: View {
         // in the window the link came to, among what that window has open.
         .onOpenURL { url in
             model.windowTouched(workspace.id)
-            page = .fleet
             #if DEBUG
+                // `paceremote://debug/page/fleet` goes to a page, or opens
+                // the palette, for a rig that cannot tap.
+                if url.host == "debug", url.pathComponents.dropFirst().first == "page" {
+                    switch url.lastPathComponent {
+                    case "fleet": workspace.go(.fleet)
+                    case "settings": workspace.go(.settings)
+                    case "palette": workspace.finding = true
+                    default: workspace.go(.home)
+                    }
+                    return
+                }
                 // `paceremote://debug/tailscale?press=sign-in` opens Settings,
                 // Tailscale and presses that button, for a rig that cannot tap.
                 if url.host == "debug", url.path == "/tailscale" {
@@ -138,32 +168,61 @@ struct WindowRoot: View {
                 model.problem = brokenLinkWords(url)
             }
         }
-        // From Shortcuts, which comes by no URL.
-        .onChange(of: quickOpen.waiting) { _, link in
-            if link != nil, model.frontWindow == nil || model.frontWindow == workspace.id { page = .fleet }
-        }
         .modifier(AppearanceRoot(appearance: appearance))
         .background(WindowTouches { model.windowTouched(workspace.id) })
         .background(PostureProbe(posture: posture))
         // What was open when the app last closed comes back behind the pages.
         .task(id: model.device == nil) { workspace.restoreOpen() }
-        // Keep the foreground Admin Unlock countdown live on both Fleet and Settings tabs.
+        // Keep the foreground Admin Unlock countdown live on every page.
         .task(id: model.adminUnlocked) {
             while model.adminUnlocked && !Task.isCancelled {
                 try? await Task.sleep(nanoseconds: 30_000_000_000)
                 model.refreshAdminUnlock()
             }
         }
-        .fullScreenCover(isPresented: $workspace.shown, onDismiss: model.reload) {
+        .fullScreenCover(
+            isPresented: Binding(
+                get: { workspace.shown && !tablet },
+                // A window that gained room lets the cover go, and what is
+                // open shows beside the sidebar.
+                set: { if !$0, !self.tablet { workspace.shown = false } }),
+            onDismiss: model.reload
+        ) {
             WorkspaceView(workspace: workspace, app: model)
+                .environmentObject(model)
+                .environmentObject(workspace)
                 .environmentObject(posture)
                 .modifier(AppearanceRoot(appearance: appearance))
         }
-        // Present flow sheets (Add, Permissions, Tailscale, Recovery…) at the
-        // window root so they open from both Fleet and Settings tabs.
-        // (Over an open screen, WorkspaceView presents them instead.)
-        .sheet(item: workspace.shown ? .constant(nil) : model.sheet(in: workspace.id)) { walk in
+        // Flow sheets (Add, Permissions, Tailscale, Recovery…) open from
+        // every page, at the window's root. (Over an open screen that covers
+        // the pages, WorkspaceView presents them instead.)
+        .sheet(item: workspace.shown && !tablet ? .constant(nil) : model.sheet(in: workspace.id)) { walk in
             FlowSheet(walk: walk).kitSheet().environmentObject(posture)
+        }
+        .sheet(item: $workspace.settingAddress) { host in
+            SetAddressView(host: host).kitSheet().environmentObject(model)
+        }
+        .sheet(isPresented: $workspace.finding) {
+            PaletteView(workspace: workspace, model: model).kitSheet()
+        }
+        .alert(
+            model.explain?.title ?? "",
+            isPresented: Binding(get: { front && model.explain != nil }, set: { if !$0 { model.explain = nil } })
+        ) {
+            Button("Close", role: .cancel) {}
+        } message: {
+            Text(model.explain?.text ?? "")
+        }
+        .confirmationDialog(
+            leaveAsk?.title ?? "", isPresented: Binding(get: { front && model.leaving }, set: { model.leaving = $0 }),
+            titleVisibility: .visible
+        ) {
+            // A fleet of this device alone loses nothing by it.
+            Button(leaveAsk?.button ?? "", role: leaveAsk?.danger == false ? nil : .destructive) { model.leaveFleet() }
+            Button("Cancel", role: .cancel) {}
+        } message: {
+            Text(leaveAsk?.text ?? "")
         }
         .onAppear {
             appearance.apply()
@@ -181,7 +240,7 @@ struct WindowRoot: View {
             openedBefore = true
             #if DEBUG
                 // `-PaceOpen studio,server` opens those computers' screens
-                // at launch, as Connect All would, for a walk through the
+                // at launch, as Open All would, for a walk through the
                 // layouts without the taps.
                 if opening == nil, let asked = UserDefaults.standard.string(forKey: "PaceOpen") {
                     names = asked.split(separator: ",").map(String.init)
@@ -190,6 +249,156 @@ struct WindowRoot: View {
             let hosts = names.compactMap { name in model.hosts.first { $0.name == name } }
             if hosts.count > 1 { workspace.openAll(hosts) } else if let host = hosts.first { workspace.open(host) }
         }
+    }
+
+    /// This window was touched last: what the app asks is asked here.
+    private var front: Bool { model.frontWindow == nil || model.frontWindow == workspace.id }
+
+    /// Leave the Fleet's question, in the core's words: what leaving costs
+    /// from here, and whether that is drawn as danger.
+    private var leaveAsk: LeaveAsk? { model.leaving ? model.device?.leaveAsk() : nil }
+
+    @ViewBuilder private func page(beside: Bool) -> some View {
+        switch workspace.page {
+        case .home: HomeView(beside: beside)
+        case .fleet: FleetView(beside: beside)
+        case .settings: SettingsView()
+        }
+    }
+}
+
+/// The page's ground from the dock's middle to the screen's foot.
+private struct DockScrim: View {
+    var body: some View {
+        VStack(spacing: 0) {
+            LinearGradient(
+                colors: [Kit.background.opacity(0), Kit.background], startPoint: .top, endPoint: .bottom
+            )
+            .frame(height: Tokens.Dock.height / 2)
+            Kit.background.frame(height: Kit.dockClearance - Tokens.Dock.height / 2)
+        }
+        .ignoresSafeArea(.container, edges: .bottom)
+        .allowsHitTesting(false)
+        .accessibilityHidden(true)
+    }
+}
+
+/// Keeps a page's last row clear of the dock: it ends `dockClearance` above
+/// the screen's foot, whatever the safe area there.
+private struct DockRoom: ViewModifier {
+    let on: Bool
+    @State private var foot: CGFloat = 0
+
+    func body(content: Content) -> some View {
+        content
+            .environment(\.dockInset, on ? max(0, Kit.dockClearance - foot) : 0)
+            .background {
+                Color.clear.onGeometryChange(for: CGFloat.self) { $0.safeAreaInsets.bottom } action: { foot = $0 }
+                    .ignoresSafeArea(.keyboard)
+            }
+    }
+}
+
+/// What a window does for the fleet while its pages show, whichever page is
+/// in front: checks the computers, and opens what a flow, a link or a
+/// shortcut asked for.
+private struct FleetWatch: ViewModifier {
+    @ObservedObject var model: AppModel
+    @ObservedObject var workspace: Workspace
+    @ObservedObject var quickOpen: QuickOpenInbox
+
+    private var front: Bool { model.frontWindow == nil || model.frontWindow == workspace.id }
+
+    func body(content: Content) -> some View {
+        content
+            .onAppear(perform: model.reload)
+            // While a page shows, or a tablet's sidebar, the lamps stay true,
+            // and a knock is heard.
+            .task {
+                await model.checkHosts()
+                while !Task.isCancelled {
+                    try? await Task.sleep(nanoseconds: UInt64(checkEveryMs()) * 1_000_000)
+                    if !workspace.shown || (workspace.room && !workspace.view.fullScreen),
+                        UIApplication.shared.applicationState == .active
+                    {
+                        await model.checkHosts()
+                    }
+                }
+            }
+            .task(id: model.hosts.count) { await model.checkTailnetKey() }
+            // A widget or shortcut named a computer or group: straight into it.
+            .task(id: quickOpen.waiting) { await openQuickLink() }
+            // A join or a new roster brought other computers: check them too.
+            .onChange(of: model.hosts.map(\.address)) { _, _ in Task { await model.checkHosts() } }
+            // A computer this device was let in to as a guest.
+            .onChange(of: model.guestOpening) { _, guest in
+                guard let guest, front else { return }
+                model.guestOpening = nil
+                // A new visit: the last one's end is no longer the news.
+                model.visitEnded = nil
+                afterSheet { workspace.openGuest(computer: guest.computer, link: guest.link, name: guest.name) }
+            }
+            // What a flow asked to open: one computer (Add's first check), or
+            // a group's (Open All); in the window the flow was started from.
+            .onChange(of: model.opening) { _, opening in
+                guard let opening, front else { return }
+                model.opening = nil
+                let hosts = opening.computers.compactMap { name in model.hosts.first { $0.name == name } }
+                guard let first = hosts.first else { return }
+                // Open All opens them at once: side by side on an iPad, behind
+                // the first on a phone.
+                afterSheet { if opening.group != nil { workspace.openAll(hosts) } else { workspace.open(first) } }
+            }
+    }
+
+    /// A sheet that asked for it is on its way out: once it has gone.
+    private func afterSheet(_ act: @escaping () -> Void) {
+        DispatchQueue.main.asyncAfter(deadline: .now() + (model.sheet == nil ? 0 : 0.6), execute: act)
+    }
+
+    /// What a widget or shortcut asked for. A computer opens at once, as its
+    /// card would; Open All needs to know who is awake, so it waits for one
+    /// check.
+    private func openQuickLink() async {
+        // In the window the link came to, among what that window has open: a
+        // computer beside the others, a group side by side on an iPad.
+        guard front, let link = quickOpen.waiting else { return }
+        quickOpen.waiting = nil
+        model.reload()
+        switch link.kind {
+        case .computer:
+            guard let host = model.hosts.first(where: { $0.name == link.name }) else {
+                model.problem = quickLinkMissing(link: link)
+                return
+            }
+            workspace.open(host)
+        case .group:
+            guard model.groups.contains(where: { $0.name == link.name }) else {
+                model.problem = quickLinkMissing(link: link)
+                return
+            }
+            await model.checkHosts()
+            openAll(link.name)
+        }
+    }
+
+    /// Open All for a group: the flow says which of its computers open and
+    /// which are not ready, and asks for the ready ones to be opened.
+    private func openAll(_ group: String) {
+        let page = homePage(
+            devices: model.devices, now: workspace.now, groups: model.groups.map(\.name),
+            view: HomeChoice(group: group, tries: true))
+        if let all = page.openAll {
+            model.start(all.flow)
+            return
+        }
+        // Fewer than two are ready: the one there is, and what is missing.
+        let cards = [page.lead].compactMap { $0 } + page.cards
+        let ready = cards.filter { $0.lamp == .live }
+        model.start(
+            .connectAll(
+                group: group, ready: ready.map(\.name),
+                notReady: cards.filter { $0.lamp != .live }.map { "\($0.label) (\($0.status.lowercased()))" }))
     }
 }
 
@@ -203,103 +412,6 @@ private func brokenLinkWords(_ url: URL) -> String {
         return "That join link is incomplete or damaged. Scan the code on your admin device again, or type the code it shows."
     default:
         return "Pace Remote can't open that link: it's incomplete, or from a newer version."
-    }
-}
-
-extension WindowRoot {
-    /// Floating capsule navigation dock at the foot of the window, with
-    /// uniform 4-point inner padding and concentric capsule pills for the
-    /// active tab.
-    fileprivate var pageBar: some View {
-        HStack(spacing: Kit.s4) {
-            pageTab(.fleet, "Fleet", "square.grid.2x2")
-            // On a device that isn't an admin it stays, greyed, and a tap
-            // says why, as the desktop's tooltip does.
-            if model.inFleet, model.removal == nil, let add = model.fleetMenu?.add {
-                Button {
-                    if add.enabled { model.start(add.flow) } else { addWhy = add.why }
-                } label: {
-                    dockLabel("plus.circle", add.label, size: 22, weight: .regular)
-                    .foregroundStyle(Kit.text)
-                    .frame(maxWidth: .infinity, minHeight: 52)
-                    .contentShape(Capsule(style: .continuous))
-                }
-                .buttonStyle(PressStyle())
-                .opacity(add.enabled ? 1 : Kit.disabledOpacity)
-                .accessibilityShowsLargeContentViewer()
-                .accessibilityLabel(add.label)
-                .accessibilityHint(add.enabled ? "" : add.why)
-                .alert(
-                    add.label,
-                    isPresented: Binding(get: { addWhy != nil }, set: { if !$0 { addWhy = nil } })
-                ) {
-                    Button("Close", role: .cancel) {}
-                } message: {
-                    Text(addWhy ?? "")
-                }
-            }
-            pageTab(.settings, "Settings", "slider.horizontal.3")
-        }
-        .padding(Kit.s4)
-        .frame(maxWidth: 360)
-        .background {
-            ZStack {
-                Capsule(style: .continuous).fill(.ultraThinMaterial)
-                Capsule(style: .continuous).fill(Kit.surface.opacity(0.76))
-            }
-        }
-        .overlay {
-            Capsule(style: .continuous).strokeBorder(Kit.borderStrong, lineWidth: Kit.border1)
-        }
-        .floatingShadow()
-        // As a tab bar: its words stop growing at the largest standard
-        // size, and a long press shows the item large (below).
-        .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
-        .accessibilityElement(children: .contain)
-        .accessibilityAddTraits(.isTabBar)
-        .padding(.horizontal, Kit.s24)
-        .padding(.top, Kit.s8)
-        .padding(.bottom, Kit.s4)
-    }
-
-    /// A dock item's icon over its name, as one piece of text: the item is
-    /// one element named once, not the symbol's own name ("Grid View") and
-    /// the word again under it.
-    private func dockLabel(_ symbol: String, _ name: String, size: CGFloat, weight: Font.Weight) -> some View {
-        (Text(Image(systemName: symbol)).font(.system(size: size, weight: weight))
-            + Text(verbatim: "\n")
-            + Text(verbatim: name).font(TypeStyle.keyName.font))
-            .multilineTextAlignment(.center)
-            .lineSpacing(Kit.s2)
-            .lineLimit(2)
-            .fixedSize()
-    }
-
-    private func pageTab(_ tab: Page, _ name: String, _ symbol: String) -> some View {
-        let on = page == tab
-        return Button {
-            guard !on else { return }
-            Haptic.selection()
-            withAnimation(Motion.animation(.state)) {
-                page = tab
-            }
-        } label: {
-            dockLabel(symbol, name, size: 20, weight: on ? .semibold : .regular)
-            .foregroundStyle(on ? accent.text : Kit.muted)
-            .frame(maxWidth: .infinity, minHeight: 52)
-            .background {
-                if on {
-                    Capsule(style: .continuous)
-                        .fill(accent.soft)
-                        .overlay(Capsule(style: .continuous).strokeBorder(Kit.border, lineWidth: Kit.border1))
-                }
-            }
-            .contentShape(Capsule(style: .continuous))
-        }
-        .buttonStyle(PressStyle())
-        .accessibilityShowsLargeContentViewer()
-        .accessibilityLabel(name)
-        .accessibilityAddTraits(on ? .isSelected : [])
     }
 }
 
@@ -372,22 +484,39 @@ final class AppModel: ObservableObject {
     @Published private(set) var removal: FleetRemoval?
     /// Settings' Permissions row: how the permissions this app uses stand.
     @Published private(set) var permissions: PermissionsSummary?
+    /// Every device of the fleet as the core knows it, with each computer's
+    /// last picture: what Home, the sidebar and the Fleet table are made
+    /// from (`Workspace.now` says how each stands).
+    @Published private(set) var devices: [FleetDevice] = []
+    /// What stands under the Fleet page's table.
+    @Published private(set) var panels: FleetPanels?
+    /// Each group's menu, by its name.
+    @Published private(set) var groupMenus: [String: GroupMenu] = [:]
+    /// Settings' Keep Last Pictures.
+    @Published private(set) var keepsPictures = true
     /// What each host said to the last check, by address; a host not in
     /// it has not been checked yet.
-    @Published private(set) var reach: [String: Reach] = [:]
-    /// What each computer last said when it answered here, by name: its
-    /// card keeps it, with its age, while it does not answer.
-    @Published private(set) var lastSeen: [String: LastSeen] = [:]
+    @Published private(set) var checks: [String: HostCheck] = [:]
+    /// Leave the Fleet was chosen: asked first.
+    @Published var leaving = false
+    /// Why something pressed can't be done now, for an alert.
+    @Published var explain: Explanation?
+    /// The computers whose card opens a terminal when pressed, by name: a
+    /// server with no desktop, say. Their screen is in the card's menu.
+    @Published var terminalFirst = Set(
+        (UserDefaults.standard.string(forKey: "card.terminalFirst") ?? "").split(separator: "\n").map(String.init))
+    {
+        didSet { UserDefaults.standard.set(terminalFirst.sorted().joined(separator: "\n"), forKey: "card.terminalFirst") }
+    }
+    /// The group Home shows, by name; empty for every computer.
+    @Published var homeGroup = UserDefaults.standard.string(forKey: "fleet.group") ?? "" {
+        didSet { UserDefaults.standard.set(homeGroup, forKey: "fleet.group") }
+    }
     /// Reconnect was pressed, and its check is not back yet.
     @Published private(set) var reconnecting = false
-    /// The way each computer was last reached, where it labels something.
-    @Published private(set) var ways: [String: String] = [:]
     @Published private(set) var checking = false
     /// A check was asked for while one ran: run once more after it.
     private var checkAgain = false
-    /// What each fleet computer said it serves, by address, from the last
-    /// check: whether it said, and its SSH port when SSH is on.
-    @Published private(set) var ssh: [String: (known: Bool, port: UInt16?)] = [:]
     /// Computers being woken now, by name.
     @Published private(set) var waking: Set<String> = []
     /// The notices over the Fleet page: what a flow did (brand/README.md,
@@ -456,9 +585,14 @@ final class AppModel: ObservableObject {
     var rejoin = false
 
     struct Opening: Equatable {
-        /// The group, for Connect All.
+        /// The group, for Open All.
         var group: String?
         var computers: [String]
+    }
+    /// A title and a sentence, for an alert.
+    struct Explanation: Equatable {
+        var title: String
+        var text: String
     }
     /// A computer outside this device's fleet, with the invite that lets
     /// this device in and the name it gave.
@@ -578,8 +712,20 @@ final class AppModel: ObservableObject {
             NotificationCenter.default.addObserver(
                 forName: UIApplication.didEnterBackgroundNotification, object: nil, queue: .main
             ) { [weak self] _ in
-                MainActor.assumeIsolated { self?.leftScreen() }
+                MainActor.assumeIsolated {
+                    self?.leftScreen()
+                    self?.finishPictures()
+                }
             }
+            NotificationCenter.default.addObserver(
+                forName: UIApplication.willResignActiveNotification, object: nil, queue: .main
+            ) { [weak self] _ in
+                MainActor.assumeIsolated { self?.leavingScreen() }
+            }
+            device.watchLastPictures(
+                listener: PicturesChanged { [weak self] in
+                    Task { @MainActor [weak self] in self?.picturesChanged() }
+                })
             NotificationCenter.default.addObserver(
                 forName: UIApplication.willEnterForegroundNotification, object: nil, queue: .main
             ) { [weak self] _ in
@@ -658,7 +804,12 @@ final class AppModel: ObservableObject {
         fleetMenu = device.fleetMenu()
         fleetNotices = device.fleetNotices()
         permissions = device.permissionsSummary()
-        let awake = hosts.filter { if case .ready = reach[$0.address] { return true } else { return false } }
+        devices = device.fleetDevices()
+        panels = inFleet ? device.fleetPanels() : nil
+        groupMenus = Dictionary(
+            groups.map { ($0.name, device.groupMenu(group: $0.name)) }, uniquingKeysWith: { a, _ in a })
+        keepsPictures = device.keepsLastPictures()
+        let awake = hosts.filter { if case .ready = checks[$0.address]?.reach { return true } else { return false } }
         menus = device.memberMenus(awake: awake.map(\.name), waking: Array(waking))
         publishQuickTargets()
         // In no fleet: first run, the flow the Fleet page draws.
@@ -675,6 +826,54 @@ final class AppModel: ObservableObject {
         } else if let walk = setup {
             setup = nil
             walk.close()
+        }
+    }
+
+    // MARK: Last Pictures
+
+    /// A picture was kept or deleted: the cards read it again.
+    private func picturesChanged() {
+        guard let device else { return }
+        Task {
+            let now = await Task.detached { device.lastPictures() }.value
+            for i in devices.indices { devices[i].picture = now[devices[i].name] }
+        }
+    }
+
+    /// Settings' Keep Last Pictures: off deletes them all at once.
+    func setKeepsPictures(_ on: Bool) {
+        guard let device else { return }
+        keepsPictures = on
+        Task {
+            do {
+                try await Task.detached { try device.setKeepsLastPictures(on: on) }.value
+            } catch {
+                explain = Explanation(title: switchWords(kind: .lastPictures).label, text: AppModel.describe(error))
+            }
+            keepsPictures = device.keepsLastPictures()
+        }
+    }
+
+    /// The app is about to leave the screen: each picture in view is taken
+    /// while the system still lets the app use its graphics.
+    private func leavingScreen() {
+        for entry in workspaces { entry.workspace?.keepPictures() }
+    }
+
+    /// Out of sight, the pictures on their way are written before iOS
+    /// suspends the app.
+    private func finishPictures() {
+        guard let device else { return }
+        var time = UIBackgroundTaskIdentifier.invalid
+        let end = {
+            guard time != .invalid else { return }
+            UIApplication.shared.endBackgroundTask(time)
+            time = .invalid
+        }
+        time = UIApplication.shared.beginBackgroundTask(withName: "Last pictures") { MainActor.assumeIsolated(end) }
+        Task {
+            await Task.detached { PictureTaker.finish(device) }.value
+            end()
         }
     }
 
@@ -861,10 +1060,7 @@ final class AppModel: ObservableObject {
             break
         case let .groupRenamed(from, to):
             // The list keeps showing a group it showed, under its new name.
-            let shown = UserDefaults.standard.string(forKey: "fleet.group") ?? ""
-            if shown.caseInsensitiveCompare(from) == .orderedSame {
-                UserDefaults.standard.set(to, forKey: "fleet.group")
-            }
+            if homeGroup.caseInsensitiveCompare(from) == .orderedSame { homeGroup = to }
         }
     }
 
@@ -913,15 +1109,10 @@ final class AppModel: ObservableObject {
         checking = true
         repeat {
             checkAgain = false
-            if lastSeen.isEmpty { lastSeen = await Task.detached { device.lastSeen() }.value }
             let results = await Task.detached { device.checkHosts() }.value
-            reach = Dictionary(results.map { ($0.address, $0.reach) }, uniquingKeysWith: { a, _ in a })
+            checks = Dictionary(results.map { ($0.address, $0) }, uniquingKeysWith: { a, _ in a })
             // A guest knocking at one of them, wherever the invite was made.
             for effect in device.knocksHeard() { perform(effect) }
-            lastSeen = await Task.detached { device.lastSeen() }.value
-            ways = Dictionary(results.map { ($0.address, $0.way) }, uniquingKeysWith: { a, _ in a })
-            ssh = Dictionary(
-                results.map { ($0.address, (known: $0.servicesKnown, port: $0.sshPort)) }, uniquingKeysWith: { a, _ in a })
         } while checkAgain
         checking = false
         reconnecting = false
@@ -938,56 +1129,13 @@ final class AppModel: ObservableObject {
     /// Why the last check did not let this device in, in its words; nil
     /// when it did, or has not said.
     func refusal(of host: HostEntry) -> String? {
-        if case let .refused(why) = reach[host.address] { return why }
+        if case let .refused(why) = checks[host.address]?.reach { return why }
         return nil
-    }
-
-    /// Where a host sorts in the list: Ready first, then those that need
-    /// a step (Not Admitted), those not known yet, and Offline last.
-    func rank(of host: HostEntry) -> Int {
-        switch reach[host.address] {
-        case .ready: return 0
-        case .refused: return 1
-        case nil: return 2
-        case .offline: return 3
-        }
-    }
-
-    /// Every word `status(of:)` gives but the names of devices a computer
-    /// is open on: a card's status keeps room for the longest.
-    static let statusWords = ["Checking", "Not Checked", "Ready", "Offline", "Not Admitted", "Waking"]
-
-    /// The lamp and word for a host in the list.
-    func status(of host: HostEntry) -> (LampKind, String) {
-        if waking.contains(host.name) { return (.warning, "Waking") }
-        switch reach[host.address] {
-        case nil: return (.idle, checking ? "Checking" : "Not Checked")
-        case let .ready(openOn, guests):
-            // Other devices, or guests, have it open: opening it joins them.
-            let label = openOnLabel(openOn: openOn, guests: guests)
-            return (.live, label.isEmpty ? "Ready" : label)
-        case .offline: return (.idle, "Offline")
-        case .refused: return (.warning, "Not Admitted")
-        }
-    }
-
-    /// The way a computer was last reached, where it labels something.
-    func way(of host: HostEntry) -> String { ways[host.address] ?? "" }
-
-    /// The line under a computer's name: how old its last answer is while
-    /// it isn't answering, or the way it was reached; then what it is.
-    func cardLine(of host: HostEntry) -> String {
-        if case .ready = reach[host.address] {} else if let seen = lastSeen[host.name] {
-            // Alone: beside the status, a phone has room for this much.
-            return lastSeenWords(at: seen.at)
-        }
-        let first = way(of: host)
-        return first.isEmpty ? host.subtitle : "\(first) · \(host.subtitle)"
     }
 
     /// Why what needs the computer can't run now; nil while it may answer.
     func offlineWhy(of host: HostEntry) -> String? {
-        if case .offline = reach[host.address] { return "\(host.name) is offline." }
+        if case .offline = checks[host.address]?.reach { return "\(host.label) is offline." }
         return nil
     }
 
@@ -997,28 +1145,12 @@ final class AppModel: ObservableObject {
         Task { await checkHosts() }
     }
 
-    /// The banner over a list none of whose computers answers.
-    var offline: OfflineBanner? {
-        let out = hosts.filter { if case .offline = reach[$0.address] { return true } else { return false } }
-        return offlineBanner(outOfReach: out.map(\.name), total: UInt32(hosts.count))
-    }
-
     /// Whether `host`'s terminal and files can open, at which SSH port (0
-    /// for the default), and why not in the desktop's words.
+    /// for the usual one), and why not in the desktop's words.
     func shell(of host: HostEntry) -> (port: UInt16, why: String?) {
-        guard let said = ssh[host.address] else { return (0, nil) }
-        if said.known, said.port == nil { return (0, "SSH is off on \(host.name).") }
-        return (said.port ?? 0, nil)
-    }
-
-    /// The fleet's computers for New Terminal: Ready first.
-    func terminalComputers() -> [(name: String, label: String, port: UInt16, why: String?)] {
-        hosts
-            .sorted { rank(of: $0) < rank(of: $1) }
-            .map { h in
-                let s = shell(of: h)
-                return (h.name, h.label, s.port, s.why)
-            }
+        guard let said = checks[host.address] else { return (0, nil) }
+        if said.servicesKnown, said.sshPort == nil { return (0, "SSH is off on \(host.label).") }
+        return (said.sshPort ?? 0, nil)
     }
 
     func leaveFleet() {

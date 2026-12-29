@@ -25,21 +25,26 @@ enum Face: String, CaseIterable {
 }
 
 enum TypeStyle: CaseIterable {
-    case lead, display, title, heading, body, label, small, status, caption, dock, code, codeMedium, keyName, keyCap, pairing, fingerprint
+    case leadWide, lead, display, title, heading, name, body, label, labelStrong, small, status, caption, dock, code, codeMedium, keyName, keyCap, pairing, fingerprint
 
     /// Face, size and line height in points at the default text size, and
     /// the Dynamic Type style it grows with (tokens.json "type").
     var spec: (face: Face, size: CGFloat, line: CGFloat, grows: Font.TextStyle, uiGrows: UIFont.TextStyle) {
         typealias T = Tokens.TypeScale
         switch self {
-        // The lead card's name on a phone.
+        // The lead card's name beside its picture, and on a phone.
+        case .leadWide: return (.semibold, T.Lead.size, T.Lead.line, .title, .title1)
         case .lead: return (.semibold, T.LeadPhone.size, T.LeadPhone.line, .title3, .title3)
         // A page's title, a step larger on a phone and a tablet.
         case .display: return (.semibold, T.DisplayPhone.size, T.DisplayPhone.line, .title, .title1)
         case .title: return (.semibold, T.Title.size, T.Title.line, .title3, .title3)
         case .heading: return (.semibold, T.Heading.size, T.Heading.line, .headline, .headline)
+        // The strip's name of the computer in front.
+        case .name: return (.semibold, T.Body.size, T.Body.line, .body, .body)
         case .body: return (.regular, T.Body.size, T.Body.line, .body, .body)
         case .label: return (.medium, T.Label.size, T.Label.line, .callout, .callout)
+        // A computer's name in the sidebar and the Fleet table.
+        case .labelStrong: return (.semibold, T.Label.size, T.Label.line, .callout, .callout)
         case .small: return (.regular, T.Small.size, T.Small.line, .footnote, .footnote)
         case .status: return (.medium, T.Status.size, T.Status.line, .footnote, .footnote)
         // A sidebar's status and headings.
@@ -63,6 +68,7 @@ enum TypeStyle: CaseIterable {
     /// Letter spacing in points (tokens.json "tracking").
     var tracking: CGFloat {
         switch self {
+        case .leadWide: return Tokens.TypeScale.Lead.tracking
         case .lead: return Tokens.TypeScale.LeadPhone.tracking
         case .display: return Tokens.TypeScale.DisplayPhone.tracking
         case .title: return Tokens.TypeScale.Title.tracking
@@ -281,10 +287,16 @@ enum Kit {
     /// The page's sheet on the window's ground.
     static let radiusPage = Tokens.Radius.page
     static let radiusBar = Tokens.Radius.bar
+    /// A button inside the Session Bar.
+    static let radiusBarButton = concentric(radiusBar, Tokens.Bar.padding)
     static let radiusCard = Tokens.Radius.card
     static let radiusLead = Tokens.Radius.lead
     static let radiusSheet = Tokens.Radius.sheet
     static let radiusDock = Tokens.Radius.dock
+    /// The corner of a computer's picture in a row, inside the row's.
+    static let radiusThumb = concentric(radiusRow, Tokens.Sidebar.computerInset)
+    /// A computer's picture in a row.
+    static let thumb = CGSize(width: Tokens.Sidebar.thumb[0], height: Tokens.Sidebar.thumb[1])
 
     /// A control under a finger.
     static let control = Tokens.Density.Touch.control
@@ -306,7 +318,11 @@ enum Kit {
     /// A chip's pill (the lock chip), inside a finger's target.
     static let chip = Tokens.Size.chip
     static let border1 = Tokens.Size.border
+    /// The ring around what is chosen or focused, as wide as it is far.
+    static let focusRing = Tokens.Size.focusRing
     static let pageMax = Tokens.Size.pageMax
+    /// The content of Home and Fleet, which hold cards side by side.
+    static let pageWide = Tokens.Size.pageWide
     static let dialog = Tokens.Size.dialog
     /// How far a finger swipes a notice toward its edge to put it away.
     static let noticeSwipe = Tokens.Notice.swipe
@@ -322,8 +338,7 @@ enum Kit {
     static let pageTablet = EdgeInsets(
         top: Tokens.Layout.PageTablet.top, leading: Tokens.Layout.PageTablet.sides,
         bottom: Tokens.Layout.PageTablet.bottom, trailing: Tokens.Layout.PageTablet.sides)
-    /// Bottom scroll content and indicator margin so scrollable pages clear
-    /// the floating capsule navigation dock (`pageBar`).
+    /// How far above the screen's foot a page behind the dock ends.
     static let dockClearance = Tokens.Layout.dockClearance
     /// A sheet on a phone, and on a tablet, where it is a dialog.
     static let sheetPhone = EdgeInsets(
@@ -442,8 +457,7 @@ extension EnvironmentValues {
         set { self[AccentKey.self] = newValue }
     }
 
-    /// Extra bottom scroll clearance for views displayed behind the floating
-    /// capsule bottom dock (`WindowRoot`).
+    /// Extra room at the foot of a page behind the dock (`WindowRoot`).
     var dockInset: CGFloat {
         get { self[DockInsetKey.self] }
         set { self[DockInsetKey.self] = newValue }

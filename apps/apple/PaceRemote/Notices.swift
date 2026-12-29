@@ -131,19 +131,27 @@ struct LockChipView: View {
     let press: () -> Void
     @State private var open = false
 
+    private var padlock: some View {
+        Image(systemName: chip.locked ? "lock" : "lock.open")
+            .font(.system(size: Kit.icon * 0.8, weight: .medium))
+            .frame(width: Kit.icon, height: Kit.icon)
+            .foregroundStyle(Kit.muted)
+    }
+
     var body: some View {
         Button {
             Haptic.selection()
             open = true
         } label: {
-            HStack(spacing: Kit.s8) {
-                Image(systemName: chip.locked ? "lock" : "lock.open")
-                    .font(.system(size: Kit.icon * 0.8, weight: .medium))
-                    .frame(width: Kit.icon, height: Kit.icon)
-                    .foregroundStyle(Kit.muted)
-                Text(chip.label).kit(.status).foregroundStyle(Kit.text)
+            // Its words are never cut: where they don't fit, the padlock
+            // alone, and the popover says the rest.
+            ViewThatFits(in: .horizontal) {
+                HStack(spacing: Kit.s8) {
+                    padlock
+                    Text(chip.label).kit(.status).foregroundStyle(Kit.text).fixedSize()
+                }
+                padlock
             }
-            .lineLimit(1)
             .padding(.horizontal, Kit.s12)
             .frame(minHeight: Kit.chip)
             .background(Kit.surface, in: Capsule())

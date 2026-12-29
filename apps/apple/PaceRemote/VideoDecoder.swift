@@ -71,6 +71,14 @@ final class VideoDecoder: @unchecked Sendable {
         return pictureSize
     }
 
+    /// The last picture decoded, for the computer's card (`PictureTaker`):
+    /// held, not copied, so asking costs the frame path nothing.
+    var lastPicture: CVImageBuffer? {
+        out.lock()
+        defer { out.unlock() }
+        return lastImage
+    }
+
     /// Where the picture is drawn from now on: the stream view's layer,
     /// or a display plugged into the device, each with what draws it at
     /// another size. The last picture goes there at once.

@@ -424,7 +424,7 @@ private struct SessionBar: View {
     /// dragged, which is the bottom center.
     @State private var place: CGPoint? = SessionBar.rememberedPlace
     @State private var drag: CGSize = .zero
-    @State private var pillSize = CGSize(width: 110, height: Kit.control)
+    @State private var pillSize = CGSize(width: 110, height: SessionBar.pillHeight)
     @State private var panelSize = CGSize(width: 320, height: 200)
     /// The button whose choice the panel shows under its row (Monitors or
     /// Picture), in place of the computer's name and the switches; nil for
@@ -473,12 +473,9 @@ private struct SessionBar: View {
         return CGPoint(x: x, y: y)
     }
 
-    /// The fleet's computers whose screens are not open here, Ready
-    /// first: the switcher opens one beside this one.
-    private var others: [HostEntry] {
-        let open = Set(workspace.view.items.filter { $0.kind == .screen }.map(\.computer))
-        return app.hosts.filter { !open.contains($0.name) }.sorted { app.rank(of: $0) < app.rank(of: $1) }
-    }
+    /// The fleet's computers whose screens are not open here: the switcher
+    /// opens one beside this one.
+    private var others: [SidebarRow] { workspace.others }
 
     private var showControllers: Bool {
         #if DEBUG
@@ -522,7 +519,10 @@ private struct SessionBar: View {
                         // the safe area: the room can reach past it.
                         .frame(
                             minWidth: panelWidth(in: room), maxWidth: panelWidth(in: room),
-                            maxHeight: max(0, room.height - Kit.s16))
+                            maxHeight: max(0, room.height - Kit.s16),
+                            // This takes the room's height whatever the panel's
+                            // own is, so the panel stands at the pill's end.
+                            alignment: pillCenter(in: area).y > area.midY ? .bottom : .top)
                         .onGeometryChange(for: CGSize.self) { $0.size } action: { panelSize = $0 }
                         .position(panelCenter(in: room, pill: area))
                         // It arrives from the pill: up from one in the
@@ -772,9 +772,8 @@ private struct SessionBar: View {
                             .accessibilityLabel(guestChip(others: model.others))
                     }
                 }
-                .padding(.leading, Kit.s12)
-                .padding(.trailing, Kit.s4)
-                .frame(minWidth: Kit.control, minHeight: Kit.control)
+                .padding(.horizontal, Tokens.Bar.delayInset)
+                .frame(minWidth: Kit.control, minHeight: Self.pillHeight)
                 .contentShape(Rectangle())
             }
             .buttonStyle(PressStyle())
@@ -784,7 +783,7 @@ private struct SessionBar: View {
                 // More than one thing is open, with no strip of tabs to
                 // show them (a phone, or a tablet in full screen): the
                 // switcher, with how many, one tap away.
-                Rectangle().fill(Kit.border).frame(width: Kit.border1, height: Kit.s20)
+                pillDivider
                 Button {
                     workspace.switching = true
                 } label: {
@@ -794,23 +793,41 @@ private struct SessionBar: View {
                     }
                     .padding(.horizontal, Kit.s4)
                 }
-                .buttonStyle(IconButtonStyle(inset: Kit.s4))
+                .buttonStyle(BarButtonStyle())
                 .accessibilityLabel("\(workspace.words.open): \(workspace.view.items.count)")
                 .accessibilityHint("Shows what is open, to switch or close")
             }
             // A guest that may only watch has nothing to type with.
             if model.types {
-                Rectangle().fill(Kit.border).frame(width: Kit.border1, height: Kit.s20)
-                keyboardButton(inset: Kit.s4)
+                pillDivider
+                keyboardButton(folded: true)
             }
         }
+        .padding(.trailing, Tokens.Bar.padding - Kit.s2)
         .background { EdgeFill(fill: Kit.bar, border: Kit.borderStrong) }
         .floatingShadow()
     }
 
+    /// The folded bar's height: its buttons and the bar's padding, all of it
+    /// a finger's.
+    private static let pillHeight = Tokens.Bar.button + 2 * Tokens.Bar.padding
+
+    private var pillDivider: some View {
+        Rectangle().fill(Kit.border).frame(width: Kit.border1, height: Tokens.Bar.divider)
+            .padding(.trailing, Tokens.Bar.dividerGap - Kit.s2)
+    }
+
     /// Keyboard: a tap raises or lowers it; touch and hold for the
     /// Terminal Keyboard too (it is also a switch in the unfolded bar).
-    private func keyboardButton(inset: CGFloat = 0) -> some View {
+    @ViewBuilder private func keyboardButton(folded: Bool = false) -> some View {
+        if folded {
+            keyboardMenu.buttonStyle(BarButtonStyle(on: model.keyboardUp))
+        } else {
+            keyboardMenu.buttonStyle(IconButtonStyle(on: model.keyboardUp, radius: Kit.radiusBarButton))
+        }
+    }
+
+    private var keyboardMenu: some View {
         Menu {
             Button {
                 model.keyboardUp.toggle()
@@ -826,7 +843,6 @@ private struct SessionBar: View {
         } primaryAction: {
             model.keyboardUp.toggle()
         }
-        .buttonStyle(IconButtonStyle(on: model.keyboardUp, inset: inset))
         .accessibilityLabel(model.keyboardUp ? w.hideKeyboard : w.showKeyboard)
         .accessibilityHint("Touch and hold for the Terminal Keyboard")
     }
@@ -1057,9 +1073,9 @@ private struct SessionBar: View {
                 panelSettings
             }
         }
-        .padding(Kit.s4)
+        .padding(Tokens.Bar.padding)
         // Its last line clears the round corners it shares with the screen.
-        .padding(.bottom, Kit.s8)
+        .padding(.bottom, Kit.s20)
         // What scrolls in it never shows past its round corners.
         .clippedToEdge()
         // The shadow is the panel's edge's alone: on the whole panel it
@@ -1087,15 +1103,14 @@ private struct SessionBar: View {
             }
             if !others.isEmpty {
                 Section(workspace.words.openAnother) {
-                    ForEach(others) { host in
-                        let (lamp, word) = app.status(of: host)
+                    ForEach(others, id: \.name) { row in
                         Button {
                             fold()
-                            workspace.open(host)
+                            workspace.openOther(row)
                         } label: {
-                            Image(uiImage: lamp.image)
-                            Text(host.label)
-                            Text(word)
+                            Image(uiImage: row.lamp.image)
+                            Text(row.label)
+                            Text(row.status)
                         }
                     }
                 }
@@ -1105,7 +1120,7 @@ private struct SessionBar: View {
                     fold()
                     workspace.shown = false
                 } label: {
-                    Label(workspace.words.showFleet, systemImage: "square.grid.2x2")
+                    Label(workspace.words.showFleet, systemImage: "house")
                 }
             }
         } label: {
@@ -1462,6 +1477,27 @@ private struct SessionBar: View {
         .accessibilityLabel(w.picture)
         .accessibilityValue(opened == .picture ? "Shown" : "")
         .barLabel(w.picture)
+    }
+}
+
+/// A button of the folded bar: its fill the kit's 38 inside the bar, its
+/// target the bar's whole height.
+private struct BarButtonStyle: ButtonStyle {
+    var on = false
+    @Environment(\.accent) private var accent
+
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+            .font(.system(size: Kit.iconTouch, weight: .regular))
+            .foregroundStyle(on ? accent.text : Kit.text)
+            .frame(minWidth: Tokens.Bar.touch, minHeight: Tokens.Bar.button)
+            .background {
+                EdgeFill(
+                    fill: configuration.isPressed ? Kit.rowHover : (on ? accent.soft : .clear), radius: Kit.radiusBarButton)
+            }
+            .padding(.vertical, Tokens.Bar.padding)
+            .contentShape(Rectangle())
+            .kitPress(configuration.isPressed)
     }
 }
 

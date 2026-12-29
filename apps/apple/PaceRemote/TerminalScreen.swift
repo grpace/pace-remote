@@ -367,7 +367,7 @@ struct TerminalPane: View {
             if let split = laptop {
                 VStack(spacing: 0) {
                     text(onDeck: true).frame(height: split.top).clipped()
-                    Kit.background.frame(height: split.crease)
+                    Kit.ground.frame(height: split.crease)
                     TerminalDeck(tab: tab, hostOS: hostOS).frame(height: split.bottom)
                 }
                 .ignoresSafeArea(edges: .bottom)

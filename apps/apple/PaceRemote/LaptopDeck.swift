@@ -422,7 +422,7 @@ private final class DeckView: UIView {
     }
 
     override func draw(_ rect: CGRect) {
-        KitUI.background.setFill()
+        KitUI.ground.setFill()
         UIRectFill(rect)
         for i in keys.indices where frames[i].intersects(rect) { draw(key: i) }
     }

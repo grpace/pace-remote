@@ -134,6 +134,10 @@ device last heard from it ("Seen 12 min ago"). What needs the computer is
 disabled until it answers. When none of your computers answers, a banner
 above them says so, and **Reconnect** checks them again.
 
+**On an iPhone or iPad** the same words are on **Home**, where a tap also tries a
+computer the last check found silent, since that check can be minutes old
+([Your Computers](apple.md#your-computers)).
+
 ## Screens
 
 What you open on a computer is a tab at the top of the window, after its

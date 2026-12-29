@@ -1456,6 +1456,34 @@ owner's session, the iOS simulator and the Android emulator.
 
 ### The iPhone and iPad Simulators
 
+- **Under a finger:** every press on Home, Fleet, the dock, the sidebar, the
+  rail and the strip was made through its accessibility action, since the
+  Mac's touch runner did not work: a tap's sink, touch and hold for a card's,
+  a chip's and a sidebar row's menu, a swipe on the strip, pull to refresh,
+  and a tap outside the sidebar laid over a narrow window.
+- **Split View and Stage Manager:** Home and a session were laid out at 375,
+  694, 744 and 981 points across; a divider or a window's corner was not
+  dragged with a session open, and the sidebar's first row beside an iPad
+  window's own buttons was not seen.
+- **The iPhone Duo stood upright:** the laptop pose in the new look ran with
+  `-PaceFoldPose` on another iPhone; the Duo's own hinge ran as a book, flat
+  and closed.
+- **Last Pictures on iOS:** none kept of a lock screen or a password field (a
+  guest's visit ran, and kept none); a picture taken as the app leaves on a real device, where
+  the system may refuse its graphics; from an HEVC, 4:4:4 or AV1 stream (the
+  simulator decodes H.264 alone); a session on an external display.
+- **Home's and the switcher's rarer states:** the search button (more than six
+  computers), a card that can't be opened and says why, the Tailscale row at
+  the sidebar's foot, a host-only computer in the menu's first line.
+- **Reduce Motion** on the new pages: they ran with it on, and their fades were
+  not watched. **The app for a device** with the new pages was not built, only
+  the simulator's.
+- **The palette:** typing in it, Command K, and Return for the first row.
+- **The widget and Shortcuts** in the new look with their Open All words: built,
+  not placed on a Home Screen or run.
+- **VoiceOver itself** on the new pages: their labels were read from the
+  accessibility tree; nobody listened to it, and the large content viewer on
+  the dock and rail was not raised.
 - **The typing preview:** the iPad, its docked, floating and split
   keyboards, with the field typed into kept in sight and the key row's
   Session Bar tab; a hardware keyboard's key row alone with the tab; a

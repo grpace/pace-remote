@@ -47,10 +47,30 @@ admin device when it joins, unless the one adding it says otherwise, and
 keeps the fleet's key in its Keychain, for that device only, behind Face ID
 or its passcode. It can also start a fleet of its own with **Start a New Fleet**.
 
-From the Fleet screen a phone can do what the desktop app does: **Add a
+From the **Fleet** page a phone can do what the desktop app does: **Add a
 Device**, **Remove**, **Device Access**, groups, **Wake**, **Recent
 Activity**, and **Use Recovery Code**. **Leave the Fleet…** is in its menu
 ([Your Fleet](using.md#your-fleet)).
+
+## Your Computers
+
+**Home** shows the computers you can open. The one you used last leads, with its
+last picture large and its **Terminal** and **Files** beside its name; the others
+follow by name. Tap a card to open its screen, or to wake a computer that is
+asleep. Touch and hold it, or press **···**, for everything else: a second
+screen, inviting a guest, its groups, its name and address, and **Open the
+Terminal on Tap** for a server you never look at. Pull down to check them all
+now. With more than six computers a search button joins the **+** at the top.
+
+**Fleet** lists every device, phones and tablets too, with its role and how it is
+doing. **Add a Device**, the lock on fleet changes, **Recovery Code** and
+**Groups** are there.
+
+The small pictures are what each computer's screen last showed. They stay on
+this device, out of its backups, and none is kept of a guest's visit, a sign-in
+or lock screen, or while a password is typed. **Keep Last Pictures** in Settings,
+Sessions turns them off and deletes them
+([Last Pictures](security.md#last-pictures)).
 
 ## Using a Session
 
@@ -73,7 +93,7 @@ Multitasking & Gestures** turns them off.
   While the screen has the whole display it rests out of sight a few seconds
   after the last touch; a touch brings it back, and a tap where it rests
   unfolds it. It stays while VoiceOver or Switch Control is on.
-- **Full Screen** on an iPad is in the strip of tabs, a tab's menu and the
+- **Full Screen** on an iPad is at the right of the tabs, in a tab's menu and in the
   unfolded Session Bar. In Stage Manager it fills the window; the window's
   own controls make that the whole display. A phone's screen always has the
   whole display.
@@ -136,13 +156,23 @@ makes this device a monitor beside the computer you are sitting at
 computers, terminals and files. A swipe in from the left or right edge goes
 to the one before or after.
 
-**On an iPad** (a window at least 700 points wide), a strip of tabs stays at
-the top, with:
+**On an iPad** (a window at least 700 points wide) your computers stay in the
+sidebar, each with its last picture and how it is doing, and the row above the
+screen has a tab for each thing open on the computer in front: its Screen, its
+terminals and its Files, with **+** for another. Press a computer in the
+sidebar to go to it; what you last had in front there comes back. Then there
+are:
 
-- **Show All Side by Side** or **One at a Time**.
+- **Side by Side,** in the sidebar once two screens are open: all of them at
+  once. Press a computer to see it alone again.
 - **Terminal and Files Beside the Screen:** a side panel for the computer in
   front.
 - **Open in New Window**, for Split View and Stage Manager.
+
+The sidebar folds into a rail of your computers' pictures, with a green lamp
+on each that is open. A narrower window has the rail to start with, and its
+button lays the sidebar over the page until you choose something. Narrower
+still, the app is laid out as on a phone.
 
 Keys, the clipboard, sound and controllers follow the screen in front.
 
@@ -163,7 +193,7 @@ A terminal stood up the same way keeps its text above the crease and types
 with the same deck below; its trackpad scrolls back through what the
 terminal showed. Turning the phone, or folding and opening it, keeps the
 session, the shell and the keys held down. Held open as a book, the Session
-Bar, its panel and the dock at the foot of the Fleet page move to one side
+Bar, its panel and the dock at the foot of the pages move to one side
 of the crease.
 
 ### An External Display
@@ -175,13 +205,14 @@ with Stage Manager gets ordinary windows instead: drag one onto the display.
 
 ### Groups and Quick Open
 
-The Fleet screen has the same group filter as the desktop, and **Connect All**
-opens a group: side by side on an iPad, and with the others a swipe away on a
-phone.
+Once your fleet has a group, **Home** and **Fleet** show each as a button above
+the computers. **Open All** opens what is shown: side by side on an iPad, and
+with the others a swipe away on a phone. Touch and hold a group to rename or
+delete it.
 
 The **Quick Open** widget puts your computers and groups on the Home Screen
 or Lock Screen. Shortcuts and Siri know the same names: **Open studio in Pace
-Remote**, **Connect All Lab in Pace Remote**. The widget holds names only,
+Remote**, **Open All Lab in Pace Remote**. The widget holds names only,
 with no key or address.
 
 ## The Terminal

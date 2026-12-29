@@ -48,7 +48,7 @@ by anyone outside the project.** To report a vulnerability, see
 | Where keys live | In the system's own store: TPM, Secure Enclave, Android Keystore, keyring or Windows data protection, and a file only your user can read where there is none | A host's key made in hardware |
 | Who can change the fleet | Admin devices, whose root key asks for you before it signs. A recovery code, kept on no device, can replace that key | |
 | Encryption | QUIC with TLS 1.3, both sides authenticated by pinned keys; inside WireGuard too on a tailnet | The same |
-| What a device keeps of the screens it opened | One small picture a computer, its last, on that device alone; never a guest's, a sign-in or lock screen's, or a password's. **Keep Last Pictures** turns it off and deletes them ([Last Pictures](#last-pictures)) | |
+| What a device keeps of the screens it opened | One small picture a computer, its last, on that device alone; never a guest's, nor of a sign-in screen, a lock screen or a password field the computer reports. **Keep Last Pictures** turns it off and deletes them ([Last Pictures](#last-pictures)) | |
 | Updates | Signed manifests checked against keys built into the programs, a nightly key and a stable one, with automatic rollback | |
 | Record of who came | A hash-chained audit log on each computer, with copies kept by up to four others | |
 

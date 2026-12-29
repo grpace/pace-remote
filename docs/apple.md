@@ -68,7 +68,7 @@ doing. **Add a Device**, the lock on fleet changes, **Recovery Code** and
 
 The small pictures are what each computer's screen last showed. They stay on
 this device, out of its backups, and none is kept of a guest's visit, a sign-in
-or lock screen, or while a password is typed. **Keep Last Pictures** in Settings,
+or lock screen the computer reports, or while a password is typed. **Keep Last Pictures** in Settings,
 Sessions turns them off and deletes them
 ([Last Pictures](security.md#last-pictures)).
 

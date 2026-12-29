@@ -442,6 +442,14 @@ for a page that holds still, and `--scene typing` for one typed into.
 
 ### Security and Agents
 
+- **A Linux host on X11 without the system service says when it is locked**
+  (`Control::Showing`), so no last picture is kept of its lock screen and a device is
+  told what it sees. `awake::session_locked` already reads it from logind; a locker that
+  tells logind nothing (i3lock, xscreensaver) stays unseen
+  ([Last Pictures](security.md#last-pictures)).
+- **A terminal opened before the app learns a computer's SSH port** keeps the old port
+  when you press Reconnect: seen on an iPhone, with a port other than 47601.
+
 <a id="security-and-control"></a>
 
 - **A host's key made in hardware and never read.** Today it is sealed by

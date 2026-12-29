@@ -354,11 +354,7 @@ fn card(c: &Shown, lead: bool) -> ComputerCard {
         CardAct::Wake => "Wake ",
         _ => "",
     };
-    let role = c.device.role;
-    let mut spoken = format!("{verb}{name}, {status}");
-    if role != FleetRole::Standard {
-        spoken = format!("{spoken}, {}", role.label());
-    }
+    let spoken = format!("{verb}{name}, {status}");
     let (main, buttons) = buttons(c, lead);
     ComputerCard {
         name: c.device.name.clone(),

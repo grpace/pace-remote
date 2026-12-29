@@ -80,8 +80,8 @@ fun FleetScreen(model: AppModel, workspace: Workspace) {
                 canUnlockNow = true,
             )?.let { chip -> LockChipView(chip) { if (chip.locked) model.unlockAdmin() else model.lockAdmin() } }
             if (framed) {
-                MoreButton("More for Your Fleet", { fleetMenu(model) })
                 AddButton(model)
+                MoreButton("More for Your Fleet", { fleetMenu(model) })
             } else {
                 HeadIcons {
                     AddIcon(model)
@@ -97,12 +97,24 @@ fun FleetScreen(model: AppModel, workspace: Workspace) {
                 action = "Leave the Fleet…", perform = { model.leaving = true },
             )
         }
-        if (table.search) Field("", search, { search = it }, prompt = places.searchDevices)
-        if (table.chips.isNotEmpty()) {
+        val find = @Composable { modifier: Modifier ->
+            Field("", search, { search = it }, modifier, prompt = places.searchDevices, icon = Icon.SEARCH)
+        }
+        val chips = @Composable {
             Chips(
                 table.chips, { it.label }, { it.chosen }, onPick = { filter = it.filter },
                 menu = { chip -> (chip.filter as? FleetFilter.Group)?.let { groupMenu(model, it.name) }.orEmpty() },
             )
+        }
+        // One row where there is room for both, as on a desktop.
+        if (framed && !largeText && table.search && table.chips.isNotEmpty()) {
+            Row(horizontalArrangement = Arrangement.spacedBy(Kit.s16), verticalAlignment = Alignment.CenterVertically) {
+                Box(Modifier.weight(1f)) { chips() }
+                find(Modifier.width(Tokens.Size.find.dp))
+            }
+        } else {
+            if (table.search) find(Modifier)
+            if (table.chips.isNotEmpty()) chips()
         }
         if (table.noneFound.isNotEmpty()) {
             KitText(table.noneFound, Type.body, color = Kit.colors.muted)

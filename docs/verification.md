@@ -1519,6 +1519,11 @@ owner's session, the iOS simulator and the Android emulator.
 
 Each ran on Linux only unless it says otherwise.
 
+- **The store pictures** (`scripts/store-pictures`): every set was built
+  and looked at with stand-in captures only. No real capture of the
+  redesigned app is in `captures/` yet, so `build.py --final` has not
+  passed, and no set has been uploaded to App Store Connect or the Play
+  Console.
 - **The session controls of the desktop viewing pass:** Full Screen from
   the app's tab in place (run on X11 under xfwm4 only: not a Mac's green
   button and Spaces, Windows, KDE or GNOME on Wayland, a monitor at

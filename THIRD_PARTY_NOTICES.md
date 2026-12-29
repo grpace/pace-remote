@@ -13569,11 +13569,11 @@ SOFTWARE.
 
 Used by:
 
-- [zbus 5.19.1](https://github.com/z-galaxy/zbus/)
-- [zbus_macros 5.19.1](https://github.com/z-galaxy/zbus/)
+- [zbus 5.19.2](https://github.com/z-galaxy/zbus/)
+- [zbus_macros 5.19.2](https://github.com/z-galaxy/zbus/)
 - [zbus_names 4.3.5](https://github.com/z-galaxy/zbus/)
 - [zbus_xml 5.2.1](https://github.com/z-galaxy/zbus/)
-- [zvariant 5.15.1](https://github.com/z-galaxy/zbus/)
+- [zvariant 5.15.2](https://github.com/z-galaxy/zbus/)
 - [zvariant_derive 5.15.1](https://github.com/z-galaxy/zbus/)
 
 ~~~~~~text
@@ -14250,7 +14250,7 @@ Used by:
 - [zbus-lockstep-macros 0.5.2](https://github.com/luukvanderduim/zbus-lockstep)
 - [zbus-lockstep 0.5.2](https://github.com/luukvanderduim/zbus-lockstep)
 - [zmij 1.0.23](https://github.com/dtolnay/zmij)
-- [zvariant_utils 4.2.0](https://github.com/z-galaxy/zbus/)
+- [zvariant_utils 4.2.1](https://github.com/z-galaxy/zbus/)
 
 ~~~~~~text
 Permission is hereby granted, free of charge, to any
@@ -17574,10 +17574,10 @@ OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 
 Used by:
 
-- [golang.org/x/crypto v0.59.0](https://pkg.go.dev/golang.org/x/crypto@v0.59.0)
+- [golang.org/x/crypto v0.60.0](https://pkg.go.dev/golang.org/x/crypto@v0.60.0)
 - [golang.org/x/exp v0.0.0-20260908205506-85c1c2202aba](https://pkg.go.dev/golang.org/x/exp@v0.0.0-20260908205506-85c1c2202aba)
 - [golang.org/x/mobile v0.0.0-20260908204917-8b95e45f8d3e](https://pkg.go.dev/golang.org/x/mobile@v0.0.0-20260908204917-8b95e45f8d3e)
-- [golang.org/x/net v0.62.0](https://pkg.go.dev/golang.org/x/net@v0.62.0)
+- [golang.org/x/net v0.64.0](https://pkg.go.dev/golang.org/x/net@v0.64.0)
 - [golang.org/x/sync v0.25.0](https://pkg.go.dev/golang.org/x/sync@v0.25.0)
 - [golang.org/x/sys v0.50.0](https://pkg.go.dev/golang.org/x/sys@v0.50.0)
 - [golang.org/x/term v0.48.0](https://pkg.go.dev/golang.org/x/term@v0.48.0)

@@ -356,7 +356,9 @@ fn coast(name: &str, dark: bool, size: [u32; 2]) -> ColorImage {
         }
         let outline: Vec<_> = shape
             .points
-            .chunks_exact(2)
+            .as_chunks::<2>()
+            .0
+            .iter()
             .map(|p| {
                 ab_glyph_rasterizer::point(
                     (p[0] * wide).clamp(0.0, wide),

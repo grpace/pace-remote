@@ -12,7 +12,7 @@ use std::{
 };
 
 /// A device on the tailnet, as the app shows it.
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, PartialEq)]
 pub struct Device {
     /// The full name, such as `studio.example-tailnet.ts.net`.
     pub name: String,

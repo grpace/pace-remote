@@ -23,11 +23,11 @@ pub enum Event {
     /// A kept shell's rename, finished: the computer, the new name, and
     /// what went wrong if it did not take.
     KeptRenamed(String, String, Result<(), String>),
-    Loaded(Box<Snapshot>),
+    Loaded(Box<crate::clock::Loaded>),
     Tailnet(Result<Vec<Device>, String>),
     /// Which hosts answered, by host key, and what they serve when they
     /// said.
-    Probed(HashMap<Fingerprint, Result<Probe, String>>),
+    Probed(crate::clock::Probed),
     /// The computers' last pictures, by name; and that they changed.
     Pictures(HashMap<String, pace_client::LastPicture>),
     PicturesChanged,
@@ -166,7 +166,7 @@ pub fn sentence(text: &str) -> String {
 }
 
 /// What this device knows about its fleet, read from its own files.
-#[derive(Debug, Clone, Default)]
+#[derive(Debug, Clone, Default, PartialEq)]
 pub struct Snapshot {
     pub fleet_id: Option<String>,
     pub version: u64,
@@ -270,7 +270,7 @@ pub fn load(paths: &Paths) -> Snapshot {
 }
 
 /// One `pace-host doctor` check.
-#[derive(Debug, Clone, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Deserialize)]
 pub struct Check {
     pub name: String,
     pub purpose: String,
@@ -291,7 +291,7 @@ pub struct Check {
     pub removable: bool,
 }
 
-#[derive(Debug, Clone, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Deserialize)]
 pub struct Doctor {
     pub checks: Vec<Check>,
 }
@@ -309,12 +309,17 @@ pub struct Env {
     pub demo_host: Arc<std::sync::Mutex<Option<tokio::process::Child>>>,
     /// Coordinates Wayland close-to-tray window destroy/recreate.
     pub lifecycle: Arc<crate::input::WindowLifecycle>,
+    /// The core on this device, once it is there.
+    pub device: Arc<std::sync::OnceLock<Arc<pace_client::Device>>>,
+    /// What the checks last told the app.
+    pub told: Arc<crate::clock::Told>,
 }
 
 impl Env {
     pub fn send(&self, event: Event) {
-        let _ = self.events.send(event);
-        self.ctx.request_repaint();
+        if self.told.tell(&self.events, event) {
+            self.ctx.request_repaint();
+        }
     }
 
     pub(crate) fn resolver(&self) -> Resolver {
@@ -322,7 +327,7 @@ impl Env {
     }
 
     pub fn reload(&self) {
-        self.send(Event::Loaded(Box::new(load(&self.paths))));
+        self.send(Event::Loaded(Box::new(crate::clock::Loaded::read(self))));
     }
 }
 
@@ -1343,7 +1348,7 @@ async fn stop(env: &Env) -> Result<HostChanged, HostFailed> {
 }
 
 /// What `pace-host settings --json` says that this app reads.
-#[derive(Debug, Clone, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Deserialize)]
 pub struct HostSettings {
     /// The running host's process, when one runs from this data directory.
     pub running: Option<u32>,
@@ -1355,14 +1360,14 @@ pub struct HostSettings {
 }
 
 /// One of the host's settings, as it stands.
-#[derive(Debug, Clone, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Deserialize)]
 pub struct HostSetting {
     pub name: String,
     pub value: serde_json::Value,
 }
 
 /// One way the running host listens.
-#[derive(Debug, Clone, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Deserialize)]
 pub struct HostReached {
     pub label: String,
     pub address: String,

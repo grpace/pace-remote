@@ -1072,7 +1072,7 @@ pub trait FlowListener: Send + Sync {
 }
 
 /// The flows there are. `Device::start_flow` begins one.
-#[derive(Debug, Clone, uniffi::Enum)]
+#[derive(Debug, Clone, PartialEq, uniffi::Enum)]
 pub enum FlowKind {
     /// First run, on a device in no fleet: name it, then create a fleet
     /// (its recovery code is shown once) or join one (it shows a join

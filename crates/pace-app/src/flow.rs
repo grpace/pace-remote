@@ -1692,9 +1692,9 @@ impl App {
                 let env = self.env.clone();
                 self.rt.spawn_blocking(move || env.reload());
                 self.refresh_soon(&[
-                    crate::app::RefreshKind::Probe,
-                    crate::app::RefreshKind::Doctor,
-                    crate::app::RefreshKind::HostSettings,
+                    crate::clock::Check::Probe,
+                    crate::clock::Check::Doctor,
+                    crate::clock::Check::HostSettings,
                 ]);
             }
             Effect::Open { computer } => {

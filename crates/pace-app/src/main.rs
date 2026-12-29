@@ -14,6 +14,7 @@
 mod acknowledgements;
 mod app;
 mod clip;
+mod clock;
 mod corners;
 mod crash;
 mod desk;

@@ -28,7 +28,7 @@ use std::sync::Arc;
 use words::This;
 
 /// A way into a flow: a menu row or a button, with what it starts.
-#[derive(Debug, Clone, uniffi::Record)]
+#[derive(Debug, Clone, PartialEq, uniffi::Record)]
 pub struct FlowEntry {
     /// What to give `Device::start_flow`.
     pub flow: FlowKind,
@@ -96,7 +96,7 @@ pub struct MemberMenu {
 }
 
 /// What the Fleet page's own buttons start.
-#[derive(Debug, Clone, uniffi::Record)]
+#[derive(Debug, Clone, PartialEq, uniffi::Record)]
 pub struct FleetMenu {
     /// Add.
     pub add: FlowEntry,
@@ -126,7 +126,7 @@ pub struct GroupMenu {
 }
 
 /// Something the Fleet page says for as long as it is true.
-#[derive(Debug, Clone, uniffi::Record)]
+#[derive(Debug, Clone, PartialEq, uniffi::Record)]
 pub struct FleetNotice {
     /// What kind of news it is.
     pub tone: Tone,

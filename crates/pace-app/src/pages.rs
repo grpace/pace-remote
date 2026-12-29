@@ -2,7 +2,8 @@
 //! only what needs fixing), and Settings.
 
 use crate::{
-    app::{App, RefreshKind},
+    app::App,
+    clock::Check,
     fleet::plain,
     ops::{self, Action},
     theme::{self, TextSizeChoice, ThemeChoice, Type, space},
@@ -819,7 +820,7 @@ impl App {
                 .clicked()
             {
                 self.update_check = None;
-                self.refresh_soon(&[RefreshKind::UpdateCheck]);
+                self.refresh_soon(&[Check::Updates]);
             }
         });
         // Only where updating is this copy's to do.

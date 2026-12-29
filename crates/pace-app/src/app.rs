@@ -2,6 +2,7 @@
 //! sidebar, notices and banners, and the keyboard shortcuts.
 
 use crate::{
+    clock::{Check, Clock, Wants},
     ops::{self, Action, Env, Event, Problem, Snapshot, Tone},
     tailnet::Device,
     theme::{self, Appearance, size, space},
@@ -319,18 +320,6 @@ impl Notice {
     }
 }
 
-/// Background refreshes, so each runs once at a time.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
-enum Refresh {
-    Load,
-    Tailnet,
-    Probe,
-    Doctor,
-    HostSettings,
-    UpdateCheck,
-    Permissions,
-}
-
 pub use crate::pads::Pads;
 
 /// Whether the app left the Dock when its window closed (a Mac with the
@@ -465,8 +454,10 @@ pub struct App {
     pub clipboard: crate::clip::Clipboard,
     /// This computer's game controllers, once a screen has been opened.
     pub pads: Option<Pads>,
-    refreshing: HashSet<Refresh>,
-    last: HashMap<Refresh, Instant>,
+    /// The checks that run beside the window.
+    clock: Clock,
+    /// When this app's own permissions were last measured.
+    permissions_read: Option<Instant>,
     /// Files dropped on the window under Wayland, which winit does not
     /// take there.
     #[cfg(target_os = "linux")]
@@ -543,6 +534,8 @@ impl App {
             log_dir: app_dir.join("logs"),
             demo_host: Default::default(),
             lifecycle,
+            device: Default::default(),
+            told: Default::default(),
         };
         let desk = crate::desk::AppDesk::new(env.clone(), rt.handle().clone());
         let device = match pace_client::native::device(desk.clone()) {
@@ -552,6 +545,10 @@ impl App {
                 None
             }
         };
+        if let Some(device) = &device {
+            let _ = env.device.set(device.clone());
+        }
+        let clock = Clock::start(rt.handle(), env.clone(), device.clone());
         let mut app = Self {
             rt,
             events: rx,
@@ -609,8 +606,8 @@ impl App {
             taps,
             clipboard: Default::default(),
             pads: None,
-            refreshing: HashSet::new(),
-            last: HashMap::new(),
+            clock,
+            permissions_read: None,
             #[cfg(target_os = "linux")]
             wayland_drops: crate::wayland_drop::Drops::start(cc),
             env,
@@ -748,51 +745,25 @@ impl App {
         self.problem = Some(problem);
     }
 
-    fn due(&self, what: Refresh, every: Duration) -> bool {
-        !self.refreshing.contains(&what)
-            && self.last.get(&what).is_none_or(|t| t.elapsed() >= every)
-    }
-
-    fn begin(&mut self, what: Refresh) {
-        self.refreshing.insert(what);
-        self.last.insert(what, Instant::now());
-    }
-
-    /// Forces a refresh on the next frame.
-    pub fn refresh_soon(&mut self, what: &[RefreshKind]) {
-        for w in what {
-            self.last.remove(&match w {
-                RefreshKind::Doctor => Refresh::Doctor,
-                RefreshKind::Probe => Refresh::Probe,
-                RefreshKind::HostSettings => Refresh::HostSettings,
-                RefreshKind::UpdateCheck => Refresh::UpdateCheck,
-            });
-        }
+    /// Checks these at once.
+    pub fn refresh_soon(&mut self, what: &[Check]) {
+        self.clock.soon(what);
     }
 
     /// Reconnect, over a fleet that doesn't answer: checks them now. The
     /// button says so until that check is back.
     pub fn reconnect_fleet(&mut self) {
         self.reconnecting = true;
-        self.refresh_soon(&[RefreshKind::Probe]);
+        self.refresh_soon(&[Check::Probe]);
     }
 
-    /// Starts whichever background refreshes are due.
-    fn tick(&mut self) {
-        if self.due(Refresh::Load, Duration::from_secs(3)) {
-            self.begin(Refresh::Load);
-            let env = self.env.clone();
-            self.rt.spawn_blocking(move || env.reload());
-        }
-        if self.due(Refresh::Tailnet, Duration::from_secs(5)) {
-            self.begin(Refresh::Tailnet);
-            self.rt.spawn(ops::tailnet(self.env.clone()));
-        }
+    /// Tells the clock what there is to check, as what shows changes.
+    fn follow_checks(&mut self) {
         let Some(snap) = &self.snap else { return };
         // A machine the fleet removed has nothing to check there: every
         // member turns it away.
         if snap.removal.is_some() {
-            return;
+            return self.clock.want(Wants::default());
         }
         let in_fleet = snap.fleet_id.is_some();
         let hosts = snap.members.iter().any(|m| m.host.is_some());
@@ -801,21 +772,22 @@ impl App {
                 && ((snap.host_key.is_some() && m.host == snap.host_key)
                     || (snap.viewer_key.is_some() && m.viewer == snap.viewer_key))
         });
-        if in_fleet
-            && hosts
-            && self.due(
-                Refresh::Probe,
-                Duration::from_millis(pace_client::kit::check_every_ms().into()),
-            )
-        {
-            self.begin(Refresh::Probe);
-            self.rt
-                .spawn(ops::probe(self.env.clone(), self.device.clone()));
-        }
+        let here = in_fleet && self.page == Page::ThisComputer && !self.hidden;
+        self.clock.want(Wants {
+            computers: in_fleet && hosts,
+            this_computer: here,
+            // The sidebar and the tray say whether this computer shares.
+            sharing: in_fleet && this_is_host && (self.tray.is_some() || !self.hidden),
+            settings: self.page == Page::Settings && !self.hidden,
+        });
         // The permissions, for Settings' row and the Fleet page's notice:
         // the host's while this computer shares, and the app's own.
-        if in_fleet && self.due(Refresh::Permissions, Duration::from_secs(60)) {
-            self.last.insert(Refresh::Permissions, Instant::now());
+        if in_fleet
+            && self
+                .permissions_read
+                .is_none_or(|at| at.elapsed() >= Duration::from_secs(60))
+        {
+            self.permissions_read = Some(Instant::now());
             // Not only while this computer is in the roster as a host: a
             // host sharing it is measured either way, and one that shares
             // nothing says so (no rows).
@@ -824,7 +796,6 @@ impl App {
                 device.set_permissions(crate::permissions::measure());
             }
         }
-        let here = in_fleet && self.page == Page::ThisComputer && !self.hidden;
         self.desk
             .host
             .visible
@@ -837,52 +808,44 @@ impl App {
                 .recheck
                 .swap(false, std::sync::atomic::Ordering::Relaxed)
         {
-            self.refresh_soon(&[RefreshKind::Doctor, RefreshKind::HostSettings]);
+            self.refresh_soon(&[Check::Doctor, Check::HostSettings]);
         }
-        if here && self.due(Refresh::Doctor, Duration::from_secs(30)) {
-            self.begin(Refresh::Doctor);
-            self.rt.spawn(ops::doctor(self.env.clone()));
-        }
-        // The sidebar and the tray say whether this computer shares.
-        let host_settings_every = if here {
-            Some(Duration::from_secs(5))
-        } else if in_fleet && this_is_host && (self.tray.is_some() || !self.hidden) {
-            Some(Duration::from_secs(15))
+    }
+
+    /// When the window draws again though nobody touches it. At rest
+    /// everything that changes asks for its own frame, and once a minute
+    /// one follows the words that count time ("Seen 5 min ago") and
+    /// measures the permissions. A screen's display is followed and a
+    /// flow's words are read again more often.
+    fn next_look(&self) -> Duration {
+        let screen = self.work.tabs.iter().any(|t| t.screen().is_some());
+        let flow = self.dialog.is_some()
+            || self.setup.is_some()
+            || (self.this_computer.is_some() && self.page == Page::ThisComputer)
+            || !self.quiet.is_empty()
+            || !self.listening.is_empty()
+            || matches!(self.gallery, Some(Some(_)));
+        if screen || flow || self.snap.is_none() {
+            Duration::from_millis(500)
         } else {
-            None
-        };
-        if let Some(every) = host_settings_every
-            && self.due(Refresh::HostSettings, every)
-        {
-            self.begin(Refresh::HostSettings);
-            self.rt.spawn(ops::host_settings(self.env.clone()));
-        }
-        // Reading the channel's manifest goes over the network: once when
-        // Settings opens, and on Check for Updates.
-        if self.page == Page::Settings
-            && !self.hidden
-            && self.due(Refresh::UpdateCheck, Duration::from_secs(3600))
-        {
-            self.begin(Refresh::UpdateCheck);
-            self.rt.spawn(ops::update_check(self.env.clone()));
+            Duration::from_secs(60)
         }
     }
 
     fn drain(&mut self) {
         while let Ok(event) = self.events.try_recv() {
             match event {
-                Event::Loaded(snap) => {
-                    self.refreshing.remove(&Refresh::Load);
-                    self.snap = Some(*snap);
-                    self.last_seen = pace_client::last_seen::all(self.env.paths.fleet.path());
+                Event::Loaded(loaded) => {
+                    self.snap = Some(loaded.snap);
+                    self.last_seen = loaded.last_seen;
                     // What the Fleet page offers and says follows the
                     // fleet as it is now.
-                    if let Some(device) = &self.device {
-                        self.fleet_menu = Some(device.fleet_menu());
-                        self.fleet_notices = device.fleet_notices();
-                        self.fleet_panels = Some(device.fleet_panels());
+                    if let Some(pages) = loaded.pages {
+                        self.fleet_menu = Some(pages.menu);
+                        self.fleet_notices = pages.notices;
+                        self.fleet_panels = Some(pages.panels);
+                        self.pictures.kept = pages.pictures;
                     }
-                    self.read_pictures();
                     self.try_pending_open(false);
                 }
                 // A question waiting when another comes is dropped: its
@@ -891,12 +854,10 @@ impl App {
                     self.question = Some(crate::presence::Question::new(ask, reply));
                 }
                 Event::Tailnet(devices) => {
-                    self.refreshing.remove(&Refresh::Tailnet);
                     self.desk.heard_tailnet(&devices);
                     self.tailnet = Some(devices);
                 }
                 Event::Probed(answers) => {
-                    self.refreshing.remove(&Refresh::Probe);
                     self.reconnecting = false;
                     self.probes = answers;
                     // A guest knocking at one of the fleet's computers.
@@ -912,7 +873,6 @@ impl App {
                 Event::PicturesChanged => self.read_pictures(),
                 Event::Pictures(kept) => self.pictures.kept = kept,
                 Event::Doctor(result) => {
-                    self.refreshing.remove(&Refresh::Doctor);
                     self.desk.host.heard_doctor(&result);
                 }
                 Event::Permissions(said) => self.desk.host.heard_permissions(said),
@@ -926,14 +886,12 @@ impl App {
                     ),
                 },
                 Event::HostSettings(result) => {
-                    self.refreshing.remove(&Refresh::HostSettings);
                     self.desk.host.heard_settings(&result);
                 }
                 Event::Tray(choice) => self.tray_choice(choice),
                 Event::Picked(pick, chosen) => self.picked(pick, chosen),
                 Event::NoChooser(pick) => self.no_chooser(pick),
                 Event::UpdateCheck(result) => {
-                    self.refreshing.remove(&Refresh::UpdateCheck);
                     self.update_check = Some(result);
                 }
                 Event::ViewerClosed {
@@ -955,14 +913,14 @@ impl App {
                 Event::InUse { member, holder } => {
                     self.sessions.remove(&member);
                     self.in_use = Some((member, holder));
-                    self.refresh_soon(&[RefreshKind::Probe]);
+                    self.refresh_soon(&[Check::Probe]);
                 }
                 Event::TakenOver { member, id, by } => {
                     if self.sessions.get(&member).is_some_and(|s| s.id == id) {
                         self.sessions.remove(&member);
                     }
                     self.taken_over = Some((member, by));
-                    self.refresh_soon(&[RefreshKind::Probe]);
+                    self.refresh_soon(&[Check::Probe]);
                 }
                 Event::Docked { member, id } => {
                     if self.sessions.get(&member).is_some_and(|s| s.id == id) {
@@ -986,7 +944,7 @@ impl App {
                 Event::Session { member, id, news } => {
                     // Every card should know who has it now.
                     if let ops::SessionNews::State(ops::SessionState::TakenOver(_)) = &news {
-                        self.refresh_soon(&[RefreshKind::Probe]);
+                        self.refresh_soon(&[Check::Probe]);
                     }
                     if let Some(session) = self.sessions.get_mut(&member).filter(|s| s.id == id) {
                         match news {
@@ -1070,17 +1028,9 @@ impl App {
         // The page comes to the front; the tabs stay in their strip.
         self.work.open = false;
         if page == Page::ThisComputer {
-            self.refresh_soon(&[RefreshKind::Doctor, RefreshKind::HostSettings]);
+            self.refresh_soon(&[Check::Doctor, Check::HostSettings]);
         }
     }
-}
-
-#[derive(Debug, Clone, Copy)]
-pub enum RefreshKind {
-    Doctor,
-    Probe,
-    HostSettings,
-    UpdateCheck,
 }
 
 impl eframe::App for App {
@@ -1137,20 +1087,13 @@ impl eframe::App for App {
             self.show_window();
             self.open_link(&link);
         }
-        self.tick();
+        self.follow_checks();
         self.window_middle = window_middle(ctx);
         self.poll_screens(ctx);
         self.keep_pictures();
         self.pictures.take_loaded(ctx);
         self.keep_in_tray(ctx);
-        // What is only looked at now and then (the refreshes, a tab's
-        // folder, the display); all else asks for its own frame. With
-        // nothing open there is less of it, and the app all but sleeps.
-        ctx.request_repaint_after(Duration::from_millis(if self.work.tabs.is_empty() {
-            1000
-        } else {
-            500
-        }));
+        ctx.request_repaint_after(self.next_look());
     }
 
     fn ui(&mut self, ui: &mut Ui, _frame: &mut eframe::Frame) {
@@ -1162,7 +1105,7 @@ impl eframe::App for App {
         // so one says Open on laptop the moment it matters.
         let focused = ctx.input(|i| i.viewport().focused.unwrap_or(true));
         if focused && !std::mem::replace(&mut self.was_focused, focused) {
-            self.refresh_soon(&[RefreshKind::Probe]);
+            self.refresh_soon(&[Check::Probe]);
         }
         self.was_focused = focused;
         // Full Screen shows one screen alone: it ends with what it shows.
@@ -1519,7 +1462,7 @@ impl App {
         ctx.send_viewport_cmd(egui::ViewportCommand::Visible(true));
         ctx.send_viewport_cmd(egui::ViewportCommand::Minimized(false));
         ctx.send_viewport_cmd(egui::ViewportCommand::Focus);
-        self.refresh_soon(&[RefreshKind::Probe]);
+        self.refresh_soon(&[Check::Probe]);
     }
 
     /// What closing the window would end: the computers whose screens (and,

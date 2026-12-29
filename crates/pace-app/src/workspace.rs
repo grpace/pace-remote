@@ -986,7 +986,7 @@ impl App {
             }
         }
         if tab.kind() == Kind::Screen {
-            self.refresh_soon(&[crate::app::RefreshKind::Probe]);
+            self.refresh_soon(&[crate::clock::Check::Probe]);
         }
         // A guest's visit is over: say so, with the way back in while the
         // invite lasts, never the setup of a fleet it never asked for.
@@ -1195,11 +1195,12 @@ impl App {
         }
         // Check for tab changes at 2 Hz instead of cloning tab lists on
         // every incoming video frame.
-        if self
-            .work
-            .tabs_checked
-            .is_some_and(|at| at.elapsed() < Duration::from_millis(500))
+        const EVERY: Duration = Duration::from_millis(500);
+        if let Some(at) = self.work.tabs_checked
+            && at.elapsed() < EVERY
         {
+            // Looked at once more after the last change.
+            self.env.ctx.request_repaint_after(EVERY - at.elapsed());
             return;
         }
         self.work.tabs_checked = Some(Instant::now());

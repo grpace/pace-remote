@@ -1310,7 +1310,7 @@ impl App {
                 Ok(_) => {
                     keep = false;
                     self.env.reload();
-                    self.refresh_soon(&[crate::app::RefreshKind::Probe]);
+                    self.refresh_soon(&[crate::clock::Check::Probe]);
                     self.notify(
                         "Address set",
                         format!("This device reaches {member} at {} now.", address.trim()),

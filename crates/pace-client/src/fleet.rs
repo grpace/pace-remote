@@ -91,7 +91,7 @@ pub struct FleetGroup {
 
 /// One of the Fleet page's own places under its table: Recovery Code,
 /// Groups.
-#[derive(Debug, Clone, uniffi::Record)]
+#[derive(Debug, Clone, PartialEq, uniffi::Record)]
 pub struct FleetPanel {
     pub title: String,
     /// How it stands: "Made Dec 7", "Home, Lab".
@@ -102,7 +102,7 @@ pub struct FleetPanel {
 }
 
 /// What stands under the Fleet page's table.
-#[derive(Debug, Clone, uniffi::Record)]
+#[derive(Debug, Clone, PartialEq, uniffi::Record)]
 pub struct FleetPanels {
     pub recovery: FleetPanel,
     pub groups: FleetPanel,

@@ -16,6 +16,7 @@ import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -24,6 +25,7 @@ import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.interaction.InteractionSource
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsFocusedAsState
+import androidx.compose.foundation.interaction.collectIsHoveredAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.FlowRow
@@ -307,7 +309,7 @@ fun KitButton(
         verticalAlignment = Alignment.CenterVertically,
     ) {
         if (busy) Spinner(color = foreground) else if (icon != null) KitIcon(icon, size = Kit.icon, color = foreground)
-        KitText(label, Type.label, color = foreground, maxLines = 1)
+        KitText(label, Type.name, color = foreground, maxLines = 1)
     }
 }
 
@@ -374,6 +376,7 @@ fun Modifier.focusRing(source: InteractionSource, corner: Dp): Modifier {
  * An icon alone as a button: 44 square under a finger; on (Mute,
  * Trackpad) it has the accent-soft fill.
  */
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 fun IconButton(
     icon: Icon,
@@ -386,9 +389,11 @@ fun IconButton(
     ring: Boolean = false,
     size: Dp = Kit.iconTouch,
     corner: Dp = Kit.radiusControl,
+    source: MutableInteractionSource = remember { MutableInteractionSource() },
+    /** What a long press does, for one whose name shows nowhere else (`Named`). */
+    onHold: (() -> Unit)? = null,
 ) {
     val kit = Kit.colors
-    val source = remember { MutableInteractionSource() }
     val press = Kit.press(source)
     val shape = Kit.continuous(corner)
     Box(
@@ -400,11 +405,55 @@ fun IconButton(
             .sink(press)
             .clip(shape)
             .background(lerp(if (on) kit.accentSoft else Color.Transparent, kit.rowHover, press))
-            .clickable(source, indication = null, enabled = enabled, role = Role.Button, onClick = onClick)
+            .combinedClickable(source, indication = null, enabled = enabled, role = Role.Button, onLongClick = onHold, onClick = onClick)
             .semantics { contentDescription = name },
         contentAlignment = Alignment.Center,
     ) {
         KitIcon(icon, size = size, color = tint ?: if (on) kit.accentText else kit.text)
+    }
+}
+
+/**
+ * The name of what is drawn as an icon or a picture alone (the rail),
+ * beside it: while a pointer rests on it, and a moment after a long press
+ * where that has nothing else to do (brand/README.md, "Icon Button and
+ * Tooltip"). A screen reader has the name from the button itself.
+ */
+@Composable
+fun Named(name: String, source: InteractionSource, modifier: Modifier = Modifier, content: @Composable BoxScope.(hold: () -> Unit) -> Unit) {
+    val hovered by source.collectIsHoveredAsState()
+    var held by remember { mutableStateOf(false) }
+    var rested by remember { mutableStateOf(false) }
+    LaunchedEffect(hovered) {
+        if (hovered) delay(Tokens.Feedback.tooltipDelay.toLong())
+        rested = hovered
+    }
+    LaunchedEffect(held) {
+        if (held) {
+            delay(Tokens.Feedback.tooltipHeld.toLong())
+            held = false
+        }
+    }
+    Box(modifier) {
+        content { held = true }
+        if (rested || held) {
+            val gap = with(LocalDensity.current) { Kit.s8.roundToPx() }
+            val beside = remember(gap) {
+                object : PopupPositionProvider {
+                    override fun calculatePosition(anchorBounds: IntRect, windowSize: IntSize, layoutDirection: LayoutDirection, popupContentSize: IntSize) =
+                        IntOffset(anchorBounds.right + gap, anchorBounds.center.y - popupContentSize.height / 2)
+                }
+            }
+            Popup(beside) {
+                Box(
+                    Modifier
+                        .clearAndSetSemantics {}
+                        .widthIn(max = 240.dp)
+                        .background(Kit.colors.text, Kit.continuous(Kit.radiusControl))
+                        .padding(horizontal = Kit.s8, vertical = Kit.s4),
+                ) { KitText(name, Type.small, color = Kit.colors.background) }
+            }
+        }
     }
 }
 
@@ -1341,6 +1390,8 @@ fun Field(
     enabled: Boolean = true,
     onSubmit: (() -> Unit)? = null,
     focusRequester: FocusRequester? = null,
+    /** Before the words: a search field's. */
+    icon: Icon? = null,
 ) {
     val kit = Kit.colors
     val shape = Kit.continuous(Kit.radiusControl)
@@ -1381,7 +1432,8 @@ fun Field(
                 .semantics { if (label.isNotEmpty()) contentDescription = label },
             decorationBox = { inner ->
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Box(Modifier.weight(1f).padding(start = Kit.s12, end = if (secure) 0.dp else Kit.s12), contentAlignment = Alignment.CenterStart) {
+                    if (icon != null) KitIcon(icon, Modifier.padding(start = Kit.s12), size = Kit.icon, color = kit.muted)
+                    Box(Modifier.weight(1f).padding(start = if (icon != null) Kit.s8 else Kit.s12, end = if (secure) 0.dp else Kit.s12), contentAlignment = Alignment.CenterStart) {
                         // A placeholder in the hint's lighter step, so it never
                         // reads as something already typed.
                         if (text.isEmpty() && prompt.isNotEmpty()) KitText(prompt, style, color = kit.placeholder, maxLines = 1)
@@ -1452,7 +1504,7 @@ private fun CopyButton(name: String, modifier: Modifier, text: () -> String) {
             Crossfade(copied, animationSpec = Kit.motion(MotionKind.STATE), label = "copied") { done ->
                 Row(horizontalArrangement = Arrangement.spacedBy(Kit.s4), verticalAlignment = Alignment.CenterVertically) {
                     KitIcon(if (done) Icon.CHECK else Icon.COPY, size = Kit.icon)
-                    KitText(if (done) "Copied" else name, Type.label, maxLines = 1)
+                    KitText(if (done) "Copied" else name, Type.name, maxLines = 1)
                 }
             }
         }
@@ -1779,7 +1831,7 @@ fun KitBanner(
     modifier: Modifier = Modifier,
     floating: Boolean = false,
     button: (@Composable () -> Unit)? = null,
-    /** Puts it away: the close mark at its top right, named Dismiss. */
+    /** Puts it away: the close mark at its right, named Dismiss. */
     dismiss: (() -> Unit)? = null,
     words: @Composable () -> Unit,
 ) {
@@ -1836,7 +1888,7 @@ fun KitBanner(
         }
         // Beside the words, as wide as its buttons need.
         if (wide && press != null) Box(Modifier.width(IntrinsicSize.Max)) { press() }
-        if (dismiss != null) IconButton(Icon.CLOSE, "Dismiss", dismiss, Modifier.offset(x = Kit.s8, y = -Kit.s8))
+        if (dismiss != null) IconButton(Icon.CLOSE, "Dismiss", dismiss, Modifier.offset(x = Kit.s8))
     }
 }
 

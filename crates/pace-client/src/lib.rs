@@ -30,6 +30,7 @@
 #[cfg(target_os = "android")]
 mod android;
 mod bar;
+mod coast;
 mod deck;
 mod ended;
 mod fleet;
@@ -85,6 +86,7 @@ mod ways;
 #[cfg(target_os = "android")]
 pub use android::{AndroidKeystore, set_android_keystore};
 pub use bar::{BarRow, BarShape, BarTool, PillPlace, bar_row, pill_place, session_bar};
+pub use coast::{CoastFill, CoastShape, coast};
 pub use deck::{DeckAction, DeckKey, DeckRect, LaptopDeck, laptop_deck};
 pub use ended::{
     EndedPanel, QUIET_AFTER, ReconnectingBanner, SessionAct, SessionButton, command_line,

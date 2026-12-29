@@ -3,7 +3,9 @@
 //! say before it is taken, which hosts are trusted) are `pace-network`'s; this
 //! is only what a phone needs around them.
 
-use crate::{ClientError, Device, SavedHost, failed, hosts, runtime};
+use crate::{
+    ClientError, Device, DeviceKind, FleetDevice, FlowEntry, SavedHost, failed, hosts, runtime,
+};
 use pace_network::lock::Locked;
 use pace_network::{
     Identity, NetError, ServerTrust, exchange,
@@ -87,6 +89,29 @@ pub struct FleetGroup {
     pub computers: Vec<String>,
 }
 
+/// One of the Fleet page's own places under its table: Recovery Code,
+/// Groups.
+#[derive(Debug, Clone, uniffi::Record)]
+pub struct FleetPanel {
+    pub title: String,
+    /// How it stands: "Made Dec 7", "Home, Lab".
+    pub line: String,
+    /// What a press starts: the one there is at once, several as a menu,
+    /// and with none it is no button.
+    pub entries: Vec<FlowEntry>,
+}
+
+/// What stands under the Fleet page's table.
+#[derive(Debug, Clone, uniffi::Record)]
+pub struct FleetPanels {
+    pub recovery: FleetPanel,
+    pub groups: FleetPanel,
+}
+
+/// When something on each computer was last opened from here, by its name:
+/// in the fleet's own folder, so it goes with the fleet.
+const OPENED: &str = "opened.json";
+
 /// Where [`Device::chosen_name`] is kept.
 const CHOSEN_NAME: &str = "chosen-name";
 
@@ -131,7 +156,46 @@ impl Device {
     }
 }
 
+/// When the recovery code the fleet has now was made, in Unix seconds: the
+/// first of the statements that name it.
+fn recovery_code_made(roster: &pace_network::fleet::Roster) -> Option<u64> {
+    let said: Vec<_> = roster
+        .succession
+        .iter()
+        .filter_map(|s| s.claimed().ok())
+        .collect();
+    let now = said.last()?.recovery.clone();
+    let first = said.iter().rev().take_while(|s| s.recovery == now).last()?;
+    (first.time > 0).then_some(first.time)
+}
+
 impl Device {
+    /// When something on each computer was last opened from here.
+    fn opened(&self) -> std::collections::BTreeMap<String, u64> {
+        std::fs::read(self.fleet_dir().path().join(OPENED))
+            .ok()
+            .and_then(|b| serde_json::from_slice(&b).ok())
+            .unwrap_or_default()
+    }
+
+    /// Something on `name` is being opened: it leads Home from now on.
+    pub(crate) fn opened_now(&self, name: &str) {
+        let dir = self.fleet_dir();
+        // In a fleet: a guest's visit is remembered nowhere.
+        if !matches!(dir.load(), Ok(Some(f)) if f.roster.member(name).is_some()) {
+            return;
+        }
+        let mut opened = self.opened();
+        opened.insert(name.to_owned(), crate::last_seen::now_secs());
+        let path = dir.path().join(OPENED);
+        if let Err(e) = serde_json::to_vec(&opened)
+            .map_err(std::io::Error::other)
+            .and_then(|text| std::fs::write(path, text))
+        {
+            tracing::debug!("couldn't note what was opened: {e}");
+        }
+    }
+
     /// Compares rosters with the fleet's hosts, taking a newer one if any
     /// has it. Returns a line for the user. Blocks; call it off the main
     /// thread.
@@ -199,6 +263,8 @@ impl Device {
         let paths = desk.paths();
         pace_cli::leave(&paths)
             .map_err(|e| failed(format!("Couldn't set the old fleet aside: {e:#}")))?;
+        // The files are gone with it; what is on its way here goes too.
+        let _ = self.pictures().clear();
         let identity = paths
             .viewer()
             .map_err(|e| failed(format!("Couldn't make this device's new key: {e:#}")))?;
@@ -274,15 +340,20 @@ impl Device {
     pub fn removal(&self) -> Option<FleetRemoval> {
         let key = self.identity().fingerprint();
         match self.fleet_dir().standing(&[key]) {
-            Ok(Some(Standing::Removed(r))) => Some(FleetRemoval {
-                fleet_id: r.fleet,
-                name: r.name,
-                replaced: r.replaced,
-                roster_version: r.version,
-                learned: r.learned,
-                new_code: r.taken_over.as_ref().is_some_and(|t| t.new_code),
-                taken_over_as: r.taken_over.map(|t| t.fleet),
-            }),
+            Ok(Some(Standing::Removed(r))) => {
+                // It has no place in the fleet, and keeps nothing its
+                // computers showed.
+                self.pictures().sweep(&[key]);
+                Some(FleetRemoval {
+                    fleet_id: r.fleet,
+                    name: r.name,
+                    replaced: r.replaced,
+                    roster_version: r.version,
+                    learned: r.learned,
+                    new_code: r.taken_over.as_ref().is_some_and(|t| t.new_code),
+                    taken_over_as: r.taken_over.map(|t| t.fleet),
+                })
+            }
             _ => None,
         }
     }
@@ -301,7 +372,15 @@ impl Device {
             Err(e) if e.kind() == std::io::ErrorKind::NotFound => {}
             Err(e) => return Err(failed(format!("Couldn't leave the fleet: {e}"))),
         }
-        self.new_identity()
+        // After the fleet's list, so nothing still on its way is kept.
+        let pictures = self.pictures().clear();
+        self.new_identity()?;
+        pictures.map_err(|e| {
+            failed(format!(
+                "This device left the fleet, but the last pictures of its computers couldn't be \
+                 deleted: {e}. They're deleted the next time Pace Remote starts."
+            ))
+        })
     }
 
     /// Brings the root key kept here in line with the fleet's list
@@ -415,6 +494,101 @@ impl Device {
                     .collect(),
             })
             .collect()
+    }
+
+    /// Every device of the fleet, this one too, with what this device
+    /// remembers of each: what Home, the sidebar and the Fleet table are
+    /// made from (`home_page`, `sidebar_list`, `fleet_table`). Read it as
+    /// the host list is read, when the fleet or a check changed it, and
+    /// after `LastPicturesListener` says a picture changed. Not from the
+    /// main thread's every redraw: it reads files.
+    pub fn fleet_devices(&self) -> Vec<FleetDevice> {
+        let dir = self.fleet_dir();
+        let Ok(Some(fleet)) = dir.load() else {
+            return Vec::new();
+        };
+        let own = self.own_keys();
+        let pictures = self.last_pictures();
+        let seen = crate::last_seen::all(dir.path());
+        let opened = self.opened();
+        let wakeable = pace_cli::wake::wakeable(&self.paths());
+        fleet
+            .roster
+            .members
+            .iter()
+            .map(|m| {
+                let this_device = m.keys().iter().any(|k| own.contains(k));
+                let facts = m
+                    .host
+                    .and_then(|key| pace_network::wake::known_for(&dir, &key))
+                    .map(|known| known.facts);
+                let (os, chassis) = match &facts {
+                    Some(facts) => (facts.os.clone(), facts.chassis.word()),
+                    // A phone or a tablet knows what it is itself.
+                    None if this_device && self.desk.is_none() => {
+                        (std::env::consts::OS.to_owned(), "")
+                    }
+                    None => (String::new(), ""),
+                };
+                let named = if this_device && self.desk.is_none() {
+                    self.called().0
+                } else {
+                    format!("{} {}", m.shown(), m.name)
+                };
+                FleetDevice {
+                    name: m.name.clone(),
+                    label: m.shown().to_owned(),
+                    computer: m.host.is_some(),
+                    this_device,
+                    role: crate::FleetRole::of(m),
+                    kind: DeviceKind::of(chassis, &os, &named, m.host.is_some()),
+                    os,
+                    groups: fleet.roster.groups_of(m),
+                    wakeable: wakeable.contains(&m.name),
+                    seen: seen.get(&m.name).cloned(),
+                    opened: opened.get(&m.name).copied(),
+                    picture: pictures.get(&m.name).cloned(),
+                }
+            })
+            .collect()
+    }
+
+    /// What stands under the Fleet page's table.
+    pub fn fleet_panels(&self) -> FleetPanels {
+        let roster = self.fleet_dir().load().ok().flatten().map(|f| f.roster);
+        let made = roster.as_ref().and_then(recovery_code_made);
+        let groups = self.fleet_groups();
+        FleetPanels {
+            recovery: FleetPanel {
+                title: "Recovery Code".into(),
+                line: match (&made, roster.is_some_and(|r| r.recovery().is_some())) {
+                    (Some(at), _) => format!("Made {}", crate::labels::day(*at)),
+                    (None, true) => "Made".into(),
+                    (None, false) => "None yet".into(),
+                },
+                entries: vec![self.fleet_menu().recovery],
+            },
+            groups: FleetPanel {
+                title: "Groups".into(),
+                line: if groups.is_empty() {
+                    "None yet. A computer's menu makes one.".into()
+                } else {
+                    let names: Vec<&str> = groups.iter().map(|g| g.name.as_str()).collect();
+                    names.join(", ")
+                },
+                entries: groups
+                    .iter()
+                    .flat_map(|g| {
+                        let menu = self.group_menu(g.name.clone());
+                        let rename = FlowEntry {
+                            label: format!("Rename {}…", g.name),
+                            ..menu.rename
+                        };
+                        [rename, menu.delete]
+                    })
+                    .collect(),
+            },
+        }
     }
 
     /// The hosts to show: the roster's hosts by their fleet names.

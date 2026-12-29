@@ -34,6 +34,8 @@ pub struct Session {
     /// When Paste last sent something, so a second soon after reads as
     /// "nothing pasted".
     pub(super) pasted_at: Mutex<Option<Instant>>,
+    /// Where its picture is kept for the computer's card (`crate::pictures`).
+    pub(super) pictures: Option<Arc<crate::pictures::Keeper>>,
 }
 
 /// Where this device last put the remote pointer.

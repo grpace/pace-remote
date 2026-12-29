@@ -248,7 +248,7 @@ Every device in your fleet shows the same groups.
 - **Make one:** in a computer's menu, under **Groups**, choose **New
   Group…**.
 - **Open one:** pick it in the filter beside the search and click
-  **Connect All**.
+  **Open All**.
 
 ```sh
 pace group add Lab desk studio      # made if new

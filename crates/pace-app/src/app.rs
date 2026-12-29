@@ -1424,7 +1424,7 @@ impl App {
             let rows = self.rows();
             let self_host = rows
                 .iter()
-                .find(|r| r.me && r.computer)
+                .find(|r| r.device.this_device && r.device.computer)
                 .map(|r| r.member.name.clone());
             let sharing = self_host.as_ref().map(|_| {
                 let f = self.desk.host.facts();
@@ -1433,7 +1433,7 @@ impl App {
             let can_manage = self.snap.as_ref().is_some_and(|s| s.admin);
             let items = rows
                 .into_iter()
-                .filter(|r| r.computer && !r.me)
+                .filter(|r| r.openable())
                 .map(|r| crate::tray::Item {
                     enabled: r.openable() && (r.opens() || r.status.in_session() || r.can_wake()),
                     word: r.shown(false).1,

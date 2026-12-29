@@ -252,6 +252,11 @@ pub fn load(paths: &Paths) -> Snapshot {
             {
                 snap.removal = Some(removal);
             }
+            // A list with a computer gone, or this one, leaves no picture
+            // of it here (docs/security.md, "Last Pictures").
+            if let Err(e) = pace_cli::pictures::Pictures::of(paths).sweep(&paths.fleet, &keys) {
+                tracing::warn!("couldn't delete an old last picture: {e}");
+            }
         }
         Ok(None) => {}
         Err(e) => snap.error = Some(format!("{e:#}")),

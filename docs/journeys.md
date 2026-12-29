@@ -201,6 +201,19 @@ studio is an example computer, laptop an example device.
 - **Goal:** my computer's screen, quickly, wherever I am.
 - **Way in:** a **Ready** card (click, tap, Enter); the Command Palette;
   a phone's widget or shortcut ([quick.rs]); CLI `pace open NAME`.
+- **Finding it** ([home.rs], [status.rs]): the computer used last leads, an
+  open one before any other, and the rest stand by name, so a card never
+  moves because of a check. A press does the one thing that helps: opens the
+  screen, shows the one that is open, opens a terminal where the person
+  chose that, wakes one that is **Asleep**, and otherwise says why it can't
+  ("studio isn't answering. Check that it's on."). On a phone a press still
+  tries one the last check found silent: that check can be minutes old.
+  **Open All** opens a group's, or all of them, once two can be opened. A
+  host-only computer lists none, and says why.
+- **By its picture** ([pictures.rs]): a card can show what the computer's
+  screen last looked like ([Last Pictures](security.md#last-pictures)). One
+  never opened from here, or a device that keeps none, shows the drawing of
+  its kind, which says nothing is wrong.
 - **Today:** cards are asked every 10 s ([reach.rs]), in the words of
   [The App](using.md#the-app). One that stops answering keeps its card with
   "Seen 12 min ago" ([last_seen.rs]). The way is chosen per computer: the
@@ -248,7 +261,8 @@ studio is an example computer, laptop an example device.
 
 ### The Computer Is Asleep
 
-- **Way in:** **Wake** in its card's menu; **Wake** on the panel of a
+- **Way in:** a press on its card, or **Wake** on it, and in its menu;
+  **Wake** on the panel of a
   session that couldn't reach it, and on the banner of one whose computer
   stopped answering; CLI `pace wake NAME`, which `pace open` names when a
   computer it can wake doesn't answer.
@@ -1205,7 +1219,7 @@ studio is an example computer, laptop an example device.
 
 - **Today:** **Rename…** keeps keys and groups ([flows/members]). Groups
   are in the fleet's signed list, so every device shows them and admin
-  devices change them; **Connect All** opens each ready computer side by
+  devices change them; **Open All** opens each ready computer side by
   side ([flows/groups]). **Recent Activity…** lists who opened, logged in,
   or invited, let in or removed a guest, with what the computer decided
   ([flows/activity]).
@@ -1220,6 +1234,8 @@ studio is an example computer, laptop an example device.
   removing it is not enough: take it off your tailnet if it's on one, then
   **Use Recovery Code**, which replaces the key
   ([Lost or Stolen Devices](using.md#lost-or-stolen-devices)).
+- **What it leaves:** each device deletes its last picture of the computer
+  once it has the new list.
 - **Undo:** none for the key; add the device again with a new code.
 
 ### The Recovery Code
@@ -1313,7 +1329,8 @@ studio is an example computer, laptop an example device.
   question where there was no tray, and a hidden window kept every
   screen streaming except on Wayland.
 - **Today:** **Leave the Fleet…** asks first ([flows/mod], `leave_ask`),
-  stops sharing and sets the fleet's files and keys aside; on the only
+  stops sharing and sets the fleet's files and keys aside, and deletes the
+  last pictures of its computers; on the only
   admin device the fleet key goes with it. A fleet of this device alone
   (one started by mistake on a second computer) says nothing else is lost,
   isn't drawn as danger, and goes back to setup with the name as typed. A
@@ -1496,6 +1513,9 @@ conditions it ran under.
 [running.rs]: ../crates/pace-client/src/running.rs
 [said.rs]: ../crates/pace-client/src/said.rs
 [labels.rs]: ../crates/pace-client/src/labels.rs
+[home.rs]: ../crates/pace-client/src/home.rs
+[status.rs]: ../crates/pace-client/src/status.rs
+[pictures.rs]: ../crates/pace-client/src/pictures.rs
 [statistics.rs]: ../crates/pace-client/src/statistics.rs
 [session.rs]: ../crates/pace-client/src/session.rs
 [SessionScreen.swift]: ../apps/apple/PaceRemote/SessionScreen.swift

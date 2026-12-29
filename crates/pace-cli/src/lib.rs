@@ -11,6 +11,7 @@ pub mod for_ai;
 pub mod guests;
 #[cfg(target_os = "linux")]
 pub mod launcher;
+pub mod pictures;
 pub mod reach;
 pub mod recovery;
 pub mod ssh_setup;

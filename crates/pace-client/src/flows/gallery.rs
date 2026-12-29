@@ -6,12 +6,14 @@
 //! time, holding it and putting it away can be compared too.
 
 use crate::{
-    Device,
+    Device, DeviceKind, DeviceNow, FleetChoice, FleetDevice, FleetRole, FleetTable, HomeChoice,
+    HomePage, HostCheck, Reach, SessionNow, SidebarList, TailnetSays, fleet_table,
     flow::{
         ActivityRow, Block, ButtonRole, CodeLook, DisclosureLine, Effect, Field, FieldKind, Flow,
         FlowButton, FlowKind, LampKind, Out, RadioOption, Screen, SegmentOption, StepState, Steps,
         TextStyle, Toggle, Tone,
     },
+    home_page, sidebar_list,
 };
 use std::sync::Arc;
 
@@ -116,6 +118,127 @@ pub fn gallery_notices() -> Vec<NoticeSample> {
             true,
         ),
     ]
+}
+
+/// The pages the gallery draws under its blocks: Home with its lead card,
+/// its cards and chips, the sidebar's computers, and the Fleet table, each
+/// made by the functions the app's own pages use, from a sample fleet whose
+/// computers are each in another state.
+#[derive(Debug, Clone, uniffi::Record)]
+pub struct GalleryPages {
+    pub home: HomePage,
+    pub sidebar: SidebarList,
+    pub fleet: FleetTable,
+}
+
+/// The gallery's sample pages (no computer in them has a picture, which an
+/// app adds from its own samples). `tries`: as `HomeChoice::tries`.
+#[uniffi::export]
+pub fn gallery_pages(tries: bool) -> GalleryPages {
+    let (devices, now) = sample_fleet();
+    let groups = vec!["Home".to_owned(), "Lab".to_owned()];
+    let view = HomeChoice {
+        manages: true,
+        tries,
+        ..Default::default()
+    };
+    GalleryPages {
+        home: home_page(devices.clone(), now.clone(), groups.clone(), view),
+        sidebar: sidebar_list(devices.clone(), now.clone(), groups.clone(), tries),
+        fleet: fleet_table(
+            devices,
+            now,
+            groups,
+            FleetChoice {
+                tries,
+                ..Default::default()
+            },
+        ),
+    }
+}
+
+/// One device in each state a card can show.
+fn sample_fleet() -> (Vec<FleetDevice>, Vec<DeviceNow>) {
+    let device = |name: &str, os: &str, kind, role, group: &str| FleetDevice {
+        name: name.into(),
+        label: name.into(),
+        computer: !matches!(kind, DeviceKind::Phone | DeviceKind::Tablet),
+        this_device: false,
+        role,
+        kind,
+        os: os.into(),
+        groups: if group.is_empty() {
+            Vec::new()
+        } else {
+            vec![group.into()]
+        },
+        wakeable: false,
+        seen: None,
+        opened: None,
+        picture: None,
+    };
+    let ready = |name: &str, open_on: &[&str]| DeviceNow {
+        check: Some(HostCheck {
+            address: String::new(),
+            reach: Reach::Ready {
+                open_on: open_on.iter().map(|n| (*n).to_owned()).collect(),
+                guests: Vec::new(),
+            },
+            services_known: true,
+            ssh_port: Some(22),
+            way: String::new(),
+        }),
+        ..DeviceNow::of(name)
+    };
+    let silent = |name: &str| DeviceNow {
+        check: Some(HostCheck {
+            address: String::new(),
+            reach: Reach::Offline,
+            services_known: false,
+            ssh_port: None,
+            way: String::new(),
+        }),
+        ..DeviceNow::of(name)
+    };
+    use {DeviceKind as K, FleetRole as R};
+    let devices = vec![
+        FleetDevice {
+            opened: Some(1),
+            ..device("studio", "linux", K::Desktop, R::Standard, "Home")
+        },
+        device("media-pc", "windows", K::Desktop, R::HostOnly, "Home"),
+        device("macbook", "macos", K::Laptop, R::Admin, ""),
+        device("server", "linux", K::Server, R::HostOnly, "Lab"),
+        FleetDevice {
+            wakeable: true,
+            ..device("workshop", "windows", K::Desktop, R::Standard, "Lab")
+        },
+        device("cabin", "linux", K::Desktop, R::Standard, ""),
+        device("sams-pixel", "android", K::Phone, R::Standard, ""),
+    ];
+    let now = vec![
+        DeviceNow {
+            session: Some(SessionNow::Live),
+            open: true,
+            front: true,
+            delay_ms: Some(4),
+            ..ready("studio", &[])
+        },
+        ready("media-pc", &["laptop"]),
+        ready("macbook", &[]),
+        DeviceNow {
+            session: Some(SessionNow::Reconnecting),
+            open: true,
+            ..ready("server", &[])
+        },
+        silent("workshop"),
+        silent("cabin"),
+        DeviceNow {
+            tailnet: Some(TailnetSays::Online),
+            ..DeviceNow::of("sams-pixel")
+        },
+    ];
+    (devices, now)
 }
 
 /// A sample button.

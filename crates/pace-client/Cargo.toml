@@ -50,6 +50,8 @@ serde_json = "1.0.154"
 thiserror = "2.0.21"
 tokio = { version = "1.54.1", features = ["rt-multi-thread", "macros", "sync", "time", "fs", "io-util"] }
 tracing = "0.1.44"
+# The last picture of a computer's screen, made a small JPEG.
+image = { version = "0.25.10", default-features = false, features = ["jpeg"] }
 # Characters as a person counts them (an emoji is one), for what phone
 # typing deletes on the computer.
 unicode-segmentation = "1.13.3"

@@ -392,6 +392,8 @@ pub enum SessionSwitch {
     ClipboardDefault,
     /// Use My Microphone.
     Microphone { host: String, device: String },
+    /// Settings' Keep Last Pictures (`Device::keeps_last_pictures`).
+    LastPictures,
 }
 
 /// A Session Bar switch's label and the line under it.
@@ -459,6 +461,12 @@ pub fn switch_words(kind: SessionSwitch) -> SwitchWords {
         SessionSwitch::Microphone { host, device } => words(
             &crate::bar_words().use_microphone,
             format!("Programs on {host} hear this {device} as Pace Remote Microphone."),
+        ),
+        SessionSwitch::LastPictures => words(
+            "Keep Last Pictures",
+            "What each computer's screen last showed, on its card. Only on this device; off \
+             deletes them."
+                .into(),
         ),
     }
 }

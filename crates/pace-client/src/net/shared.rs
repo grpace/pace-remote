@@ -191,6 +191,9 @@ pub struct Shared {
     /// What the host last said is producing no picture, while it sends
     /// none.
     pub no_picture: Mutex<Option<pace_protocol::control::NoPicture>>,
+    /// What decides whether this session's picture may be kept for the
+    /// computer's card.
+    pub(crate) pictures: Mutex<crate::pictures::Gate>,
     /// The connected host's operating system, for its shortcuts.
     pub host_os: Mutex<String>,
     /// The host's encoder, as it named it.

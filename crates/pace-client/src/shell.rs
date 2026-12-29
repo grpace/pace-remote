@@ -558,6 +558,7 @@ impl Device {
         dark: bool,
         listener: Arc<dyn ScreenListener>,
     ) -> Result<Arc<TerminalSession>, ClientError> {
+        self.opened_now(&member);
         let place = PhonePlace::new(self, &member, ssh_port)?;
         place.dark.store(dark, Ordering::Relaxed);
         place.listen(listener);

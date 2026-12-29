@@ -285,6 +285,7 @@ impl Device {
         ssh_port: u16,
         listener: Arc<dyn ScreenListener>,
     ) -> Result<Arc<RemoteFiles>, ClientError> {
+        self.opened_now(&member);
         let place = PhonePlace::new(self, &member, ssh_port)?;
         place.listen(listener);
         Ok(Arc::new(RemoteFiles {

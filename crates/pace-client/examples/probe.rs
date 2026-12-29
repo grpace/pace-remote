@@ -60,6 +60,10 @@
 //! picture is off the screen from three to six seconds in, and prints the
 //! frames that arrived in each three seconds.
 //!
+//! `picture` hands over a made picture for the computer's card as the
+//! session ends, as an app does its own (`Session::picture_due`), and prints
+//! the card it then has.
+//!
 //! `mic` turns Use My Microphone on a second in and plays a quiet tone
 //! into it (1 kHz at -26 dBFS, silence for its first two seconds, then
 //! tone), printing the host's answers and the wall-clock time the tone
@@ -70,8 +74,8 @@
 
 use pace_client::{
     ConnectOptions, ControllerKind, ControllerListener, ControllerState, CursorImage, Device,
-    FilesOutcome, FilesProgress, FocusHint, Session, SessionListener, SessionState, VideoCodec,
-    VideoFrame,
+    FilesOutcome, FilesProgress, FocusHint, HomeChoice, PictureMoment, PixelOrder, Session,
+    SessionListener, SessionState, TakenPicture, VideoCodec, VideoFrame,
 };
 use std::{
     sync::{Arc, Mutex},
@@ -625,7 +629,7 @@ fn main() {
         .and_then(|d| d.split_once('x'))
         .and_then(|(w, h)| Some((w.parse().ok()?, h.parse().ok()?)))
         .unwrap_or((0, 0));
-    let session = device.connect(
+    let session = device.clone().connect(
         String::new(),
         host.clone(),
         ConnectOptions {
@@ -1029,6 +1033,32 @@ fn main() {
         listener.frames.lock().unwrap(),
         session.stats()
     );
+    if rest.iter().any(|a| a == "picture") {
+        let due = session.picture_due(PictureMoment::Leaving);
+        println!("a picture may be kept: {due}");
+        if due {
+            // A screen's size, each pixel its place.
+            let (width, height) = (1920u32, 1080u32);
+            let pixel = |at: u32| [(at % width / 8) as u8, (at / width / 5) as u8, 120, 255];
+            session.keep_picture(TakenPicture::Pixels {
+                width,
+                height,
+                stride: width * 4,
+                order: PixelOrder::Rgba,
+                pixels: (0..width * height).flat_map(pixel).collect(),
+            });
+            device.finish_last_pictures();
+        }
+        let page = pace_client::home_page(
+            device.fleet_devices(),
+            Vec::new(),
+            Vec::new(),
+            HomeChoice::default(),
+        );
+        for card in page.lead.iter().chain(&page.cards) {
+            println!("{}: {:?}", card.label, card.picture);
+        }
+    }
     session.close();
     let _ = puller.join();
     std::thread::sleep(Duration::from_millis(500));

@@ -75,34 +75,17 @@ fn qr_drawn(
 
 // ---------------------------------------------------------- Device Glyph
 
-#[derive(Clone, Copy, PartialEq, Eq, Debug)]
-pub enum DeviceKind {
-    Desktop,
-    Laptop,
-    Server,
-    Phone,
-    Tablet,
-}
+/// The kinds of device, as the shared core tells them apart.
+pub use pace_client::DeviceKind;
 
-impl DeviceKind {
-    pub fn icon(self) -> Icon {
-        match self {
-            DeviceKind::Desktop => Icon::Desktop,
-            DeviceKind::Laptop => Icon::Laptop,
-            DeviceKind::Server => Icon::Server,
-            DeviceKind::Phone => Icon::Phone,
-            DeviceKind::Tablet => Icon::Tablet,
-        }
-    }
-
-    pub fn word(self) -> &'static str {
-        match self {
-            DeviceKind::Desktop => "Desktop",
-            DeviceKind::Laptop => "Laptop",
-            DeviceKind::Server => "Server",
-            DeviceKind::Phone => "Phone",
-            DeviceKind::Tablet => "Tablet",
-        }
+/// A kind's drawing.
+pub fn kind_icon(kind: DeviceKind) -> Icon {
+    match kind {
+        DeviceKind::Desktop => Icon::Desktop,
+        DeviceKind::Laptop => Icon::Laptop,
+        DeviceKind::Server => Icon::Server,
+        DeviceKind::Phone => Icon::Phone,
+        DeviceKind::Tablet => Icon::Tablet,
     }
 }
 
@@ -117,7 +100,7 @@ pub fn paint_device_glyph(ui: &Ui, rect: Rect, kind: DeviceKind) {
         .rect_filled(rect, corner(radius::CONTROL), p.sunken);
     draw_icon(
         ui.painter(),
-        kind.icon(),
+        kind_icon(kind),
         Rect::from_center_size(rect.center(), Vec2::splat(space::S5)),
         p.text,
     );

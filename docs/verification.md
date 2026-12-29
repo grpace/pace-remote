@@ -1519,6 +1519,12 @@ owner's session, the iOS simulator and the Android emulator.
 
 Each ran on Linux only unless it says otherwise.
 
+- **Last Pictures** with a real computer: that none is kept of a lock screen, a
+  sign-in screen, a permission prompt and a password field on each kind of
+  host, that locking the computer within two seconds of leaving its session
+  keeps none, and that turning the switch off while a screen shows in a
+  window of its own keeps that program from writing one. The rules and the
+  store have tests; no app hands over pictures yet.
 - **The session controls of the desktop viewing pass:** Full Screen from
   the app's tab in place (run on X11 under xfwm4 only: not a Mac's green
   button and Spaces, Windows, KDE or GNOME on Wayland, a monitor at

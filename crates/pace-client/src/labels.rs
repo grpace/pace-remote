@@ -422,6 +422,17 @@ fn clock(at: u64) -> String {
         .to_string()
 }
 
+/// The day of `at`: "Dec 7", or with its year before this one.
+pub(crate) fn day(at: u64) -> String {
+    let Some(at) = local(at) else {
+        return String::new();
+    };
+    let year = |d: &chrono::DateTime<chrono::Local>| d.format("%Y").to_string();
+    let this_year = year(&at) == year(&chrono::Local::now());
+    at.format(if this_year { "%b %-d" } else { "%b %-d, %Y" })
+        .to_string()
+}
+
 fn local(seconds: u64) -> Option<chrono::DateTime<chrono::Local>> {
     let at = chrono::DateTime::from_timestamp(seconds.min(i64::MAX as u64) as i64, 0)?;
     Some(at.with_timezone(&chrono::Local))

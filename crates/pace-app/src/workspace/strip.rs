@@ -285,15 +285,11 @@ impl App {
     /// The New menu: the fleet's computers, the ones that answer first,
     /// each as a screen, a terminal and its files; then Running Terminals.
     fn host_picker(&mut self, ui: &mut Ui) -> Option<Picked> {
-        let mut rows: Vec<_> = self
-            .rows()
-            .into_iter()
-            .filter(|r| r.computer && !r.me)
-            .collect();
+        let mut rows: Vec<_> = self.rows().into_iter().filter(|r| r.openable()).collect();
         let rank = |s: Status| match s {
             s if s.in_session() => 0,
-            Status::Ready | Status::InUse => 0,
-            Status::Online | Status::Checking | Status::Unknown => 1,
+            Status::Ready | Status::OpenElsewhere => 0,
+            Status::Checking | Status::NotAnswering => 1,
             _ => 2,
         };
         // Stable: the fleet's own order within each group.

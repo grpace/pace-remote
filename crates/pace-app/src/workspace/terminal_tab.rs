@@ -690,7 +690,11 @@ pub(crate) fn explain(
             format!("{name} is offline"),
             format!("Tailscale says {name} is offline. Turn it on, then reconnect."),
         ),
-        Some((Status::NotSharing | Status::Unknown, _)) => (
+        Some((Status::Asleep, _)) => (
+            format!("{name} is asleep"),
+            "Wake it from its card, then reconnect.".to_owned(),
+        ),
+        Some((Status::NotSharing | Status::NotAnswering, _)) => (
             format!("{name} isn't answering"),
             format!(
                 "Pace Remote isn't running on {name}. Open it there, turn on Share This Computer, \

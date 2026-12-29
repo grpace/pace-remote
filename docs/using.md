@@ -92,8 +92,10 @@ A card's status says how that device is doing:
 |---|---|
 | Ready | Its host answered a moment ago. Click to open |
 | Not Sharing | Tailscale sees it, but its host does not answer |
-| Offline | Tailscale says it is off or disconnected |
+| Asleep | It does not answer, it said it can be woken, and something else in your fleet does answer. Press it to wake it |
+| Offline | It does not answer, or Tailscale says it is off or disconnected |
 | Not Answering | Its host does not answer and Tailscale has nothing to say |
+| Not Admitted | It answered, and doesn't let this device in. Its card says what to do |
 | Online | A viewing device Tailscale says is connected |
 | Waking | You chose Wake, and it has not answered yet |
 | Connecting, Open Now | A session from here is starting, or showing its picture |
@@ -1362,6 +1364,8 @@ On Linux, in `~/.local/share/pace-remote` (or `$XDG_DATA_HOME`). On a Mac,
 | `fleet/root-key.json` | On admin devices only: where the fleet key is kept |
 | `fleet/wake.json` | How to wake each computer |
 | `fleet/ssh/` | The fleet's ssh_config |
+| `last-pictures/` | What each computer's screen last showed, for its card. **Keep Last Pictures** off deletes them ([security](security.md#last-pictures)) |
+| `last-pictures.json` | That switch |
 | `fleet-left-<fleet id>-<date>/` | A fleet this device left, set aside: its files, its keys, and the computer's audit log of that fleet (`host-audit.jsonl`) |
 | `tailnet/` | The built-in Tailscale's identity, when signed in |
 | `lib/` | Cisco's OpenH264, when downloaded |

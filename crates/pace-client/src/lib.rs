@@ -40,6 +40,7 @@ mod gamepad;
 mod guest;
 mod held_back;
 mod here;
+pub mod home;
 mod hosts;
 pub mod keeping_up;
 pub mod kit;
@@ -56,6 +57,7 @@ mod pacing;
 pub mod permissions;
 mod phone_video;
 pub mod picture_state;
+mod pictures;
 mod pointer_choice;
 mod preset;
 mod quick;
@@ -71,6 +73,7 @@ mod share;
 mod shell;
 mod sound;
 mod statistics;
+pub mod status;
 pub mod touch;
 mod touch_pad;
 mod trackpad;
@@ -87,11 +90,13 @@ pub use ended::{
     EndedPanel, QUIET_AFTER, ReconnectingBanner, SessionAct, SessionButton, command_line,
     connecting as connecting_state, quiet_banner, session_stopped,
 };
-pub use fleet::{FleetRemoval, FleetStatus, HostEntry, suggest_member_name};
+pub use fleet::{
+    FleetPanel, FleetPanels, FleetRemoval, FleetStatus, HostEntry, suggest_member_name,
+};
 pub use flow::{Block, Effect, Flow, FlowButton, FlowKind, FlowListener, Screen};
 pub use flows::{
     FleetMenu, FleetNotice, FlowEntry, GroupMenu, LeaveAsk, MemberMenu,
-    gallery::{NoticeSample, gallery_notices},
+    gallery::{GalleryPages, NoticeSample, gallery_notices, gallery_pages},
     words::{ADD_A_DEVICE, HOST_ONLY_HERE},
 };
 pub use for_ai::{ForAiWords, for_ai_words};
@@ -105,6 +110,11 @@ pub use guest::{
     scan_reads,
 };
 pub use here::{OtherDevice, guest_line, here_button_count, here_name, here_now_label};
+pub use home::{
+    CardAct, CardButton, ComputerCard, EmptyPage, FleetChip, FleetChoice, FleetFilter, FleetRow,
+    FleetTable, GroupChip, HomeChoice, HomePage, OpenAll, PlaceWords, SidebarList, SidebarRow,
+    SidebarSection, TailscaleRow, fleet_table, home_page, place_words, sidebar_list, tailscale_row,
+};
 pub use hosts::SavedHost;
 pub use labels::{
     FilesWords, RunningWords, SessionWords, TerminalWords, bar_words, clash_words, delete_question,
@@ -119,12 +129,13 @@ pub use microphone::{MicrophoneState, MicrophoneStep, takes_microphone};
 pub use nal::parameter_sets;
 pub use native::{FrameSink, Native, Taken};
 pub use open::{
-    Fold, LaptopSplit, OpenItem, OpenKind, OpenSet, OpenView, OpenWords, Opened, PanelKind,
-    laptop_split, on_external_says, open_words,
+    Fold, LaptopSplit, OpenItem, OpenKind, OpenSet, OpenView, OpenWords, Opened, PanelKind, Strip,
+    StripTab, laptop_split, on_external_says, open_words, strip_label,
 };
 pub use pacing::{Pacer, PresentPacer, pacing_clock_ns};
 pub use phone_video::{RecoveryProbe, recovery_probes};
 pub use picture_state::{PictureCause, PictureState, state_cue_ms};
+pub use pictures::{LastPicture, LastPicturesListener, PictureMoment, PixelOrder, TakenPicture};
 pub use pointer_choice::{
     PointerChoice, PointerChoiceShown, PointerSetting, pointer_choice_key, pointer_choice_named,
     pointer_points_per_pixel, pointer_setting,
@@ -153,6 +164,9 @@ pub use shell::{
     TerminalLine, TerminalPhase, TerminalSession, TerminalStatus, TextRun,
 };
 pub use statistics::{Fact, PictureShown, Statistics, delay_words, quality_word};
+pub use status::{
+    DeviceKind, DeviceNow, DeviceStatus, FleetDevice, SessionNow, Shown, TailnetSays,
+};
 pub use touch_pad::{
     PadControl, PadControlKind, PadEdit, PadFold, PadLive, PadRoom, PillSpot, TouchGamepad,
 };
@@ -345,6 +359,9 @@ impl Device {
     /// devices it added that have no computer to ask (`pace_network::door`).
     fn answering(device: Arc<Self>) -> Arc<Self> {
         if !cfg!(test) {
+            // Whatever changed the fleet while no app ran.
+            let sweeping = device.clone();
+            runtime().spawn_blocking(move || sweeping.pictures().sweep(&sweeping.own_keys()));
             let weak = Arc::downgrade(&device);
             pace_cli::keep_door(move || weak.upgrade().map(|device| device.paths()));
         }
@@ -454,6 +471,7 @@ impl Device {
         options: ConnectOptions,
         listener: Arc<dyn SessionListener>,
     ) -> Arc<Session> {
+        self.opened_now(&name);
         let codecs = options.codecs.iter().map(|&c| c.into()).collect();
         let codecs_hw = options.hardware_codecs.iter().map(|&c| c.into()).collect();
         let codecs_444 = options.codecs_444.iter().map(|&c| c.into()).collect();
@@ -555,6 +573,8 @@ pub(crate) trait Seat: Send + Sync + 'static {
     fn fleet(&self) -> pace_network::fleet::FleetDir;
     /// What waking a computer of the fleet takes here, if this device can.
     fn waker(&self) -> Option<native::Waker>;
+    /// Where the last pictures of the fleet's computers are kept.
+    fn pictures(&self) -> Option<Arc<pictures::Keeper>>;
 }
 
 impl Seat for Device {
@@ -571,6 +591,10 @@ impl Seat for Device {
             paths: self.paths(),
             resolver: self.resolver(),
         })
+    }
+
+    fn pictures(&self) -> Option<Arc<pictures::Keeper>> {
+        Some(Device::pictures(self))
     }
 }
 

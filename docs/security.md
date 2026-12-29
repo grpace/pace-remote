@@ -48,6 +48,7 @@ by anyone outside the project.** To report a vulnerability, see
 | Where keys live | In the system's own store: TPM, Secure Enclave, Android Keystore, keyring or Windows data protection, and a file only your user can read where there is none | A host's key made in hardware |
 | Who can change the fleet | Admin devices, whose root key asks for you before it signs. A recovery code, kept on no device, can replace that key | |
 | Encryption | QUIC with TLS 1.3, both sides authenticated by pinned keys; inside WireGuard too on a tailnet | The same |
+| What a device keeps of the screens it opened | One small picture a computer, its last, on that device alone; never a guest's, a sign-in or lock screen's, or a password's. **Keep Last Pictures** turns it off and deletes them ([Last Pictures](#last-pictures)) | |
 | Updates | Signed manifests checked against keys built into the programs, a nightly key and a stable one, with automatic rollback | |
 | Record of who came | A hash-chained audit log on each computer, with copies kept by up to four others | |
 
@@ -1011,6 +1012,47 @@ keys still exist and the next load says so rather than choosing.
 Enclave keeps. Restored onto another computer, the notes are there and the keys are not,
 and no program makes a new key by itself, since that would be a new identity under the old
 name. Delete the note, let the device make a key, and add it to the fleet again.
+
+### Last Pictures
+
+A computer's card shows what its screen last looked like, so a person finds it at a glance.
+That is a picture of a private screen kept on the device that opened it, so it follows
+rules, in one place for every app (`pace_client::pictures`, `pace_cli::pictures`).
+
+- **What is kept.** One JPEG for each computer, at most 960 pixels wide, in place of the
+  one before: made as a session leaves the front or ends, and at most once a minute while
+  it is in front. It never leaves the device, and no other device or computer is told of
+  it.
+- **Where.** `last-pictures/` in the app's data folder, beside the fleet's files. Only
+  your user can open the folder or read a file in it (modes 700 and 600; on Windows, your
+  own data folder's permissions). On an iPhone, an iPad and Android the folder is left out
+  of the system's backups. On a computer, a backup of your home folder holds it as it
+  holds everything else there. The files are not encrypted: whoever can read your files as
+  you can see them, as they could see the folder of screenshots beside them.
+- **What is never kept:**
+  - a guest's visit, since that computer is someone else's, and an AI agent's session;
+  - a sign-in screen, a lock screen or a permission prompt, as the computer says it shows
+    one (`showing`, [protocol.md](protocol.md));
+  - anything while a field that hides what is typed has the focus, as the computer says
+    (`focus_hint`);
+  - anything while the computer's own monitors are blanked with the privacy screen;
+  - a black picture, or one sent in place of a screen the computer couldn't read.
+
+  The computer says these things a moment after its screen shows them. So a picture is
+  taken only once none of them has been so for two seconds, and is written only if none is
+  two seconds later.
+- **How to stop it.** Settings, **Keep Last Pictures**, on until you turn it off. Off
+  deletes every picture at once, and none is written after. A switch that can't be read
+  counts as off.
+- **What else deletes them.** Removing the computer from the fleet, on any device, once
+  this one has the new list; leaving the fleet, in an app or with `pace leave`; and being
+  removed from it. An app also looks for leftovers each time it starts.
+- **What it doesn't cover.** Two things a computer can't always say. A computer that
+  shares without its system service or Windows' service says nothing of its lock screen:
+  on a Mac, Windows and Wayland no picture of it comes then, but on an X11 desktop the
+  lock screen is a picture like any other, and may be the last one. And a desktop app
+  doesn't ask where the focus is, so a password field on the screen, with its dots, can be
+  in a picture it keeps; a phone and a tablet ask.
 
 ### The Person, Before the Root Key Signs
 

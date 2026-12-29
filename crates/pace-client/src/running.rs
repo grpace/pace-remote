@@ -81,6 +81,11 @@ pub(crate) fn start(
             start.options.bitrate_kbps,
             start.options.screen_fps,
         )),
+        // The computer of a guest's visit is someone else's, and an agent's
+        // session is nobody's to look back on.
+        pictures: Mutex::new(crate::pictures::Gate::new(
+            start.guest.is_some() || start.agent.is_some(),
+        )),
         ..Default::default()
     });
     {
@@ -108,6 +113,7 @@ pub(crate) fn start(
         shown: here::Shown::of(seat.fleet().load().ok().flatten().as_ref()),
         held_back: Mutex::default(),
         pasted_at: Mutex::default(),
+        pictures: seat.pictures(),
     });
     // Its words call it as people named it ("Family PC").
     let shown = session.shown.name(&shown_name(

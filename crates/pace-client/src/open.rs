@@ -16,7 +16,12 @@
 //!   All opens a group that way.
 //! - The side panel puts the terminal or the files of the computer in
 //!   front beside its screen, on the same windows.
-//! - Closing the one in front shows its neighbor.
+//! - The strip shows the computer in front alone ([`OpenSet::strip`]): its
+//!   screen, its terminals, its files. Going to a computer brings back
+//!   what was last in front there ([`OpenSet::show_computer`]). Next and
+//!   previous go through everything open, one computer's after another's.
+//! - Closing the one in front shows its neighbor in the strip; the last of
+//!   a computer's, the one beside it on another.
 //! - Full screen gives the screen in front the whole display, the strip,
 //!   the side panel and the system's bars away ([`OpenSet::set_full_screen`]).
 //!   On a phone a screen in front always has it; on a tablet it is a
@@ -217,6 +222,8 @@ struct State {
     /// Full screen was chosen, and no terminal or files came in front
     /// since.
     full: bool,
+    /// What was last in front of each computer's.
+    last: std::collections::HashMap<String, u64>,
 }
 
 impl State {
@@ -256,13 +263,23 @@ impl State {
             .map(|i| i.number)
             .collect();
         let number = (1u32..).find(|n| !taken.contains(n)).unwrap_or(1);
-        self.items.push(Item {
-            id,
-            kind,
-            computer: computer.to_owned(),
-            number,
-            given: None,
-        });
+        // Beside the others of its computer, so what is next to it in the
+        // strip is next to it for a swipe too.
+        let at = self
+            .items
+            .iter()
+            .rposition(|i| i.computer == computer)
+            .map_or(self.items.len(), |last| last + 1);
+        self.items.insert(
+            at,
+            Item {
+                id,
+                kind,
+                computer: computer.to_owned(),
+                number,
+                given: None,
+            },
+        );
         id
     }
 
@@ -306,12 +323,36 @@ impl State {
             .collect()
     }
 
-    /// Full screen lasts while a screen is in front: a terminal or the
-    /// files coming forward, or nothing being open, ends it.
-    fn keep_full(&mut self) {
+    /// Something came to the front. Full screen lasts while a screen is
+    /// there: a terminal or the files coming forward, or nothing being
+    /// open, ends it.
+    fn came_forward(&mut self) {
         if self.front_kind() != Some(OpenKind::Screen) {
             self.full = false;
         }
+        if let Some(item) = self.items.iter().find(|i| Some(i.id) == self.front) {
+            self.last.insert(item.computer.clone(), item.id);
+        }
+    }
+
+    /// The strip of the computer in front.
+    fn strip(&self) -> Option<Strip> {
+        let front = self.items.iter().find(|i| Some(i.id) == self.front)?;
+        Some(Strip {
+            computer: front.computer.clone(),
+            shown: self.shown(&front.computer),
+            tabs: self
+                .items
+                .iter()
+                .filter(|i| i.computer == front.computer)
+                .map(|i| StripTab {
+                    id: i.id,
+                    kind: i.kind,
+                    label: strip_label(i.kind, i.given.clone(), i.number),
+                    front: i.id == front.id,
+                })
+                .collect(),
+        })
     }
 
     fn grid_shown(&self) -> bool {
@@ -433,12 +474,12 @@ impl OpenSet {
             && let Some(id) = s.find(kind, &computer)
         {
             s.front = Some(id);
-            s.keep_full();
+            s.came_forward();
             return Opened { id, opened: false };
         }
         let id = s.add(kind, &computer);
         s.front = Some(id);
-        s.keep_full();
+        s.came_forward();
         Opened { id, opened: true }
     }
 
@@ -455,6 +496,7 @@ impl OpenSet {
         let id = s.add(kind, &computer);
         if s.front.is_none() {
             s.front = Some(id);
+            s.came_forward();
         }
         Opened { id, opened: true }
     }
@@ -477,6 +519,7 @@ impl OpenSet {
         }
         if let Some(first) = out.first() {
             s.front = Some(first.id);
+            s.came_forward();
             if computers.len() > 1 && s.screens() > 1 {
                 s.grid = true;
                 s.full = false;
@@ -497,8 +540,28 @@ impl OpenSet {
         let mut s = self.state.locked();
         if s.index(id).is_some() {
             s.front = Some(id);
-            s.keep_full();
+            s.came_forward();
         }
+    }
+
+    /// Goes to a computer: brings back what was last in front there, and
+    /// answers which it was; `None` when nothing on it is open.
+    pub fn show_computer(&self, computer: String) -> Option<u64> {
+        let mut s = self.state.locked();
+        let last = s.last.get(&computer).copied();
+        let id = last.filter(|id| s.index(*id).is_some()).or_else(|| {
+            let mut its = s.items.iter().filter(|i| i.computer == computer);
+            its.next().map(|i| i.id)
+        })?;
+        s.front = Some(id);
+        s.came_forward();
+        Some(id)
+    }
+
+    /// The strip: the computer in front and what is open on it; `None`
+    /// while nothing is open.
+    pub fn strip(&self) -> Option<Strip> {
+        self.state.locked().strip()
     }
 
     /// A screen shown alone, from its tile.
@@ -507,6 +570,7 @@ impl OpenSet {
         if s.index(id).is_some() {
             s.front = Some(id);
             s.grid = false;
+            s.came_forward();
         }
     }
 
@@ -521,7 +585,7 @@ impl OpenSet {
         let at = s.front.and_then(|f| s.index(f)).unwrap_or(0) as i64;
         let next = (at + by as i64).rem_euclid(count) as usize;
         s.front = Some(s.items[next].id);
-        s.keep_full();
+        s.came_forward();
         s.front
     }
 
@@ -548,11 +612,21 @@ impl OpenSet {
     pub fn close(&self, id: u64) {
         let mut s = self.state.locked();
         let Some(at) = s.index(id) else { return };
-        s.items.remove(at);
-        if s.front == Some(id) {
-            s.front = s.items.get(at).or_else(|| s.items.last()).map(|i| i.id);
+        let gone = s.items.remove(at);
+        if s.last.get(&gone.computer) == Some(&id) {
+            s.last.remove(&gone.computer);
         }
-        s.keep_full();
+        if s.front == Some(id) {
+            // `at` is the next one now.
+            let before = at.checked_sub(1).and_then(|before| s.items.get(before));
+            let beside: Vec<&Item> = s.items.get(at).into_iter().chain(before).collect();
+            let next = beside
+                .iter()
+                .find(|i| i.computer == gone.computer)
+                .or_else(|| beside.first());
+            s.front = next.map(|i| i.id);
+        }
+        s.came_forward();
     }
 
     /// Side by side, or one at a time. Side by side ends full screen.
@@ -583,6 +657,38 @@ impl OpenSet {
     /// What is open now, as the strip and the switcher show it.
     pub fn view(&self) -> OpenView {
         self.state.locked().view()
+    }
+}
+
+/// The title row's strip: the name of the computer in front, then a tab
+/// for each thing open on it.
+#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
+pub struct Strip {
+    /// The computer, by its name in the fleet, and as people named it.
+    pub computer: String,
+    pub shown: String,
+    pub tabs: Vec<StripTab>,
+}
+
+/// One tab of the strip.
+#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
+pub struct StripTab {
+    pub id: u64,
+    pub kind: OpenKind,
+    /// What it is; the computer's name stands before them all.
+    pub label: String,
+    pub front: bool,
+}
+
+/// What a tab of the strip says, beside its computer's name: "Screen",
+/// "Files", a terminal's own name (`given`) where a person gave it one, else
+/// "Terminal", and "Terminal 2" for the second.
+#[uniffi::export]
+pub fn strip_label(kind: OpenKind, given: Option<String>, number: u32) -> String {
+    match given {
+        Some(given) if kind == OpenKind::Terminal => given,
+        _ if number > 1 => format!("{} {number}", what(kind)),
+        _ => what(kind).into(),
     }
 }
 

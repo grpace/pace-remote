@@ -383,7 +383,7 @@ impl Device {
     pub fn group_menu(&self, group: String) -> GroupMenu {
         let admin = self.paths().holds_root_key();
         GroupMenu {
-            connect_all: "Connect All".into(),
+            connect_all: crate::home::OPEN_ALL.into(),
             connect_all_none: if self.paths().host_only() {
                 words::HOST_ONLY_HERE.into()
             } else {

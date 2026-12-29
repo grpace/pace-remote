@@ -452,6 +452,12 @@ impl Seat for DeskSeat {
     fn waker(&self) -> Option<Waker> {
         self.waker.clone()
     }
+
+    fn pictures(&self) -> Option<Arc<crate::pictures::Keeper>> {
+        let paths = &self.waker.as_ref()?.paths;
+        // The fleet this session trusts, not another folder's.
+        (paths.fleet.path() == self.fleet.path()).then(|| crate::pictures::Keeper::of(paths))
+    }
 }
 
 /// Starts a session with the computer at `address` (a tailnet name or

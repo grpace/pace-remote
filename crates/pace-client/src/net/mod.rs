@@ -918,6 +918,10 @@ async fn stream(
         Ordering::Relaxed,
     );
     *shared.no_picture.locked() = None;
+    shared
+        .pictures
+        .locked()
+        .connected(info.host_key, Instant::now());
     *shared.held_by.locked() = None;
     *shared.codec_note.locked() = None;
     *shared.here.locked() = None;
@@ -1469,6 +1473,11 @@ async fn stream(
                         unreadable,
                         untypeable,
                     }) => {
+                        shared.pictures.locked().showing(
+                            screen.into(),
+                            unreadable.is_some(),
+                            Instant::now(),
+                        );
                         let was = showing.replace(screen);
                         let was_unread = std::mem::replace(&mut unread, unreadable.is_some());
                         // A screen that cannot be read is said with its
@@ -1492,6 +1501,10 @@ async fn stream(
                         field,
                         rect,
                     }) => {
+                        shared
+                            .pictures
+                            .locked()
+                            .focus(editable && password, Instant::now());
                         let part = |v: u16| v as f64 / u16::MAX as f64;
                         listener.focus(FocusHint {
                             editable,

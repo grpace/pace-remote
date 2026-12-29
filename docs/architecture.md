@@ -1990,6 +1990,65 @@ A message's first letter is capitalized in one place,
 has read from the fleet's list or been told, and any first word that is not
 plain lowercase (a command, a path, `macOS`).
 
+### Home, the Sidebar and the Fleet Table
+
+**Built** in the core; each app draws them in place of its own fleet page
+([the brand kit](../brand/README.md#lead-card) has their look, and its
+parity table says which apps do).
+
+The app is organized by the person's computers, and what each page shows of
+them is decided once (`crates/pace-client/src/home.rs`): which computer
+leads Home, the order of the rest, the group chips and Open All, what a
+press on a card does and which buttons it has, the sidebar's computers, the
+Fleet table's rows and filters, when search shows, and every word. An app
+draws the answer and does what a `CardAct` says.
+
+It is made of two lists, both the app's to gather:
+
+- **Who the devices are** (`FleetDevice`), from `Device::fleet_devices`:
+  the fleet's list with what this device remembers of each (its role, kind,
+  groups, last answer, last picture, when it was last opened). It reads
+  files, so an app reads it when the fleet, a check or a picture changed.
+- **How each stands now** (`DeviceNow`): the last check, the session or tab
+  open on it, a wake under way, and on a desktop what Tailscale says.
+
+`crates/pace-client/src/status.rs` turns those into one status for each
+device, its lamp and word, the line of what it is, and why it can't be
+opened. Everything here is a plain function of its arguments, with no I/O,
+so an app may call it at every redraw.
+
+A computer that doesn't answer is **Asleep** where it said it can be woken
+and something else in the fleet does answer; otherwise it is Offline: with
+nothing answering, it is more likely this device that is cut off.
+
+Order never follows a check, so nothing moves under a finger: cards and
+rows stand by name, and only opening a computer changes the lead. What is
+open on the computer in front is the title row's strip (`OpenSet::strip`),
+which every tablet and phone keeps in the core and the desktop app keeps in
+its own tabs.
+
+### Last Pictures
+
+**Built** in the core; an app that draws cards hands it pictures.
+
+`crates/pace-client/src/pictures.rs` holds the rules and the store;
+[security.md](security.md#last-pictures) says what is kept and what never
+is. A session knows what its computer said of its screen (`showing`), of
+the focus (`focus_hint`) and of its monitors, and answers
+`Session::picture_due` from that: the app asks about once a second while the
+session is in front, and once as it leaves the front or ends. After a yes
+the app takes the picture it shows, off its frame path, as pixels or as a
+JPEG, and calls `Session::keep_picture`, which returns at once. One thread
+of the library's makes it small, waits two seconds, asks the rules again,
+and writes the file beside the old one before it takes its place. Nothing
+runs per frame, and nothing is sent to the computer for it.
+
+Files are named by the computer's key, so a rename keeps the picture.
+Deleting is `pace_cli::pictures`, which the `pace` command shares. The
+switch is a file beside the pictures (`last-pictures.json`), not one of the
+app's settings, so a screen popped out to a window of its own, and the next
+version, read the same answer.
+
 ### Flows: One Walk, Drawn by Every App
 
 **Read this before adding a screen.** A *flow* is something a person
@@ -2261,7 +2320,7 @@ screen** is drawn by each app itself, because it is what that platform is for.
 | Add: bidirectional QR pairing (Show Join Code / Enter Join Code) | Flow |
 | Device Access (its role, Technical Details), Remove, Rename, Approve New Key | Flow |
 | Use Recovery Code | Flow |
-| Groups: New Group, Rename, Delete, Connect All | Flow |
+| Groups: New Group, Rename, Delete, Open All | Flow |
 | A computer's Recent Activity, and Wake | Flow |
 | Invite a Guest (the link, who is asking, each guest's switches, Remove) and Join as a Guest | Flow |
 | This Computer: Share, Keep Sharing at the Sign-In and Lock Screen, System Health (desktop only) | Flow |

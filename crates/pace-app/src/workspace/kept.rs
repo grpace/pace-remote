@@ -36,7 +36,7 @@ impl App {
         let rows: Vec<_> = self
             .rows()
             .into_iter()
-            .filter(|r| r.computer && !r.me && r.ssh != Some(None))
+            .filter(|r| r.openable() && r.ssh != Some(None))
             .collect();
         {
             let mut lists = self.work.kept.locked();

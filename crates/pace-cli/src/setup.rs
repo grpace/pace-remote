@@ -51,6 +51,10 @@ pub fn leave(paths: &Paths) -> anyhow::Result<PathBuf> {
             .with_context(|| format!("can't move {} aside", key.display()))?;
     }
     set_record_aside(paths, &aside)?;
+    // What its computers' screens showed is deleted, not set aside.
+    crate::pictures::Pictures::of(paths)
+        .clear()
+        .context("this device left the fleet, but the last pictures of its computers are still in its data folder")?;
     Ok(aside)
 }
 

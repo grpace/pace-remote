@@ -3903,6 +3903,7 @@ dependencies = [
  "bytes",
  "chrono",
  "dirs",
+ "image",
  "libc",
  "opusic-c",
  "pace-brand",

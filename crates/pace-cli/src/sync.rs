@@ -133,6 +133,7 @@ pub fn remove(paths: &Paths, name: &str) -> anyhow::Result<Removed> {
         removed = roster.remove(name);
         Ok(())
     })?;
+    crate::pictures::sweep_after(paths);
     Ok(Removed {
         member: removed.expect("removed above"),
         fleet,

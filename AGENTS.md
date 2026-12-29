@@ -69,7 +69,9 @@ people are in `CONTRIBUTING.md`.
   and viewer call it from Rust, the phone and tablet apps from Swift
   and Kotlin through UniFFI. Also the flows a person walks through to change their
   fleet (`src/flows/`: steps, rules and every word, which the apps only
-  draw), what a phone's typing sends (`src/typing.rs`) and the touch
+  draw), what Home, the sidebar and the Fleet table show of each computer
+  (`src/home.rs`, `src/status.rs`), the last picture kept of its screen
+  (`src/pictures.rs`), what a phone's typing sends (`src/typing.rs`) and the touch
   gestures of every device (`src/touch.rs`); see
   docs/architecture.md, "Flows", before adding a screen.
 - `apps/apple`: the iPhone and iPad app (SwiftUI, VideoToolbox). Built on a

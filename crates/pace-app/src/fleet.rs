@@ -7,7 +7,7 @@ use crate::{
     ops::{self, Action, Open},
     tailnet::Device,
     theme::{self, Type, size, space},
-    widgets::{self, Button, DeviceKind, Icon, IconButton, Lamp, MenuRow},
+    widgets::{self, Button, Icon, IconButton, Lamp, MenuRow},
 };
 use eframe::egui::{self, Id, Key, Rect, Sense, Ui, Vec2, pos2, vec2};
 use pace_network::fleet::Member;
@@ -16,247 +16,78 @@ use std::time::Duration;
 
 /// Adding a device to the fleet, by the one name every app gives it.
 pub use pace_client::ADD_A_DEVICE;
-use pace_client::HOST_ONLY_HERE;
+use pace_client::{
+    CardAct, DeviceKind, DeviceNow, FleetDevice, HOST_ONLY_HERE, HostCheck, Reach, SessionNow,
+    Shown, TailnetSays, flow::LampKind,
+};
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum Status {
-    ThisDevice,
-    /// A session from here shows its picture.
-    Open,
-    /// A session from here is starting: no picture yet.
-    Connecting,
-    /// A session from here dropped, or its host went quiet, and is coming
-    /// back.
-    Reconnecting,
-    /// A session from here is connected, and its host sends no picture.
-    NoPicture,
-    Ready,
-    /// Its host answers, and other devices have its screen open
-    /// (`Row::open_on` names them). Opening it joins them.
-    InUse,
-    /// On the tailnet, but its host does not answer.
-    NotSharing,
-    Offline,
-    Online,
-    Checking,
-    Unknown,
-    /// A viewing device whose tailnet address the fleet knows, and
-    /// Tailscale's list does not show.
-    NotOnTailnet,
-    /// Asked to wake; waiting for it to answer.
-    Waking,
-    /// A viewing device no device in Tailscale's list can honestly be
-    /// matched to: the fleet has no tailnet address for it, and no device
-    /// there has its name. Whether it is online can't be told.
-    Unmatched,
-    /// A device with this computer's screen open now, as the sign says.
-    Viewing,
-}
+/// How a device stands: the shared core's (`pace_client::status`), which
+/// every app shows.
+pub use pace_client::DeviceStatus as Status;
 
-impl Status {
-    /// Its host answers: it can be opened (beside whichever devices have
-    /// it open already).
-    pub fn answers(self) -> bool {
-        matches!(self, Status::Ready | Status::InUse)
-    }
-
-    /// A session from here is open on it, whatever it is doing.
-    pub fn in_session(self) -> bool {
-        matches!(
-            self,
-            Status::Open | Status::Connecting | Status::Reconnecting | Status::NoPicture
-        )
-    }
-
-    /// The status as a lamp and a word.
-    pub fn shown(self) -> (Lamp, &'static str) {
-        match self {
-            Status::ThisDevice => (Lamp::Idle, "You're Here"),
-            Status::Open => (Lamp::Live, "Open Now"),
-            Status::Connecting => (Lamp::Working, "Connecting"),
-            Status::Reconnecting => (Lamp::Working, "Reconnecting"),
-            Status::NoPicture => (Lamp::Attention, "No Picture"),
-            Status::Ready => (Lamp::Live, "Ready"),
-            Status::InUse => (Lamp::Live, "Open Elsewhere"),
-            Status::NotSharing => (Lamp::Attention, "Not Sharing"),
-            Status::Offline => (Lamp::Idle, "Offline"),
-            Status::Online => (Lamp::Live, "Online"),
-            Status::Checking => (Lamp::Idle, "Checking"),
-            Status::Unknown => (Lamp::Attention, "Not Answering"),
-            Status::NotOnTailnet => (Lamp::Idle, "Not on Your Tailnet"),
-            Status::Waking => (Lamp::Working, "Waking"),
-            // Nothing honest to say: no word at all.
-            Status::Unmatched => (Lamp::Idle, ""),
-            Status::Viewing => (Lamp::Live, pace_sign::VIEWING_HERE),
-        }
+/// The core's lamp as the kit draws it: the spinner while something works.
+pub fn lamp(kind: LampKind, working: bool) -> Lamp {
+    match kind {
+        _ if working => Lamp::Working,
+        LampKind::Live => Lamp::Live,
+        LampKind::Warning => Lamp::Attention,
+        LampKind::Failed => Lamp::Failed,
+        LampKind::Idle | LampKind::Good => Lamp::Idle,
     }
 }
 
+/// A device of the fleet as this app shows it: its entry in the fleet's
+/// list, and what the shared core says of it.
 #[derive(Clone)]
 pub struct Row {
     pub member: Member,
-    pub me: bool,
-    pub computer: bool,
+    pub device: FleetDevice,
+    pub now: DeviceNow,
+    pub status: Status,
     /// This computer is host only: nothing of another opens here.
     pub barred: bool,
-    pub status: Status,
-    pub kind: DeviceKind,
-    /// Tailscale's name for its operating system.
-    pub os: Option<String>,
-    /// Days until its Tailscale key expires, when expiry is on.
-    pub expires_in: Option<i64>,
-    pub why: Option<String>,
     /// SSH as the host said at the last check: `None` when it has not
     /// said, `Some(None)` when SSH is off, else its port.
     pub ssh: Option<Option<u16>>,
-    /// The version its host said it runs at the last check.
-    pub version: Option<String>,
-    /// The other devices that have it open, by the roster's names, as
-    /// its host said at the last check.
-    pub open_on: Vec<String>,
-    /// Its guests watching, by the names they gave, as its host said at
-    /// the last check.
-    pub guests: Vec<String>,
-    /// The way it was reached, where it labels something: empty for this
-    /// machine itself and for one that did not answer.
-    pub way: String,
-    /// When it was last opened from here, in Unix seconds.
-    pub opened: Option<u64>,
-    /// Its last wake card says it can be woken.
-    pub wakeable: bool,
-    /// What it last said when it answered here.
-    pub seen: Option<pace_client::LastSeen>,
 }
 
 impl Row {
+    /// What the core says of it.
+    pub fn core(&self) -> Shown<'_> {
+        Shown {
+            device: &self.device,
+            now: &self.now,
+            status: self.status,
+            barred: self.barred,
+            tries: false,
+        }
+    }
+
     /// Another computer of the fleet.
     pub fn openable(&self) -> bool {
-        self.computer && !self.me
+        self.core().openable()
     }
 
     /// It answers, and may be opened from here.
     pub fn opens(&self) -> bool {
-        self.status.answers() && !self.barred
+        self.core().opens()
     }
 
-    /// Its one status. A Tailscale key that expires within 30 days turns a
-    /// live status amber and says so, because the machine drops off the
-    /// tailnet then; `long` says when (the table has the room).
+    /// Its one status, with when its Tailscale key expires where there is
+    /// room for it (`long`).
     pub fn shown(&self, long: bool) -> (Lamp, String) {
-        let (lamp, word) = self.status.shown();
-        let word = match self.status {
-            Status::InUse => pace_client::open_on_label(self.open_on.clone(), self.guests.clone()),
-            _ => word.to_owned(),
-        };
-        let word = word.as_str();
-        match self.expires_in.filter(|d| *d <= 30) {
-            Some(days) if lamp == Lamp::Live => {
-                let word = match days {
-                    d if d < 0 => "Key Expired".to_owned(),
-                    0 => "Key Expires Today".to_owned(),
-                    _ if !long => "Key Expiring".to_owned(),
-                    1 => "Key Expires in 1 Day".to_owned(),
-                    d => format!("Key Expires in {d} Days"),
-                };
-                let lamp = if days < 0 {
-                    Lamp::Failed
-                } else {
-                    Lamp::Attention
-                };
-                (lamp, word)
-            }
-            _ => (lamp, word.to_owned()),
-        }
+        let (kind, word) = self.core().word(long);
+        (lamp(kind, self.status.working()), word)
     }
 
-    /// Whether Wake is what it needs now: a computer that is offline or
-    /// not answering, whose last word says it can be woken.
+    /// Whether Wake is what it needs now.
     pub fn can_wake(&self) -> bool {
-        self.openable()
-            && !self.barred
-            && self.wakeable
-            && matches!(self.status, Status::Offline | Status::Unknown)
+        self.core().can_wake()
     }
 
     /// A computer that doesn't answer now, as far as this device can tell.
     pub fn out_of_reach(&self) -> bool {
-        self.openable() && matches!(self.status, Status::Offline | Status::Unknown)
-    }
-
-    /// What it last said, while that is what its card shows: from when
-    /// it stopped answering, and until the first check after a start.
-    fn stale(&self) -> Option<&pace_client::LastSeen> {
-        self.seen.as_ref().filter(|_| {
-            self.openable()
-                && matches!(
-                    self.status,
-                    Status::Offline | Status::Unknown | Status::NotSharing | Status::Checking
-                )
-        })
-    }
-
-    /// Why what needs the computer can't run now, while it is out of reach.
-    fn out_of_reach_words(&self) -> String {
-        let name = self.member.shown();
-        match self.status {
-            _ if self.barred => HOST_ONLY_HERE.to_owned(),
-            Status::Offline => format!("{name} is offline."),
-            _ => format!("{name} isn't answering."),
-        }
-    }
-
-    /// Whether its host runs an older version than this app.
-    pub fn older(&self) -> bool {
-        self.openable() && self.version.as_deref().is_some_and(behind)
-    }
-}
-
-/// What kind of machine to draw: from what Tailscale says it runs and,
-/// where that leaves a choice, from its name.
-pub fn device_kind(name: &str, os: Option<&str>, computer: bool) -> DeviceKind {
-    use pace_client::NamedKind;
-    let named = pace_client::named_kind(name.to_owned());
-    let has = |words: &[&str]| {
-        let name = name.to_lowercase();
-        words.iter().any(|w| name.contains(w))
-    };
-    let os = os.map(str::to_lowercase);
-    match os.as_deref() {
-        Some("ios") | Some("ipados") => {
-            if has(&["ipad", "tablet"]) {
-                DeviceKind::Tablet
-            } else {
-                DeviceKind::Phone
-            }
-        }
-        Some("android") => {
-            if has(&["tablet", "tab", "pad"]) {
-                DeviceKind::Tablet
-            } else {
-                DeviceKind::Phone
-            }
-        }
-        _ if named == NamedKind::Server => DeviceKind::Server,
-        _ if named == NamedKind::Laptop => DeviceKind::Laptop,
-        Some(_) if computer => DeviceKind::Desktop,
-        Some(_) => DeviceKind::Laptop,
-        None if named == NamedKind::Phone => DeviceKind::Phone,
-        None if named == NamedKind::Tablet => DeviceKind::Tablet,
-        None if computer => DeviceKind::Desktop,
-        None => DeviceKind::Laptop,
-    }
-}
-
-/// What a computer's wake card says it is, over what its name suggests.
-/// A tower that serves is a desktop to its firmware, so a name that says
-/// server stays one; a name never makes a laptop of a desktop.
-fn said_kind(chassis: Option<pace_protocol::wake::Chassis>, named: DeviceKind) -> DeviceKind {
-    use pace_protocol::wake::Chassis;
-    match chassis {
-        Some(Chassis::Laptop) => DeviceKind::Laptop,
-        Some(Chassis::Server) => DeviceKind::Server,
-        Some(Chassis::Desktop) if named != DeviceKind::Server => DeviceKind::Desktop,
-        _ => named,
+        self.openable() && self.status.out_of_reach()
     }
 }
 
@@ -298,19 +129,6 @@ fn match_devices<'a>(
     found.into_iter().map(|i| i.map(|i| &devices[i])).collect()
 }
 
-/// `Windows`, `macOS`, `Linux` from Tailscale's word.
-fn os_words(os: &str) -> String {
-    match os.to_lowercase().as_str() {
-        "windows" => "Windows".into(),
-        "macos" => "macOS".into(),
-        "linux" => "Linux".into(),
-        "ios" => "iOS".into(),
-        "android" => "Android".into(),
-        "freebsd" => "FreeBSD".into(),
-        _ => os.to_owned(),
-    }
-}
-
 /// `7 ms` from a round trip.
 pub fn ms(rtt: Duration) -> String {
     format!("{} ms", rtt.as_millis().max(1))
@@ -334,140 +152,114 @@ impl App {
             .and_then(|p| p.services.as_ref())
             .map(|s| s.viewers.clone())
             .unwrap_or_default();
-        let mut rows: Vec<Row> = snap
+        let shown = |name: String| {
+            snap.members
+                .iter()
+                .find(|o| o.name.eq_ignore_ascii_case(&name))
+                .map_or(name, |o| o.shown().to_owned())
+        };
+        let (known, nows): (Vec<FleetDevice>, Vec<DeviceNow>) = snap
             .members
             .iter()
             .zip(found)
             .map(|(m, device)| {
-                let is_me = me.as_deref() == Some(m.name.as_str());
-                let online = device.map(|d| d.online);
                 let probe = m.host.and_then(|h| self.probes.get(&h));
-                let mut why = None;
-                let status = if is_me {
-                    Status::ThisDevice
-                } else if m.host.is_none() && here.iter().any(|n| n.eq_ignore_ascii_case(&m.name)) {
-                    // Told on this computer's own app, as on its sign.
-                    Status::Viewing
-                } else if self.waking.contains(&m.name) && !matches!(probe, Some(Ok(_))) {
-                    Status::Waking
-                } else if let Some(state) = self.session_state(&m.name).filter(|s| !s.over()) {
-                    // The session's own word; an ended one is the
-                    // computer's again.
-                    match &state {
-                        ops::SessionState::Live => Status::Open,
-                        ops::SessionState::Connecting | ops::SessionState::AskingOwner(_) => {
-                            Status::Connecting
-                        }
-                        ops::SessionState::NoPicture => Status::NoPicture,
-                        _ => Status::Reconnecting,
-                    }
-                } else if m.host.is_some() {
-                    match (probe, online) {
-                        (Some(Ok(p)), _)
-                            if !open_elsewhere(p, me.as_deref()).is_empty()
-                                || !watching(p).is_empty() =>
-                        {
-                            Status::InUse
-                        }
-                        (Some(Ok(_)), _) => Status::Ready,
-                        (_, Some(false)) => Status::Offline,
-                        (Some(Err(e)), _) => {
-                            why = Some(e.clone());
-                            if online == Some(true) {
-                                Status::NotSharing
-                            } else {
-                                Status::Unknown
-                            }
-                        }
-                        (None, _) => Status::Checking,
-                    }
-                } else {
-                    match online {
-                        Some(true) => Status::Online,
-                        Some(false) => Status::Offline,
-                        // Its address is known, and Tailscale lists
-                        // no device there.
-                        None if self.tailnet.is_some() && m.tailnet.is_some() => {
-                            Status::NotOnTailnet
-                        }
-                        None if self.tailnet.is_some() => {
-                            why = Some(format!(
-                                "no device on your tailnet is called {}, and the fleet has no \
-                                 tailnet address for it",
-                                m.name
-                            ));
-                            Status::Unmatched
-                        }
-                        None => Status::Unknown,
-                    }
-                };
-                let os = device.and_then(|d| d.os.clone());
-                let services = match probe {
-                    Some(Ok(p)) => p.services.as_ref(),
-                    _ => None,
-                };
-                Row {
-                    me: is_me,
-                    computer: m.host.is_some(),
-                    barred: snap.host_only,
-                    status,
-                    kind: said_kind(
-                        snap.chassis.get(&m.name).copied(),
-                        device_kind(
-                            &format!("{} {}", m.shown(), m.name),
-                            os.as_deref(),
-                            m.host.is_some(),
-                        ),
+                let os = device.and_then(|d| d.os.clone()).unwrap_or_default();
+                let computer = m.host.is_some();
+                let fleet_device = FleetDevice {
+                    name: m.name.clone(),
+                    label: m.shown().to_owned(),
+                    computer,
+                    this_device: me.as_deref() == Some(m.name.as_str()),
+                    role: pace_client::FleetRole::of(m),
+                    kind: DeviceKind::of(
+                        snap.chassis.get(&m.name).map_or("", |c| c.word()),
+                        &os,
+                        &format!("{} {}", m.shown(), m.name),
+                        computer,
                     ),
                     os,
-                    expires_in: device
+                    groups: snap
+                        .groups
+                        .iter()
+                        .filter(|g| m.host.is_some_and(|k| g.computers.contains(&k)))
+                        .map(|g| g.name.clone())
+                        .collect(),
+                    wakeable: snap.wakeable.contains(&m.name),
+                    seen: self.last_seen.get(&m.name).cloned(),
+                    opened: self.settings.opened.get(&m.name).copied(),
+                    picture: None,
+                };
+                let tailnet = match device.map(|d| d.online) {
+                    Some(true) => TailnetSays::Online,
+                    Some(false) => TailnetSays::Offline,
+                    None if self.tailnet.is_some() && m.tailnet.is_some() => TailnetSays::Unlisted,
+                    None => TailnetSays::Unmatched,
+                };
+                let session = self.session_state(&m.name).filter(|s| !s.over());
+                let now = DeviceNow {
+                    // The session's own word; an ended one is the
+                    // computer's again.
+                    session: session.map(|state| match state {
+                        ops::SessionState::Live => SessionNow::Live,
+                        ops::SessionState::Connecting | ops::SessionState::AskingOwner(_) => {
+                            SessionNow::Connecting
+                        }
+                        ops::SessionState::NoPicture => SessionNow::NoPicture,
+                        _ => SessionNow::Reconnecting,
+                    }),
+                    check: probe.map(|p| check(p, me.as_deref(), &shown)),
+                    why: match probe {
+                        Some(Err(why)) => plain(why),
+                        _ => String::new(),
+                    },
+                    checking: probe.is_none(),
+                    waking: self.waking.contains(&m.name),
+                    tailnet: Some(tailnet),
+                    key_days: device
                         .and_then(|d| d.key_expires)
                         // Whole days left, rounded up: nine days less a
                         // minute is still "9 days".
                         .map(|t| (t as i64 - now + 86_399).div_euclid(86_400)),
-                    why,
-                    ssh: services.map(|s| s.ssh),
-                    version: services.map(|s| s.version.clone()),
-                    open_on: match probe {
-                        // The devices as people named them.
-                        Some(Ok(p)) if status == Status::InUse => open_elsewhere(p, me.as_deref())
-                            .into_iter()
-                            .map(|n| {
-                                snap.members
-                                    .iter()
-                                    .find(|o| o.name.eq_ignore_ascii_case(&n))
-                                    .map_or(n, |o| o.shown().to_owned())
-                            })
-                            .collect(),
-                        _ => Vec::new(),
-                    },
-                    guests: match probe {
-                        Some(Ok(p)) if status == Status::InUse => watching(p),
-                        _ => Vec::new(),
-                    },
-                    way: match probe {
-                        Some(Ok(p)) if p.way != pace_network::reach::Way::Given => {
-                            p.way.label().to_owned()
-                        }
-                        _ => String::new(),
-                    },
-                    opened: self.settings.opened.get(&m.name).copied(),
-                    wakeable: snap.wakeable.contains(&m.name),
-                    seen: self.last_seen.get(&m.name).cloned(),
-                    member: m.clone(),
-                }
+                    viewing_here: !computer && here.iter().any(|n| n.eq_ignore_ascii_case(&m.name)),
+                    terminal_first: self.settings.terminal_first.contains(&m.name),
+                    ..DeviceNow::of(&m.name)
+                };
+                (fleet_device, now)
+            })
+            .unzip();
+        let statuses = pace_client::status::statuses(&known, &nows);
+        let mut rows: Vec<Row> = snap
+            .members
+            .iter()
+            .zip(known.into_iter().zip(nows))
+            .zip(statuses)
+            .map(|((member, (device, now)), status)| Row {
+                member: member.clone(),
+                ssh: now
+                    .check
+                    .as_ref()
+                    .filter(|c| c.services_known)
+                    .map(|c| c.ssh_port),
+                device,
+                now,
+                status,
+                barred: snap.host_only,
             })
             .collect();
         // A steady order, so a card is where it was a moment ago: this
         // device first, then by name. What was opened last is the
         // Command Palette's order, not the page's.
         rows.sort_by(|a, b| {
-            b.me.cmp(&a.me).then_with(|| {
-                a.member
-                    .name
-                    .to_lowercase()
-                    .cmp(&b.member.name.to_lowercase())
-            })
+            b.device
+                .this_device
+                .cmp(&a.device.this_device)
+                .then_with(|| {
+                    a.member
+                        .name
+                        .to_lowercase()
+                        .cmp(&b.member.name.to_lowercase())
+                })
         });
         rows
     }
@@ -604,14 +396,14 @@ impl App {
             .filter(|r| {
                 query.is_empty()
                     || r.member.name.to_lowercase().contains(&query)
-                    || r.kind.word().to_lowercase().contains(&query)
+                    || r.device.kind.word().to_lowercase().contains(&query)
                     || pace_client::FleetRole::of(&r.member)
                         .label()
                         .to_lowercase()
                         .contains(&query)
             })
             .collect();
-        let (comp, dev): (Vec<&Row>, Vec<&Row>) = shown.iter().partition(|r| r.computer);
+        let (comp, dev): (Vec<&Row>, Vec<&Row>) = shown.iter().partition(|r| r.device.computer);
         // Both groups' cards one width: columns for the longer of them.
         let most = comp.len().max(dev.len());
 
@@ -842,7 +634,10 @@ impl App {
         let origin = ui.cursor().min;
         let (new, moving) = theme::list_changes(
             ui.ctx(),
-            Id::unique(("fleet-grid", rows.first().is_some_and(|r| r.computer))),
+            Id::unique((
+                "fleet-grid",
+                rows.first().is_some_and(|r| r.device.computer),
+            )),
             rows.iter().map(|r| r.member.name.clone()).collect(),
         );
         let mut new = new.into_iter();
@@ -910,7 +705,7 @@ impl App {
         widgets::paint_card(ui, rect, &response, row.openable() && !row.barred);
         let inner = rect.shrink(pad);
         let glyph = Rect::from_min_size(inner.min, Vec2::splat(widgets::GLYPH));
-        widgets::paint_device_glyph(ui, glyph, row.kind);
+        widgets::paint_device_glyph(ui, glyph, row.device.kind);
         let buttons = size::ICON_BUTTON + space::S1;
         let text_x = glyph.right() + space::S3;
         let text_w = (inner.right() - text_x - buttons).max(40.0);
@@ -928,7 +723,7 @@ impl App {
         let line_mid = pos2(text_x, line_y + theme::line(&ctx, Type::Small) / 2.0);
         let badge_w = widgets::role_badge(ui, line_mid, role, true);
         let line_x = text_x + badge_w + if badge_w > 0.0 { space::S2 } else { 0.0 };
-        let line = fitted_line(ui, &card_line(row), inner.right() - line_x);
+        let line = fitted_line(ui, row.core().line(true), inner.right() - line_x);
         let sub = widgets::elided(ui, &line, Type::Small, p.muted, inner.right() - line_x);
         ui.painter().galley(pos2(line_x, line_y), sub, p.muted);
         // A card that opens on a click says so: an arrow at the end of its
@@ -1049,50 +844,22 @@ impl App {
     /// Whether a click opens a terminal on this machine rather than its
     /// screen: the person chose so for it, and SSH is not off there.
     fn terminal_first(&self, row: &Row) -> bool {
-        row.openable()
-            && !row.barred
-            && row.ssh != Some(None)
-            && !row.out_of_reach()
-            && self.settings.terminal_first.contains(&row.member.name)
+        row.core().terminal_first()
     }
 
     /// What a click on a machine does: open it when it can be.
     fn click_action(&mut self, row: &Row) -> Option<MenuAction> {
-        let name = row.member.shown();
-        if self.terminal_first(row) {
-            return Some(MenuAction::Terminal);
-        }
-        if row.barred {
-            if row.openable() {
-                self.not_from_here();
-            }
-            return None;
-        }
-        match row.status {
-            s if s.answers() => Some(MenuAction::Open),
-            s if s.in_session() => Some(MenuAction::Focus),
-            _ if row.can_wake() => Some(MenuAction::Wake),
-            Status::Waking => None,
-            _ if row.me || !row.computer => None,
-            status => {
-                let detail = match status {
-                    Status::Offline => format!(
-                        "Tailscale says {name} is offline. Turn it on, or check its Tailscale."
-                    ),
-                    Status::Checking => format!("Still checking whether {name} answers."),
-                    Status::Unknown => format!("{name} isn't answering. Check that it's on."),
-                    _ => format!(
-                        "{name} is on your tailnet but isn't sharing its screen. On it, open Pace \
-                         Remote and turn on Share This Computer.{}",
-                        row.why
-                            .as_ref()
-                            .map(|w| format!(" It says: {}", ops::sentence(&plain(w))))
-                            .unwrap_or_default()
-                    ),
-                };
-                self.fail(ops::Problem::new(format!("{name} isn't ready"), detail));
+        match row.core().press() {
+            CardAct::OpenScreen => Some(MenuAction::Open),
+            CardAct::Show => Some(MenuAction::Focus),
+            CardAct::OpenTerminal { .. } => Some(MenuAction::Terminal),
+            CardAct::BrowseFiles { .. } => Some(MenuAction::Files),
+            CardAct::Wake => Some(MenuAction::Wake),
+            CardAct::Explain { title, text } => {
+                self.fail(ops::Problem::new(title, text));
                 None
             }
+            CardAct::Nothing => None,
         }
     }
 
@@ -1174,7 +941,7 @@ impl App {
             let terminal_first = self.terminal_first(row);
             let gone = row.out_of_reach() || row.barred;
             let not_ready = if gone {
-                row.out_of_reach_words()
+                row.core().why_not()
             } else {
                 "It isn't ready to open.".to_owned()
             };
@@ -1214,7 +981,7 @@ impl App {
             }
             let awake = matches!(
                 row.status,
-                Status::Ready | Status::InUse | Status::NotSharing
+                Status::Ready | Status::OpenElsewhere | Status::NotSharing
             ) || row.status.in_session();
             // What the fleet's flows offer for it: Wake here, the rest
             // further down.
@@ -1243,7 +1010,7 @@ impl App {
             }
             let off = row.ssh == Some(None);
             let why = if gone {
-                row.out_of_reach_words()
+                row.core().why_not()
             } else {
                 format!(
                     "{} has SSH turned off. Turn it on there, in This Computer.",
@@ -1277,7 +1044,7 @@ impl App {
                 action = Some(MenuAction::Files);
             }
             // The rest of what reaches its shell waits under More.
-            shell = Some((off || gone, why, !off && row.computer));
+            shell = Some((off || gone, why, !off && row.device.computer));
         }
         if row.status.in_session()
             && widgets::menu_row(ui, MenuRow::new("Disconnect").icon(Icon::Leave)).clicked()
@@ -1371,8 +1138,8 @@ impl App {
                 }
                 // Where this device reaches it, when the roster's address
                 // does not lead there from here.
-                if row.computer
-                    && !row.me
+                if row.device.computer
+                    && !row.device.this_device
                     && self.device.is_some()
                     && widgets::menu_row(ui, MenuRow::new("Set Address…").icon(Icon::Pencil))
                         .clicked()
@@ -1410,7 +1177,7 @@ impl App {
                 }
                 chosen
             };
-            let chosen = if row.computer {
+            let chosen = if row.device.computer {
                 let more = widgets::menu_row(ui, MenuRow::new("More").icon(Icon::More).more());
                 widgets::submenu(ui, &more, rest).flatten()
             } else {
@@ -1455,11 +1222,8 @@ impl App {
     pub(crate) fn not_from_here(&mut self) -> bool {
         let barred = self.snap.as_ref().is_some_and(|s| s.host_only);
         if barred {
-            self.fail(ops::Problem::new(
-                "This computer is host only",
-                "Your other devices can open it, and it can't open them. An admin device can change \
-                 that in this computer's Device Access.",
-            ));
+            let (title, text) = pace_client::status::host_only_here();
+            self.fail(ops::Problem::new(title, text));
         }
         barred
     }
@@ -1742,24 +1506,11 @@ enum MenuAction {
     Flow(pace_client::FlowKind),
 }
 
-/// Whether `version` is older than this app's: a computer that would
-/// gain from an update.
-fn behind(version: &str) -> bool {
-    match (
-        semver::Version::parse(version),
-        semver::Version::parse(pace_update::VERSION),
-    ) {
-        (Ok(theirs), Ok(ours)) => theirs < ours,
-        _ => false,
-    }
-}
-
 /// As many of a card line's parts as fit its width, whole: a narrow card
-/// drops the last ones rather than cut "Admin Device" in the middle. The
-/// parts come in the order they matter.
-fn fitted_line(ui: &Ui, line: &str, width: f32) -> String {
+/// drops the last ones rather than cut one in the middle. The parts come
+/// in the order they matter.
+fn fitted_line(ui: &Ui, mut parts: Vec<String>, width: f32) -> String {
     let p = theme::palette(ui.ctx());
-    let mut parts: Vec<&str> = line.split(" · ").collect();
     while parts.len() > 1 {
         let joined = parts.join(" · ");
         if widgets::galley(ui, &joined, Type::Small, p.muted).size().x <= width {
@@ -1768,58 +1519,6 @@ fn fitted_line(ui: &Ui, line: &str, width: f32) -> String {
         parts.pop();
     }
     parts.concat()
-}
-
-/// The line under a card's name: what it is, then its version, or what
-/// will need attention (the status says that it does).
-fn card_line(row: &Row) -> String {
-    let os = row.os.as_deref().map(os_words);
-    let what = match (os, row.kind) {
-        (Some(os), DeviceKind::Phone | DeviceKind::Tablet) => {
-            format!("{} on {os}", row.kind.word())
-        }
-        (Some(os), kind) => format!("{os} {}", kind.word().to_lowercase()),
-        (None, kind) => kind.word().to_owned(),
-    };
-    let mut parts = Vec::new();
-    // How old it is comes first, so a narrow card keeps it.
-    if let Some(seen) = row.stale() {
-        parts.push(pace_client::last_seen_words(seen.at));
-    }
-    // What it last said stays while it can't say it now, as through a
-    // session reconnecting.
-    let known = row.seen.as_ref().filter(|_| !row.status.answers());
-    parts.push(what);
-    if !row.way.is_empty() {
-        parts.push(row.way.clone());
-    }
-    if let Some(days) = row.expires_in.filter(|d| *d <= 30) {
-        let words = match days {
-            d if d < 0 => "Tailscale key expired".to_owned(),
-            0 => "Tailscale key expires today".to_owned(),
-            1 => "Tailscale key expires in 1 day".to_owned(),
-            d => format!("Tailscale key expires in {d} days"),
-        };
-        parts.push(words);
-        return pace_protocol::text::sentence_start(&parts.join(" · "));
-    }
-    let ssh = row
-        .ssh
-        .or(known.filter(|s| s.ssh_known).map(|s| s.ssh_port));
-    if ssh == Some(None) && row.openable() {
-        parts.push("SSH off".to_owned());
-    }
-    if row.older() {
-        parts.push("update available".to_owned());
-    } else if let Some(v) = row
-        .version
-        .as_ref()
-        .or(known.and_then(|s| s.version.as_ref()))
-        .filter(|_| row.openable())
-    {
-        parts.push(v.clone());
-    }
-    pace_protocol::text::sentence_start(&parts.join(" · "))
 }
 
 /// What needs the person on Your Fleet, if anything: the computers that
@@ -1831,10 +1530,7 @@ fn attention(rows: &[Row]) -> Option<String> {
         .iter()
         .filter(|r| r.openable())
         .filter(|r| {
-            matches!(
-                r.status,
-                Status::Offline | Status::Unknown | Status::NotSharing
-            )
+            r.status.out_of_reach() || matches!(r.status, Status::NotSharing | Status::NotAdmitted)
         })
         .collect();
     match stuck.as_slice() {
@@ -1843,6 +1539,8 @@ fn attention(rows: &[Row]) -> Option<String> {
             let name = one.member.shown();
             Some(match one.status {
                 Status::Offline => format!("{name} is offline"),
+                Status::Asleep => format!("{name} is asleep"),
+                Status::NotAdmitted => format!("{name} doesn't admit this computer"),
                 Status::NotSharing => format!("{name} isn't sharing its screen"),
                 _ => format!("{name} isn't answering"),
             })
@@ -1851,30 +1549,53 @@ fn attention(rows: &[Row]) -> Option<String> {
     }
 }
 
-/// The other devices that have a computer open, by the roster's names,
-/// as its host said: every one but this device (`me`).
-fn open_elsewhere(probe: &ops::Probe, me: Option<&str>) -> Vec<String> {
-    probe
-        .services
-        .iter()
-        .flat_map(|s| &s.viewers)
-        .take(pace_protocol::control::MAX_VIEWERS)
-        // A peer's words: plain text, cut short.
-        .map(|n| pace_protocol::text::shown_within(n, 64).into_owned())
-        .filter(|n| !n.is_empty() && Some(n.as_str()) != me)
-        .collect()
-}
-
-/// The guests watching it, by the names they gave: strangers' words, as
-/// plain text.
-fn watching(probe: &ops::Probe) -> Vec<String> {
-    probe
-        .services
-        .iter()
-        .flat_map(|s| &s.guests)
-        .take(pace_protocol::control::MAX_VIEWERS)
-        .map(|n| pace_protocol::guest::shown_name(n))
-        .collect()
+/// What a probe heard, as the core's check: who has the computer open (every
+/// device but this one, `me`, as people named them, by `shown`), its
+/// guests, what it serves and how it was reached.
+fn check(
+    probe: &Result<ops::Probe, String>,
+    me: Option<&str>,
+    shown: &impl Fn(String) -> String,
+) -> HostCheck {
+    let Ok(probe) = probe else {
+        return HostCheck {
+            address: String::new(),
+            reach: Reach::Offline,
+            services_known: false,
+            ssh_port: None,
+            way: String::new(),
+        };
+    };
+    let most = pace_protocol::control::MAX_VIEWERS;
+    let services = probe.services.as_ref();
+    HostCheck {
+        address: String::new(),
+        reach: Reach::Ready {
+            open_on: services
+                .iter()
+                .flat_map(|s| &s.viewers)
+                .take(most)
+                // A peer's words: plain text, cut short.
+                .map(|n| pace_protocol::text::shown_within(n, 64).into_owned())
+                .filter(|n| !n.is_empty() && Some(n.as_str()) != me)
+                .map(shown)
+                .collect(),
+            // Strangers' words, as plain text.
+            guests: services
+                .iter()
+                .flat_map(|s| &s.guests)
+                .take(most)
+                .map(|n| pace_protocol::guest::shown_name(n))
+                .collect(),
+        },
+        services_known: services.is_some(),
+        ssh_port: services.and_then(|s| s.ssh),
+        way: if probe.way == pace_network::reach::Way::Given {
+            String::new()
+        } else {
+            probe.way.label().to_owned()
+        },
+    }
 }
 
 fn group_title(ui: &mut Ui, title: &str, count: usize) {
@@ -2211,7 +1932,7 @@ impl App {
         // The computers opened last come first here: the page keeps its
         // steady order, the palette is for getting back quickly.
         let mut recent: Vec<&Row> = rows.iter().collect();
-        recent.sort_by_key(|r| std::cmp::Reverse(r.opened));
+        recent.sort_by_key(|r| std::cmp::Reverse(r.device.opened));
         let mut entries: Vec<Entry> = Vec::new();
         let mut open_screens: Vec<String> = Vec::new();
         let titles = self.work.titles();
@@ -2222,7 +1943,7 @@ impl App {
                     let ic = rows
                         .iter()
                         .find(|r| r.member.name == tab.member())
-                        .map_or(Icon::Desktop, |r| r.kind.icon());
+                        .map_or(Icon::Desktop, |r| widgets::kind_icon(r.device.kind));
                     (ic, "Screen Tab", "Disconnect")
                 }
                 crate::workspace::Kind::Shell => (Icon::Terminal, "Terminal Tab", "Close"),
@@ -2265,7 +1986,7 @@ impl App {
                                 format!("Open {}", row.member.shown())
                             },
                             status_hint.into(),
-                            row.kind.icon(),
+                            widgets::kind_icon(row.device.kind),
                             Cmd::OpenComputer(row.member.name.clone()),
                         )
                     });
@@ -2336,7 +2057,7 @@ impl App {
         }
         // Invite a Guest to each computer that can have one, as its own
         // menu offers it.
-        for row in rows.iter().filter(|r| r.computer) {
+        for row in rows.iter().filter(|r| r.device.computer) {
             let Some(guest) = self
                 .device
                 .as_ref()
@@ -2443,7 +2164,7 @@ impl App {
             }
         }
         // Each computer's Recent Activity, where this device may read it.
-        for row in rows.iter().filter(|r| r.computer) {
+        for row in rows.iter().filter(|r| r.device.computer) {
             let Some(activity) = self
                 .device
                 .as_ref()

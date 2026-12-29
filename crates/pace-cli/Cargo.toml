@@ -18,10 +18,10 @@ anyhow = "1.0.104"
 base64 = "0.22.1"
 clap = { version = "4.6.8", features = ["derive", "string"] }
 dirs = "7.0.0"
-pace-network = { version = "0.1.0", path = "../pace-network" }
-pace-protocol = { version = "0.1.0", path = "../pace-protocol" }
-pace-ssh = { version = "0.1.0", path = "../pace-ssh", default-features = false }
-pace-update = { version = "0.1.0", path = "../pace-update" }
+pace-network = { version = "0.2.0", path = "../pace-network" }
+pace-protocol = { version = "0.2.0", path = "../pace-protocol" }
+pace-ssh = { version = "0.2.0", path = "../pace-ssh", default-features = false }
+pace-update = { version = "0.2.0", path = "../pace-update" }
 hex = "0.4.3"
 qrcode = { version = "0.14.1", default-features = false }
 serde = { version = "1.0.229", features = ["derive"] }

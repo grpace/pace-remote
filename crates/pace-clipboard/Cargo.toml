@@ -9,7 +9,7 @@ description = "This machine's clipboard, held for content that is fetched only w
 
 [dependencies]
 anyhow = "1.0.104"
-pace-protocol = { version = "0.1.0", path = "../pace-protocol" }
+pace-protocol = { version = "0.2.0", path = "../pace-protocol" }
 tracing = "0.1.44"
 
 [target.'cfg(target_os = "linux")'.dependencies]

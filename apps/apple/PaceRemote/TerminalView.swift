@@ -76,7 +76,7 @@ final class TerminalCanvas: UIView {
 
     override func draw(_ rect: CGRect) {
         guard let ctx = UIGraphicsGetCurrentContext() else { return }
-        let ground = screen.map { color($0.background) } ?? KitUI.sunken
+        let ground = screen.map { color($0.background) } ?? KitUI.terminalGround
         ground.setFill()
         ctx.fill(bounds)
         guard let screen else { return }

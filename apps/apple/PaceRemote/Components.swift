@@ -55,7 +55,7 @@ struct KitButtonStyle: ButtonStyle {
             }
             configuration.label
         }
-        .kit(.label)
+        .kit(.labelStrong)
         // At the accessibility sizes a label wraps rather than being cut.
         .lineLimit(type.isAccessibilitySize ? 3 : 1)
         .multilineTextAlignment(.center)
@@ -114,12 +114,42 @@ struct ButtonRow<Content: View>: View {
 
     var body: some View {
         ViewThatFits(in: .horizontal) {
-            HStack(spacing: Kit.s8) { content }
+            EqualRow { content }
                 .environment(\.stackedButtons, true)
                 .fixedSize(horizontal: false, vertical: true)
             VStack(spacing: Kit.s8) { content }
                 .environment(\.stackedButtons, true)
         }
+    }
+}
+
+/// Buttons side by side at one width, filling the row. Asked how wide it
+/// would be, it says as wide as it takes for the longest label to stand whole
+/// in its share, so what picks between it and a column never cuts one.
+struct EqualRow: Layout {
+    private static let gap = Kit.s8
+
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+        let gaps = Self.gap * CGFloat(max(0, subviews.count - 1))
+        let widest = subviews.map { $0.sizeThatFits(.unspecified).width }.max() ?? 0
+        let whole = widest * CGFloat(subviews.count) + gaps
+        let width = max(whole, proposal.width ?? whole)
+        let each = share(width, subviews.count)
+        let tallest = subviews.map { $0.sizeThatFits(ProposedViewSize(width: each, height: nil)).height }.max() ?? 0
+        return CGSize(width: width, height: tallest)
+    }
+
+    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+        let each = share(bounds.width, subviews.count)
+        for (at, button) in subviews.enumerated() {
+            button.place(
+                at: CGPoint(x: bounds.minX + CGFloat(at) * (each + Self.gap), y: bounds.minY),
+                proposal: ProposedViewSize(width: each, height: bounds.height))
+        }
+    }
+
+    private func share(_ width: CGFloat, _ count: Int) -> CGFloat {
+        max(0, (width - Self.gap * CGFloat(max(0, count - 1))) / CGFloat(max(1, count)))
     }
 }
 
@@ -261,10 +291,11 @@ extension LampKind {
         }
     }
 
-    /// A lamp drawn as an image, for menus, which draw their own labels.
+    /// A lamp drawn as an image, for the Session Bar's menu, which draws its
+    /// own labels and is dark in both themes.
     var image: UIImage {
         let size = CGSize(width: Kit.lamp, height: Kit.lamp)
-        let color = uiColor
+        let color = uiColor.resolvedColor(with: UITraitCollection(userInterfaceStyle: .dark))
         return UIGraphicsImageRenderer(size: size).image { _ in
             color.setFill()
             UIBezierPath(ovalIn: CGRect(origin: .zero, size: size)).fill()
@@ -730,6 +761,8 @@ struct Field: View {
     var words = false
     /// The sheet's one field: it takes the keyboard when the sheet opens.
     var autofocus = false
+    /// Its icon before the words: a search field's.
+    var symbol: String?
     @FocusState private var focused: Bool
     @State private var shown = false
     @Environment(\.revealField) private var reveal
@@ -743,6 +776,11 @@ struct Field: View {
                 Text(unbroken(label)).kit(.label).foregroundStyle(Kit.text)
             }
             HStack(spacing: 0) {
+                if let symbol {
+                    Image(systemName: symbol).font(.system(size: Kit.icon, weight: .regular)).foregroundStyle(Kit.muted)
+                        .padding(.leading, Kit.s12)
+                        .accessibilityHidden(true)
+                }
                 Group {
                     if secure && !shown {
                         SecureField("", text: $text, prompt: Text(prompt).foregroundStyle(Kit.faint))
@@ -757,7 +795,7 @@ struct Field: View {
                 .autocorrectionDisabled()
                 .keyboardType(url ? .URL : (capitals || mono ? .asciiCapable : .default))
                 .textContentType(url ? .URL : nil)
-                .padding(.leading, Kit.s12)
+                .padding(.leading, symbol == nil ? Kit.s12 : Kit.s8)
                 .padding(.trailing, secure ? 0 : Kit.s12)
                 .frame(minHeight: Kit.control)
                 .accessibilityLabel(label)
@@ -866,7 +904,7 @@ struct CopyButton: View {
             HStack(spacing: Kit.s8) {
                 Image(systemName: copied ? "checkmark" : "doc.on.doc").font(.system(size: Kit.icon * 0.875))
                     .contentTransition(.opacity)
-                Text(copied ? "Copied" : name).kit(.label)
+                Text(copied ? "Copied" : name).kit(.labelStrong)
                     .lineLimit(1)
                     .contentTransition(.opacity)
             }
@@ -1539,6 +1577,48 @@ private struct FloatsIf: ViewModifier {
     let on: Bool
     func body(content: Content) -> some View {
         if on { content.floatingShadow() } else { content }
+    }
+}
+
+/// Its one view at its own width, or at `width` where it would be wider.
+struct AtMost: Layout {
+    let width: CGFloat
+
+    private func room(_ proposal: ProposedViewSize) -> ProposedViewSize {
+        ProposedViewSize(width: min(proposal.width ?? width, width), height: proposal.height)
+    }
+
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+        subviews.first?.sizeThatFits(room(proposal)) ?? .zero
+    }
+
+    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+        subviews.first?.place(at: bounds.origin, proposal: ProposedViewSize(bounds.size))
+    }
+}
+
+/// A list that goes on past its top or foot fades into it there, as the strip
+/// does, so what is cut never looks broken.
+struct FadesWhereCut: ViewModifier {
+    @State private var cut = ScrollCut(top: false, bottom: false)
+
+    func body(content: Content) -> some View {
+        content
+            .modifier(TrackScrollCut(cut: $cut))
+            // A mask is its opacity alone.
+            .mask {
+                VStack(spacing: 0) {
+                    edge(cut.top, .top)
+                    Kit.text
+                    edge(cut.bottom, .bottom)
+                }
+            }
+    }
+
+    private func edge(_ on: Bool, _ at: UnitPoint) -> some View {
+        LinearGradient(
+            colors: [Kit.text.opacity(on ? 0 : 1), Kit.text], startPoint: at, endPoint: at == .top ? .bottom : .top)
+            .frame(height: Kit.s24)
     }
 }
 

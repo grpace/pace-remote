@@ -891,6 +891,12 @@ impl Meter {
         )
     }
 
+    /// The device shows this session again, which was sent no video: the
+    /// wait for a stream's first picture starts now.
+    pub(super) fn seen_again(&mut self) {
+        self.stream_since = self.stream_since.map(|_| Instant::now());
+    }
+
     pub(super) fn received(&mut self, bytes: usize, capture_us: u64) {
         self.frames += 1;
         self.bytes += bytes as u64;

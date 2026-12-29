@@ -6,10 +6,12 @@ fleet and opens any computer in it: its screen, a terminal, and its files.
 It can be an admin device. Android is a viewer: it opens computers and is
 never opened.
 
-| | | | |
-|---|---|---|---|
-| <picture><source media="(prefers-color-scheme: dark)" srcset="images/android/home-dark.png"><img alt="Home on a phone: studio with a large picture of its screen, and macbook, media-pc, server and workshop two across below it" src="images/android/home-light.png" width="200"></picture> | <picture><source media="(prefers-color-scheme: dark)" srcset="images/android/fleet-dark.png"><img alt="Fleet on a phone: seven devices with their pictures, roles and status, and the recovery code under them" src="images/android/fleet-light.png" width="200"></picture> | <img alt="A session on a phone: studio's desktop with a browser on a trip plan, the Session Bar folded to a pill at the bottom" src="images/android/session.png" width="200"> | <img alt="A terminal on studio: a project's Git log and status, and a script that builds six pages, with the key row at the bottom" src="images/android/terminal.png" width="200"> |
-| Home | Fleet | studio's screen | A shell on studio |
+| | | |
+|---|---|---|
+| <picture><source media="(prefers-color-scheme: dark)" srcset="images/android/home-dark.png"><img alt="Home on a phone: studio with a large picture of its screen, and macbook, media-pc, server and workshop two across below it" src="images/android/home-light.png" width="200"></picture> | <picture><source media="(prefers-color-scheme: dark)" srcset="images/android/fleet-dark.png"><img alt="Fleet on a phone: seven devices with their pictures, roles and status, and the recovery code under them" src="images/android/fleet-light.png" width="200"></picture> | <img alt="A terminal on studio: a project's Git log and status, and a script that builds six pages, with the key row at the bottom" src="images/android/terminal.png" width="200"> |
+| Home | Fleet | A shell on studio |
+
+<img alt="studio's screen filling a phone held sideways: a desktop with a browser on a trip plan, a text editor and a file manager of photos" src="images/android/session.png" width="640">
 
 | | |
 |---|---|

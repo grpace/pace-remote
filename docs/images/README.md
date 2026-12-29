@@ -30,7 +30,7 @@ the captures it needs and the scene to stage for each.
 | `app/add-and-open.webp` | 1400×950 | The README's clip: studio joins with a code typed into Add a Device, appears on Home and opens, and a line is typed into its text editor |
 | `android/home-light.png`, `android/home-dark.png` | 1080×2400 | Home on a phone with the same five computers. Light and dark themes |
 | `android/fleet-light.png`, `android/fleet-dark.png` | 1080×2400 | Fleet on a phone, with its search and filters. Light and dark themes |
-| `android/session.png` | 1080×2400 | studio's screen on a phone held upright, the Session Bar's pill under it |
+| `android/session.png` | 2400×1080 | studio's screen filling a phone held sideways, the Session Bar's pill resting out of sight |
 | `android/terminal.png` | 1080×2400 | A terminal on studio on a phone, the keyboard put away and the key row showing |
 | `android/laptop-pose-light.png`, `android/laptop-pose.png` (dark) | 2208×1768 | A foldable stood up like a laptop: studio's screen above the crease, the keyboard and trackpad below |
 | `android/side-by-side.png` | 2560×1600 | An Android tablet held sideways with studio's desktop and server's terminal side by side |

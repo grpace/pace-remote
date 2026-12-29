@@ -154,6 +154,9 @@ enum KitUI {
     static let groundQuiet = pair(L.groundQuiet, D.groundQuiet)
     /// The page.
     static let background = pair(L.background, D.background)
+    /// The strip's tab in front: the page's color, and in the dark theme,
+    /// where the page is hardly told from the ground, the quiet ground.
+    static let tab = pair(L.background, D.groundQuiet)
     static let surface = pair(L.surface, D.surface)
     static let sunken = pair(L.surfaceSunken, D.surfaceSunken)
     static let surfaceHover = pair(L.surfaceHover, D.surfaceHover)
@@ -200,6 +203,9 @@ enum KitUI {
     static let scanScrim = hex(Tokens.Scan.Scrim.color, Tokens.Scan.Scrim.alpha)
     static let scanReticle = hex(Tokens.Scan.reticle)
     static let scanReticleShadow = hex(Tokens.Scan.ReticleShadow.color, Tokens.Scan.ReticleShadow.alpha)
+    /// A terminal's ground until its first screen comes with the core's, and
+    /// beside its grid where the screen's own edges are.
+    static let terminalGround = pair(Tokens.Terminal.Light.background, Tokens.Terminal.Dark.background)
     static let backdrop = UIColor {
         $0.userInterfaceStyle == .dark
             ? hex(D.Backdrop.color, D.Backdrop.alpha) : hex(L.Backdrop.color, L.Backdrop.alpha)
@@ -221,12 +227,42 @@ enum KitUI {
     static let accentText = UIColor { Appearance.accentNow.colors($0).text }
 }
 
+extension CoastFill {
+    /// Its gray (tokens.json "coast").
+    func color(dark: Bool) -> Color {
+        typealias L = Tokens.Coast.Light
+        typealias D = Tokens.Coast.Dark
+        let value: UInt32
+        switch self {
+        case .sky: value = dark ? D.sky : L.sky
+        case .sun: value = dark ? D.sun : L.sun
+        case .far: value = dark ? D.far : L.far
+        case .middle: value = dark ? D.middle : L.middle
+        case .sea: value = dark ? D.sea : L.sea
+        case .glint: value = dark ? D.glint : L.glint
+        case .headland: value = dark ? D.headland : L.headland
+        case .near: value = dark ? D.near : L.near
+        }
+        return Color(uiColor: hex(value))
+    }
+}
+
+extension View {
+    /// What stands over a computer's picture (the Session Bar, its pill,
+    /// panel and menus, a notice, a panel): dark in both themes, as the
+    /// picture's room is (brand/README.md, "Session Bar").
+    func overPicture(_ on: Bool = true) -> some View {
+        transformEnvironment(\.colorScheme) { if on { $0 = .dark } }
+    }
+}
+
 /// The theme's roles as SwiftUI colors.
 enum Kit {
     static let ground = Color(uiColor: KitUI.ground)
     static let groundHover = Color(uiColor: KitUI.groundHover)
     static let groundQuiet = Color(uiColor: KitUI.groundQuiet)
     static let background = Color(uiColor: KitUI.background)
+    static let tab = Color(uiColor: KitUI.tab)
     static let surface = Color(uiColor: KitUI.surface)
     static let sunken = Color(uiColor: KitUI.sunken)
     static let pictureGround = Color(uiColor: KitUI.pictureGround)
@@ -254,6 +290,7 @@ enum Kit {
     static let floatBorder = Color(uiColor: KitUI.floatBorder)
     static let quietPressed = Color(uiColor: KitUI.quietPressed)
     static let backdrop = Color(uiColor: KitUI.backdrop)
+    static let terminalGround = Color(uiColor: KitUI.terminalGround)
     static let qrPanel = Color(uiColor: KitUI.qrPanel)
     static let switchThumb = Color(uiColor: KitUI.switchThumb)
     static let scanScrim = Color(uiColor: KitUI.scanScrim)

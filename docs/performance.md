@@ -1044,6 +1044,26 @@ copy, which no time taken inside the programs sees). The Statistics menu
 now shows the delay the bar shows instead of a median over a longer
 window.
 
+## The App at Rest
+
+What the desktop app costs while its window stands open on Home and nobody
+touches it, over a fleet of four computers that answer, on a display drawn by
+the CPU (Xvnc, 2200x1300, the window at 125%). CPU time of the app's process
+over 40 s, in percent of one core, one run each:
+
+| Version | App | Display server | Load average |
+|---|---|---|---|
+| 0.1.9 | 10.5% | 0.35% | 17 |
+| Now | 0.9% | 0.00% | 13 |
+
+0.1.9 painted a whole frame every half second to run its timers, and one for
+each check that came back. The checks now run beside the window
+(`crates/pace-app/src/clock.rs`) and wake it only when an answer is not what
+the app already shows; one frame a minute follows the words that count time.
+What is left is the checks themselves: the fleet's files every 3 s, Tailscale's
+list every 5, each computer every 10. On a computer whose GPU draws the
+window the old frames cost less CPU than here; that was not measured.
+
 ## A wlroots Desktop
 
 Hyprland 0.57 in a private headless session (nested in a headless labwc,

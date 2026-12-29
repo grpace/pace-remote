@@ -320,7 +320,7 @@ near-black. Color means something, so there is very little of it.
 |---|---|---|
 | Ground (the window: sidebar, rail, title row) | graphite 150 | graphite 950 |
 | Ground hover (a row on it, under the pointer) | graphite 75 | graphite 900 |
-| Ground quiet (what is set into it: the search field, a computer with no picture) | graphite 225 | graphite 800 |
+| Ground quiet (what is set into it: the search field, a computer with no picture in a small place) | graphite 225 | graphite 800 |
 | Background (the page) | graphite 25 | graphite 900 |
 | Surface (cards, sheets) | white | graphite 850 |
 | Sunken (tracks, code) | graphite 100 | graphite 950 |
@@ -339,7 +339,8 @@ text or the muted color, never the faint one. A **picture's edge** is a
 dark, so a white screen still ends on a white card.
 
 **The terminal's colors** (`terminal` in `tokens.json`) follow the same
-roles. Its ground is the sunken surface and its text the text color; the
+roles. Its ground is the page's in the light theme, a sheet as every page
+is, and the sunken surface in the dark; its text is the text color. The
 sixteen colors programs name are the graphite ramp for black, white and
 the grays, signal for green, amber for yellow, red for red, and the
 Cobalt, Violet and Cyan colors in the tokens for blue, magenta and
@@ -349,7 +350,7 @@ both. The selection is graphite 300 (light) or 700 (dark) behind the text.
 
 | Color | Light | Dark |
 |---|---|---|
-| Ground, text | graphite 100, graphite 900 | graphite 950, graphite 50 |
+| Ground, text | graphite 25, graphite 900 | graphite 950, graphite 50 |
 | Black, bright black | graphite 900, graphite 550 | graphite 800, graphite 450 |
 | Red, bright red | red 700, red 800 | red 400, `#F58A80` |
 | Green, bright green | signal 800, signal 900 | signal 400, signal 300 |
@@ -931,10 +932,21 @@ card, its row in the sidebar and the Fleet table, its place in the rail.
 
 - It is cut to its place from the bottom, never squeezed: the top of a
   screen is the part a person knows it by. It has the picture's edge.
-- **Without one**, the device's drawing by its kind (Device Glyph), muted,
-  on the quiet fill: on the ground's quiet color in the sidebar and the
-  rail. That is how a computer looks that was never opened from here, that
-  has no screen, or whose pictures are not kept.
+- **Without one**, on a card, a piece of the coast the store pictures show:
+  a plain sky, a sun low over the sea (the moon in the dark theme), hazy
+  ridges, a headland and the near land, on some with the lighthouse. Flat
+  shapes in the kit's grays (`coast` in `tokens.json`), nothing else in it.
+  Each computer has its own piece, the same on every device and in both
+  themes (`pace_client::coast`, from its name in the fleet). In the near
+  land, at the left foot, stands the device's drawing by its kind (Device
+  Glyph) in the muted color, 24 (36 on the lead card, 18 on a phone's small
+  card), its lines in line with the card's words. So it is a picture and
+  not a hole, and nobody takes it for the computer's screen.
+- **In a small place** (the sidebar, the rail, the Fleet table) the drawing
+  stands alone, muted, on the quiet fill: on the ground's quiet color in the
+  sidebar and the rail. A landscape is mud at that size.
+- That is how a computer looks that was never opened from here, that has no
+  screen, or whose pictures are not kept. Its first picture fades in over it.
 - It is a memory, not a window: it never plays, blurs or dims, and no play
   mark or "Preview" stands on it. What the computer does now is its status's
   to say.
@@ -1571,23 +1583,27 @@ What is open on the computer in front, in the title row beside the sidebar.
   row (24); the plus stays right after the last tab in sight, never scrolled
   away; and All Tabs (a chevron icon button) comes beside it, listing every
   open tab of every computer. A tab newly put in front scrolls into sight.
+- **On a phone** there is no All Tabs: the name opens every open tab. When
+  the tabs do not all fit in words, all but the chosen one fold to their
+  icons, 40 wide, with the lamp at the icon's corner. The row ends between
+  two tabs and comes to rest on a whole one, so it never cuts an icon.
 - On a page no computer is in front, and the row is empty but for the
   window's buttons.
 
 ### Device Glyph
 
 - Each machine is drawn by kind (desktop, laptop, server, phone, tablet)
-  as an outline in a 40 sunken square with a 10 corner, and larger, on the
-  quiet fill of its card, where it has no last picture. The device you
+  as an outline in a 40 sunken square with a 10 corner, and on a computer's
+  card, where it has no last picture, set in its coast (Last Picture). The device you
   are on says so in its status ("You're Here"), not by color.
 
 ### Terminal and File List
 
 - **The tab in front** takes the page's place under the title row, out to
   the window's edges, with the page's 16 corner where it meets the sidebar:
-  a terminal in Mono in the Terminal style, 12 padding, on its own dark
-  ground, and on a light desktop on the page's color, a sheet as every page
-  is there. The sidebar's places bring the pages back; the
+  a terminal in Mono in the Terminal style, 12 padding, on its own ground:
+  dark in the dark theme, and the page's color in the light one, a sheet as
+  every page is there. The sidebar's places bring the pages back; the
   tabs stay. The plus in the strip opens a Menu for its computer: its Screen
   while none is open, a terminal (SSH off: disabled, saying so) and its
   Files, then Running Terminals….
@@ -1844,7 +1860,9 @@ The sidebar folded, by its button or because the window is narrow: 76 wide.
 - **Lamps for what is open.** A computer with something open here has its
   lamp at its picture's bottom right, 11 in a ring of the ground's color.
   The one in front wears a 2-point ring in the text color, 2 away.
-- Every one has its tooltip at its right: the name and the status.
+- Every one has its tooltip at its right: the name and the status. Under a
+  finger a long press on an icon shows it for a moment, and a computer's
+  opens its menu, which its name heads.
 - A person who folds it finds it folded next time. In Full Screen neither
   shows.
 
@@ -1919,8 +1937,10 @@ The sidebar folded, by its button or because the window is narrow: 76 wide.
   one), Controllers (only while one is connected, with its count),
   Picture, Statistics, More (desktop); and Disconnect
   last, set apart by a divider.
-  Over a screen it is dark in both themes, with its menus and all else said
-  over the picture, as the picture's room is.
+  Over a screen it is dark in both themes on every platform, with its pill,
+  its panel, its menus and all else said over the picture, as the picture's
+  room is. A keyboard under the picture (the system's with our row of keys,
+  a laptop pose's deck) is no part of it and has the app's theme.
   A phone's and a tablet's buttons, and their order, are the core's for
   how the device is held (`pace_client::session_bar`): in the hand, Keyboard and Trackpad
   lead, then Picture and Monitors, since a phone held upright shows four
@@ -2521,17 +2541,17 @@ what it shows.
 | Disclosure | `Block::Disclosure` | `Walk::disclosure` | `DisclosureBlockView` | `DisclosureBlock` |
 | Notice | `kit::notice_ms`, `kit::picture_notice_ms`, `kit::notice_release_ms`, `KitNotice`, `kit::WaitingNotice` | `App::show_notices`, `widgets::notice` | `NoticeStack` | `NoticeStack` |
 | Notice Shape (one line, several, with an action; the viewer's `Painter::notice` too) | `kit::notice_frame`, `kit::NoticeParts`, `gallery_notices` | `widgets::notice_shape`, `widgets::paint_notice` | `Notice`, `NoticeLayout` | `Notice` |
-| Home | `home_page`, `HomePage` | `App::home_page` (planned) | `HomeView` (planned) | `HomeScreen` (planned) |
-| Lead Card | `HomePage`, `ComputerCard` | `widgets::lead_card` (planned) | `LeadCard` (planned) | `LeadCard` (planned) |
-| Picture Card | `ComputerCard`, `CardAct`, `CardButton` | `widgets::picture_card` (planned) | `PictureCard` (planned) | `PictureCard` (planned) |
-| Last Picture | `LastPicture`, `Session::picture_due`, `Session::keep_picture`, `Device::last_pictures` | `widgets::last_picture` (planned) | `LastPictureView` (planned) | `LastPictureView` (planned) |
-| Chips | `GroupChip`, `FleetChip` | `widgets::chips` (planned) | `Chips` (planned) | `Chips` (planned) |
-| Sidebar | `sidebar_list`, `SidebarRow`, `place_words`, `tailscale_row` | `App::sidebar` | `Sidebar` (planned) | `Sidebar` (planned) |
-| Rail | `SidebarRow` | `App::rail` (planned) | `Rail` (planned) | `Rail` (planned) |
-| Strip | `Strip`, `StripTab`, `strip_label` | `strip_panel` | `StripView` (planned) | `StripView` (planned) |
-| Dock (phones) | `place_words` | A window has the sidebar | `Dock` (planned) | `Dock` (planned) |
-| Fleet Table | `fleet_table`, `FleetTable`, `FleetRow`, `FleetFilter` | `App::fleet_table` (planned) | `FleetTableView` (planned) | `FleetTableView` (planned) |
-| Fleet Panels | `FleetPanels`, `FleetPanel` | `App::fleet_panels` (planned) | `FleetPanelsView` (planned) | `FleetPanelsView` (planned) |
+| Home | `home_page`, `HomePage` | `App::home_page` | `HomeView` (planned) | `HomeScreen` |
+| Lead Card | `HomePage`, `ComputerCard` | `widgets::lead_card` | `LeadCard` (planned) | `LeadCard` |
+| Picture Card | `ComputerCard`, `CardAct`, `CardButton` | `widgets::picture_card` | `PictureCard` (planned) | `PictureCard` |
+| Last Picture (and the coast in its place) | `LastPicture`, `coast`, `CoastShape`, `Session::picture_due`, `Session::keep_picture`, `Device::last_pictures` | `widgets::last_picture` | `LastPictureView` (planned) | `LastPictureView`, `CardPicture` |
+| Chips | `GroupChip`, `FleetChip` | `widgets::chips` | `Chips` (planned) | `Chips` |
+| Sidebar | `sidebar_list`, `SidebarRow`, `place_words`, `tailscale_row` | `App::sidebar` | `Sidebar` (planned) | `Sidebar` |
+| Rail | `SidebarRow` | `App::rail` | `Rail` (planned) | `Rail` |
+| Strip | `Strip`, `StripTab`, `strip_label` | `strip_panel` | `StripView` (planned) | `StripView` |
+| Dock (phones) | `place_words` | A window has the sidebar | `Dock` (planned) | `Dock` |
+| Fleet Table | `fleet_table`, `FleetTable`, `FleetRow`, `FleetFilter` | `App::fleet_table` | `FleetTableView` (planned) | `FleetTableView` |
+| Fleet Panels | `FleetPanels`, `FleetPanel` | `App::fleet_panels` | `FleetPanelsView` (planned) | `FleetPanelsView` |
 | Picture State | `PictureState`, `Session::picture_state`, `state_cue_ms` | `state_mark`, `state_chip` | `PictureStateMark`, `PictureStateWords` | `PictureStateMark`, `PictureStateWords` |
 | Session Bar (phones and tablets) | `session_bar`, `BarShape` | `hover_bar` | `barTools` | `BarPanel` |
 | Session Bar While Typing (phones and tablets) | `pill_place`, `PillPlace` | No on-screen keyboard: the bar is the window's | `sessionTab`, `showTab` | `SessionTab` |

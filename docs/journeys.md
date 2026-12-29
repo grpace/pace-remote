@@ -213,8 +213,11 @@ studio is an example computer, laptop an example device.
   host-only computer lists none, and says why.
 - **By its picture** ([pictures.rs]): a card can show what the computer's
   screen last looked like ([Last Pictures](security.md#last-pictures)). One
-  never opened from here, or a device that keeps none, shows the drawing of
-  its kind, which says nothing is wrong.
+  never opened from here, or a device that keeps none, shows a quiet gray
+  piece of coast with the computer's kind drawn in it ([coast.rs]): its own,
+  the same on every device, so ten new computers are told apart before their
+  names are read, and nobody takes it for the computer's screen. That is the
+  whole first Home after an update from a version that kept no pictures.
 - **Going between them:** on a desktop the sidebar has every computer with
   its picture, in an order that never changes, so the one you want is always
   where it was. A press opens it, or brings back what was last in front
@@ -223,7 +226,8 @@ studio is an example computer, laptop an example device.
   Side** shows every open screen at once ([sidebar.rs], [workspace.rs]).
 - **Today:** cards are asked every 10 s ([reach.rs]), in the words of
   [The App](using.md#the-app). One that stops answering keeps its card with
-  "Seen 12 min ago" ([last_seen.rs]). The way is chosen per computer: the
+  "Seen 12 min ago" ([last_seen.rs]). On a desktop the asking runs beside
+  the window ([clock.rs]), which draws again only when an answer changed. The way is chosen per computer: the
   local network where found, then the tailnet, then a set address
   ([ways.rs]).
 - **Waiting:** "Connecting to studio…", then how it is reached ("Over
@@ -1527,6 +1531,8 @@ conditions it ran under.
 [said.rs]: ../crates/pace-client/src/said.rs
 [labels.rs]: ../crates/pace-client/src/labels.rs
 [home.rs]: ../crates/pace-client/src/home.rs
+[coast.rs]: ../crates/pace-client/src/coast.rs
+[clock.rs]: ../crates/pace-app/src/clock.rs
 [status.rs]: ../crates/pace-client/src/status.rs
 [pictures.rs]: ../crates/pace-client/src/pictures.rs
 [sidebar.rs]: ../crates/pace-app/src/sidebar.rs

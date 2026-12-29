@@ -1570,6 +1570,26 @@ Each ran on Linux only unless it says otherwise.
   display; a touchscreen's drag of a tab; a screen reader through the sidebar
   and the table; a guest's computer in the sidebar beside a fleet; the
   Tailscale row at the sidebar's foot (a real tailnet's key or outage).
+- **The coast in a last picture's place:** run on Linux (software drawing,
+  100% and 125%) and in a phone and a tablet emulator, in both themes, with
+  ten computers never opened and with some opened. Not run: Windows and a
+  Mac, whose textures go through wgpu; a 200% display; the iPhone and iPad,
+  which do not draw it yet; the fade from the coast into a computer's first
+  picture, seen only as its two ends.
+- **The desktop app at rest** (`src/clock.rs`): its checks run beside the
+  window and wake it only with something new. Run on Linux under X11: a host
+  that stopped showed so within one check with nobody touching the window,
+  and a terminal left open rested. Not run: Windows, a Mac and Wayland; in
+  the tray, where the menu must still follow a computer that comes or goes;
+  sharing turned on or off by another program while This Computer shows; a
+  link opened on a Mac while the app rests; an update found while Settings
+  shows; a file that finishes uploading into a folder a Files tab shows.
+- **The dark Session Bar in the light theme** on Android: the pill, the
+  panel, Picture and the keyboard's row were looked at. Not looked at:
+  Monitors, Statistics, Guests, a reconnecting banner, an ended session's
+  panel, the touch controller, a real foldable stood up like a laptop.
+- **A rail's names** on an Android tablet: by a long press in the emulator.
+  Not by a real mouse's hover.
 - **The store pictures** (`scripts/store-pictures`): every set was built
   and looked at with stand-in captures only. No real capture of the
   redesigned app is in `captures/` yet, so `build.py --final` has not

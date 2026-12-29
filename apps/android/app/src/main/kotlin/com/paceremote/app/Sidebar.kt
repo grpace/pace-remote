@@ -25,7 +25,9 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -35,8 +37,14 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.BlendMode
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ColorFilter
+import androidx.compose.ui.graphics.CompositingStrategy
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.res.painterResource
@@ -105,7 +113,8 @@ fun Sidebar(model: AppModel, workspace: Workspace, acts: SidebarActs) {
                 IconButton(Icon.PLUS, add.label, { startEntry(model, add) }, tint = Kit.colors.muted, size = Kit.icon)
             }
         }
-        LazyColumn(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(Tokens.Sidebar.rowGap.dp)) {
+        val scroll = rememberLazyListState()
+        LazyColumn(Modifier.weight(1f).fadesWhereCut(scroll), scroll, verticalArrangement = Arrangement.spacedBy(Tokens.Sidebar.rowGap.dp)) {
             if (list.sideBySide.isNotEmpty()) {
                 item(key = "side by side") {
                     PlaceRow(Icon.COLUMNS, list.sideBySide, workspace.shown && workspace.view.grid) { workspace.showSideBySide() }
@@ -267,8 +276,9 @@ fun Rail(model: AppModel, workspace: Workspace, acts: SidebarActs) {
         RailIcon(Icon.SEARCH, places.find, false, icon) { model.finding = true }
         for (place in listOf(Place.HOME, Place.FLEET)) RailIcon(place.icon, place.label, acts.place == place, icon) { acts.go(place) }
         Spacer(Modifier.height(Kit.s8))
+        val scroll = rememberLazyListState()
         LazyColumn(
-            Modifier.weight(1f).fillMaxWidth(),
+            Modifier.weight(1f).fillMaxWidth().fadesWhereCut(scroll), scroll,
             verticalArrangement = Arrangement.spacedBy(Tokens.Rail.gap.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
             // The ring and the lamp reach past a picture.
@@ -299,6 +309,22 @@ fun Rail(model: AppModel, workspace: Workspace, acts: SidebarActs) {
         RailIcon(Place.SETTINGS.icon, Place.SETTINGS.label, acts.place == Place.SETTINGS, icon) { acts.go(Place.SETTINGS) }
     }
 }
+
+/** A list that goes on past an edge fades into it, as the strip does. */
+private fun Modifier.fadesWhereCut(list: LazyListState): Modifier = this
+    .graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }
+    .drawWithContent {
+        drawContent()
+        val fade = Kit.s24.toPx()
+        val cut = size.copy(height = fade)
+        if (list.canScrollBackward) {
+            drawRect(Brush.verticalGradient(listOf(Color.Transparent, Color.Black), 0f, fade), size = cut, blendMode = BlendMode.DstIn)
+        }
+        if (list.canScrollForward) {
+            val top = size.height - fade
+            drawRect(Brush.verticalGradient(listOf(Color.Black, Color.Transparent), top, size.height), Offset(0f, top), cut, blendMode = BlendMode.DstIn)
+        }
+    }
 
 @Composable
 private fun RailIcon(icon: Icon, name: String, on: Boolean, size: Dp, go: () -> Unit) {

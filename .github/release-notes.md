@@ -1,21 +1,30 @@
 ## What's New in ${VERSION}
 
-**A computer that opens nothing**
+**A new design, built around your computers**
 
-- A computer in your fleet can be **Host Only**: your devices open its screen, terminal and files as before, and it can't open theirs or change your fleet. It suits a family PC, a shop's counter, or any computer other people use.
-- Choose it as you **add the computer**, or later in **Device Access**. Changing it back needs no new code.
-- **Your other computers do the refusing**, whatever program asks: the app, SSH, or an AI agent on that computer. One still on 0.1.8 refuses it too. What the computer had open ends within seconds.
+- **Home** leads with the computer you used last, then shows every other as a card with a picture of its screen. Screen, terminal and files are one press away on each.
+- **The sidebar** keeps every computer in reach, with its picture, and folds to a narrow strip to make room. The tabs above are now those of the computer in front.
+- **Fleet** lists every device in one place, with its role and status.
+- The same design is on Linux, Windows, macOS, iPhone, iPad and Android.
+- **Shortcuts moved by one:** Ctrl (Cmd on a Mac) and 1 to 4 are Home, Fleet, This Computer and Settings.
 
-**Roles you can see**
+**Last pictures**
 
-- Every device has one role: **Admin**, **Standard** or **Host Only**. Admin and Host Only show as a badge on its card, on every platform, and searching for a role finds the devices that have it.
-- **Add a Device** and **Device Access** offer it as one choice, which says what a change does before you make it. In a terminal: `pace role studio host-only`, and `pace status` lists everyone's.
+- The picture on a card stays on the device you hold, in a folder only your account can open. It is never kept of a guest's visit, and **Keep Last Pictures** in Settings turns it off and deletes them. [What is and isn't kept](https://github.com/grpace/pace-remote/blob/main/docs/security.md#last-pictures).
+
+**Opening a computer wakes its display**
+
+- Open a computer whose monitors are asleep, or whose screen saver is running, and you see its desktop. The same goes for an AI agent, which used to get a black picture. A locked computer stays locked. The computer you open needs ${VERSION}.
+- `pace doctor wake` tries it on the computer itself.
 
 **Fixed**
 
-- A computer that left its fleet and joined again within half an hour couldn't use `pace ssh`.
-- The join code a new computer shows no longer runs past its column.
-- A computer's sharing service no longer takes the fleet key from anyone. The Admin role offers it to the person there instead.
+- iPhone and iPad: a file transfer of more than a few seconds could end the app, and standing a folding phone up with a screen open could freeze it.
+- A click could land where the pointer was, just as a dropped connection came back.
+- A session behind another could wrongly say "No picture".
+- Windows: resting on Maximize offers the snap layouts, and the window no longer opens over the taskbar at a high display scale.
+- The desktop app uses almost no processor time at rest: about 1% of a core, from about 10%.
+- Linux: another program on the same computer could cut Pace Remote off from the system's message bus (RUSTSEC-2026-0724).
 
 ## Install
 

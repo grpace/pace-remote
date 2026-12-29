@@ -1049,12 +1049,15 @@ window.
 What the desktop app costs while its window stands open on Home and nobody
 touches it, over a fleet of four computers that answer, on a display drawn by
 the CPU (Xvnc, 2200x1300, the window at 125%). CPU time of the app's process
-over 40 s, in percent of one core, one run each:
+over 40 s, in percent of one core, one run each (the ten computers: 30 s, the
+window 1400x900 at 100%):
 
 | Version | App | Display server | Load average |
 |---|---|---|---|
 | 0.1.9 | 10.5% | 0.35% | 17 |
 | Now | 0.9% | 0.00% | 13 |
+| 0.1.9, ten computers, six of them silent | 11.9% | 0.30% | 10 |
+| Now, the same ten | 1.9% | 0.00% | 10 |
 
 0.1.9 painted a whole frame every half second to run its timers, and one for
 each check that came back. The checks now run beside the window

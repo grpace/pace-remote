@@ -151,16 +151,20 @@ Pace Remote with you, stopping where a step is yours.
 
 ## For AI Agents
 
-Your agent sees and uses your computers' screens, with the access of the
-device it runs on. Pace Remote serves your fleet's screens over MCP, so
-Claude Code, Codex or any other agent takes screenshots, clicks, types and
-presses keys on each of your computers. Shells and files were already
-there, over `ssh`.
+Put every computer you own to work. An agent on your laptop can run the
+slow tests on the faster PC over `ssh`, then open the app there and look at
+the result. Commands and files need no setup; for the screens, Pace Remote
+serves your fleet over MCP, so Claude Code, Codex or any other agent takes
+screenshots, clicks and types on each computer, with the access of the
+device it runs on.
 
 ```sh
 claude mcp add pace -- pace mcp
 codex mcp add pace -- pace mcp
 ```
+
+> These tests are slow on my laptop. Run them on studio, then open the app
+> there and check the new Settings page.
 
 Each computer shows what the agent looks at and where it acts, with a
 **Stop** for whoever is there, and records it as your device. It can't

@@ -8,11 +8,13 @@ fleet's list, shows the device in its connected sign, and records the
 session in its activity log under the device's name, as it does for you.
 
 ```text
-You: On studio, open the garden plan and add "water the beds" to this week.
+You: These tests are slow on my laptop. Run them on studio, then open the
+     app there and check the new Settings page.
 
-Agent: computer_screenshot studio → computer_click the Garden Plan file
-       → computer_key End → computer_type … → computer_key ctrl+s
-       Done: the line is saved in ~/Documents/Garden Plan.txt on studio.
+Agent: rsync the project to studio: → ssh studio, run the tests
+       → computer_screenshot studio → computer_click Settings → computer_zoom
+       Done: the tests pass on studio. On the Settings page, the Save button
+       is cut off when the window is narrow. Here is the picture.
 ```
 
 An assistant can also set Pace Remote up for you, and find out why it isn't

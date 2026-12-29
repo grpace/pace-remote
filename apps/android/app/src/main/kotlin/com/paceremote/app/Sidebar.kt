@@ -264,6 +264,7 @@ fun Rail(model: AppModel, workspace: Workspace, acts: SidebarActs) {
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
         Box(Modifier.height(Tokens.Size.titleRow.dp), contentAlignment = Alignment.Center) { Mark(20.dp) }
+        RailIcon(Icon.SEARCH, places.find, false, icon) { model.finding = true }
         for (place in listOf(Place.HOME, Place.FLEET)) RailIcon(place.icon, place.label, acts.place == place, icon) { acts.go(place) }
         Spacer(Modifier.height(Kit.s8))
         LazyColumn(
@@ -282,7 +283,7 @@ fun Rail(model: AppModel, workspace: Workspace, acts: SidebarActs) {
                 RailPicture(context, model, workspace, row)
             }
             model.fleetMenu?.add?.let { add ->
-                item(key = "add") { IconButton(Icon.PLUS, add.label, { startEntry(model, add) }, tint = kit.muted, size = icon) }
+                item(key = "add") { RailIcon(Icon.PLUS, add.label, false, icon) { startEntry(model, add) } }
             }
         }
         tailscaleRow(false, model.keyWarning)?.let { row ->
@@ -294,7 +295,7 @@ fun Rail(model: AppModel, workspace: Workspace, acts: SidebarActs) {
                 contentAlignment = Alignment.Center,
             ) { Lamp(row.lamp) }
         }
-        acts.fold?.let { IconButton(Icon.SIDEBAR, places.unfoldSidebar, it, tint = kit.muted, size = icon) }
+        acts.fold?.let { RailIcon(Icon.SIDEBAR, places.unfoldSidebar, false, icon, it) }
         RailIcon(Place.SETTINGS.icon, Place.SETTINGS.label, acts.place == Place.SETTINGS, icon) { acts.go(Place.SETTINGS) }
     }
 }
@@ -303,12 +304,23 @@ fun Rail(model: AppModel, workspace: Workspace, acts: SidebarActs) {
 private fun RailIcon(icon: Icon, name: String, on: Boolean, size: Dp, go: () -> Unit) {
     val kit = Kit.colors
     val shape = Kit.continuous(Kit.radiusControl)
-    Box(
+    val view = LocalView.current
+    val source = remember { MutableInteractionSource() }
+    Named(
+        name, source,
         Modifier
             .size(Kit.control)
             .then(if (on) Modifier.background(kit.surface, shape).border(Kit.border1, kit.border, shape) else Modifier)
             .semantics { selected = on },
-    ) { IconButton(icon, name, go, tint = if (on) kit.accentText else kit.muted, size = size) }
+    ) { hold ->
+        IconButton(
+            icon, name, go, tint = if (on) kit.accentText else kit.muted, size = size, source = source,
+            onHold = {
+                Haptics.selection(view)
+                hold()
+            },
+        )
+    }
 }
 
 @OptIn(ExperimentalFoundationApi::class)
@@ -322,7 +334,8 @@ private fun RailPicture(context: Context, model: AppModel, workspace: Workspace,
     val source = remember { MutableInteractionSource() }
     val press = Kit.press(source)
     var menu by remember { mutableStateOf(false) }
-    Box {
+    // A long press opens its menu, which its name heads.
+    Named(row.spoken, source) {
         Box(
             Modifier
                 .size(w, h)

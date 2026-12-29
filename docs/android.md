@@ -65,6 +65,35 @@ otherwise, and then adds others the same way: tap **Add a Device**, type or
 scan a code, and confirm with the screen lock
 ([Your Fleet](using.md#your-fleet)).
 
+## Home and Fleet
+
+**Home** is your computers and nothing else. The one you used last leads,
+large, with **Terminal** and **Files** beside its name; the rest follow by
+name, two across. Each card shows what that computer's screen looked like
+when you last had it open here ([Last Pictures](security.md#last-pictures)),
+or a drawing of the kind of computer it is. Tap a card to open its screen;
+touch and hold it, or tap its dots, for everything else. A sleeping computer
+is woken by the same tap. If your fleet has groups, a row of chips above the
+cards shows one at a time, and **Open All**, at the top, opens every computer
+the chosen chip shows. With more than six computers a search button joins it.
+
+**Keep Last Pictures**, in Settings under Sessions, is on until you turn it
+off, which deletes the pictures at once. They stay on this device, in the
+app's own storage, and are left out of its backups.
+
+**Fleet** lists every device, computers and others, with its role and how it
+stands; its menu has what an admin device can change. Under the list are the
+recovery code and your groups, and at the top **Add a Device** (the plus) and
+the lock chip.
+
+**On a tablet, or a foldable opened out,** a sidebar stands in place of the
+dock: **Find or Do Anything** (Ctrl+K on a hardware keyboard), Home, Fleet,
+and each computer with its picture and status. Tap one to open it, or to go
+back to what was last in front there. The button at its top folds it into a
+rail of the pictures alone, where a green lamp marks what is open; a window
+under 900 dp wide has the rail always. In split screen or a small window the
+app is laid out as on a phone.
+
 ## Using a Session
 
 Tap a computer to open its screen. [Screens](using.md#screens) covers what
@@ -154,11 +183,12 @@ follow the window last touched.
 ### Several Computers at Once
 
 On a phone a switcher moves between open computers. A tablet (or any window
-at least 700 dp wide) shows them as tabs, with terminals and files in the
-same strip, and offers:
+at least 700 dp wide) goes between them in its sidebar, and the strip at the
+top has what is open on the one in front: its screen, its terminals and its
+files, with a plus for another. It also offers:
 
-- **Side by Side:** every open screen as a tile, which zooms as a screen
-  shown alone does.
+- **Side by Side,** at the top of the sidebar's computers once two screens
+  are open: every one as a tile, which zooms as a screen shown alone does.
 - **The side panel:** a terminal or the files of the computer in front,
   beside its screen.
 

@@ -106,7 +106,8 @@ studio is an example computer, laptop an example device.
 
 - **Goal:** a new phone, laptop or headless server in the fleet, known to
   work.
-- **Way in:** **Add a Device** on the Fleet page, in a phone's dock and in
+- **Way in:** **Add a Device** in the head of Home and the Fleet page (a
+  plus on a phone), beside the sidebar's Computers and in
   the tray (admin devices; others see why not); CLI `pace add CODE`.
 - **Today** ([flows/add]): **Show Join Code** first, a QR code and code
   that work once for 5 minutes, counting down, which a phone's Join a
@@ -1092,7 +1093,9 @@ studio is an example computer, laptop an example device.
   add a second screen" and why, with nothing on the computer resized or
   replaced; a Mac with no screen lit asks first, as above.
 - **Room:** a tablet, or a foldable opened out, shows screens side by side
-  and a side panel (`workspace_room`, [open.rs]); a phone's external
+  and a side panel (`workspace_room`, [open.rs]), beside the computers'
+  sidebar, which folds into a rail of their pictures and is one in a window
+  under 900 wide; in a narrower window it is a phone, with the dock; a phone's external
   display shows the picture ([apple](apple.md#an-external-display),
   [android](android.md#an-external-display)).
 - **Breaks under:** Windows without the display driver (**Add Screens on

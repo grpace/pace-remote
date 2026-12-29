@@ -126,7 +126,8 @@ class Workspace(private val context: Context, val app: AppModel) {
                 checking = check == null && app.checking,
                 waking = name in app.waking,
                 terminalFirst = name in Settings.terminalFirst,
-                delayMs = if (delays) session?.delayMs else null,
+                // Out of sight it gets no picture, and its delay is an old one.
+                delayMs = if (delays) session?.takeIf { it.isShown }?.delayMs else null,
             )
         }
     }

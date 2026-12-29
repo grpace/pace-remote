@@ -57,6 +57,12 @@ with **Copy** and **Show in Finder**. First run opens it where something is
 needed, by the same measure; while one is off the Fleet page says so with
 **Open Permissions**.
 
+On an Android phone, **Home**, **Fleet** and **Settings** are the three
+places of a dock at the foot of the screen, and **Add a Device** is the plus
+at the top of the first two. On an Android tablet, or a foldable opened out,
+they are in a sidebar with your computers, as on a desktop
+([Android](android.md#home-and-fleet)).
+
 In a window narrower than 900 points the sidebar becomes a rail of the
 pages' icons, each named on hover. Notices (a guest asking to come in, a
 transfer done) stack at the foot of the sidebar, where they cover no card or
@@ -152,8 +158,8 @@ green button and a desktop's own full-screen key or window menu do the same.
 - **Another monitor.** With more than one monitor here, **Move Window to Next
   Monitor** in the Session Bar's **More** menu moves the window, or the full
   screen, to the next.
-- **On an iPad or an Android tablet**, **Full Screen** is in the strip of
-  tabs, a tab's menu and the unfolded Session Bar: the strip, the side panel
+- **On an iPad or an Android tablet**, **Full Screen** is in a tab's menu
+  and the unfolded Session Bar: the sidebar, the strip, the side panel
   and the system's bars go, and **Exit Full Screen** in the Session Bar brings
   them back. A phone's screen always has the whole display. On both, the
   Session Bar's pill rests out of sight a few seconds after the last touch,

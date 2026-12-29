@@ -42,7 +42,7 @@
   --control-edge: #8C8A84;
   --sans: "Host Grotesk", system-ui, -apple-system, "Segoe UI", sans-serif;
   --mono: "Martian Mono", ui-monospace, "SF Mono", Menlo, Consolas, monospace;
-  --type-hero: 600 56px/64px var(--sans);
+  --type-hero: 600 80px/84px var(--sans);
   --type-display: 600 36px/44px var(--sans);
   --type-title: 600 28px/36px var(--sans);
   --type-heading: 600 20px/28px var(--sans);
@@ -134,7 +134,7 @@
 
 @media (max-width: 1000px) {
   :root {
-    --type-hero: 600 40px/48px var(--sans);
+    --type-hero: 600 56px/58px var(--sans);
     --type-display: 600 28px/36px var(--sans);
     --type-title: 600 22px/28px var(--sans);
     --type-heading: 600 18px/24px var(--sans);

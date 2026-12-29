@@ -252,7 +252,7 @@ number, and no font is involved.
 | `icon/app-icon-square.svg`, `-light`, `icon/png/apple-touch-icon-180.png` | iOS and Android |
 | `icon/app-icon-macos.svg` | macOS: the tile with its margin |
 | `icon/tray.svg`, `icon/tray-connected.svg`, `icon/tray/` | The tray and menu bar's mark, plain and connected, at each size a panel asks for (see The Connected Mark) |
-| `logo/social-card.svg`, `.png` | Link previews and the repository's cover, 1280 by 640: the wordmark alone, with no lamp, since a lamp needs its word |
+| `logo/social-card.svg`, `.png` | The repository's cover, and a link preview where a page has none of its own, 1280 by 640: the wordmark alone, with no lamp, since a lamp needs its word. The site's pages have their own (The Site) |
 
 Rules:
 
@@ -314,6 +314,8 @@ near-black. Color means something, so there is very little of it.
   except the light of The Connected Mark and its one other use, the
   outline of an agent's mark (below). Any other gradient may only
   move between two steps of one neutral.
+  The evening coast of the store pictures and the site (The Site) is a
+  picture, not a surface: nothing in an app takes its colors.
 - In the dark theme, depth is a step of surface, not a shadow.
 
 | Role | Light | Dark |
@@ -403,7 +405,7 @@ everything a person copies.**
 
 | Style | Size / line | Face | For |
 |---|---|---|---|
-| Hero | 56 / 64; 40 / 48 at 1000 wide and under; 32 / 40 at 640 and under | Host Grotesk SemiBold | The website's headline (never in the apps) |
+| Hero | 80 / 84 at 1440 wide and over, scaling with the window down to 40 / 42 | Host Grotesk SemiBold | The site's headline (never in the apps) |
 | Lead | 34 / 42; 20 / 26 on a phone | Host Grotesk SemiBold | The name on Home's lead card |
 | Display | 28 / 36; 32 / 40 on a phone and a tablet | Host Grotesk SemiBold | A page's title |
 | Title | 19 / 26 | Host Grotesk SemiBold | A dialog's title, a section |
@@ -440,6 +442,12 @@ everything a person copies.**
 
 ### On the Web
 
+Two kinds of page are on the web. **A page that is used**, a guest's
+invite, is the app in a browser: one sheet on the ground, laid out as
+this section says. **The site**, the pages that present Pace Remote,
+starts from this section's scale and departs from it as
+[The Site](#the-site) says.
+
 A page on the web is read in a wide window, further from the eye than an
 app that is worked in, so there each style is a step larger. The faces,
 weights, tracking and what each style is for stay as above. `tokens.json`
@@ -456,8 +464,8 @@ has these as `web`.
 | Status | 15 / 20 | 14 / 16 |
 | Code | 14 / 22 | 13 / 20 |
 
-- The headline is Hero, and the sentence under it is set at Heading's
-  size in Regular.
+- A page's title is Display. Hero, and a larger title for a section, are
+  the site's alone.
 - A page's content stops at 1280, with 40 at the sides (24 at 1000 wide
   and under, 16 on a phone). Sentences still stop at about 70 characters:
   a wide page is filled by pictures and columns, never by longer lines.
@@ -676,7 +684,9 @@ them:
 
 Quick, clean and solid: motion says where something came from and where
 it went, the way a well-made switch moves. It never decorates, and never
-makes anyone wait.
+makes anyone wait. These are the rules of the apps and of a page that is
+used; the site's pages, which are read once, move a little more
+([The Site](#motion-on-the-site)).
 
 - **One curve,** `cubic-bezier(0.2, 0.8, 0.2, 1)`: it leaves at once and
   settles. Nothing overshoots, bounces or springs.
@@ -2489,7 +2499,114 @@ system stays that system's:
     the four sizes map onto Dynamic Type (Small, Large, Extra Large,
     Extra Extra Large).
 - **Web pages.** The fonts from `fonts/`, the tokens as CSS variables as
-  in `guide.html`, and the larger type scale of On the Web (Type).
+  in `guide.html`, and the larger type scale of On the Web (Type). The
+  site's pages add what The Site says.
+
+## The Site
+
+The pages that present Pace Remote (its front page, Support, Privacy, and
+the page for an address that leads nowhere) are not an app in a browser.
+They are read once, from further away, by someone deciding whether to
+install it, so they are larger and darker than the app, and built around
+its pictures. The logo, the two faces, the three weights, the ink accent,
+the one green lamp and the voice are the kit's. This section is what the
+site alone does; `tokens.json` has it as `web.site`.
+
+- **Grounds, not a sheet.** A page is full-width sections, each on one
+  ground: **paper** (the page's background), **stone** (the window's
+  ground: graphite 150, and graphite 850 in the dark theme), **ink**
+  (graphite 950 in both themes, with graphite 900 as its surface) or
+  **the coast** (below). The ground changes from one section to the
+  next, and that change is the divider: no rule stands between
+  sections. Paper and stone follow the reader's theme; ink and the coast
+  are dark in both.
+- **The bar** across the top is ink in both themes, 64 tall (56 on a
+  phone, 640 wide and under), with the lockup for dark grounds. It is
+  the color of the coast's sky at its top, so the logo never sits on the
+  picture.
+- **A section** has 104 above and below (80 at 1000 wide and under, 64
+  on a phone) and 40 at its sides (24, and 20 on a phone), and its
+  content stops at 1280. It is built around one large picture or one
+  idea. Its title and one sentence share a row, the title on the left.
+- **A tile** holds one idea: its name, one sentence and its picture, on
+  a surface with a 1-point border and a 24 corner (20 at 1000 wide and
+  under). The picture is the app's own window, with a 12 corner and the
+  picture's edge, or a device, and it may run off the tile's edge. One
+  tile among paper ones may be ink, with a dark picture in it.
+- **Text belongs to something:** a picture, a tile, or a column with a
+  ruled edge. Facts are a ruled list, never a row of icons with words
+  under them, and no line repeats what the picture beside it shows.
+- **A button** is 48 tall with 22 at its sides and a 12 corner; a small
+  one is 40, with 16 and a 10 corner. Colors and borders are the app's.
+
+| Style | Size / line | In a narrow window | For |
+|---|---|---|---|
+| Hero | 80 / 84 at 1440 wide and over | 40 / 42 at 720 and under | The headline, and the title of Support and Privacy |
+| Section | 56 / 60 at 1440 wide and over | 32 / 34 at 820 and under | A section's title |
+| Lede | 22 / 32 | 19 / 28 at 1000 and under | The sentence under a headline or beside a section's title, in Regular |
+| Title | 28 / 36 | 22 / 28 at 1000 and under | A tile's name |
+| Figure | 44 / 44 | 36 / 36 on a phone | A measured number, with its unit beside it in Body's size, Medium |
+
+- Hero and Section scale with the window between their two sizes (5.556%
+  and 3.9% of its width, the line 1.05 and 1.07 of the size), so a
+  headline keeps its line breaks as the window narrows. Both are set 3%
+  tighter, and a tile's name 2%.
+- Every smaller style is On the Web's, but Code in a block on a phone
+  (430 wide and under), which is 12 so that a command stays on one line.
+- A word with a hyphen in it (Wi-Fi, sign-in, x86-64) is never broken at
+  the hyphen.
+
+**The coast** is the one picture in the brand that is not a screen: the
+made-up evening coast of the store pictures
+(`scripts/store-pictures/landscape.py`).
+
+- It is a ground, and only in these places: behind the first screen,
+  behind the title of Support, Privacy and the page that is not found,
+  and in a link preview.
+- The last section of the front page, Download, stands on the same coast
+  after dark: no sun, a darker sky and sea, the lighthouse lit.
+- Words over it stand in its sky. Where the sky is dark they take the
+  dark theme's colors; where it has color they are graphite 50, at
+  Lede's size or larger. They keep the kit's contrast floors against
+  what is drawn behind them.
+- The foot of every page is the coast's nearest headland (`#14111C`), so
+  a page ends on the land. A surface that stands on the night coast is a
+  dark of the coast's own (`#121114`, with `#2C2932` for its border),
+  not a graphite.
+
+**Devices and pictures.**
+
+- Every picture is a real capture of the app with made-up content
+  ([docs/images/README.md](../docs/images/README.md)), shown at half its
+  size so a dense screen gets one pixel to a pixel.
+- A device around a capture is drawn as the store pictures draw it: a
+  graphite body, one hairline, the capture as its glass, and no maker's
+  marks.
+- One picture is the exception. A folding phone stood up like a laptop
+  is shown in a rendering of the phone itself, because its shape is the
+  point, and its capture fills the whole glass.
+- **A link preview** is 1200 by 630: the lockup and the page's headline
+  over the coast, the sun under the words, and beside them Home on a
+  computer, running off the right edge, with Home on a phone in front.
+  A feed shows it about 400 wide, so the headline is 64 (116 for a title
+  of one or two words), and at most one line, at 32, stands under it.
+
+### Motion on the Site
+
+The site runs no script, so its motion is CSS, and a page is whole
+without it.
+
+- **The first screen arrives once.** The headline, the words under it
+  and the picture rise 18 and fade in over 700 to 900 ms, 90 ms apart,
+  on the kit's curve.
+- **A tile rises into place as it is scrolled to:** 40, fading in, tied
+  to the scrolling itself and not to a clock, where the browser can do
+  that without script. The phone in front of the first picture drifts
+  up 36 as the first screen is scrolled away.
+- **Nothing loops,** nothing follows the pointer, and at rest nothing
+  moves. Hover and press are the kit's 120 ms.
+- With the system's Reduce Motion on, or in a browser that cannot tie
+  motion to scrolling, everything is in its place at once.
 
 ## What We Do Not Do
 

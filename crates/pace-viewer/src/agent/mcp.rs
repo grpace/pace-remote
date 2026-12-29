@@ -509,6 +509,8 @@ impl Server {
             Some(HostScreen::Prompt) => {
                 Some("Next: answer the system's prompt only as the user asked you to.".to_owned())
             }
+            // The line says what to do.
+            _ if look.black => None,
             _ if !look.settled => Some(
                 "Next: if what you need isn't there yet, computer_wait, then look again."
                     .to_owned(),

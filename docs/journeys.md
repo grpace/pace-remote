@@ -1122,6 +1122,10 @@ studio is an example computer, laptop an example device.
   changing. A computer has 20 s to answer (130 s while it is woken or its
   owner is asked to allow sharing); a session that dropped, 8 s. An app
   that asks hears how a long wait goes, about once a second.
+- **A display asleep:** the computer lights its monitors and ends its
+  screen saver before it sends the first picture, and keeps them so while
+  the agent looks; a locked one shows its lock screen. A picture black all
+  over still comes, with what it may be and what to try.
 - **Fails:** the session's own words, as a tool error the model reads,
   with the next step: a computer not in the fleet names the fleet's
   computers; one asleep points to `computer_wake`; one that doesn't answer

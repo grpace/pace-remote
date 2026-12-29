@@ -1758,9 +1758,16 @@ struct StreamRepresentable: UIViewRepresentable {
     func makeUIView(context: Context) -> Holder {
         let holder = Holder()
         let view = model.stream()
-        holder.hold(view)
+        if view.superview == nil { holder.hold(view) }
+        // Taking the view from where it was takes the focus from it, which
+        // inside this update spins the main thread for good (as below): a
+        // phone stood up like a laptop with its screen open made it so.
         let model = self.model
-        DispatchQueue.main.async { if model.isFront { view.becomeFirstResponder() } }
+        DispatchQueue.main.async {
+            if view.superview !== holder { holder.hold(view) }
+            guard model.isFront else { return }
+            if model.keyboardUp { view.keyboard.becomeFirstResponder() } else { view.becomeFirstResponder() }
+        }
         return holder
     }
 

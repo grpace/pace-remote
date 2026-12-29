@@ -727,10 +727,11 @@ private struct TransfersStrip: View {
             VStack(alignment: .leading, spacing: Kit.s8) {
                 HStack(spacing: Kit.s8) {
                     Text(w.transfers).kit(.label).foregroundStyle(Kit.text)
-                    Text(summary).kit(.small).foregroundStyle(Kit.muted)
+                    Text(summary).kit(.small).foregroundStyle(Kit.muted).lineLimit(1)
                     Spacer()
                     if shown.contains(where: { [.done, .failed, .canceled].contains($0.phase) }) {
-                        Button(w.clearFinished) { model.clearFinished() }.kitButton(.quiet)
+                        // Its words whole: the count beside them gives way first.
+                        Button(w.clearFinished) { model.clearFinished() }.kitButton(.quiet).layoutPriority(1)
                     }
                     Button {
                         unfolded.toggle()

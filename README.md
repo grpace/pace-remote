@@ -115,7 +115,7 @@ over the picture until a real one connects.
 <table>
 <tr>
 <td width="60%"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/images/app/game-dark.png"><img alt="A platform game running on media-pc, played in the Pace Remote app on another computer" src="docs/images/app/game-light.png"></picture></td>
-<td width="40%"><img alt="An iPhone held sideways playing a platform game on studio, with the touch controller's sticks and buttons over the picture" src="docs/images/apple/game-touch-controller.png"></td></tr>
+<td width="40%"><img alt="An iPhone held sideways playing a platform game on media-pc, with the touch controller's sticks and buttons over the picture" src="docs/images/apple/game-touch-controller.png"></td></tr>
 </table>
 
 ## Set Up Your Fleet

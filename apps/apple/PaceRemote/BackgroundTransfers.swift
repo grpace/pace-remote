@@ -42,10 +42,14 @@ final class BackgroundTransfers {
         }
     }
 
-    /// Called once as the app launches, as iOS requires.
-    func register() {
-        guard #available(iOS 26.0, *) else { return }
-        BGTaskScheduler.shared.register(forTaskWithIdentifier: "\(Self.family).*", using: nil) { task in
+    /// Has the system hand the task called `identifier` here once it runs.
+    /// Each task is registered by its whole name: iOS takes a handler for the
+    /// family's pattern and then ends the app for asking, as it finds none
+    /// for the name (https://developer.apple.com/forums/thread/799126).
+    /// These tasks alone may be registered after the app has launched.
+    @available(iOS 26.0, *)
+    private func register(_ identifier: String) -> Bool {
+        BGTaskScheduler.shared.register(forTaskWithIdentifier: identifier, using: nil) { task in
             guard let task = task as? BGContinuedProcessingTask else {
                 task.setTaskCompleted(success: false)
                 return
@@ -92,8 +96,13 @@ final class BackgroundTransfers {
             UIApplication.shared.applicationState == .active
         else { return }
         asked = true
-        let request = BGContinuedProcessingTaskRequest(
-            identifier: "\(Self.family).\(UUID().uuidString)", title: title, subtitle: subtitle)
+        let identifier = "\(Self.family).\(UUID().uuidString)"
+        // Asking for a task with no handler ends the app.
+        guard register(identifier) else {
+            NSLog("transfers: no continued processing task: iOS took no handler for it")
+            return
+        }
+        let request = BGContinuedProcessingTaskRequest(identifier: identifier, title: title, subtitle: subtitle)
         request.strategy = .fail
         do {
             try BGTaskScheduler.shared.submit(request)

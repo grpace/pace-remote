@@ -7,15 +7,17 @@ computers and is never opened.
 
 | | | |
 |---|---|---|
-| <picture><source media="(prefers-color-scheme: dark)" srcset="images/apple/terminal-dark.png"><img alt="A terminal on studio from the phone, with the key row over the keyboard" src="images/apple/terminal-light.png" width="240"></picture> | <picture><source media="(prefers-color-scheme: dark)" srcset="images/apple/files-dark.png"><img alt="studio's Documents folder on the phone, and the Transfers strip" src="images/apple/files-light.png" width="240"></picture> | <img alt="The phone's switcher between several open computers" src="images/apple/several-switcher-dark.png" width="240"> |
-| A shell, kept running there | A computer's files | The switcher |
+| <picture><source media="(prefers-color-scheme: dark)" srcset="images/apple/home-dark.png"><img alt="Home on the phone: studio leads with a picture of its screen, and macbook, media-pc, server and workshop follow, workshop asleep" src="images/apple/home-light.png" width="240"></picture> | <picture><source media="(prefers-color-scheme: dark)" srcset="images/apple/fleet-dark.png"><img alt="Fleet on the phone: every computer and device with its role and how it is doing, a search field and filters" src="images/apple/fleet-light.png" width="240"></picture> | <picture><source media="(prefers-color-scheme: dark)" srcset="images/apple/terminal-dark.png"><img alt="A terminal on studio from the phone, with the key row over the keyboard" src="images/apple/terminal-light.png" width="240"></picture> |
+| Home | Fleet | A shell, kept running there |
+| <picture><source media="(prefers-color-scheme: dark)" srcset="images/apple/files-dark.png"><img alt="studio's Documents folder on the phone, with a file just downloaded" src="images/apple/files-light.png" width="240"></picture> | <img alt="The phone's switcher between four open computers" src="images/apple/several-switcher-dark.png" width="240"> | |
+| A computer's files | The switcher | |
 
 | | |
 |---|---|
-| <img alt="An iPad showing several computers side by side" src="images/apple/ipad-side-by-side-light.png" width="420"> | <img alt="An iPad with a computer's screen and a side panel holding its terminal" src="images/apple/ipad-side-panel-light.png" width="420"> |
-| Side by side on an iPad | The side panel |
-
-<img alt="An iPhone that folds, stood up like a laptop: the computer's screen above the crease, a keyboard and trackpad below" src="images/apple/duo-laptop-screen-dark.png" width="420">
+| <picture><source media="(prefers-color-scheme: dark)" srcset="images/apple/ipad-home-dark.png"><img alt="Home on an iPad, with the sidebar of computers beside it" src="images/apple/ipad-home-light.png" width="420"></picture> | <img alt="studio's screen filling an iPad beside the rail of computers' pictures" src="images/apple/ipad-rail-dark.png" width="420"> |
+| Home, with the sidebar | A screen, with the rail |
+| <img alt="Four computers side by side on an iPad: two desktops, a game and a terminal" src="images/apple/ipad-side-by-side-dark.png" width="420"> | <picture><source media="(prefers-color-scheme: dark)" srcset="images/apple/ipad-terminal-dark.png"><img alt="A terminal on studio on an iPad, with its Screen, Terminal and Files in the row above" src="images/apple/ipad-terminal-light.png" width="420"></picture> |
+| Side by side | A terminal, with the screen and files a tab away |
 
 ## Install
 
@@ -93,6 +95,8 @@ Multitasking & Gestures** turns them off.
   While the screen has the whole display it rests out of sight a few seconds
   after the last touch; a touch brings it back, and a tap where it rests
   unfolds it. It stays while VoiceOver or Switch Control is on.
+
+  <img alt="The Session Bar unfolded over studio's screen on a phone held sideways: the connection, Keyboard, Trackpad, Picture, Monitors, Controller, Mute and Disconnect, then Typing, Share the Clipboard and Use My Microphone" src="images/apple/session-bar-dark.png" width="640">
 - **Full Screen** on an iPad is at the right of the tabs, in a tab's menu and in the
   unfolded Session Bar. In Stage Manager it fills the window; the window's
   own controls make that the whole display. A phone's screen always has the
@@ -177,6 +181,9 @@ still, the app is laid out as on a phone.
 Keys, the clipboard, sound and controllers follow the screen in front.
 
 ### The Laptop Pose
+
+<picture><source media="(prefers-color-scheme: dark)" srcset="images/apple/duo-laptop-screen-dark.png"><img alt="An iPhone that folds, stood up like a laptop: the computer's screen above the crease, a keyboard and trackpad below" src="images/apple/duo-laptop-screen-light.png" width="340"></picture>
+<picture><source media="(prefers-color-scheme: dark)" srcset="images/apple/duo-laptop-terminal-dark.png"><img alt="The same pose with a terminal on studio above the crease" src="images/apple/duo-laptop-terminal-light.png" width="340"></picture>
 
 An iPhone that folds, stood up half open with its crease across the screen,
 becomes a small laptop. The picture takes the half above the crease, and

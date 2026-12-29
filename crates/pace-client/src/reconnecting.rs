@@ -74,6 +74,45 @@ pub(crate) fn dropped_while_quiet(event: &InputEvent) -> bool {
     }
 }
 
+/// What of this device's input goes to the computer, one event at a time in
+/// order, so a click never lands where the person was not pointing. Whether
+/// the session is quiet is asked for each event, and the link may come back
+/// between a move, dropped, and the click made with it: the place is kept
+/// and goes ahead of that click.
+#[derive(Debug, Default)]
+pub(crate) struct QuietGate {
+    /// The last place pointed at, when it was dropped.
+    owed: Option<InputEvent>,
+}
+
+impl QuietGate {
+    /// Calls `send` with what goes now for `event`; `quiet` as it is now.
+    pub(crate) fn pass(
+        &mut self,
+        event: InputEvent,
+        quiet: impl FnOnce() -> bool,
+        mut send: impl FnMut(&InputEvent),
+    ) {
+        let place = matches!(event, InputEvent::PointerAbs { .. });
+        if dropped_while_quiet(&event) && quiet() {
+            if place {
+                self.owed = Some(event);
+            }
+            return;
+        }
+        let lands = matches!(
+            event,
+            InputEvent::Button { down: true, .. } | InputEvent::Wheel { .. }
+        );
+        if place || matches!(event, InputEvent::PointerRel { .. }) {
+            self.owed = None;
+        } else if lands && let Some(owed) = self.owed.take() {
+            send(&owed);
+        }
+        send(&event);
+    }
+}
+
 /// How an ending counts for the wait before the next attempt.
 pub(crate) fn failure(ending: &net::Ending, target: &str) -> Failure {
     if ending.message == net::NO_ANSWER || ending.message == not_taking_words(target) {
@@ -156,4 +195,40 @@ pub(crate) async fn slept_past_idle(target: &str) -> net::Ending {
 #[uniffi::export]
 pub fn network_changed() {
     reconnect::network_changed();
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// The link comes back between a tap's move and its press.
+    #[test]
+    fn a_press_never_goes_without_its_place() {
+        let mut gate = QuietGate::default();
+        let mut sent = Vec::new();
+        let at = |x| InputEvent::PointerAbs { x, y: 7 };
+        let button = |down| InputEvent::Button { button: 1, down };
+        for (event, quiet) in [
+            (at(1), false),
+            (at(2), true),
+            (button(true), false),
+            (button(false), false),
+            // Dropped whole, then a place of its own: nothing is owed.
+            (at(3), true),
+            (button(true), true),
+            (at(4), false),
+            (button(true), false),
+        ] {
+            gate.pass(event, || quiet, |e| sent.push(e.clone()));
+        }
+        let expected = [
+            at(1),
+            at(2),
+            button(true),
+            button(false),
+            at(4),
+            button(true),
+        ];
+        assert_eq!(sent, expected);
+    }
 }

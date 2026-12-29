@@ -1565,10 +1565,8 @@ async fn stream(
         // burst when the link comes back. The banner says so
         // (`ended::quiet_banner`). Releases still go, so nothing stays
         // held there.
-        let dropped = |event: &pace_protocol::input::InputEvent| {
-            crate::reconnecting::dropped_while_quiet(event)
-                && crate::ended::quiet(crate::reconnecting::silent_for(&input_shared))
-        };
+        let quiet = || crate::ended::quiet(crate::reconnecting::silent_for(&input_shared));
+        let mut gate = crate::reconnecting::QuietGate::default();
         let mut wire = Vec::with_capacity(256);
         // Controller states and relative motion go as datagrams, so a lost
         // packet holds back nothing behind it
@@ -1602,9 +1600,9 @@ async fn stream(
             // Everything already queued goes in one write.
             let mut next = Some(event);
             while let Some(event) = next {
-                if !dropped(&event) {
-                    splitter.push(&event, &mut wire, &mut send);
-                }
+                gate.pass(event, quiet, |event| {
+                    splitter.push(event, &mut wire, &mut send)
+                });
                 next = input.try_recv().ok().or_else(|| pad_rx.try_recv().ok());
             }
             splitter.flush(&mut send);

@@ -890,17 +890,15 @@ pub struct TerminalPalette {
 }
 
 pub fn terminal(dark: bool) -> TerminalPalette {
-    let (k, t) = if dark {
-        (kit::TERMINAL_DARK, kit::DARK)
+    let (k, faint) = if dark {
+        (kit::TERMINAL_DARK, kit::DARK.text_faint)
     } else {
-        (kit::TERMINAL_LIGHT, kit::LIGHT)
+        (kit::TERMINAL_LIGHT, kit::LIGHT.text_faint)
     };
     TerminalPalette {
-        // On the light ground the terminal is a sheet, as every page is; the
-        // kit's own is hardly told from the ground here.
-        background: color(if dark { k.background } else { t.background }),
+        background: color(k.background),
         foreground: color(k.foreground),
-        dim: color(t.text_faint),
+        dim: color(faint),
         cursor: color(k.cursor),
         selection: color(k.selection),
         find: color(k.find),

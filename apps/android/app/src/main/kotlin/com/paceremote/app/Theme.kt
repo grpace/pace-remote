@@ -678,9 +678,23 @@ fun PaceTheme(content: @Composable () -> Unit) {
         Appearance.Theme.LIGHT -> false
         Appearance.Theme.DARK -> true
     }
-    val kit = if (dark) DarkKit else LightKit
     val density = LocalDensity.current
     val scaled = Appearance.textSize.scale?.let { Density(density.density, it) } ?: density
+    CompositionLocalProvider(LocalDensity provides scaled) { InKit(dark, content) }
+}
+
+/**
+ * What stands over a computer's picture (the Session Bar, its pill, panel
+ * and menus, a notice, a panel): dark in both themes, as the picture's room
+ * is (brand/README.md, "Session Bar").
+ */
+@Composable
+fun OverPicture(content: @Composable () -> Unit) = InKit(dark = true, content)
+
+/** One theme's colors on everything inside. */
+@Composable
+fun InKit(dark: Boolean, content: @Composable () -> Unit) {
+    val kit = if (dark) DarkKit else LightKit
     // Material's own pieces (a menu, a switch) take the kit's colors too.
     val scheme = if (dark) {
         darkColorScheme(
@@ -705,7 +719,7 @@ fun PaceTheme(content: @Composable () -> Unit) {
             onSecondaryContainer = kit.accentText, scrim = Kit.pictureGround,
         )
     }
-    CompositionLocalProvider(LocalKit provides kit, LocalDensity provides scaled) {
+    CompositionLocalProvider(LocalKit provides kit) {
         MaterialTheme(colorScheme = scheme) {
             // Every plain press in the app is the kit's, not Material's ripple.
             CompositionLocalProvider(LocalIndication provides KitPress, content = content)

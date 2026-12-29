@@ -130,6 +130,7 @@ import com.paceremote.app.Icon
 import com.paceremote.app.icon
 import com.paceremote.app.places
 import com.paceremote.app.IconButton
+import com.paceremote.app.InKit
 import com.paceremote.app.Kit
 import com.paceremote.app.ToneMark
 import com.paceremote.app.KitButton
@@ -147,6 +148,7 @@ import com.paceremote.app.Posture
 import com.paceremote.app.ScreenCorners
 import com.paceremote.app.rememberScreenCorners
 import com.paceremote.app.Select
+import com.paceremote.app.OverPicture
 import com.paceremote.app.Sentence
 import com.paceremote.app.Settings
 import com.paceremote.app.Spinner
@@ -289,82 +291,88 @@ fun SessionScreen(
         }
     }
 
-    BoxWithConstraints(
-        Modifier
-            .fillMaxSize()
-            .dragAndDropTarget(shouldStartDragAndDrop = { true }, target = dropTarget),
-    ) {
-        // The laptop pose's split, while the device is held that way.
-        val fold = Posture.fold
-        var top by remember { mutableStateOf(0f) }
-        val heightDp = maxHeight.value.toDouble()
-        val split = if (!tile && fold?.halfOpen == true) laptopSplit(fold, (top / density.density).toDouble(), heightDp) else null
-        val onDeck = split != null
-        LaunchedEffect(onDeck) {
-            model.onDeck = onDeck
-            if (onDeck) model.setKeyboard(false)
-        }
-        Box(
+    // The picture's room is dark in both themes, with all that is said over
+    // it. A keyboard under it, the deck's or the system's with our keys, is
+    // no part of it and keeps the app's theme.
+    val dark = Kit.colors.dark
+    OverPicture {
+        BoxWithConstraints(
             Modifier
                 .fillMaxSize()
-                .onGloballyPositioned { top = it.positionInWindow().y },
+                .dragAndDropTarget(shouldStartDragAndDrop = { true }, target = dropTarget),
         ) {
-            if (split != null) {
-                // Stood up like a laptop: the picture above the crease,
-                // the keys and a trackpad below it.
-                Column(Modifier.fillMaxSize()) {
-                    // With the touch controller up, it takes the deck's
-                    // place, the Session Bar's pill with it: the picture has
-                    // the top half to itself, as on a handheld console.
-                    val pad = model.touchPad
-                    Box(
-                        Modifier
-                            .fillMaxWidth()
-                            .height(split.top.dp)
-                            .clipToBounds(),
-                    ) {
-                        Picture(
-                            model, workspace, app, tile, framed, shell, onDeck = true, dismiss, { pickFiles.launch(arrayOf("*/*")) },
-                            barHere = pad == null,
-                        ) {
-                            pickPhotos.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageAndVideo))
-                        }
-                    }
-                    Box(
-                        Modifier
-                            .fillMaxWidth()
-                            .height(split.crease.dp)
-                            .background(Color.Black),
-                    )
-                    if (pad != null) {
-                        PadDeck(model, pad, workspace, app, shell, Modifier.fillMaxWidth().height(split.bottom.dp), { pickFiles.launch(arrayOf("*/*")) }) {
-                            pickPhotos.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageAndVideo))
-                        }
-                    } else {
-                        Deck(model, Modifier.fillMaxWidth().height(split.bottom.dp))
-                    }
-                }
-            } else {
-                Picture(model, workspace, app, tile, framed, shell, onDeck = false, dismiss, { pickFiles.launch(arrayOf("*/*")) }) {
-                    pickPhotos.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageAndVideo))
-                }
+            // The laptop pose's split, while the device is held that way.
+            val fold = Posture.fold
+            var top by remember { mutableStateOf(0f) }
+            val heightDp = maxHeight.value.toDouble()
+            val split = if (!tile && fold?.halfOpen == true) laptopSplit(fold, (top / density.density).toDouble(), heightDp) else null
+            val onDeck = split != null
+            LaunchedEffect(onDeck) {
+                model.onDeck = onDeck
+                if (onDeck) model.setKeyboard(false)
             }
-        }
-        if (dropping) {
             Box(
                 Modifier
                     .fillMaxSize()
-                    .border(3.dp, Kit.colors.accent)
-                    .semantics { contentDescription = "Drop to Send to ${model.shownName}" },
-            )
-        }
-        model.dragChip?.let { chip ->
-            DragChipView(
-                chip,
-                Modifier
-                    .align(Alignment.BottomEnd)
-                    .padding(16.dp),
-            ) { model.dragChip = null }
+                    .onGloballyPositioned { top = it.positionInWindow().y },
+            ) {
+                if (split != null) {
+                    // Stood up like a laptop: the picture above the crease,
+                    // the keys and a trackpad below it.
+                    Column(Modifier.fillMaxSize()) {
+                        // With the touch controller up, it takes the deck's
+                        // place, the Session Bar's pill with it: the picture has
+                        // the top half to itself, as on a handheld console.
+                        val pad = model.touchPad
+                        Box(
+                            Modifier
+                                .fillMaxWidth()
+                                .height(split.top.dp)
+                                .clipToBounds(),
+                        ) {
+                            Picture(
+                                dark, model, workspace, app, tile, framed, shell, onDeck = true, dismiss, { pickFiles.launch(arrayOf("*/*")) },
+                                barHere = pad == null,
+                            ) {
+                                pickPhotos.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageAndVideo))
+                            }
+                        }
+                        Box(
+                            Modifier
+                                .fillMaxWidth()
+                                .height(split.crease.dp)
+                                .background(Color.Black),
+                        )
+                        if (pad != null) {
+                            PadDeck(model, pad, workspace, app, shell, Modifier.fillMaxWidth().height(split.bottom.dp), { pickFiles.launch(arrayOf("*/*")) }) {
+                                pickPhotos.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageAndVideo))
+                            }
+                        } else {
+                            InKit(dark) { Deck(model, Modifier.fillMaxWidth().height(split.bottom.dp)) }
+                        }
+                    }
+                } else {
+                    Picture(dark, model, workspace, app, tile, framed, shell, onDeck = false, dismiss, { pickFiles.launch(arrayOf("*/*")) }) {
+                        pickPhotos.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageAndVideo))
+                    }
+                }
+            }
+            if (dropping) {
+                Box(
+                    Modifier
+                        .fillMaxSize()
+                        .border(3.dp, Kit.colors.accent)
+                        .semantics { contentDescription = "Drop to Send to ${model.shownName}" },
+                )
+            }
+            model.dragChip?.let { chip ->
+                DragChipView(
+                    chip,
+                    Modifier
+                        .align(Alignment.BottomEnd)
+                        .padding(16.dp),
+                ) { model.dragChip = null }
+            }
         }
     }
 }
@@ -398,6 +406,8 @@ private fun receiveDrop(context: Context, app: AppModel, model: SessionModel, dr
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun Picture(
+    /** The app's theme, which the row of keys on the keyboard keeps. */
+    keysDark: Boolean,
     model: SessionModel,
     workspace: Workspace,
     app: AppModel,
@@ -598,11 +608,13 @@ private fun Picture(
                     .padding(bottom = with(density) { keysBottom.toDp() })
                     .onSizeChanged { rowHeight = it.height },
             ) {
-                KeyRow(
-                    model.stream().keyboard, model.hostOS, showPreview = imeVisible, onPaste = { model.pasteTapped() },
-                    onHideKeyboard = { model.setKeyboard(false) }, field = model.stream().keyboardView,
-                    sessionTab = if (pillPlace(model.keyboardUp) == PillPlace.KEY_ROW) ({ SessionTab(model) }) else null,
-                )
+                InKit(keysDark) {
+                    KeyRow(
+                        model.stream().keyboard, model.hostOS, showPreview = imeVisible, onPaste = { model.pasteTapped() },
+                        onHideKeyboard = { model.setKeyboard(false) }, field = model.stream().keyboardView,
+                        sessionTab = if (pillPlace(model.keyboardUp) == PillPlace.KEY_ROW) ({ SessionTab(model) }) else null,
+                    )
+                }
             }
         }
     }

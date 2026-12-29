@@ -606,17 +606,23 @@ mod snap {
         atomic::{AtomicBool, AtomicI32, AtomicIsize, Ordering::Relaxed},
     };
     use windows_sys::Win32::{
-        Foundation::{HWND, LPARAM, LRESULT, POINT, WPARAM},
-        Graphics::{Dwm::DwmExtendFrameIntoClientArea, Gdi::ScreenToClient},
+        Foundation::{HWND, LPARAM, LRESULT, POINT, RECT, WPARAM},
+        Graphics::{
+            Dwm::DwmExtendFrameIntoClientArea,
+            Gdi::{
+                GetMonitorInfoW, MONITOR_DEFAULTTONEAREST, MONITORINFO, MonitorFromWindow,
+                ScreenToClient,
+            },
+        },
         UI::{
             Controls::MARGINS,
             Input::KeyboardAndMouse::{TME_LEAVE, TME_NONCLIENT, TRACKMOUSEEVENT, TrackMouseEvent},
             WindowsAndMessaging::{
-                CallWindowProcW, GWLP_WNDPROC, HTMAXBUTTON, IsZoomed, PostMessageW, SC_MAXIMIZE,
-                SC_RESTORE, SWP_FRAMECHANGED, SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOSIZE, SWP_NOZORDER,
-                SetWindowLongPtrW, SetWindowPos, WM_NCCALCSIZE, WM_NCHITTEST, WM_NCLBUTTONDBLCLK,
-                WM_NCLBUTTONDOWN, WM_NCLBUTTONUP, WM_NCMOUSELEAVE, WM_NCMOUSEMOVE, WM_SYSCOMMAND,
-                WNDPROC,
+                CallWindowProcW, GWLP_WNDPROC, GetWindowRect, HTMAXBUTTON, IsZoomed, PostMessageW,
+                SC_MAXIMIZE, SC_RESTORE, SWP_FRAMECHANGED, SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOSIZE,
+                SWP_NOZORDER, SetWindowLongPtrW, SetWindowPos, WM_NCCALCSIZE, WM_NCHITTEST,
+                WM_NCLBUTTONDBLCLK, WM_NCLBUTTONDOWN, WM_NCLBUTTONUP, WM_NCMOUSELEAVE,
+                WM_NCMOUSEMOVE, WM_SYSCOMMAND, WNDPROC,
             },
         },
     };
@@ -694,6 +700,43 @@ mod snap {
                 0,
                 SWP_FRAMECHANGED | SWP_NOACTIVATE | SWP_NOMOVE | SWP_NOSIZE | SWP_NOZORDER,
             );
+        }
+        clear_taskbar(hwnd);
+    }
+
+    /// Keeps a window that opens larger than its monitor has room for off
+    /// the taskbar: eframe holds it to the whole monitor, and Windows takes
+    /// one that covers it for full screen, with the taskbar behind it.
+    fn clear_taskbar(hwnd: HWND) {
+        // SAFETY: `hwnd` is the live window, and both structures are ours
+        // to write, with the size the second one asks for set.
+        unsafe {
+            let mut at: RECT = std::mem::zeroed();
+            let mut monitor: MONITORINFO = std::mem::zeroed();
+            monitor.cbSize = size_of::<MONITORINFO>() as u32;
+            let on = MonitorFromWindow(hwnd, MONITOR_DEFAULTTONEAREST);
+            if IsZoomed(hwnd) != 0
+                || GetWindowRect(hwnd, &mut at) == 0
+                || GetMonitorInfoW(on, &mut monitor) == 0
+            {
+                return;
+            }
+            let room = monitor.rcWork;
+            let width = (at.right - at.left).min(room.right - room.left);
+            let height = (at.bottom - at.top).min(room.bottom - room.top);
+            let left = at.left.clamp(room.left, room.right - width);
+            let top = at.top.clamp(room.top, room.bottom - height);
+            if (left, top, left + width, top + height) != (at.left, at.top, at.right, at.bottom) {
+                SetWindowPos(
+                    hwnd,
+                    std::ptr::null_mut(),
+                    left,
+                    top,
+                    width,
+                    height,
+                    SWP_NOACTIVATE | SWP_NOZORDER,
+                );
+            }
         }
     }
 

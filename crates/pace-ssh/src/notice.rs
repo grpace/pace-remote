@@ -156,15 +156,14 @@ pub async fn serve(
         }
     };
     let host_key = crate::host_key(identity).map_err(anyhow::Error::msg)?;
-    let config = Arc::new(russh::server::Config {
-        server_id: russh::SshId::Standard("SSH-2.0-PaceRemote".into()),
-        methods: russh::MethodSet::from(&[russh::MethodKind::PublicKey][..]),
-        keys: vec![host_key],
-        auth_rejection_time: Duration::from_millis(500),
-        auth_rejection_time_initial: Some(Duration::ZERO),
-        inactivity_timeout: Some(Duration::from_secs(20)),
-        ..Default::default()
-    });
+    let mut config = russh::server::Config::default();
+    config.server_id = russh::SshId::Standard("SSH-2.0-PaceRemote".into());
+    config.methods = russh::MethodSet::from(&[russh::MethodKind::PublicKey][..]);
+    config.keys = vec![host_key];
+    config.auth_rejection_time = Duration::from_millis(500);
+    config.auth_rejection_time_initial = Some(Duration::ZERO);
+    config.inactivity_timeout = Some(Duration::from_secs(20));
+    let config = Arc::new(config);
     let text: Arc<str> = text.into();
     let tailnet = Arc::new(tailnet);
     let slots = Arc::new(tokio::sync::Semaphore::new(AT_ONCE));

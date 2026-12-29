@@ -253,32 +253,26 @@ pub(crate) async fn connect(
     }
     let key = russh::keys::PublicKey::from_bytes(&key::DeviceKey::of(identity).public_blob())
         .map_err(|e| failed("the device key can't sign an SSH login", &e))?;
-    let config = client::Config {
-        client_id: russh::SshId::Standard("SSH-2.0-PaceRemote".into()),
-        // A dropped tailnet path is found within about 20 seconds, not at
-        // the next keystroke, so a kept shell's tab can reconnect.
-        keepalive_interval: Some(Duration::from_secs(5)),
-        keepalive_max: 3,
-        nodelay: true,
-        // A computer that is a system service keeps its device key away
-        // from its shells, and proves the key that serves them with a
-        // certificate. russh offers none unless asked; `host_trusted`
-        // checks it against the roster.
-        preferred: russh::Preferred {
-            host_key_certificates: std::borrow::Cow::Borrowed(&[russh::keys::Algorithm::Ecdsa {
-                curve: russh::keys::EcdsaCurve::NistP256,
-            }]),
-            ..russh::Preferred::DEFAULT
-        },
-        ..Default::default()
+    let mut config = client::Config::default();
+    config.client_id = russh::SshId::Standard("SSH-2.0-PaceRemote".into());
+    // A dropped tailnet path is found within about 20 seconds, not at
+    // the next keystroke, so a kept shell's tab can reconnect.
+    config.keepalive_interval = Some(Duration::from_secs(5));
+    config.keepalive_max = 3;
+    config.nodelay = true;
+    // A computer that is a system service keeps its device key away
+    // from its shells, and proves the key that serves them with a
+    // certificate. russh offers none unless asked; `host_trusted`
+    // checks it against the roster.
+    config.preferred = russh::Preferred {
+        host_key_certificates: std::borrow::Cow::Borrowed(&[russh::keys::Algorithm::Ecdsa {
+            curve: russh::keys::EcdsaCurve::NistP256,
+        }]),
+        ..russh::Preferred::DEFAULT
     };
-    let config = match window {
-        Some(window_size) => client::Config {
-            window_size,
-            ..config
-        },
-        None => config,
-    };
+    if let Some(window_size) = window {
+        config.window_size = window_size;
+    }
     let notes: Arc<Mutex<Notes>> = Arc::default();
     let handler = Client {
         roster,

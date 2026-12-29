@@ -32,12 +32,16 @@ struct RemovalNote {
     pub(super) taken_over: Option<TakenOver>,
 }
 
+/// The file that keeps [`FleetDir::ssh_shared`].
+const SSH_SHARED: &str = "ssh-shared.json";
+
 type RosterHook = Box<dyn Fn(&FleetDir) + Send + Sync>;
 
 static ROSTER_HOOK: std::sync::OnceLock<RosterHook> = std::sync::OnceLock::new();
 
 /// Has this process run `hook` each time it takes a roster (it starts a
-/// fleet, or adopts a newer roster), after the files are written: how
+/// fleet, or adopts a newer roster) or a computer says something new of its
+/// SSH ([`FleetDir::ssh_shared`]), after the files are written: how
 /// what follows the roster outside the fleet's folder (this device's
 /// SSH client settings) stays current without a command. Set once; a
 /// second call is ignored. The hook must not fail the write, so it
@@ -498,6 +502,43 @@ impl FleetDir {
         self.roster_written();
         self.load_here()?
             .ok_or_else(|| malformed("this device isn't in a fleet"))
+    }
+
+    /// The computers that said their SSH carries many commands on one
+    /// connection (`HostServices::ssh_shared`).
+    pub fn ssh_shared(&self) -> Vec<Fingerprint> {
+        self.read(SSH_SHARED)
+            .ok()
+            .flatten()
+            .and_then(|text| serde_json::from_str(&text).ok())
+            .unwrap_or_default()
+    }
+
+    /// Keeps what `host` says of it now. A change runs the hook
+    /// [`on_roster_written`] set, as this device's SSH client settings
+    /// follow it too.
+    pub(crate) fn note_ssh_shared(
+        &self,
+        host: &Fingerprint,
+        shared: bool,
+    ) -> Result<(), FleetError> {
+        // A sync asks every host at once, each adding itself to the list.
+        static ONE: std::sync::Mutex<()> = std::sync::Mutex::new(());
+        {
+            let _one = ONE.lock().unwrap_or_else(|e| e.into_inner());
+            let mut hosts = self.ssh_shared();
+            if hosts.contains(host) == shared {
+                return Ok(());
+            }
+            hosts.retain(|h| h != host);
+            if shared {
+                hosts.push(*host);
+            }
+            let text = serde_json::to_string(&hosts).unwrap_or_default();
+            self.write(SSH_SHARED, &text)?;
+        }
+        self.roster_written();
+        Ok(())
     }
 
     /// Runs the hook [`on_roster_written`] set, if any.

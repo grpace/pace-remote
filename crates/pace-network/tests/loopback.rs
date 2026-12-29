@@ -1428,6 +1428,7 @@ async fn a_host_that_learns_it_was_removed_serves_nothing_on_that_connection() {
                     viewers: Vec::new(),
                     guests: Vec::new(),
                     asking: Vec::new(),
+                    ssh_shared: false,
                 },
                 None,
             )

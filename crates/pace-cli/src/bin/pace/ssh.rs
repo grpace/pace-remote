@@ -459,6 +459,16 @@ pub async fn proxy(paths: &Paths, data_dir: Option<&Path>, args: ProxyArgs) -> a
         Err(e) => return Err(e.into()),
     };
     ensure_agent(paths, data_dir).await?;
+    // Other commands may share this connection and outlive the one that
+    // opened it: a session of its own keeps that one's Ctrl+C, and its
+    // terminal closing, from ending theirs. ssh closing our stdin still
+    // ends this.
+    #[cfg(unix)]
+    // SAFETY: setsid takes no arguments and touches no memory; where it
+    // fails (already a group's leader) nothing changes.
+    unsafe {
+        libc::setsid();
+    }
     stream.set_nodelay(true)?;
     let (mut from_host, mut to_host) = stream.into_split();
     let upstream = async {

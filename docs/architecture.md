@@ -2431,8 +2431,11 @@ off.
 - Refusals say why, because a failed SSH login carries no message: a
   device key the roster refuses is allowed through the signature check
   and the connection is then ended with the reason (`this device (…) is
-  not in desk's fleet`) before anything else is served; a Tailscale
-  refusal is the login banner.
+  not in desk's fleet`) before anything else is served. OpenSSH shows
+  nobody that reason once its connection is shared, so there the reason
+  comes as the error output of what was asked for, which is not run; a
+  login that ends early says why on each open command the same way. A
+  Tailscale refusal is the login banner.
 - A session runs as the user `pace-host` runs as, whatever user name the
   client sends: an interactive shell in a pseudo-terminal (window size
   changes, colors, Ctrl+C), `exec` requests with separate stdout and
@@ -2563,6 +2566,31 @@ off.
   and turns connection failures into "desk has SSH turned off" or "not
   reachable on your tailnet".
 - `pace ssh desk [command]` runs `ssh` with those settings.
+- **One connection serves many commands.** On Linux and macOS those
+  settings have ssh share its connection (`ControlMaster`) to a computer
+  that says it can (`ssh_shared` in its `fleet_welcome`, kept in the
+  fleet's folder as `ssh-shared.json`; 0.2.0 and earlier can't): the first
+  command opens it, the next ones use it, and it closes after five minutes
+  unused. A new command then skips the connection, the key exchange and the
+  login, and a script that runs forty at once needs one login, not forty.
+  - The socket is beside the key agent's, in a folder only the account can
+    open, and is named by the computer's key, so a computer added again
+    under an old name is never reached over the old one's connection.
+  - On the host each command is a channel, and nothing is counted by the
+    connection: the connected sign shows a device while it runs something,
+    a command ends when its own channel closes, and one that takes no input
+    holds back its own channel and no other (`russh` gives back a channel's
+    window only as it is read).
+  - `pace ssh-proxy`, which carries the connection, runs in a session of
+    its own, so Ctrl+C on the first command leaves the others running.
+  - ssh asks the host for a sign of life every 15 seconds and gives up
+    after three, so a connection that died with a change of network holds
+    up the next command for 45 seconds at most.
+  - Killing a command that has left more than about 2 MB of input unread
+    does not end it on the host until the connection closes: OpenSSH does
+    not pass the closing on while input is waiting.
+  - OpenSSH on Windows cannot share a connection, so there each command
+    opens its own.
 - **Each device's SSH client follows the fleet** (`pace_cli::ssh_setup`).
   A desktop device writes those settings as an ssh_config the fleet owns
   (`ssh/config` in the fleet's folder) and adds one `Include` of it at the

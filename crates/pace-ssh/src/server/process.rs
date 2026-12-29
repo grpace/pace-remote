@@ -4,9 +4,10 @@
 
 use super::{Shared, login_ended};
 use crate::{
-    gate::{Caller, Recorder},
+    gate::{Caller, Recorder, Use, Uses},
     sftp::Sftp,
 };
+use bytes::Buf;
 use pace_network::{Fingerprint, tailscale};
 use portable_pty::{CommandBuilder, PtySize, native_pty_system};
 use russh::{Channel, ChannelMsg, server::Msg};
@@ -50,6 +51,25 @@ pub(crate) struct ProcessContext {
     /// Turns true when the login ends: what it runs ends then, without
     /// waiting for the client to close anything ([`login_ended`]).
     pub(crate) ended: tokio::sync::watch::Receiver<bool>,
+    /// Turns true when the client closes this channel, heard even while the
+    /// channel's queue is left unread.
+    pub(super) closed: tokio::sync::watch::Receiver<bool>,
+    /// The login's line on the connected sign.
+    pub(super) uses: Option<Uses>,
+}
+
+impl ProcessContext {
+    /// Waits until the client wants nothing more of this channel: it closed
+    /// it, or its login ended.
+    fn given_up(&self) -> impl Future<Output = ()> + Send + 'static {
+        let (mut ended, mut closed) = (self.ended.clone(), self.closed.clone());
+        async move {
+            tokio::select! {
+                () = login_ended(&mut ended) => {}
+                () = login_ended(&mut closed) => {}
+            }
+        }
+    }
 }
 
 pub(crate) struct Pty {
@@ -97,6 +117,8 @@ pub(super) async fn run_channel(mut channel: Channel<Msg>, context: ProcessConte
     let mut pty = None;
     let mut env = Vec::new();
     let mut ended = context.ended.clone();
+    // The sign shows the login while this channel runs something.
+    let using = |what| context.uses.as_ref().map(|uses| uses.using(what));
     loop {
         let msg = tokio::select! {
             biased;
@@ -129,18 +151,26 @@ pub(super) async fn run_channel(mut channel: Channel<Msg>, context: ProcessConte
                 ..
             } if accepted_env(&variable_name) => env.push((variable_name, variable_value)),
             ChannelMsg::RequestShell { .. } => {
+                let _using = using(Use::Terminal);
                 return run_process(channel, None, pty, env, context).await;
             }
             ChannelMsg::Exec { command, .. } => {
+                let _using = using(Use::Terminal);
                 let command = String::from_utf8_lossy(&command).into_owned();
                 return run_process(channel, Some(command), pty, env, context).await;
             }
             ChannelMsg::RequestSubsystem { name, .. } => {
                 if let Some(verb) = crate::kept::parse(&name) {
+                    use crate::kept::Verb;
+                    // Listing or ending kept shells is a question, over in a
+                    // moment: only a shell in use shows on the sign.
+                    let _using = matches!(verb, Ok(Verb::New(_) | Verb::Attach(_) | Verb::Open(_)))
+                        .then(|| using(Use::Terminal));
                     crate::kept::host::serve_request(channel, verb, pty, env, context).await;
                     return;
                 }
                 if name == "sftp" {
+                    let _using = using(Use::Files);
                     run_sftp(channel, context).await;
                 } else {
                     let _ = channel.close().await;
@@ -501,17 +531,28 @@ async fn run_piped(
         let _ = err_writer.flush().await;
     });
 
-    let mut ended = context.ended.clone();
+    let given_up = context.given_up();
+    tokio::pin!(given_up);
+    // Input the command has not taken yet. No more is read until it has,
+    // which holds back the client and nothing else on its connection.
+    let mut untaken = bytes::Bytes::new();
     let status = loop {
+        let feed = async {
+            match stdin.as_mut() {
+                Some(pipe) => pipe.write(&untaken).await,
+                None => Ok(untaken.len()),
+            }
+        };
         tokio::select! {
-            msg = input.wait() => match msg {
-                Some(ChannelMsg::Data { data }) => {
-                    if let Some(pipe) = stdin.as_mut()
-                        && pipe.write_all(&data).await.is_err()
-                    {
-                        stdin = None;
-                    }
+            taken = feed, if !untaken.is_empty() => match taken {
+                Ok(n) if n > 0 => untaken.advance(n),
+                _ => {
+                    stdin = None;
+                    untaken.clear();
                 }
+            },
+            msg = input.wait(), if untaken.is_empty() => match msg {
+                Some(ChannelMsg::Data { data }) => untaken = data,
                 Some(ChannelMsg::Eof) => stdin = None,
                 Some(ChannelMsg::Close) | None => {
                     let _ = child.kill().await;
@@ -519,9 +560,9 @@ async fn run_piped(
                 }
                 _ => {}
             },
-            // The login ended: the command's group (or job) ends as this
-            // returns, whatever the client does.
-            () = login_ended(&mut ended) => {
+            // The command's group (or job) ends as this returns, whatever
+            // the client does.
+            () = &mut given_up => {
                 let _ = child.kill().await;
                 return Ok(());
             }
@@ -539,8 +580,12 @@ async fn run_piped(
         job.let_go();
     }
     drop(stdin);
-    let _ = copy_out.await;
-    let _ = copy_err.await;
+    // What it left running may hold its output open, for as long as the
+    // client cares to listen.
+    tokio::select! {
+        _ = async { tokio::join!(copy_out, copy_err) } => {}
+        () = &mut given_up => return Ok(()),
+    }
     let code = match status {
         Ok(status) => exit_code(status),
         Err(_) => 255,

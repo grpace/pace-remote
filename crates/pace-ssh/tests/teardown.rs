@@ -10,6 +10,7 @@ use pace_network::{
 };
 use pace_ssh::{SshArgs, gate};
 use russh::{
+    ChannelMsg,
     client::{self, Handler},
     keys::{PrivateKeyWithHashAlg, PublicKeyOrCertificate, decode_secret_key},
 };
@@ -172,6 +173,37 @@ async fn a_removed_device_loses_its_command_even_holding_its_connection() {
         tokio::time::sleep(Duration::from_millis(100)).await;
     }
     drop((channel, session));
+
+    // It comes back with the same key: a channel tells it why it is refused
+    // and runs nothing, whatever it asks for.
+    let mut session = client::connect_stream(
+        Arc::new(client::Config::default()),
+        TcpStream::connect(server.addr).await.unwrap(),
+        AnyHost,
+    )
+    .await
+    .unwrap();
+    let key = PrivateKeyWithHashAlg::new(Arc::new(decode_secret_key(&pem, None).unwrap()), None);
+    let _ = session.authenticate_publickey("pace", key).await;
+    let ran = base.join("ran");
+    let touch = format!("touch '{}'", ran.display());
+    let mut channel = session.channel_open_session().await.unwrap();
+    channel.exec(true, touch.as_bytes()).await.unwrap();
+    channel.data(touch.as_bytes()).await.unwrap();
+    let (mut said, mut status) = (Vec::new(), None);
+    while let Some(msg) = channel.wait().await {
+        match msg {
+            ChannelMsg::ExtendedData { data, .. } => said.extend_from_slice(&data),
+            ChannelMsg::ExitStatus { exit_status } => status = Some(exit_status),
+            ChannelMsg::Data { data } => panic!("a refused device was sent {data:?}"),
+            _ => {}
+        }
+    }
+    let said = String::from_utf8_lossy(&said).into_owned();
+    assert!(said.contains("was removed from host's fleet"), "{said:?}");
+    assert_eq!(status, Some(255));
+    assert!(!ran.exists(), "a refused device's command ran");
+    assert!(logins.borrow().is_empty());
     server.stop().await;
     let _ = std::fs::remove_dir_all(&base);
 }

@@ -1471,6 +1471,7 @@ async fn serve_here(
                 asking: crate::guests::get()
                     .map(|g| g.invites.asking(pace_protocol::now_micros() / 1_000_000))
                     .unwrap_or_default(),
+                ssh_shared: true,
             };
             let open: Vec<Fingerprint> = current.lock().unwrap().iter().map(|o| o.key).collect();
             let mut services = services;

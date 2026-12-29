@@ -518,6 +518,12 @@ into an issue, whatever it says.
 platform ([Platform Status](platform-status.md#macos)). These need a person at
 it, its administrator's password, a signed build, or hardware it lacks.
 
+- Commands sharing one SSH connection from a Mac: `ssh studio true` twice,
+  the second at once; `ssh -O check studio`; and after sleep on another
+  network, the first command answers within 45 seconds. The Mac's ssh was
+  only asked to read the settings. The host's half (the sign clears when a
+  command ends, a command that reads nothing holds up no other) ran on
+  Linux only, and on a Windows host was only linted.
 - App Nap kept off a host and a viewer in the background for a whole
   session. (The mark, the socket's service type and the threads' class ran
   in a small program on the Mac; the host and viewer were built and linted

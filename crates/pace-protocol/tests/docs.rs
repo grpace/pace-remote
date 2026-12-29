@@ -410,6 +410,7 @@ fn control_messages() -> Vec<Control> {
                     name: "Sam".into(),
                     from: "192.168.1.30".into(),
                 }],
+                ssh_shared: false,
             }),
             wake: vec![wake_card()],
             key_change: Some(ViewerKey {

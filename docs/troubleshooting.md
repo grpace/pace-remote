@@ -104,6 +104,7 @@ advice.
 | `desk accepts SSH only from its owner's devices` | Tailscale says this device belongs to another user |
 | `the device answering as desk shows key …` then `Host key verification failed` | Something other than desk answered. If desk was reinstalled, add it again |
 | `no device called attic is in your fleet` | Use a name from `pace status` |
+| A command hangs just after changing networks | The shared connection is still on the old network. It gives up within 45 seconds; `ssh -O exit desk` closes it now |
 | `SSH was turned off on this computer` | Turn it on again there, if that was a mistake |
 
 ## Logs

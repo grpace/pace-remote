@@ -335,6 +335,13 @@ async fn rest(
     {
         tracing::debug!("could not keep the host's wake cards: {e}");
     }
+    // And whether its SSH can be shared, for this device's ssh_config.
+    if fleet.is_some()
+        && let Some(services) = &services
+        && let Err(e) = dir.note_ssh_shared(&host, services.ssh_shared)
+    {
+        tracing::debug!("could not keep what the host says of its SSH: {e}");
+    }
 
     // The host is trusted now; pass on what it may lack: an older version,
     // a roster signed apart from its own, or the fleet under a root key

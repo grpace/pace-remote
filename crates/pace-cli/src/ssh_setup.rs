@@ -114,12 +114,21 @@ pub fn device_settings(
         "{name:?} can't name a computer, so no SSH settings are written for it"
     );
     let files = SshFiles::new(paths);
+    // Only a computer that says it can: on an older one a command that takes
+    // no input holds up every other on its connection.
+    let shares = paths.fleet.ssh_shared();
+    let host = paths
+        .fleet()?
+        .roster
+        .member(name)
+        .and_then(|m| m.host)
+        .filter(|host| shares.contains(host));
     let port_arg = if port == DEFAULT_PORT {
         String::new()
     } else {
         " --port %p".to_owned()
     };
-    Ok(vec![
+    let mut settings = vec![
         ("HostName", name.to_owned()),
         ("Port", port.to_string()),
         (
@@ -141,7 +150,53 @@ pub fn device_settings(
         ("IdentityFile", quoted(&files.public_key())),
         ("IdentitiesOnly", "yes".into()),
         ("PreferredAuthentications", "publickey".into()),
-    ])
+    ];
+    if let Some(path) = host.and_then(|host| shared_path(paths.fleet.path(), &host)) {
+        settings.extend([
+            ("ControlMaster", "auto".to_owned()),
+            // `%` starts a token of ssh's own.
+            ("ControlPath", quoted(&path).replace('%', "%%")),
+            ("ControlPersist", SHARED_IDLE.to_owned()),
+            // A shared connection that died (another network, the computer
+            // switched off) would hold up every command until TCP gave up.
+            ("ServerAliveInterval", "15".to_owned()),
+            ("ServerAliveCountMax", "3".to_owned()),
+        ]);
+    }
+    Ok(settings)
+}
+
+/// How long a connection waits, unused, for the next command.
+const SHARED_IDLE: &str = "5m";
+
+/// Where ssh shares its connection to the computer with the key `host`, so
+/// that the next command to it needs no new one: beside the key agent's
+/// socket, in a folder only this account can open. Named by the computer's
+/// key, so a computer added again under an old name is never reached over
+/// the old one's connection.
+///
+/// `None` where ssh can't share one: OpenSSH on Windows has no such
+/// sockets, and a path too long for a socket would make ssh refuse to
+/// connect at all.
+fn shared_path(fleet: &Path, host: &pace_network::Fingerprint) -> Option<PathBuf> {
+    if cfg!(windows) {
+        return None;
+    }
+    // A socket's path has 104 bytes on a Mac (108 on Linux) with its
+    // closing zero, and ssh makes it under a name 17 longer.
+    const LONGEST: usize = 104 - 1 - 17;
+    let agent = agent::socket_path(fleet);
+    let fleet = agent.file_stem()?.to_str()?.rsplit('-').next()?;
+    let host = hex::encode(&host.as_bytes()[..4]);
+    // Short on a Mac, where the folder is this program's own and its path
+    // takes most of what there is.
+    let prefix = if cfg!(target_os = "macos") {
+        ""
+    } else {
+        "pace-remote-ssh-"
+    };
+    let path = agent.with_file_name(format!("{prefix}{}{host}", fleet.get(..6)?));
+    (path.as_os_str().len() <= LONGEST).then_some(path)
 }
 
 /// The names the fleet's ssh_config and gitconfig have a block for: every

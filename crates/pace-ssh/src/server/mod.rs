@@ -27,6 +27,7 @@ use russh::{
     server::{Auth, Msg, PublicKeyOffer, Session, VerifiedPublicKey},
 };
 use std::{
+    collections::{HashMap, HashSet},
     net::{IpAddr, SocketAddr},
     path::PathBuf,
     sync::{
@@ -327,20 +328,18 @@ pub async fn start_for(
         ],
         None => Vec::new(),
     };
-    let config = russh::server::Config {
-        server_id: russh::SshId::Standard("SSH-2.0-PaceRemote".into()),
-        methods: russh::MethodSet::from(&[russh::MethodKind::PublicKey][..]),
-        keys: vec![host_key],
-        certificates,
-        auth_rejection_time: Duration::from_millis(500),
-        auth_rejection_time_initial: Some(Duration::ZERO),
-        // An idle shell is not a dead connection; keep-alives find those.
-        inactivity_timeout: None,
-        keepalive_interval: Some(Duration::from_secs(30)),
-        keepalive_max: 3,
-        nodelay: true,
-        ..Default::default()
-    };
+    let mut config = russh::server::Config::default();
+    config.server_id = russh::SshId::Standard("SSH-2.0-PaceRemote".into());
+    config.methods = russh::MethodSet::from(&[russh::MethodKind::PublicKey][..]);
+    config.keys = vec![host_key];
+    config.certificates = certificates;
+    config.auth_rejection_time = Duration::from_millis(500);
+    config.auth_rejection_time_initial = Some(Duration::ZERO);
+    // An idle shell is not a dead connection; keep-alives find those.
+    config.inactivity_timeout = None;
+    config.keepalive_interval = Some(Duration::from_secs(30));
+    config.keepalive_max = 3;
+    config.nodelay = true;
     let (closing, closing_rx) = tokio::sync::watch::channel(false);
     let shared = Arc::new(Shared {
         config: Arc::new(config),
@@ -633,6 +632,7 @@ async fn connection(
     };
     // Woken when the person at this computer ends this login.
     let ender = Arc::new(tokio::sync::Notify::new());
+    let listening = Listening::default();
     let caller = match (&refusal, &shared.gate) {
         (None, Some(_)) => caller_of(&shared, peer).await,
         _ => Caller::default(),
@@ -650,6 +650,8 @@ async fn connection(
         ender: ender.clone(),
         open: None,
         ended,
+        closing: HashMap::new(),
+        listening: listening.clone(),
     };
     // A caller that connects and says nothing waits here, in the
     // handshake, for as long as it likes unless it is timed.
@@ -691,13 +693,13 @@ async fn connection(
                 }
                 tracing::info!("SSH: SSH was turned off; ending the session from {peer}");
                 _end.now();
-                goodbye(&handle, format!("SSH was turned off on {}", shared.name)).await;
+                goodbye(&handle, &listening, format!("SSH was turned off on {}", shared.name)).await;
                 break;
             }
             () = ender.notified() => {
                 tracing::info!("SSH: the person at this computer ended the session from {peer}");
                 _end.now();
-                goodbye(&handle, crate::DISCONNECTED_HERE.to_owned()).await;
+                goodbye(&handle, &listening, crate::DISCONNECTED_HERE.to_owned()).await;
                 break;
             }
             ended = &mut session => {
@@ -717,8 +719,7 @@ async fn connection(
                     tracing::debug!("SSH: dropped a connection from {peer} that did not log in");
                     silent();
                     _end.now();
-                    goodbye(
-                        &handle,
+                    goodbye(&handle, &listening,
                         format!("no login within {} seconds", arrived.elapsed().as_secs()),
                     )
                     .await;
@@ -751,7 +752,7 @@ async fn connection(
                         tracing::warn!("SSH: ending the session from {peer}: {why}");
                         *admitted.locked() = None;
                         _end.now();
-                        goodbye(&handle, why).await;
+                        goodbye(&handle, &listening, why).await;
                         break;
                     }
                 }
@@ -760,15 +761,55 @@ async fn connection(
     }
 }
 
+/// The channels whose standard error a person reads: those of ssh, not of
+/// Pace Remote's own client, which shows the disconnect's reason itself.
+type Listening = Arc<Mutex<HashSet<ChannelId>>>;
+
 /// Tells the client why its login ended, waiting no longer than the
 /// connection has left: a client that reads nothing must not hold up
 /// the ending.
-async fn goodbye(handle: &russh::server::Handle, why: String) {
-    let _ = tokio::time::timeout(
-        GOODBYE_WITHIN,
-        handle.disconnect(Disconnect::ByApplication, why, "en".into()),
-    )
+///
+/// Said on each open channel too: an ssh whose connection is shared shows
+/// nobody the reason a disconnect gives.
+async fn goodbye(handle: &russh::server::Handle, listening: &Listening, why: String) {
+    let channels: Vec<ChannelId> = listening.locked().drain().collect();
+    let line = bytes::Bytes::from(format!("\r\n{why}\r\n"));
+    let _ = tokio::time::timeout(GOODBYE_WITHIN, async {
+        for channel in &channels {
+            let _ = handle.extended_data(*channel, 1, line.clone()).await;
+        }
+        if !channels.is_empty() {
+            // ssh drops what it has not printed when the disconnect comes.
+            tokio::time::sleep(Duration::from_millis(200)).await;
+        }
+        handle
+            .disconnect(Disconnect::ByApplication, why, "en".into())
+            .await
+    })
     .await;
+}
+
+/// Gives a device the roster refuses the reason, on the one thing it asked
+/// for, and ends the connection. Nothing it asks is run.
+async fn refuse_channel(mut channel: Channel<Msg>, handle: russh::server::Handle, why: String) {
+    use russh::ChannelMsg::{Exec, RequestShell, RequestSubsystem};
+    while let Some(msg) = channel.wait().await {
+        if matches!(
+            msg,
+            Exec { .. } | RequestShell { .. } | RequestSubsystem { .. }
+        ) {
+            let _ = channel.extended_data_bytes(1, format!("{why}\r\n")).await;
+            let _ = channel.exit_status(255).await;
+            let _ = channel.eof().await;
+            let _ = channel.close().await;
+            break;
+        }
+    }
+    // Time for ssh to read it and leave by itself.
+    tokio::time::sleep(Duration::from_secs(1)).await;
+    let _ = handle
+        .disconnect(Disconnect::NoMoreAuthMethodsAvailable, why, "en".into())
+        .await;
 }
 
 /// Ends a login when dropped, or at [`EndLogin::now`]: what it runs is
@@ -920,6 +961,17 @@ struct Connection {
     open: Option<crate::gate::Open>,
     /// Turns true when the login ends.
     ended: tokio::sync::watch::Receiver<bool>,
+    /// Told when the client closes a channel. A command that takes no more
+    /// input leaves the channel's own queue unread, where the closing is
+    /// the last thing in it.
+    closing: HashMap<ChannelId, tokio::sync::watch::Sender<bool>>,
+    /// The open channels that are told why the login ends.
+    listening: Listening,
+}
+
+/// Whether the other end is Pace Remote's own client.
+fn own_client(session: &Session) -> bool {
+    session.remote_sshid().starts_with(b"SSH-2.0-PaceRemote")
 }
 
 impl Connection {
@@ -956,11 +1008,10 @@ impl Connection {
         })
     }
 
-    /// This login is being used for `what`: the connected sign says so.
-    fn using(&self, what: crate::gate::Use) {
-        if let Some(open) = &self.open {
-            open.using(what);
-        }
+    /// Whether a request to run something is taken: to run it, or to say on
+    /// its channel why this device is refused ([`refuse_channel`]).
+    fn answers(&self) -> bool {
+        self.key_refusal.is_some() || self.serving()
     }
 
     fn refused(&self) -> bool {
@@ -977,9 +1028,13 @@ impl Connection {
 // How a refusal reaches the person. A login failure carries no message in
 // SSH, and OpenSSH gives up on the failure before it reads anything sent
 // after it. So a device key the roster refuses is let through the
-// signature check, and the session is ended in `auth_succeeded` with the
-// reason before the server reads another packet; nothing else is served
-// to it either way (see `refused`). Keys that are not device keys get a
+// signature check. Pace Remote's own client then has its session ended in
+// `auth_succeeded` with the reason, before the server reads another packet.
+// OpenSSH shows nobody that reason once its connection is shared, so it may
+// open a channel, which carries the reason and nothing else
+// (`refuse_channel`); `connection` ends the login of one that opens none.
+// Nothing is served either way (see `refused`). Keys that are not device
+// keys get a
 // plain failure, so ssh can try its next key.
 impl russh::server::Handler for Connection {
     type Error = anyhow::Error;
@@ -1067,7 +1122,9 @@ impl russh::server::Handler for Connection {
     }
 
     async fn auth_succeeded(&mut self, session: &mut Session) -> Result<(), Self::Error> {
-        if let Some(reason) = &self.key_refusal {
+        if let Some(reason) = &self.key_refusal
+            && own_client(session)
+        {
             session.disconnect(Disconnect::NoMoreAuthMethodsAvailable, reason, "en")?;
         }
         Ok(())
@@ -1077,12 +1134,22 @@ impl russh::server::Handler for Connection {
         &mut self,
         channel: Channel<Msg>,
         reply: russh::server::ChannelOpenHandle,
-        _session: &mut Session,
+        session: &mut Session,
     ) -> Result<(), Self::Error> {
+        if let Some(why) = self.key_refusal.clone() {
+            reply.accept().await;
+            tokio::spawn(refuse_channel(channel, session.handle(), why));
+            return Ok(());
+        }
         if !self.serving() {
             return Ok(()); // dropping `reply` refuses the channel
         }
         reply.accept().await;
+        if !own_client(session) {
+            self.listening.locked().insert(channel.id());
+        }
+        let (close, closed) = tokio::sync::watch::channel(false);
+        self.closing.insert(channel.id(), close);
         let context = ProcessContext {
             device: *self.admitted.locked(),
             notes: self
@@ -1099,8 +1166,22 @@ impl russh::server::Handler for Connection {
                 self.shared.local.port()
             ),
             ended: self.ended.clone(),
+            closed,
+            uses: self.open.as_ref().map(crate::gate::Open::uses),
         };
         tokio::spawn(run_channel(channel, context));
+        Ok(())
+    }
+
+    async fn channel_close(
+        &mut self,
+        channel: ChannelId,
+        _session: &mut Session,
+    ) -> Result<(), Self::Error> {
+        self.listening.locked().remove(&channel);
+        if let Some(close) = self.closing.remove(&channel) {
+            close.send_replace(true);
+        }
         Ok(())
     }
 
@@ -1141,11 +1222,10 @@ impl russh::server::Handler for Connection {
         channel: ChannelId,
         session: &mut Session,
     ) -> Result<(), Self::Error> {
-        if !self.serving() {
+        if !self.answers() {
             session.channel_failure(channel)?;
             return Ok(());
         }
-        self.using(crate::gate::Use::Terminal);
         session.channel_success(channel)?;
         Ok(())
     }
@@ -1156,11 +1236,10 @@ impl russh::server::Handler for Connection {
         _data: &[u8],
         session: &mut Session,
     ) -> Result<(), Self::Error> {
-        if !self.serving() {
+        if !self.answers() {
             session.channel_failure(channel)?;
             return Ok(());
         }
-        self.using(crate::gate::Use::Terminal);
         session.channel_success(channel)?;
         Ok(())
     }
@@ -1171,20 +1250,9 @@ impl russh::server::Handler for Connection {
         name: &str,
         session: &mut Session,
     ) -> Result<(), Self::Error> {
-        if !self.serving() {
+        if !self.answers() {
             session.channel_failure(channel)?;
         } else if name == "sftp" || crate::kept::parse(name).is_some() {
-            // Listing or ending kept shells is a question, over in a
-            // moment: only a shell or files in use show on the sign.
-            match crate::kept::parse(name) {
-                None => self.using(crate::gate::Use::Files),
-                Some(Ok(
-                    crate::kept::Verb::New(_)
-                    | crate::kept::Verb::Attach(_)
-                    | crate::kept::Verb::Open(_),
-                )) => self.using(crate::gate::Use::Terminal),
-                Some(_) => {}
-            }
             session.channel_success(channel)?;
         } else {
             session.channel_failure(channel)?;
@@ -1303,15 +1371,14 @@ mod tests {
             .create(&root.public(), &root.sign(&roster).unwrap())
             .unwrap();
 
+        let mut config = russh::server::Config::default();
+        config.methods = russh::MethodSet::from(&[russh::MethodKind::PublicKey][..]);
+        config.keys = vec![crate::host_key(&host).unwrap()];
+        config.auth_rejection_time = Duration::ZERO;
+        config.auth_rejection_time_initial = Some(Duration::ZERO);
         let (_closing, closing) = tokio::sync::watch::channel(false);
         let shared = Arc::new(Shared {
-            config: Arc::new(russh::server::Config {
-                methods: russh::MethodSet::from(&[russh::MethodKind::PublicKey][..]),
-                keys: vec![crate::host_key(&host).unwrap()],
-                auth_rejection_time: Duration::ZERO,
-                auth_rejection_time_initial: Some(Duration::ZERO),
-                ..Default::default()
-            }),
+            config: Arc::new(config),
             fleet,
             own: host.fingerprint(),
             name: "host".into(),

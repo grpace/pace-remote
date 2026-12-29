@@ -691,6 +691,12 @@ Pace Remote keeps its own `ssh/config` in the fleet's folder and adds one
 takes a computer's name. `pace ssh --setup` writes that file by hand,
 for scripts or a device run with `--data-dir`.
 
+On Linux and macOS, commands to the same computer share one connection,
+so after the first they start almost at once. It closes after five
+minutes unused. Both need Pace Remote 0.2.1 or later. `ssh -S none studio` opens a separate one, and
+`ssh -O exit studio` closes the shared one now, with everything running
+over it. OpenSSH on Windows can't share a connection.
+
 The private key never goes into `~/.ssh`. `ssh` gets signatures from a
 small agent that holds only this device's key, starts on demand and signs
 SSH logins and nothing else. A computer's key is checked against the
@@ -1401,6 +1407,7 @@ On Linux, in `~/.local/share/pace-remote` (or `$XDG_DATA_HOME`). On a Mac,
 | `fleet/root-key.json` | On admin devices only: where the fleet key is kept |
 | `fleet/wake.json` | How to wake each computer |
 | `fleet/ssh/` | The fleet's ssh_config |
+| `fleet/ssh-shared.json` | Which computers can carry many SSH commands on one connection |
 | `last-pictures/` | What each computer's screen last showed, for its card. **Keep Last Pictures** off deletes them ([security](security.md#last-pictures)) |
 | `last-pictures.json` | That switch |
 | `fleet-left-<fleet id>-<date>/` | A fleet this device left, set aside: its files, its keys, and the computer's audit log of that fleet (`host-audit.jsonl`) |

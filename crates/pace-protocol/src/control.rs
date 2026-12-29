@@ -1224,6 +1224,11 @@ pub struct HostServices {
     /// nobody is asking.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub asking: Vec<Asker>,
+    /// Whether SSH here carries many commands on one connection, none
+    /// holding up another. Absent before 0.2.1, whose devices then open a
+    /// connection for each.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub ssh_shared: bool,
 }
 
 /// One device that has a computer's screen open (`Control::Viewers`).
@@ -2403,6 +2408,7 @@ mod tests {
                     viewers: vec!["laptop".into(), "tablet".into()],
                     guests: vec!["Sam (Phone)".into()],
                     asking: Vec::new(),
+                    ssh_shared: true,
                 }),
                 wake: Vec::new(),
                 key_change: None,
@@ -2516,6 +2522,8 @@ mod tests {
             }) => {
                 assert_eq!(services.ssh, None);
                 assert_eq!(services.version, "0.1.0");
+                // An older host is never sent many commands at once.
+                assert!(!services.ssh_shared);
             }
             other => panic!("not a welcome with services: {other:?}"),
         }

@@ -460,6 +460,7 @@ async fn viewing_exchange(
             viewers: Vec::new(),
             guests: Vec::new(),
             asking: Vec::new(),
+            ssh_shared: false,
         }),
         wake: Vec::new(),
         key_change: None,

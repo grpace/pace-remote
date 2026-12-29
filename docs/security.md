@@ -853,6 +853,12 @@ you, can do the same until you remove that device.
   account, and `pace` starts its own agent rather than trust one another account made.
 - **Host keys** are checked against the current roster at every connection (`pace
   ssh-known-hosts`). There is no trust-on-first-use prompt.
+- **A shared connection.** On Linux and macOS ssh keeps a connection for five minutes
+  after its last command and runs the next one over it, with no new login. Its socket is
+  in a folder only the account can open, and ssh itself refuses another account's
+  request. The computer still checks the roster every five seconds, so removing a device
+  ends a kept connection as it ends any other. The audit log has one login for it, not
+  one for each command.
 - **The client's config.** Each desktop device keeps the fleet's computers in a file of
   its own, included by one line from `~/.ssh/config`. Nothing else in `~/.ssh` is read or
   changed.

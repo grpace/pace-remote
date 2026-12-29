@@ -31,6 +31,10 @@ tokio = { version = "1.54.1", features = ["rt-multi-thread", "macros", "time", "
 tracing = "0.1.44"
 tracing-subscriber = { version = "0.3.23", features = ["env-filter"] }
 
+[target.'cfg(unix)'.dependencies]
+# `pace ssh-proxy` leaves the session of the command that started it.
+libc = "0.2.191"
+
 [dev-dependencies]
 tempfile = "3.27.0"
 

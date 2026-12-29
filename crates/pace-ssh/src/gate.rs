@@ -38,8 +38,9 @@ pub enum Use {
     Files,
 }
 
-/// One SSH login open now. A login that has opened nothing yet is on the
-/// list with neither set, and the sign does not show it.
+/// One SSH login open now. A login that runs nothing at the moment (it has
+/// opened nothing yet, or its device keeps the connection for the next
+/// command) is on the list with neither set, and the sign does not show it.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct OpenLogin {
     /// This process's number for it, for [`end_login`].
@@ -83,7 +84,14 @@ pub fn end_login(id: u64) -> bool {
 }
 
 /// A login's line on the list, for as long as the login lasts.
-pub(crate) struct Open(u64);
+pub(crate) struct Open {
+    id: u64,
+    running: Running,
+}
+
+/// How many terminals and how many file sessions a login runs now. Changed
+/// only under the list's lock.
+type Running = Arc<Mutex<[usize; 2]>>;
 
 impl Open {
     pub(crate) fn new(key: Fingerprint, ender: Arc<Notify>) -> Self {
@@ -102,29 +110,73 @@ impl Open {
                 files: false,
             });
         });
-        Self(id)
+        Self {
+            id,
+            running: Arc::default(),
+        }
     }
 
-    /// The login is being used for `what`.
-    pub(crate) fn using(&self, what: Use) {
+    /// What the login's channels say they are used with.
+    pub(crate) fn uses(&self) -> Uses {
+        Uses {
+            id: self.id,
+            running: self.running.clone(),
+        }
+    }
+}
+
+/// Puts what a login's channels run on its line.
+#[derive(Clone)]
+pub(crate) struct Uses {
+    id: u64,
+    running: Running,
+}
+
+impl Uses {
+    /// The login is used for `what` until the returned guard is dropped.
+    pub(crate) fn using(&self, what: Use) -> InUse {
+        self.count(what, |n| n + 1);
+        InUse {
+            uses: self.clone(),
+            what,
+        }
+    }
+
+    fn count(&self, what: Use, change: impl FnOnce(usize) -> usize) {
         list().send_if_modified(|open| {
-            let Some(login) = open.iter_mut().find(|login| login.id == self.0) else {
+            let mut running = self.running.lock().unwrap_or_else(|e| e.into_inner());
+            let n = &mut running[what as usize];
+            *n = change(*n);
+            let now = *n > 0;
+            let Some(login) = open.iter_mut().find(|login| login.id == self.id) else {
                 return false;
             };
             let flag = match what {
                 Use::Terminal => &mut login.terminal,
                 Use::Files => &mut login.files,
             };
-            !std::mem::replace(flag, true)
+            std::mem::replace(flag, now) != now
         });
+    }
+}
+
+/// One thing a login runs, for as long as it runs.
+pub(crate) struct InUse {
+    uses: Uses,
+    what: Use,
+}
+
+impl Drop for InUse {
+    fn drop(&mut self) {
+        self.uses.count(self.what, |n| n.saturating_sub(1));
     }
 }
 
 impl Drop for Open {
     fn drop(&mut self) {
         if let Some(enders) = ENDERS.lock().unwrap_or_else(|e| e.into_inner()).as_mut() {
-            enders.remove(&self.0);
+            enders.remove(&self.id);
         }
-        list().send_modify(|open| open.retain(|login| login.id != self.0));
+        list().send_modify(|open| open.retain(|login| login.id != self.id));
     }
 }

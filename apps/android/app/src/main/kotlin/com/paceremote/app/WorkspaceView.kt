@@ -26,6 +26,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBars
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
@@ -53,6 +54,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawOutline
 import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.layout.onPlaced
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.layout.positionInParent
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
@@ -63,6 +65,7 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.paceremote.app.files.FilesScreen
@@ -73,7 +76,9 @@ import com.paceremote.app.session.SessionScreen
 import com.paceremote.app.session.icon
 import com.paceremote.app.terminal.KeptShellsSheet
 import com.paceremote.app.terminal.TerminalPane
+import kotlin.math.abs
 import kotlin.math.ceil
+import kotlin.math.roundToInt
 import uniffi.pace_client.EndKind
 import uniffi.pace_client.LampKind
 import uniffi.pace_client.OpenItem
@@ -321,16 +326,32 @@ fun StripView(workspace: Workspace, app: AppModel) {
         // while any is cut.
         val scroll = rememberScrollState()
         val places = remember(strip.computer) { mutableStateMapOf<ULong, Pair<Float, Float>>() }
-        Row(Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically) {
-            Box(Modifier.weight(1f, fill = false)) {
-                Tabs(workspace, strip, scroll, places)
+        var room by remember { mutableStateOf(0) }
+        var settled by remember { mutableStateOf<ULong?>(null) }
+        // Without a sidebar, on a phone, tabs that do not all fit in words
+        // fold to their icons, all but the one in front.
+        val folded = !framed && room > 0 && tabsInWords(strip) > room
+        val unit = with(density) { (Tokens.Strip.tabFolded + Tokens.Strip.tabGap).dp.toPx() }
+        val frontWide = view.front?.let { places[it] }?.second ?: 0f
+        // Then the row ends between two of them, never through an icon.
+        val others = if (folded && frontWide > 0f) ((room - frontWide) / unit).toInt().coerceIn(0, strip.tabs.size - 1) else 0
+        val whole = if (folded && frontWide > 0f) minOf(frontWide + others * unit, room.toFloat()) else null
+        Row(
+            Modifier
+                .weight(1f)
+                .onSizeChanged { room = it.width - with(density) { Kit.control.roundToPx() } },
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Box(Modifier.weight(1f, fill = false).then(if (whole != null) Modifier.widthIn(max = with(density) { whole.toDp() }) else Modifier)) {
+                Tabs(workspace, strip, scroll, places, folded)
                 for (start in listOf(true, false)) {
                     if (if (start) !scroll.canScrollBackward else !scroll.canScrollForward) continue
                     val fade = listOf(kit.ground, kit.ground.copy(alpha = 0f))
                     Box(
                         Modifier
                             .align(if (start) Alignment.CenterStart else Alignment.CenterEnd)
-                            .width(Kit.s24)
+                            // Beside a folded tab's icon, not over it.
+                            .width(if (folded) Kit.s8 else Kit.s24)
                             .height(Kit.control)
                             .background(Brush.horizontalGradient(if (start) fade else fade.reversed())),
                     )
@@ -355,7 +376,19 @@ fun StripView(workspace: Workspace, app: AppModel) {
         }
         // The tab put in front scrolls into sight.
         val at = view.front?.let { places[it] }
-        LaunchedEffect(view.front, at != null) {
+        if (folded) {
+            // At rest on a whole tab, the one in front among those in sight.
+            val index = strip.tabs.indexOfFirst { it.front }
+            LaunchedEffect(view.front, others, scroll.isScrollInProgress) {
+                if (scroll.isScrollInProgress) return@LaunchedEffect
+                val rest = (scroll.value / unit).roundToInt()
+                val to = (if (settled == view.front) rest else rest.coerceIn(maxOf(0, index - others), maxOf(0, index))) * unit
+                settled = view.front
+                if (abs(to - scroll.value) >= 1f) scroll.animateScrollTo(to.roundToInt())
+            }
+        }
+        LaunchedEffect(view.front, at != null, folded) {
+            if (folded) return@LaunchedEffect
             val (x, w) = at ?: return@LaunchedEffect
             val edge = with(density) { Kit.s24.toPx() }
             if (x - edge < scroll.value) {
@@ -384,9 +417,24 @@ fun StripView(workspace: Workspace, app: AppModel) {
     }
 }
 
+/** How wide the strip's tabs are with every label, in pixels. */
+@Composable
+private fun tabsInWords(strip: Strip): Float {
+    val measurer = rememberTextMeasurer()
+    val labels = strip.tabs.map { it.label }
+    val density = LocalDensity.current
+    val words = remember(labels, density) { labels.sumOf { measurer.measure(it, Type.label, maxLines = 1).size.width } }
+    val around = (Tokens.Strip.tabInset * 2 + Tokens.Strip.iconGap + Tokens.Strip.tabGap).dp + Kit.icon
+    return words + with(density) { around.toPx() } * labels.size
+}
+
 /** The tabs of the computer in front, the chosen one's block sliding to the tab picked; another computer's are there at once. */
 @Composable
-private fun Tabs(workspace: Workspace, strip: Strip, scroll: androidx.compose.foundation.ScrollState, places: MutableMap<ULong, Pair<Float, Float>>) {
+private fun Tabs(
+    workspace: Workspace, strip: Strip, scroll: androidx.compose.foundation.ScrollState, places: MutableMap<ULong, Pair<Float, Float>>,
+    /** All but the one in front are icons alone. */
+    folded: Boolean,
+) {
     val kit = Kit.colors
     val front = strip.tabs.firstOrNull { it.front }
     // Over a screen, whose room is dark in both themes, the dark theme's
@@ -418,7 +466,7 @@ private fun Tabs(workspace: Workspace, strip: Strip, scroll: androidx.compose.fo
         for (tab in strip.tabs) {
             key(tab.id.toLong()) {
                 TabView(
-                    workspace, tab,
+                    workspace, tab, folded && !tab.front,
                     Modifier.onPlaced { places[tab.id] = it.positionInParent().x to it.size.width.toFloat() },
                 )
             }
@@ -429,7 +477,7 @@ private fun Tabs(workspace: Workspace, strip: Strip, scroll: androidx.compose.fo
 /** A tab: what it is, and its lamp while there is something to say. */
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
-private fun TabView(workspace: Workspace, tab: StripTab, modifier: Modifier) {
+private fun TabView(workspace: Workspace, tab: StripTab, folded: Boolean, modifier: Modifier) {
     val kit = Kit.colors
     val context = LocalContext.current
     val view = LocalView.current
@@ -441,6 +489,7 @@ private fun TabView(workspace: Workspace, tab: StripTab, modifier: Modifier) {
         Row(
             Modifier
                 .height(Kit.control)
+                .then(if (folded) Modifier.width(Tokens.Strip.tabFolded.dp) else Modifier)
                 .focusRing(source, Kit.radiusControl)
                 .sink(Kit.press(source))
                 .combinedClickable(
@@ -465,9 +514,15 @@ private fun TabView(workspace: Workspace, tab: StripTab, modifier: Modifier) {
             verticalAlignment = Alignment.CenterVertically,
         ) {
             KitIcon(tab.kind.icon, size = Kit.icon, color = color)
-            KitText(tab.label, Type.label, Modifier.widthIn(max = 200.dp), color = color, maxLines = 1)
-            if (tab.kind == OpenKind.SCREEN) workspace.screens[tab.id]?.let { com.paceremote.app.session.AddedChip(it) }
-            if (!liveNow(workspace, item)) ItemLamp(workspace, item)
+            if (!folded) {
+                KitText(tab.label, Type.label, Modifier.widthIn(max = 200.dp), color = color, maxLines = 1)
+                if (tab.kind == OpenKind.SCREEN) workspace.screens[tab.id]?.let { com.paceremote.app.session.AddedChip(it) }
+                if (!liveNow(workspace, item)) ItemLamp(workspace, item)
+            }
+        }
+        // On an icon alone, what there is to say stands at its corner.
+        if (folded && !liveNow(workspace, item)) {
+            Box(Modifier.align(Alignment.Center).offset(Kit.s8, Kit.s8)) { ItemLamp(workspace, item) }
         }
         if (menu) KitMenu(true, { menu = false }, tabMenu(workspace, item, context))
     }

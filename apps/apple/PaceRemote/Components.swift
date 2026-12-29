@@ -135,7 +135,7 @@ struct IconButtonStyle: ButtonStyle {
 
     func makeBody(configuration: Configuration) -> some View {
         configuration.label
-            .font(.system(size: Kit.iconTouch, weight: .regular))
+            .font(.system(size: muted ? Tokens.Size.iconPlace : Kit.iconTouch, weight: .regular))
             .symbolRenderingMode(.monochrome)
             .foregroundStyle(on ? accent.text : (muted ? Kit.muted : Kit.text))
             .frame(minWidth: Kit.control, minHeight: Kit.control)

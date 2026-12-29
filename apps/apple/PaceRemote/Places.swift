@@ -24,6 +24,10 @@ enum Place: CaseIterable {
         case .settings: return "slider.horizontal.3"
         }
     }
+
+    /// The symbol's size where the kit's icon is `icon`: the house's ink
+    /// fills more of its box than the others'.
+    func size(_ icon: CGFloat) -> CGFloat { self == .home ? icon - Kit.s2 : icon }
 }
 
 // MARK: Dock
@@ -57,7 +61,7 @@ struct Dock: View {
             page = place
         } label: {
             VStack(spacing: Tokens.Dock.iconGap) {
-                Image(systemName: place.symbol).font(.system(size: Kit.iconTouch, weight: .regular))
+                Image(systemName: place.symbol).font(.system(size: place.size(Kit.iconTouch), weight: .regular))
                     .frame(height: Kit.iconTouch)
                     .accessibilityHidden(true)
                 Text(place.name).kit(.dock).lineLimit(1)
@@ -222,7 +226,7 @@ private struct PlaceRow: View {
             workspace.go(place)
         } label: {
             HStack(spacing: Tokens.Sidebar.iconGap) {
-                Image(systemName: place.symbol).font(.system(size: Tokens.Size.iconPlace, weight: .regular))
+                Image(systemName: place.symbol).font(.system(size: place.size(Tokens.Size.iconPlace), weight: .regular))
                     .frame(width: Tokens.Size.iconPlace + Kit.s4)
                     .accessibilityHidden(true)
                 Text(place.name).kit(.label).lineLimit(1)

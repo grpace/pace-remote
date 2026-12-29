@@ -143,6 +143,20 @@ serves the Android app.
   another and says why, in a notice and in the statistics line. HEVC 4:4:4
   is offered where one test frame decodes in hardware, and AV1 where the
   media engine has it (A17 Pro, M3 and newer).
+- **Pages.** `HomeView.swift` and `FleetView.swift` draw what the shared core
+  decides (`home_page`, `fleet_table`: the order, every word, what a press
+  does). `WindowRoot` lays a window out by its room (`workspace_room`): with
+  700 points across, the sidebar or its rail with what is open beside it
+  (`Places.swift`), else the dock with what is open over the pages. A session
+  keeps its view and its picture as a window moves between the two.
+- **Last Pictures.** Once a second the session asks the core whether its
+  picture is due (`Session.pictureDue`), and once more as it leaves the
+  front. After a yes, `LastPictures.swift` holds the decoder's newest picture
+  (a reference, no copy), and a queue of its own scales it and hands it to
+  the core, which writes it. The frame path does nothing for it, and what the
+  app draws over the picture is never in it. As the app goes away the
+  pictures are taken while it may still use its graphics, and a background
+  task waits until they are written.
 - **Keys.** The device key is made in the Secure Enclave, which signs with it
   and never gives it out.
 - **Look.** Colors, type and spacing come from `Theme.swift`, which copies
@@ -212,6 +226,7 @@ Debug builds read these launch arguments:
 | `-PaceInterfaceOrientation landscape`, `-PaceOrientationDelay 20` | Turns the app, after that many seconds if given (read in every build) |
 | `-PaceNoTailnet YES` | Behaves as if Tailscale were off |
 | `paceremote://debug/tailscale?press=sign-in` (a link, opened with `agent-device open com.paceremote.app URL`) | Opens Settings, Tailscale and presses that button two seconds later, for a rig that cannot tap |
+| `paceremote://debug/page/fleet` (a link, as above; `home`, `settings` and `palette` too) | Goes to that page, or opens an iPad's palette |
 | `-PaceGuestAs Sam` | Opens a `paceremote://guest/…` link at once as a guest named Sam, without the Join as a Guest form, for a rig that cannot type |
 | `-PaceMeteredPath YES` | Stands in for a metered path |
 | `-PaceSmoothPresent YES` or `NO` | Paces pictures to the display's refresh, or not, whatever the preset, to compare |

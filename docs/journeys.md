@@ -213,7 +213,16 @@ studio is an example computer, laptop an example device.
 - **By its picture** ([pictures.rs]): a card can show what the computer's
   screen last looked like ([Last Pictures](security.md#last-pictures)). One
   never opened from here, or a device that keeps none, shows the drawing of
-  its kind, which says nothing is wrong.
+  its kind, which says nothing is wrong. On an iPhone or iPad the picture is
+  taken from the decoder as the screen leaves the front and as the app goes
+  away, before iOS suspends it, so the card already shows it on the way back
+  ([LastPictures.swift]).
+- **On an iPhone** the lead card is the whole width and a press anywhere on
+  it opens the computer, with Terminal and Files under the same thumb; the
+  rest are two to a row. Search joins the head once there are more than six.
+  **On an iPad** the sidebar keeps every computer one press away from any page
+  or screen, and brings back what was last in front there ([HomeView.swift],
+  [Places.swift]).
 - **Today:** cards are asked every 10 s ([reach.rs]), in the words of
   [The App](using.md#the-app). One that stops answering keeps its card with
   "Seen 12 min ago" ([last_seen.rs]). The way is chosen per computer: the
@@ -1519,6 +1528,9 @@ conditions it ran under.
 [statistics.rs]: ../crates/pace-client/src/statistics.rs
 [session.rs]: ../crates/pace-client/src/session.rs
 [SessionScreen.swift]: ../apps/apple/PaceRemote/SessionScreen.swift
+[HomeView.swift]: ../apps/apple/PaceRemote/HomeView.swift
+[Places.swift]: ../apps/apple/PaceRemote/Places.swift
+[LastPictures.swift]: ../apps/apple/PaceRemote/LastPictures.swift
 [share.rs]: ../crates/pace-client/src/share.rs
 [shell.rs]: ../crates/pace-client/src/shell.rs
 [sound.rs]: ../crates/pace-client/src/sound.rs

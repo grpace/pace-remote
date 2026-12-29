@@ -1075,7 +1075,7 @@ private struct SessionBar: View {
         }
         .padding(Tokens.Bar.padding)
         // Its last line clears the round corners it shares with the screen.
-        .padding(.bottom, Kit.s8)
+        .padding(.bottom, Kit.s20)
         // What scrolls in it never shows past its round corners.
         .clippedToEdge()
         // The shadow is the panel's edge's alone: on the whole panel it

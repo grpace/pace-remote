@@ -236,6 +236,32 @@ impl Conn {
     }
 }
 
+/// The owner's helper's hold on the display of the owner's own desktop
+/// (`crate::awake`): it lets go as this connection closes.
+pub struct RemoteAwake {
+    conn: Conn,
+}
+
+impl RemoteAwake {
+    pub fn open() -> std::io::Result<Self> {
+        Ok(Self {
+            conn: Conn::open(&Hello::Desk(Desk::Awake))?,
+        })
+    }
+
+    /// Wakes the display when `wake`, and holds it either way. `None` when
+    /// the helper is gone.
+    pub fn ask(&mut self, wake: bool) -> Option<crate::awake::Woken> {
+        match self.conn.call(&Request::Awake { wake }, &[]) {
+            Ok(Reply::Awake {
+                was_asleep,
+                idle_ms,
+            }) => Some(crate::awake::told(was_asleep, idle_ms)),
+            _ => None,
+        }
+    }
+}
+
 fn unexpected(what: &str, reply: &Reply) -> anyhow::Error {
     let name = format!("{reply:?}");
     let name = name.split([' ', '(', '{']).next().unwrap_or("");
@@ -921,19 +947,27 @@ impl ScreenCapture for RemoteCapture {
     }
 
     fn someone_here(&mut self) -> bool {
-        let injected_ms = crate::display::join::since_input().map(|d| d.as_millis() as u64);
-        match self.conn.call(&Request::SomeoneHere { injected_ms }, &[]) {
+        let (injected_ms, before_ms) = crate::display::join::for_helper();
+        match self.conn.call(
+            &Request::SomeoneHere {
+                injected_ms,
+                before_ms,
+            },
+            &[],
+        ) {
             Ok(Reply::SomeoneHere(someone)) => someone,
             _ => true,
         }
     }
 
     fn set_join(&mut self, how: Option<pace_protocol::monitor::Join>, soft: bool, private: bool) {
+        let (injected_ms, before_ms) = crate::display::join::for_helper();
         let request = Request::Join {
             how,
             soft,
             private,
-            injected_ms: crate::display::join::since_input().map(|d| d.as_millis() as u64),
+            injected_ms,
+            before_ms,
         };
         match Self::told(&mut self.conn, &request) {
             Ok(info) => {

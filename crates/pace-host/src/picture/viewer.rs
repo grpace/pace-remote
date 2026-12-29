@@ -437,8 +437,8 @@ impl Viewer {
 
     /// The viewer's picture went off its screen, or came back. Hidden it
     /// is handed nothing, as with its link out; shown again it starts from
-    /// a keyframe of the screen as it is then.
-    pub fn set_hidden(&self, picture: &Picture, hidden: bool) {
+    /// a keyframe of the screen as it is then, once the display is awake.
+    pub fn set_hidden(self: &Arc<Self>, picture: &Arc<Picture>, hidden: bool) {
         if self.hidden.swap(hidden, Ordering::Relaxed) == hidden {
             return;
         }
@@ -450,8 +450,9 @@ impl Viewer {
         );
         if hidden {
             self.link_down(picture);
+            picture.let_sleep();
         } else {
-            self.start_again(picture);
+            picture.wake_for(self);
         }
     }
 

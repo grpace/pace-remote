@@ -609,7 +609,7 @@ async fn serve(
         opened,
     } = joined;
     let records = asked.records;
-    let (picture, viewer) = (&*picture, &*viewer);
+    let (picture, viewer) = (&picture, &viewer);
     // Control messages to the viewer, from every job; game controllers
     // send rumble here, so the queue exists before `Welcome`.
     let (ctl_tx, mut ctl_rx) = mpsc::channel::<Control>(16);

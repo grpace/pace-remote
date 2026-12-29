@@ -9,7 +9,8 @@
 //! say whether anyone is there counts as in use.
 //!
 //! **Telling a person from the viewer.** Every system's idle counter also
-//! counts the input the host injects, so a reading alone cannot say who
+//! counts the input the host injects, and its waking the display
+//! ([`waking`]), so a reading alone cannot say who
 //! touched the computer last. The host notes when it last injected
 //! something (`note_input`). A reading newer than that was a person. One
 //! that is not says nothing, and the reading taken before the viewer's
@@ -64,12 +65,41 @@ pub fn since_input() -> Option<Duration> {
 }
 
 /// A helper process that captures while another injects is told how long
-/// ago that was.
-pub fn told_input(ago: Option<Duration>) {
+/// ago that was, and what was read `before` it where this process could
+/// not ([`waking`]).
+pub fn told_input(ago: Option<Duration>, before: Option<Duration>) {
+    if before.is_some() {
+        *before_viewer() = before;
+    }
     let at = ago.map_or(0, |ago| {
         START.elapsed().saturating_sub(ago).as_millis() as u64 + 1
     });
     INJECTED.store(at, Ordering::Relaxed);
+}
+
+/// The host is about to wake the display, which starts the idle counter
+/// again as a person's touch would. `idle` is what it says until then: it
+/// stands for what was seen before the viewer came, unless a viewer's own
+/// input is what it counts from.
+pub fn waking(idle: Option<Duration>) {
+    let by_viewer = match (since_input(), idle) {
+        (Some(since), Some(idle)) => idle + OURS_WITHIN >= since,
+        (Some(_), None) => true,
+        (None, _) => false,
+    };
+    if !by_viewer {
+        *before_viewer() = idle;
+    }
+    note_input();
+}
+
+/// For a helper process that captures ([`told_input`]), in milliseconds:
+/// how long ago the host last injected input, and how long the computer
+/// had been idle before the display was woken.
+#[cfg_attr(target_os = "macos", allow(dead_code))]
+pub fn for_helper() -> (Option<u64>, Option<u64>) {
+    let ms = |d: Duration| d.as_millis() as u64;
+    (since_input().map(ms), before_viewer().map(ms))
 }
 
 /// The picture closed: the next one starts from a fresh reading.
@@ -287,7 +317,7 @@ impl Joins {
 /// Whether a logind session of this process is locked. A stand-in machine
 /// has no session of its own and is never locked.
 #[cfg(target_os = "linux")]
-fn logind_locked() -> bool {
+pub fn logind_locked() -> bool {
     use zbus::{blocking::Connection, blocking::Proxy, zvariant::OwnedObjectPath};
     if std::env::var_os("PACE_STANDIN_ONLY").is_some() {
         return false;

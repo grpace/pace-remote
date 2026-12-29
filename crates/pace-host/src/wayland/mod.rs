@@ -28,6 +28,7 @@ pub mod layout;
 pub mod mutter;
 pub mod portal;
 pub mod portal_clipboard;
+pub mod power;
 mod screencopy;
 pub mod sharing;
 pub mod stream;

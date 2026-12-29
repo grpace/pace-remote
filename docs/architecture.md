@@ -1301,6 +1301,40 @@ traits.
 - **Game controllers.** A virtual HID pad through IOKit, which needs Apple's restricted
   `com.apple.developer.hid.virtual.device` entitlement. No build has it, so the host says so.
 
+### Keeping the Display Awake
+
+A computer nobody touches turns its monitors off or starts a screen saver, and a viewer that
+opens it would see black until its person moved the mouse. An AI agent's look sends no input at
+all. So the host (`crates/pace-host/src/awake/`) wakes the display when a viewer starts to want
+pictures (its session opens, or a hidden stream is shown again), before the capture opens or
+the stream starts, and holds it awake until the last one stops. Each picture has a thread for
+it, off the frame path.
+
+| System | Woken by | Held by |
+|---|---|---|
+| X11 | DPMS on, the server's screen saver reset, a pointer motion of nothing, XScreenSaver's own message, the desktop's screen saver told someone is here | The screen saver extension's suspend, and the desktop's inhibitors |
+| KDE Plasma on Wayland | Its screen saver service told someone is here, and KWin's outputs lit | Its screen saver service's inhibitor |
+| GNOME on Wayland | The monitors' power on, and a kernel mouse moved a step and back where the host may make one | The session manager's idle inhibitor |
+| Sway, Hyprland and others | The outputs lit, a virtual pointer moved a pixel and back | The virtual pointer moved by nothing every 20 seconds |
+| The Linux system service | Your helper, by the rows above, then the keeper's mouse where no screen is lit | Your helper; a sign-in or lock screen that goes dark is lit again within 5 seconds |
+| Windows | A mouse motion of a pixel and back; a running screen saver's windows asked to close | `SetThreadExecutionState`, in the console session's helper under the service |
+| macOS | A declared user activity; a pointer motion of a point and back ends a screen saver | A power assertion against the display's idle sleep |
+
+- **A lock stays a lock.** Each of these is what moving the mouse does, or less. GNOME's
+  `SetActive(false)` would light a blank desktop, and end its lock with no password as well, so
+  it is never called: a GNOME host that is not the system service and may not open
+  `/dev/uinput` says the screen is blank instead.
+- **Asleep means every monitor.** One that is lit means the others are off on purpose, and while
+  the privacy screen or One Screen is on, in any picture, nothing is woken.
+- **Let go with the process.** Every hold is a connection or a request the system drops when the
+  process ends, a crash included.
+- **The idle counter** a wake starts again is read first, so a made screen still knows whether
+  anyone is at the computer (`display::join`).
+- **The first picture** waits for the monitors to be lit, the saver's fade to end and the desktop
+  to draw: 4 seconds at most. A display that was awake costs a few milliseconds.
+
+`pace doctor wake` does it on this computer and says what it found.
+
 ### Codecs
 
 The choice is automatic, made per session and made again when the network changes a lot.

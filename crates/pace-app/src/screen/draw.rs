@@ -3,8 +3,8 @@
 
 use super::*;
 
-/// The bar over the picture: one icon button and 4 above and below it.
-const BAR_HEIGHT: f32 = size::ICON_BUTTON + space::S2;
+/// The bar over the picture: its buttons and the room around them.
+const BAR_HEIGHT: f32 = pace_brand::bar::BUTTON + pace_brand::bar::PADDING * 2.0;
 /// How far down from the picture's top the pointer opens the bar.
 const BAR_REACH: f32 = space::S5;
 /// The handle that says the bar is there while it is closed: a short
@@ -48,6 +48,11 @@ pub struct Drawn {
     /// The picture was pressed, or the area around it.
     pub pressed: bool,
     pub act: Option<Act>,
+}
+
+/// A button of the bar.
+fn bar_button<'a>(icon: Icon, name: &'a str) -> IconButton<'a> {
+    IconButton::new(icon, name).bar()
 }
 
 impl Screen {
@@ -109,6 +114,15 @@ impl Screen {
     /// say. `focus` gives it the keyboard. `page`: it fills the page, whose
     /// right and bottom edges are the window's.
     pub fn show(&mut self, ui: &mut Ui, area: Rect, focus: bool, page: bool) -> Drawn {
+        // What is said over the picture is dark in both themes, as its room
+        // is; a dialog is the app's own, over all of it.
+        let ctx = ui.ctx().clone();
+        let drawn = theme::over_a_screen(&ctx, || self.draw(ui, area, focus, page));
+        self.ask_main(&ctx);
+        drawn
+    }
+
+    fn draw(&mut self, ui: &mut Ui, area: Rect, focus: bool, page: bool) -> Drawn {
         let ctx = ui.ctx().clone();
         let p = theme::palette(&ctx);
         let name = self.shown.clone();
@@ -147,7 +161,7 @@ impl Screen {
             CornerRadius::ZERO
         } else if page {
             CornerRadius {
-                nw: radius::CONTROL as u8,
+                nw: radius::PAGE as u8,
                 se: crate::titlebar::window_corner(&ctx) as u8,
                 ..CornerRadius::ZERO
             }
@@ -404,7 +418,6 @@ impl Screen {
                 );
             }
         }
-        self.ask_main(&ctx);
         self.kept_statistics(ui, area);
         // The picture's state, while the bar that carries its mark is
         // away: a chip at the corner, never a notice over the picture.
@@ -712,6 +725,13 @@ impl Screen {
     /// the state. Returns what was asked and where the bar is, for the
     /// pointer.
     pub fn hover_bar(&mut self, ui: &mut Ui, area: Rect) -> (Option<Act>, Option<Rect>) {
+        // Dark in both themes, with its menus, as the picture's room is.
+        let ctx = ui.ctx().clone();
+        theme::over_a_screen(&ctx, || self.draw_bar(ui, area))
+    }
+
+    fn draw_bar(&mut self, ui: &mut Ui, area: Rect) -> (Option<Act>, Option<Rect>) {
+        use pace_brand::bar as B;
         let ctx = ui.ctx().clone();
         let p = theme::palette(&ctx);
         self.handle_rect = None;
@@ -785,8 +805,8 @@ impl Screen {
         // came or went would move every button under a pointer on its way
         // to one, just as the connection turns bad.
         let state = self.state_shown().map(|(state, _)| state.clone());
-        let lead_w = lead_w + space::S1 + size::ICON;
-        let step = size::ICON_BUTTON + space::S1;
+        let lead_w = size::LAMP + space::S2 + lead_w + space::S1 + size::ICON;
+        let step = B::BUTTON + B::GAP;
         // Guests watching this computer, for its owner to see at once.
         let chip = pace_client::guest_chip(self.here.clone());
         let chip_w = if chip.is_empty() {
@@ -807,14 +827,15 @@ impl Screen {
             - 2 * usize::from(guest)
             - usize::from(!self.types())
             - usize::from(self.second_screen);
-        let width = space::S3
+        let rule = B::DIVIDER_GAP * 2.0 + size::BORDER;
+        let ends = 1 + usize::from(dropped);
+        let width = B::PADDING * 2.0
+            + B::DELAY_INSET * 2.0
             + lead_w
             + chip_w
-            + space::S2
-            + step * buttons as f32
-            + size::BORDER
-            + space::S1
-            + step * (1 + usize::from(dropped)) as f32;
+            + rule * 2.0
+            + step * (buttons + ends) as f32
+            - B::GAP * 2.0;
         let width = width.min(area.width() - space::S4);
         // Over the picture's middle, kept inside the tab.
         let middle = self.fitted(area, ctx.pixels_per_point()).center().x;
@@ -848,20 +869,25 @@ impl Screen {
         let mut act = None;
         let w = pace_client::bar_words();
         child.horizontal_centered(|ui| {
-            ui.spacing_mut().item_spacing.x = space::S1;
-            ui.add_space(space::S3);
+            // Every gap is its own here (`tokens::bar`).
+            ui.spacing_mut().item_spacing.x = 0.0;
+            ui.add_space(B::PADDING + B::DELAY_INSET);
+            let (dot, _) = ui.allocate_exact_size(Vec2::splat(size::LAMP), Sense::hover());
+            let id = Id::unique(("screen-bar-lamp", self.id));
+            widgets::paint_lamp_changing(ui, id, dot.center(), self.status().0);
+            ui.add_space(space::S2);
             match &lead {
                 Lead::Meter(bars, words) => {
                     // The Meter's word, the delay and the round trip, on
                     // hover: the bar keeps to the bars and the number.
                     let meter = widgets::meter(ui, *bars);
-                    ui.add_space(space::S1);
-                    let delay = widgets::delay(ui, words, p.muted);
+                    ui.add_space(space::S2);
+                    let delay = widgets::delay(ui, words, p.text);
                     let said = self.meter_words();
                     widgets::tooltip(ui, &meter.union(delay), &said, &[]);
                 }
                 Lead::Word(word) => {
-                    widgets::text(ui, *word, Type::Status, p.muted);
+                    widgets::text(ui, *word, Type::Status, p.text);
                 }
             }
             ui.add_space(space::S1);
@@ -878,7 +904,17 @@ impl Screen {
                 ui.add_space(space::S1);
                 widgets::status_chip(ui, &chip);
             }
-            ui.add_space(space::S1);
+            ui.add_space(B::DELAY_INSET);
+            let rule = |ui: &mut Ui| {
+                ui.add_space(B::DIVIDER_GAP);
+                let (line, _) =
+                    ui.allocate_exact_size(vec2(size::BORDER, B::DIVIDER), Sense::hover());
+                ui.painter()
+                    .rect_filled(line, CornerRadius::ZERO, p.border_strong);
+                ui.add_space(B::DIVIDER_GAP);
+            };
+            rule(ui);
+            ui.spacing_mut().item_spacing.x = B::GAP;
             // Opened from the keyboard: its first button takes the keys.
             let mut first: Option<egui::Response> = None;
             let full_label = if self.full_screen {
@@ -887,7 +923,7 @@ impl Screen {
                 pace_client::open_words().full_screen
             };
             if !guest {
-                let full = IconButton::new(Icon::FullScreen, &full_label)
+                let full = bar_button(Icon::FullScreen, &full_label)
                     .keys(&["Ctrl", "Alt", "Shift", "F"])
                     .on(self.full_screen)
                     .show(ui);
@@ -897,7 +933,7 @@ impl Screen {
                 first.get_or_insert(full);
             }
             if !guest
-                && IconButton::new(Icon::External, &w.pop_out)
+                && bar_button(Icon::External, &w.pop_out)
                     .keys(&["Ctrl", "Alt", "Shift", "B"])
                     .show(ui)
                     .clicked()
@@ -906,7 +942,7 @@ impl Screen {
             }
             // A guest that may only watch has no keys to capture.
             if self.types()
-                && IconButton::new(Icon::Keyboard, &w.capture_keys)
+                && bar_button(Icon::Keyboard, &w.capture_keys)
                     .keys(&["Ctrl", "Alt", "Shift", "G"])
                     .on(self.capture)
                     .show(ui)
@@ -922,7 +958,7 @@ impl Screen {
                 _ => (Icon::Sound, &w.mute),
             };
             if !self.second_screen
-                && IconButton::new(icon, label)
+                && bar_button(icon, label)
                     .keys(&["Ctrl", "Alt", "Shift", "S"])
                     .on(self.muted && !matches!(sound, Sound::Off(_)))
                     .show(ui)
@@ -932,7 +968,7 @@ impl Screen {
             }
             if choosable {
                 // Stays on while the picture is an added screen.
-                let button = IconButton::new(Icon::Monitors, &w.monitors)
+                let button = bar_button(Icon::Monitors, &w.monitors)
                     .on(self.added_status().is_some())
                     .show(ui);
                 // Taller than the window at a larger Text Size: it scrolls.
@@ -942,7 +978,7 @@ impl Screen {
             }
             // What the picture favors, one press from the bar, as the
             // phones have it.
-            let button = IconButton::new(Icon::Settings, &w.picture).show(ui);
+            let button = bar_button(Icon::Settings, &w.picture).show(ui);
             let anchor = button.rect;
             widgets::menu(&button)
                 .show(|ui| widgets::menu_fits(ui, anchor, |ui| self.picture_menu(ui, area)));
@@ -953,10 +989,10 @@ impl Screen {
                     1 => "1 Controller Connected".to_owned(),
                     n => format!("{n} Controllers Connected"),
                 };
-                IconButton::new(Icon::Controller, &label).show(ui);
+                bar_button(Icon::Controller, &label).show(ui);
             }
             if has_stats {
-                let stats_btn = IconButton::new(Icon::Statistics, &w.statistics).show(ui);
+                let stats_btn = bar_button(Icon::Statistics, &w.statistics).show(ui);
                 // Stays open on its own Copy for AI, which reads Copied.
                 widgets::menu(&stats_btn)
                     .close_behavior(egui::PopupCloseBehavior::CloseOnClickOutside)
@@ -964,7 +1000,7 @@ impl Screen {
                         widgets::menu_fits(ui, stats_btn.rect, |ui| self.statistics_menu(ui))
                     });
             }
-            let more = IconButton::new(Icon::More, &w.more).show(ui);
+            let more = bar_button(Icon::More, &w.more).show(ui);
             widgets::menu(&more).show(|ui| {
                 if widgets::menu_fits(ui, more.rect, |ui| self.more_menu(ui)) {
                     act = Some(Act::Guests);
@@ -980,16 +1016,15 @@ impl Screen {
                 }
             }
             // Set apart: what ends the session.
-            let (line, _) = ui.allocate_exact_size(vec2(size::BORDER, space::S5), Sense::hover());
-            ui.painter().rect_filled(line, CornerRadius::ZERO, p.border);
-            if dropped
-                && IconButton::new(Icon::Refresh, &w.reconnect)
-                    .show(ui)
-                    .clicked()
-            {
+            // The last button's gap is not the rule's.
+            ui.add_space(-B::GAP);
+            ui.spacing_mut().item_spacing.x = 0.0;
+            rule(ui);
+            ui.spacing_mut().item_spacing.x = B::GAP;
+            if dropped && bar_button(Icon::Refresh, &w.reconnect).show(ui).clicked() {
                 act = self.reconnect();
             }
-            if IconButton::new(Icon::Leave, &w.disconnect)
+            if bar_button(Icon::Leave, &w.disconnect)
                 .keys(&["Ctrl", "Alt", "Shift", "Q"])
                 .show(ui)
                 .clicked()

@@ -47,11 +47,15 @@ const FRAME_TOP: f32 = space::S2;
 const GRIP: f32 = space::S1;
 const GRIP_CORNER: f32 = space::S3;
 
-/// A window button's width; it is the row's height tall.
-const BUTTON: f32 = space::S10;
+/// A window button's width; it is the row's height tall. The last one
+/// reaches the window's edge, so a pointer thrown into the corner is on it.
+const BUTTON: f32 = 42.0;
+/// From the last button's middle to the window's edge, past half its
+/// width.
+const BUTTONS_END: f32 = space::S1 + space::S0_5;
 
 /// Where the row's own content starts on a Mac: past the traffic lights.
-pub const LIGHTS_END: f32 = 78.0;
+pub const LIGHTS_END: f32 = 76.0;
 
 /// The corner where the page meets the sidebar and the row.
 pub const BODY_CORNER: CornerRadius = CornerRadius {
@@ -99,15 +103,39 @@ pub fn along_edge(ctx: &egui::Context, inset: f32, own: f32) -> f32 {
     }
 }
 
-/// A tab's height: a control's less 4 above and below, and never shorter
-/// than its label's line and 4 above and below.
+/// A tab's height, never shorter than its label's line and 4 above and
+/// below.
 pub fn tab_height(ctx: &egui::Context) -> f32 {
-    (theme::density(ctx).control - space::S1 * 2.0).max(theme::line(ctx, Type::Label) + space::S2)
+    pace_brand::strip::TAB.max(theme::line(ctx, Type::Label) + space::S2)
 }
 
 /// The row's height.
 pub fn height(ctx: &egui::Context) -> f32 {
-    tab_height(ctx) + space::S1 * 2.0
+    size::TITLE_ROW.max(tab_height(ctx) + space::S4)
+}
+
+/// A page where there is no sidebar (first run, a device removed from its
+/// fleet): one sheet on the window's ground, under the title row.
+pub fn sheet(ctx: &egui::Context) -> egui::CentralPanel {
+    use pace_brand::tokens::layout::setup_desktop as L;
+    let p = theme::palette(ctx);
+    egui::CentralPanel::no_frame().frame(
+        egui::Frame::new()
+            .fill(p.background)
+            .corner_radius(CornerRadius {
+                nw: radius::PAGE as u8,
+                ne: radius::PAGE as u8,
+                sw: 0,
+                se: 0,
+            })
+            .inner_margin(egui::Margin {
+                left: L::SIDES as i8,
+                right: L::SIDES as i8,
+                top: L::TOP as i8,
+                // What scrolls runs to the window's edge.
+                bottom: 0,
+            }),
+    )
 }
 
 fn frame_id() -> Id {
@@ -174,7 +202,7 @@ pub fn row_start(ctx: &egui::Context) -> f32 {
     if frame(ctx) == Frame::Lights && !fullscreen(ctx) {
         LIGHTS_END
     } else {
-        space::S1
+        space::S2
     }
 }
 
@@ -229,7 +257,7 @@ pub fn bare_row(ui: &mut Ui) {
     let row = egui::Panel::top("title-row")
         .resizable(false)
         .show_separator_line(false)
-        .frame(egui::Frame::new().fill(p.background))
+        .frame(egui::Frame::new().fill(p.ground))
         .show(ui, |ui| {
             let (row, _) =
                 ui.allocate_exact_size(vec2(ui.available_width(), height(&ctx)), Sense::hover());
@@ -276,7 +304,7 @@ pub fn controls_left(ctx: &egui::Context, row: Rect) -> f32 {
     if frame(ctx) != Frame::Own || fullscreen(ctx) {
         row.right()
     } else {
-        row.right() - BUTTON * 3.0
+        row.right() - BUTTONS_END - BUTTON * 3.0
     }
 }
 
@@ -289,10 +317,11 @@ pub fn controls(ui: &mut Ui, row: Rect) -> f32 {
         snap::set_button(None);
         return row.right();
     }
+    let right = row.right() - BUTTONS_END;
     let at = |n: f32| {
         Rect::from_min_max(
-            pos2(row.right() - BUTTON * (n + 1.0), row.top()),
-            pos2(row.right() - BUTTON * n, row.bottom()),
+            pos2(right - BUTTON * (n + 1.0), row.top()),
+            pos2(right - BUTTON * n, row.bottom()),
         )
     };
     let big = if maximized(&ctx) {
@@ -322,7 +351,7 @@ pub fn controls(ui: &mut Ui, row: Rect) -> f32 {
     if button(ui, at(0.0), Button::Close) {
         ctx.send_viewport_cmd(ViewportCommand::Close);
     }
-    row.right() - BUTTON * 3.0
+    right - BUTTON * 3.0
 }
 
 fn button(ui: &mut Ui, rect: Rect, which: Button) -> bool {
@@ -335,7 +364,12 @@ fn button(ui: &mut Ui, rect: Rect, which: Button) -> bool {
         Button::Close => "Close",
     };
     let id = Id::unique(("window-button", name));
-    let r = ui.interact(rect, id, Sense::click());
+    let whole = if which == Button::Close {
+        Rect::from_min_max(rect.min, rect.max + vec2(BUTTONS_END, 0.0))
+    } else {
+        rect
+    };
+    let r = ui.interact(whole, id, Sense::click());
     r.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, name));
     // Windows hands the pointer on Maximize to the system (`snap`).
     let hot = r.hovered()
@@ -348,14 +382,17 @@ fn button(ui: &mut Ui, rect: Rect, which: Button) -> bool {
         )
     } else {
         (
-            widgets::lerp_color(Color32::TRANSPARENT, p.row_hover, hover),
+            widgets::lerp_color(Color32::TRANSPARENT, p.ground_quiet, hover),
             widgets::lerp_color(p.muted, p.text, hover),
         )
     };
-    ui.painter().rect_filled(rect, CornerRadius::ZERO, fill);
+    // A block of the kit's shape in the taller target.
+    let block = Rect::from_center_size(rect.center(), vec2(BUTTON - space::S1, size::ICON_BUTTON));
+    ui.painter()
+        .rect_filled(block, CornerRadius::same(radius::CONTROL as u8), fill);
     paint_glyph(ui, rect, which, ink);
     // The keyboard's place is seen here as on every control.
-    widgets::focus_ring(ui, &r, rect.shrink(space::S1), radius::CONTROL);
+    widgets::focus_ring(ui, &r, block, radius::CONTROL);
     widgets::tooltip(ui, &r, name, &[]);
     r.clicked()
 }

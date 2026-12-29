@@ -254,26 +254,15 @@ pub fn search_field(
     value: &mut String,
     placeholder: &str,
     width: f32,
-) -> Response {
-    search_field_ringed(ui, id, value, placeholder, width, true)
-}
-
-fn search_field_ringed(
-    ui: &mut Ui,
-    id: Id,
-    value: &mut String,
-    placeholder: &str,
-    width: f32,
-    ring: bool,
+    height: f32,
 ) -> Response {
     let p = theme::palette(ui.ctx());
     let ctx = ui.ctx().clone();
-    let control = theme::density(&ctx).control;
     let (rect, _) = ui.allocate_exact_size(
-        vec2(width.min(ui.available_width()), control),
+        vec2(width.min(ui.available_width()), height),
         Sense::hover(),
     );
-    let focused = ring && ui.memory(|m| m.has_focus(id));
+    let focused = ui.memory(|m| m.has_focus(id));
     field_box(ui, rect, focused, false);
     let icon = Rect::from_center_size(
         pos2(rect.left() + space::S3 + size::ICON / 2.0, rect.center().y),

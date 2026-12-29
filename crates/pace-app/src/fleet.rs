@@ -1,15 +1,16 @@
-//! The fleet screen: every machine as a card, the ones opened last
-//! first; the sessions open now; and the way into each flow that changes
-//! the fleet (`crate::flow`).
+//! What this app knows of each device of the fleet, its menu and what the
+//! menu does, the dialogs, and the Command Palette. The pages that show
+//! the devices are `crate::home`, `crate::fleet_table` and
+//! `crate::sidebar`.
 
 use crate::{
     app::{App, Dialog},
     ops::{self, Action, Open},
     tailnet::Device,
     theme::{self, Type, size, space},
-    widgets::{self, Button, Icon, IconButton, Lamp, MenuRow},
+    widgets::{self, Button, Icon, Lamp, MenuRow},
 };
-use eframe::egui::{self, Id, Key, Rect, Sense, Ui, Vec2, pos2, vec2};
+use eframe::egui::{self, Id, Key, Sense, Ui, Vec2};
 use pace_network::fleet::Member;
 use pace_network::lock::Locked;
 use std::time::Duration;
@@ -17,24 +18,13 @@ use std::time::Duration;
 /// Adding a device to the fleet, by the one name every app gives it.
 pub use pace_client::ADD_A_DEVICE;
 use pace_client::{
-    CardAct, DeviceKind, DeviceNow, FleetDevice, HOST_ONLY_HERE, HostCheck, Reach, SessionNow,
-    Shown, TailnetSays, flow::LampKind,
+    DeviceKind, DeviceNow, FleetDevice, HOST_ONLY_HERE, HostCheck, Reach, SessionNow, Shown,
+    TailnetSays,
 };
 
 /// How a device stands: the shared core's (`pace_client::status`), which
 /// every app shows.
 pub use pace_client::DeviceStatus as Status;
-
-/// The core's lamp as the kit draws it: the spinner while something works.
-pub fn lamp(kind: LampKind, working: bool) -> Lamp {
-    match kind {
-        _ if working => Lamp::Working,
-        LampKind::Live => Lamp::Live,
-        LampKind::Warning => Lamp::Attention,
-        LampKind::Failed => Lamp::Failed,
-        LampKind::Idle | LampKind::Good => Lamp::Idle,
-    }
-}
 
 /// A device of the fleet as this app shows it: its entry in the fleet's
 /// list, and what the shared core says of it.
@@ -77,7 +67,7 @@ impl Row {
     /// room for it (`long`).
     pub fn shown(&self, long: bool) -> (Lamp, String) {
         let (kind, word) = self.core().word(long);
-        (lamp(kind, self.status.working()), word)
+        (widgets::lamp_of(kind, self.status.working()), word)
     }
 
     /// Whether Wake is what it needs now.
@@ -135,6 +125,16 @@ pub fn ms(rtt: Duration) -> String {
 }
 
 impl App {
+    /// The delay to a computer whose screen is open here, in a tab or in a
+    /// window of its own.
+    fn delay_to(&self, name: &str) -> Option<u32> {
+        let delay = match self.work.screen_of(name) {
+            Some(at) => self.work.tabs[at].screen()?.meter()?.1,
+            None => self.sessions.get(name)?.meter?.1,
+        };
+        Some(delay.as_millis() as u32)
+    }
+
     pub fn rows(&self) -> Vec<Row> {
         let Some(snap) = &self.snap else {
             return Vec::new();
@@ -158,6 +158,7 @@ impl App {
                 .find(|o| o.name.eq_ignore_ascii_case(&name))
                 .map_or(name, |o| o.shown().to_owned())
         };
+        let front = self.work.in_front().map(|t| t.member().to_owned());
         let (known, nows): (Vec<FleetDevice>, Vec<DeviceNow>) = snap
             .members
             .iter()
@@ -188,7 +189,7 @@ impl App {
                     wakeable: snap.wakeable.contains(&m.name),
                     seen: self.last_seen.get(&m.name).cloned(),
                     opened: self.settings.opened.get(&m.name).copied(),
-                    picture: None,
+                    picture: self.pictures.kept.get(&m.name).cloned(),
                 };
                 let tailnet = match device.map(|d| d.online) {
                     Some(true) => TailnetSays::Online,
@@ -221,6 +222,10 @@ impl App {
                         // Whole days left, rounded up: nine days less a
                         // minute is still "9 days".
                         .map(|t| (t as i64 - now + 86_399).div_euclid(86_400)),
+                    open: self.work.tabs.iter().any(|t| t.member() == m.name)
+                        || self.sessions.contains_key(&m.name),
+                    front: front.as_deref() == Some(m.name.as_str()),
+                    delay_ms: self.delay_to(&m.name),
                     viewing_here: !computer && here.iter().any(|n| n.eq_ignore_ascii_case(&m.name)),
                     terminal_first: self.settings.terminal_first.contains(&m.name),
                     ..DeviceNow::of(&m.name)
@@ -264,237 +269,9 @@ impl App {
         rows
     }
 
-    pub fn fleet_page(&mut self, ui: &mut Ui) {
-        let p = theme::palette(ui.ctx());
-        let rows = self.rows();
-        // Typing anywhere searches.
-        if self.dialog.is_none() && !ui.ctx().egui_wants_keyboard_input() {
-            let typed: String = ui.input(|i| {
-                i.events
-                    .iter()
-                    .filter_map(|e| match e {
-                        egui::Event::Text(t) => Some(t.clone()),
-                        _ => None,
-                    })
-                    .collect()
-            });
-            if !typed.trim().is_empty() {
-                self.search.push_str(&typed);
-                self.focus_search = true;
-            }
-        }
-
-        // The sections below count themselves: the line under the title
-        // is only for what needs the person.
-        let computers = rows.iter().filter(|r| r.openable()).count() as u32;
-        let out: Vec<String> = rows
-            .iter()
-            .filter(|r| r.out_of_reach())
-            .map(|r| r.member.name.clone())
-            .collect();
-        let offline = pace_client::offline_banner(out, computers);
-        // The banner says it, when it is all of them.
-        let attention = attention(&rows).filter(|_| offline.is_none());
-        let add = self.fleet_menu.as_ref().map(|m| m.add.clone());
-        let admin = self.snap.as_ref().is_some_and(|s| s.admin);
-        widgets::page_head(ui, "Fleet", attention.as_deref(), |ui| {
-            // As they read: the lock chip, Add, then the fleet's own menu.
-            // Admin Unlock: the lock chip (brand/README.md, "Lock Chip"),
-            // as the shared core words it. A desktop asks for the person at
-            // the next change, so its Locked chip only explains.
-            use pace_network::keystore;
-            let chip = pace_client::kit::admin_lock_chip(
-                admin,
-                keystore::unlock_window() != keystore::UnlockWindow::AskEveryTime,
-                keystore::is_unlocked(),
-                keystore::unlock_remaining().map(|r| r.as_secs().div_ceil(60) as u32),
-                false,
-            );
-            if let Some(chip) = chip {
-                if widgets::lock_chip(ui, &chip) && !chip.locked {
-                    keystore::lock_now();
-                }
-                if !chip.locked {
-                    ui.ctx().request_repaint_after(Duration::from_secs(20));
-                }
-            }
-            if let Some(add) = add
-                && Button::primary(ADD_A_DEVICE)
-                    .icon(Icon::Plus)
-                    .disabled_because(!add.enabled, &add.why)
-                    .show(ui)
-                    .clicked()
-            {
-                self.start_entry(add.flow);
-            }
-            let more = IconButton::new(Icon::More, "More for Your Fleet").show(ui);
-            widgets::menu(&more).show(|ui| self.fleet_menu(ui));
-        });
-        widgets::gap(ui, space::S6);
-        self.fleet_notices(ui);
-        if let Some(offline) = offline {
-            let busy = self.reconnecting;
-            let press = widgets::banner(
-                ui,
-                widgets::Tone::Attention,
-                &offline.title,
-                &offline.text,
-                Some(if busy {
-                    &offline.busy_action
-                } else {
-                    &offline.action
-                }),
-                false,
-            );
-            if press.button && !busy {
-                self.reconnect_fleet();
-            }
-            widgets::gap(ui, space::S4);
-        }
-        self.sessions_list(ui);
-
-        // Search, and how to show the fleet.
-        ui.horizontal(|ui| {
-            ui.spacing_mut().item_spacing.x = space::S2;
-            let id = Id::unique("fleet-search");
-            // As wide as the cards under it, less the group filter.
-            let width = ui.available_width() - self.group_filter_width(ui);
-            let r = widgets::search_field(ui, id, &mut self.search, "Type to find a device", width);
-            if self.focus_search {
-                r.request_focus();
-                if let Some(mut state) = egui::TextEdit::load_state(ui.ctx(), id) {
-                    let end = egui::text::CCursor::new(self.search.chars().count());
-                    state
-                        .cursor
-                        .set_char_range(Some(egui::text::CCursorRange::one(end)));
-                    state.store(ui.ctx(), id);
-                }
-                self.focus_search = false;
-            }
-            if r.has_focus() && ui.input(|i| i.key_pressed(Key::Escape)) {
-                self.search.clear();
-                r.surrender_focus();
-            }
-            // Enter opens the first ready computer that matches.
-            if r.lost_focus() && ui.input(|i| i.key_pressed(Key::Enter)) {
-                let q = self.search.trim().to_lowercase();
-                if let Some(row) = rows
-                    .iter()
-                    .find(|r| r.opens() && r.member.name.to_lowercase().contains(&q))
-                {
-                    let member = row.member.clone();
-                    self.open(&member);
-                }
-            }
-            self.group_filter(ui);
-        });
-        widgets::gap(ui, space::S6);
-
-        let query = self.search.trim().to_lowercase();
-        let shown: Vec<&Row> = rows
-            .iter()
-            .filter(|r| {
-                query.is_empty()
-                    || r.member.name.to_lowercase().contains(&query)
-                    || r.device.kind.word().to_lowercase().contains(&query)
-                    || pace_client::FleetRole::of(&r.member)
-                        .label()
-                        .to_lowercase()
-                        .contains(&query)
-            })
-            .collect();
-        let (comp, dev): (Vec<&Row>, Vec<&Row>) = shown.iter().partition(|r| r.device.computer);
-        // Both groups' cards one width: columns for the longer of them.
-        let most = comp.len().max(dev.len());
-
-        // One group chosen: its computers alone, with Connect All.
-        if let Some(group) = self.shown_group(ui.ctx()) {
-            let comp: Vec<&Row> = comp
-                .into_iter()
-                .filter(|r| Self::in_group(r, &group))
-                .collect();
-            self.group_head(ui, &group, &comp);
-            if comp.is_empty() {
-                widgets::sentence(ui, "No computer in this group has that name.");
-            } else {
-                self.grid(ui, &comp, comp.len());
-            }
-            return;
-        }
-        group_title(ui, "Computers", comp.len());
-        if comp.is_empty() && query.is_empty() {
-            let manages = self.snap.as_ref().is_some_and(|s| s.admin);
-            let words = pace_client::empty_fleet_words(manages);
-            if widgets::empty_state(
-                ui,
-                &words.title,
-                &words.text,
-                // Add is the page head's Primary, right above.
-                None,
-            ) {
-                self.start_flow(pace_client::FlowKind::Add);
-            }
-        } else if comp.is_empty() {
-            widgets::sentence(ui, "No computer has that name.");
-        } else {
-            self.grid(ui, &comp, most);
-        }
-        widgets::gap(ui, space::S6);
-        group_title(ui, "Devices", dev.len());
-        if dev.is_empty() {
-            widgets::sentence(
-                ui,
-                if query.is_empty() {
-                    "Phones, tablets and laptops that only open your computers."
-                } else {
-                    "No device has that name."
-                },
-            );
-        } else {
-            self.grid(ui, &dev, most);
-        }
-        // Single-device fleet: show a calm, inviting prompt card to add the
-        // user's next device (phone, tablet, or second computer).
-        if rows.len() <= 1 && query.is_empty() && self.snap.as_ref().is_some_and(|s| s.admin) {
-            widgets::gap(ui, space::S6);
-            widgets::card(ui.ctx()).show(ui, |ui| {
-                // The button first, at the right, so the words wrap in
-                // what it leaves and never run under it. Both hang from the
-                // top: centered, the words were placed by the height they
-                // were given (none), so they started at the button's middle.
-                ui.with_layout(egui::Layout::right_to_left(egui::Align::Min), |ui| {
-                    if Button::secondary(ADD_A_DEVICE)
-                        .icon(Icon::Plus)
-                        .show(ui)
-                        .clicked()
-                    {
-                        self.start_flow(pace_client::FlowKind::Add);
-                    }
-                    ui.add_space(space::S4);
-                    ui.allocate_ui_with_layout(
-                        egui::vec2(ui.available_width(), 0.0),
-                        egui::Layout::top_down(egui::Align::Min),
-                        |ui| {
-                            ui.spacing_mut().item_spacing.y = space::S1;
-                            widgets::text(ui, "Connect Your Next Device", Type::Heading, p.text);
-                            widgets::text(
-                                ui,
-                                "Scan a QR code with your phone or tablet, or enter a code \
-                                 from another computer to bring it into your fleet.",
-                                Type::Small,
-                                p.muted,
-                            );
-                        },
-                    );
-                });
-            });
-        }
-        let _ = p;
-    }
-
     /// The fleet's own menu, beside Add: what the fleet's key and its
     /// recovery code do from here.
-    fn fleet_menu(&mut self, ui: &mut Ui) {
+    pub(crate) fn fleet_menu(&mut self, ui: &mut Ui) {
         let snap = self.snap.clone().unwrap_or_default();
         let mut chosen = None;
         // Make a Recovery Code while the fleet has none, else Use
@@ -523,7 +300,7 @@ impl App {
             }
         }
         // The shells kept running on the fleet's computers, to attach to
-        // or end: also on the strip's New menu, once a tab is open.
+        // or end: also under the strip's plus, once a tab is open.
         if widgets::menu_row(
             ui,
             MenuRow::new(&pace_client::running_words(None).row)
@@ -582,10 +359,9 @@ impl App {
         ui.close();
     }
 
-    /// What the Fleet page says for as long as it is true: that this
-    /// device is no longer an admin device, or that nothing gets the fleet
+    /// What Home and Fleet say for as long as it is true: that this device is no longer an admin device, or that nothing gets the fleet
     /// back if it is lost. One that can be put away stays away.
-    fn fleet_notices(&mut self, ui: &mut Ui) {
+    pub(crate) fn fleet_banners(&mut self, ui: &mut Ui) {
         for notice in self.fleet_notices.clone() {
             if notice
                 .dismiss_as
@@ -617,253 +393,14 @@ impl App {
         }
     }
 
-    fn grid(&mut self, ui: &mut Ui, rows: &[&Row], most: usize) {
-        let gap = theme::density(ui.ctx()).gap;
-        let width = ui.available_width();
-        // As many columns as fit, but no more than the cards need (two at
-        // least): two cards fill the column's width rather than two
-        // thirds of it.
-        let fit = ((width + gap) / (260.0 + gap)).floor().clamp(1.0, 4.0) as usize;
-        let columns = fit.min(most.max(2));
-        let card_w = (width - gap * (columns as f32 - 1.0)) / columns as f32;
-        let lines = rows.len().div_ceil(columns);
-        // A computer added fades in at its place, and the cards after it
-        // slide to make room, or close over one removed (brand/README.md,
-        // "Motion"). The grid's own top left is where they are measured
-        // from, so a scroll moves them at once.
-        let origin = ui.cursor().min;
-        let (new, moving) = theme::list_changes(
-            ui.ctx(),
-            Id::unique((
-                "fleet-grid",
-                rows.first().is_some_and(|r| r.device.computer),
-            )),
-            rows.iter().map(|r| r.member.name.clone()).collect(),
-        );
-        let mut new = new.into_iter();
-        for (n, chunk) in rows.chunks(columns).enumerate() {
-            ui.horizontal(|ui| {
-                ui.spacing_mut().item_spacing.x = gap;
-                for row in chunk {
-                    let motion = Placed {
-                        origin,
-                        moving,
-                        new: new.next().unwrap_or(false),
-                    };
-                    self.card(ui, row, card_w, motion);
-                }
-            });
-            if n + 1 < lines {
-                widgets::gap(ui, gap);
-            }
-        }
-    }
-
-    /// A machine as a card: its glyph, its name, one line of what it is,
-    /// one status; its menu at the top right.
-    fn card(&mut self, ui: &mut Ui, row: &Row, width: f32, motion: Placed) {
-        let ctx = ui.ctx().clone();
-        let pad = theme::density(&ctx).card_padding;
-        let status_h = theme::line(&ctx, Type::Status);
-        let height = pad * 2.0 + widgets::GLYPH + space::S3 + status_h;
-        let (slot, _) = ui.allocate_exact_size(vec2(width, height), Sense::hover());
-        let id = Id::unique(("card", &row.member.name));
-        let rect = theme::slide(&ctx, id, motion.origin, slot, motion.moving);
-        let shown = theme::arrive(&ctx, id.with("in"), motion.new);
-        let ui = &mut ui.new_child(egui::UiBuilder::new().max_rect(rect));
-        ui.multiply_opacity(shown);
-        let p = theme::palette(ui.ctx());
-        let response = ui.interact(rect, id, Sense::click());
-        // What the person called it; its name in the fleet opens it.
-        let name = row.member.shown();
-        let (lamp, word) = row.shown(false);
-        let word = word.as_str();
-        // What a click does now, when it opens something.
-        let opens = match row.status {
-            _ if self.terminal_first(row) => Some((Icon::Terminal, "Open Terminal")),
-            _ if row.barred => None,
-            s if s.answers() && row.openable() => Some((Icon::ArrowRight, "Open")),
-            s if s.in_session() && row.openable() => Some((Icon::Focus, "Show")),
-            _ if row.can_wake() => Some((Icon::Power, "Wake")),
-            _ => None,
-        };
-        response.widget_info(|| {
-            let label = match opens {
-                Some((_, verb)) if word.is_empty() => format!("{verb} {name}"),
-                Some((_, verb)) => format!("{verb} {name}, {word}"),
-                None if word.is_empty() => name.to_string(),
-                None => format!("{name}, {word}"),
-            };
-            let words = pace_client::role_words(pace_client::FleetRole::of(&row.member));
-            let label = if words.badge {
-                format!("{label}, {}", words.label)
-            } else {
-                label
-            };
-            egui::WidgetInfo::labeled(egui::Role::Button, true, label)
-        });
-        widgets::paint_card(ui, rect, &response, row.openable() && !row.barred);
-        let inner = rect.shrink(pad);
-        let glyph = Rect::from_min_size(inner.min, Vec2::splat(widgets::GLYPH));
-        widgets::paint_device_glyph(ui, glyph, row.device.kind);
-        let buttons = size::ICON_BUTTON + space::S1;
-        let text_x = glyph.right() + space::S3;
-        let text_w = (inner.right() - text_x - buttons).max(40.0);
-        let title = widgets::elided(ui, name, Type::Heading, p.text, text_w);
-        let name_h = title.size().y;
-        // The menu button sits this far in from the card's right, on the
-        // name's line; the arrow below takes the same column.
-        let menu_inset = pad - space::S2;
-        let line_y = glyph.top() + name_h + space::S0_5;
-        ui.painter()
-            .galley(pos2(text_x, glyph.top()), title, p.text);
-        // Muted, always: the status carries a warning.
-        // What sets its role apart from the others' leads the line.
-        let role = pace_client::FleetRole::of(&row.member);
-        let line_mid = pos2(text_x, line_y + theme::line(&ctx, Type::Small) / 2.0);
-        let badge_w = widgets::role_badge(ui, line_mid, role, true);
-        let line_x = text_x + badge_w + if badge_w > 0.0 { space::S2 } else { 0.0 };
-        let line = fitted_line(ui, row.core().line(true), inner.right() - line_x);
-        let sub = widgets::elided(ui, &line, Type::Small, p.muted, inner.right() - line_x);
-        ui.painter().galley(pos2(line_x, line_y), sub, p.muted);
-        // A card that opens on a click says so: an arrow at the end of its
-        // status line, plus subtle hover quick actions (Terminal & Files) on
-        // Ready computers. Compute hover state before painting status so long
-        // status text elides cleanly instead of colliding with quick actions.
-        let mut quick_action = None;
-        let cy = inner.bottom() - status_h / 2.0;
-        let arrow = Rect::from_center_size(
-            pos2(rect.right() - menu_inset - size::ICON_BUTTON / 2.0, cy),
-            Vec2::splat(size::ICON),
-        );
-        let can_ssh =
-            opens.is_some() && row.openable() && row.status.answers() && row.ssh != Some(None);
-        let files_rect = Rect::from_center_size(
-            pos2(arrow.left() - space::S3 - size::ICON_BUTTON / 2.0, cy),
-            Vec2::splat(size::ICON_BUTTON),
-        );
-        let term_rect = Rect::from_center_size(
-            pos2(files_rect.left() - space::S1 - size::ICON_BUTTON / 2.0, cy),
-            Vec2::splat(size::ICON_BUTTON),
-        );
-        let any_hover = opens.is_some()
-            && (response.hovered()
-                || response.has_focus()
-                || (can_ssh
-                    && (ui.rect_contains_pointer(term_rect)
-                        || ui.rect_contains_pointer(files_rect))));
-        let shown = if opens.is_some() {
-            theme::animate(&ctx, id.with("opens"), any_hover, theme::Motion::State)
-        } else {
-            0.0
-        };
-        let quick_sense = if any_hover {
-            Sense::click()
-        } else {
-            Sense::hover()
-        };
-        let (term_resp, files_resp) = if can_ssh && shown > 0.0 {
-            (
-                Some(ui.interact(term_rect, id.with("quick-term"), quick_sense)),
-                Some(ui.interact(files_rect, id.with("quick-files"), quick_sense)),
-            )
-        } else {
-            (None, None)
-        };
-        let status_right = if can_ssh && shown > 0.0 {
-            term_rect.left() - space::S2
-        } else if opens.is_some() {
-            arrow.left() - space::S2
-        } else {
-            inner.right()
-        };
-        let status_max_w = (status_right - inner.left() - size::LAMP - space::S2).max(40.0);
-        // A status with nothing honest to say draws nothing, lamp included.
-        if !word.is_empty() {
-            let g = widgets::elided(ui, word, Type::Status, p.text, status_max_w);
-            widgets::paint_status(ui, Some(id), pos2(inner.left(), cy), lamp, g);
-        }
-        if let Some((icon, verb)) = opens {
-            widgets::draw_icon(
-                ui.painter(),
-                icon,
-                arrow,
-                widgets::lerp_color(p.muted, p.text, shown),
-            );
-            if shown > 0.0 {
-                if let (Some(tr), Some(fr)) = (&term_resp, &files_resp) {
-                    let mut faded = ui.new_child(egui::UiBuilder::new());
-                    faded.multiply_opacity(shown);
-                    IconButton::new(Icon::Terminal, &format!("Open Terminal on {name}"))
-                        .paint(&faded, term_rect, tr);
-                    IconButton::new(Icon::Folder, &format!("Browse Files on {name}"))
-                        .paint(&faded, files_rect, fr);
-                    if any_hover && tr.clicked() {
-                        quick_action = Some(MenuAction::Terminal);
-                    } else if any_hover && fr.clicked() {
-                        quick_action = Some(MenuAction::Files);
-                    }
-                } else if !can_ssh {
-                    let color = p.text.gamma_multiply(shown);
-                    let g = widgets::galley(ui, verb, Type::Status, color);
-                    let at = pos2(arrow.left() - space::S2 - g.size().x, cy - g.size().y / 2.0);
-                    ui.painter().galley(at, g, color);
-                }
-            }
-        }
-
-        // The menu, at the top right.
-        let menu_rect = Rect::from_min_size(
-            pos2(
-                rect.right() - menu_inset - size::ICON_BUTTON,
-                glyph.top() + name_h / 2.0 - size::ICON_BUTTON / 2.0,
-            ),
-            Vec2::splat(size::ICON_BUTTON),
-        );
-        let more = ui.interact(menu_rect, id.with("menu"), Sense::click());
-        IconButton::new(Icon::More, &format!("More for {name}")).paint(ui, menu_rect, &more);
-        let mut action = quick_action;
-        widgets::menu(&more).show(|ui| {
-            if let Some(a) = widgets::menu_fits(ui, menu_rect, |ui| self.menu(ui, row)) {
-                action = Some(a);
-            }
-        });
-        widgets::context_menu(&response).show(|ui| action = action.take().or(self.menu(ui, row)));
-        if action.is_none() && response.clicked() {
-            action = self.click_action(row);
-        }
-        if response.has_focus() && row.openable() && !row.barred {
-            let (enter, shift) = ui.input(|i| (i.key_pressed(Key::Enter), i.modifiers.shift));
-            if enter && shift && row.ssh != Some(None) && !row.out_of_reach() {
-                action = Some(MenuAction::Terminal);
-            }
-        }
-        self.act(ui, row, action);
-    }
-
     /// Whether a click opens a terminal on this machine rather than its
     /// screen: the person chose so for it, and SSH is not off there.
     fn terminal_first(&self, row: &Row) -> bool {
         row.core().terminal_first()
     }
 
-    /// What a click on a machine does: open it when it can be.
-    fn click_action(&mut self, row: &Row) -> Option<MenuAction> {
-        match row.core().press() {
-            CardAct::OpenScreen => Some(MenuAction::Open),
-            CardAct::Show => Some(MenuAction::Focus),
-            CardAct::OpenTerminal { .. } => Some(MenuAction::Terminal),
-            CardAct::BrowseFiles { .. } => Some(MenuAction::Files),
-            CardAct::Wake => Some(MenuAction::Wake),
-            CardAct::Explain { title, text } => {
-                self.fail(ops::Problem::new(title, text));
-                None
-            }
-            CardAct::Nothing => None,
-        }
-    }
-
-    fn act(&mut self, ui: &Ui, row: &Row, action: Option<MenuAction>) {
+    /// Does what was chosen in a device's menu.
+    pub(crate) fn act(&mut self, ui: &Ui, row: &Row, action: Option<MenuAction>) {
         let name = &row.member.name;
         match action {
             Some(MenuAction::Open) => self.open(&row.member),
@@ -900,9 +437,6 @@ impl App {
                 }
                 self.save_settings();
             }
-            Some(MenuAction::Wake) => self.start_quiet(pace_client::FlowKind::Wake {
-                computer: name.clone(),
-            }),
             None => {}
         }
     }
@@ -927,7 +461,8 @@ impl App {
         }
     }
 
-    fn menu(&mut self, ui: &mut Ui, row: &Row) -> Option<MenuAction> {
+    /// A device's menu, the same from its card, its rows and the sidebar.
+    pub(crate) fn menu(&mut self, ui: &mut Ui, row: &Row) -> Option<MenuAction> {
         let mut action = None;
         let mut entries = None;
         let mut terminal_setting = false;
@@ -1484,8 +1019,9 @@ impl App {
     }
 }
 
+/// A choice in a device's menu.
 #[derive(Clone)]
-enum MenuAction {
+pub(crate) enum MenuAction {
     Open,
     /// Open it with this device as a second screen beside its own.
     SecondScreen,
@@ -1499,54 +1035,9 @@ enum MenuAction {
     SetAddress,
     /// A click opens a terminal on it, or its screen again.
     TerminalFirst,
-    /// A click on a sleeping computer that can be woken.
-    Wake,
     /// One of the fleet's flows: Wake, Make Admin, Recent Activity, a
     /// group, Remove.
     Flow(pace_client::FlowKind),
-}
-
-/// As many of a card line's parts as fit its width, whole: a narrow card
-/// drops the last ones rather than cut one in the middle. The parts come
-/// in the order they matter.
-fn fitted_line(ui: &Ui, mut parts: Vec<String>, width: f32) -> String {
-    let p = theme::palette(ui.ctx());
-    while parts.len() > 1 {
-        let joined = parts.join(" · ");
-        if widgets::galley(ui, &joined, Type::Small, p.muted).size().x <= width {
-            return joined;
-        }
-        parts.pop();
-    }
-    parts.concat()
-}
-
-/// What needs the person on Your Fleet, if anything: the computers that
-/// cannot be opened now, one by name and why, several by count. Nothing
-/// when every computer is as it should be (or still being checked or
-/// woken): the sections below already count what is there.
-fn attention(rows: &[Row]) -> Option<String> {
-    let stuck: Vec<&Row> = rows
-        .iter()
-        .filter(|r| r.openable())
-        .filter(|r| {
-            r.status.out_of_reach() || matches!(r.status, Status::NotSharing | Status::NotAdmitted)
-        })
-        .collect();
-    match stuck.as_slice() {
-        [] => None,
-        [one] => {
-            let name = one.member.shown();
-            Some(match one.status {
-                Status::Offline => format!("{name} is offline"),
-                Status::Asleep => format!("{name} is asleep"),
-                Status::NotAdmitted => format!("{name} doesn't admit this computer"),
-                Status::NotSharing => format!("{name} isn't sharing its screen"),
-                _ => format!("{name} isn't answering"),
-            })
-        }
-        several => Some(format!("{} computers can't be opened now", several.len())),
-    }
 }
 
 /// What a probe heard, as the core's check: who has the computer open (every
@@ -1596,16 +1087,6 @@ fn check(
             probe.way.label().to_owned()
         },
     }
-}
-
-fn group_title(ui: &mut Ui, title: &str, count: usize) {
-    let p = theme::palette(ui.ctx());
-    ui.horizontal(|ui| {
-        ui.spacing_mut().item_spacing.x = space::S2;
-        widgets::section_title(ui, title);
-        widgets::text(ui, count.to_string(), Type::Label, p.faint);
-    });
-    widgets::gap(ui, space::S1);
 }
 
 /// A message for people: without web addresses, which mean nothing to
@@ -1768,15 +1249,6 @@ fn mark_code(text: &str) -> String {
     out.join(" ")
 }
 
-/// Where a card in the grid is on its way to (`theme::slide`), and whether
-/// it just arrived.
-#[derive(Clone, Copy)]
-struct Placed {
-    origin: egui::Pos2,
-    moving: bool,
-    new: bool,
-}
-
 /// Set Address and Leave the Fleet: what the phones offer on a computer
 /// and on the fleet, the same way.
 impl App {
@@ -1922,6 +1394,7 @@ impl App {
             query,
             "Jump to a computer, open tab, action, or page…",
             ui.available_width(),
+            theme::density(ui.ctx()).control,
         );
         if !std::mem::replace(focused, true) {
             r.request_focus();
@@ -2276,17 +1749,29 @@ impl App {
             )
         });
         let c = widgets::command_key();
-        entries.push(entry(
-            "Go to Fleet".into(),
-            format!("{c}+1"),
-            Icon::Fleet,
-            Cmd::Page(crate::app::Page::Fleet),
-        ));
+        entries.push(Entry {
+            also: "home computers start",
+            ..entry(
+                "Go to Home".into(),
+                format!("{c}+1"),
+                Icon::Home,
+                Cmd::Page(crate::app::Page::Home),
+            )
+        });
+        entries.push(Entry {
+            also: "fleet devices table groups",
+            ..entry(
+                "Go to Fleet".into(),
+                format!("{c}+2"),
+                Icon::Fleet,
+                Cmd::Page(crate::app::Page::Fleet),
+            )
+        });
         entries.push(Entry {
             also: "this computer sharing ssh share screen health",
             ..entry(
                 "Go to This Computer".into(),
-                format!("{c}+2"),
+                format!("{c}+3"),
                 Icon::Desktop,
                 Cmd::Page(crate::app::Page::ThisComputer),
             )
@@ -2295,7 +1780,7 @@ impl App {
             also: "settings preferences options appearance theme tray clipboard codec updates",
             ..entry(
                 "Go to Settings".into(),
-                format!("{c}+3"),
+                format!("{c}+4"),
                 Icon::Settings,
                 Cmd::Page(crate::app::Page::Settings),
             )
@@ -2358,53 +1843,73 @@ impl App {
         let pointer_moved = ui.ctx().input(|i| i.pointer.delta() != Vec2::ZERO);
         let mut run_idx: Option<usize> =
             ui.input(|i| i.key_pressed(Key::Enter)).then_some(*selected);
-        const ROW_H: f32 = 34.0;
-        const ROW_GAP: f32 = 2.0;
-        let list_h = (filtered.len() as f32 * (ROW_H + ROW_GAP)).clamp(ROW_H, 360.0);
+        // Its rows are a menu's: an icon, what it does, and at the right a
+        // state or its keys.
+        let row_h = theme::density(ui.ctx()).row;
+        const ROW_GAP: f32 = space::S0_5;
+        const SHOWN: f32 = 400.0;
+        let list_h = (filtered.len() as f32 * (row_h + ROW_GAP) - ROW_GAP).min(SHOWN);
         egui::ScrollArea::vertical()
             .min_scrolled_height(list_h)
-            .max_height(360.0)
+            .max_height(SHOWN)
             .auto_shrink([false, true])
             .show(ui, |ui| {
                 ui.spacing_mut().item_spacing.y = ROW_GAP;
                 for (i, entry) in filtered.iter().enumerate() {
-                    let active = i == *selected;
-                    let row_resp = egui::Frame::NONE
-                        // The row the arrows are on, plainly: the accent's soft
-                        // fill, as a chosen row has it.
-                        .fill(if active {
-                            p.accent_soft
-                        } else {
-                            egui::Color32::TRANSPARENT
-                        })
-                        .corner_radius(egui::CornerRadius::same(theme::radius::CONTROL as u8))
-                        .inner_margin(egui::Margin::symmetric(space::S2 as i8, 6))
-                        .show(ui, |ui| {
-                            ui.set_width(ui.available_width());
-                            ui.set_min_height(ROW_H - 12.0);
-                            ui.horizontal(|ui| {
-                                let (ir, _) =
-                                    ui.allocate_exact_size(Vec2::splat(size::ICON), Sense::hover());
-                                widgets::draw_icon(ui.painter(), entry.icon, ir, p.muted);
-                                widgets::text(ui, &entry.label, Type::Label, p.text);
-                                ui.with_layout(
-                                    egui::Layout::right_to_left(egui::Align::Center),
-                                    |ui| {
-                                        widgets::text(ui, &entry.hint, Type::Small, p.muted);
-                                    },
-                                );
-                            });
-                        })
-                        .response
-                        .interact(Sense::click());
-                    if active && nav_moved {
-                        row_resp.scroll_to_me(None);
+                    let (rect, row) = ui.allocate_exact_size(
+                        egui::vec2(ui.available_width(), row_h),
+                        Sense::click(),
+                    );
+                    row.widget_info(|| {
+                        egui::WidgetInfo::selected(
+                            egui::Role::MenuItem,
+                            true,
+                            i == *selected,
+                            &entry.label,
+                        )
+                    });
+                    if i == *selected && nav_moved {
+                        row.scroll_to_me(None);
                     }
-                    if pointer_moved && row_resp.hovered() {
+                    if pointer_moved && row.hovered() {
                         *selected = i;
                     }
-                    if row_resp.clicked() {
+                    if row.clicked() {
                         run_idx = Some(i);
+                    }
+                    if !ui.is_rect_visible(rect) {
+                        continue;
+                    }
+                    // The row the arrows are on, plainly: the accent's soft
+                    // fill, as a chosen row has it.
+                    if i == *selected {
+                        ui.painter().rect_filled(
+                            rect,
+                            egui::CornerRadius::same(theme::radius::CONTROL as u8),
+                            p.accent_soft,
+                        );
+                    }
+                    let icon = egui::Rect::from_center_size(
+                        egui::pos2(
+                            rect.left() + space::S3 + size::ICON / 2.0,
+                            rect.center().y,
+                        ),
+                        Vec2::splat(size::ICON),
+                    );
+                    widgets::draw_icon(ui.painter(), entry.icon, icon, p.muted);
+                    let hint = widgets::galley(ui, &entry.hint, Type::Small, p.muted);
+                    let hint_x = rect.right() - space::S3 - hint.size().x;
+                    let x = icon.right() + space::S3;
+                    let words = widgets::elided(
+                        ui,
+                        &entry.label,
+                        Type::Label,
+                        p.text,
+                        hint_x - space::S3 - x,
+                    );
+                    for (x, g) in [(x, words), (hint_x, hint)] {
+                        let at = egui::pos2(x, rect.center().y - g.size().y / 2.0);
+                        ui.painter().galley(at, g, p.text);
                     }
                 }
             });

@@ -28,6 +28,9 @@ pub enum Event {
     /// Which hosts answered, by host key, and what they serve when they
     /// said.
     Probed(HashMap<Fingerprint, Result<Probe, String>>),
+    /// The computers' last pictures, by name; and that they changed.
+    Pictures(HashMap<String, pace_client::LastPicture>),
+    PicturesChanged,
     /// This computer's host settings (`pace-host settings --json`).
     HostSettings(Result<HostSettings, String>),
     Doctor(Result<Doctor, String>),

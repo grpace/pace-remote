@@ -11,6 +11,7 @@ use eframe::egui::{
 use std::sync::Arc;
 
 mod button;
+mod computer;
 mod dialog;
 mod feedback;
 mod field;
@@ -21,6 +22,7 @@ mod panels;
 mod status;
 
 pub use button::*;
+pub use computer::*;
 pub use dialog::*;
 pub use feedback::*;
 pub use field::*;

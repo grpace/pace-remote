@@ -726,7 +726,8 @@ pub fn show(ui: &mut Ui, tab: &mut FilesTab, rect: Rect, info: &Info) -> Vec<Act
         right -= w + space::S2;
         let field = ui
             .scope_builder(egui::UiBuilder::new().max_rect(r), |ui| {
-                widgets::search_field(ui, filter_id(info.tab), &mut tab.filter, "Filter", w)
+                let h = theme::density(ui.ctx()).control;
+                widgets::search_field(ui, filter_id(info.tab), &mut tab.filter, "Filter", w, h)
             })
             .inner;
         if std::mem::take(&mut tab.focus_filter) {

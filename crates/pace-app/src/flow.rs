@@ -1725,8 +1725,13 @@ impl App {
             }
             // The page keeps showing a group it showed, under its new name.
             Effect::GroupRenamed { from, to } => {
-                if crate::groups::chosen(ctx).is_some_and(|c| c.eq_ignore_ascii_case(&from)) {
-                    crate::groups::choose(ctx, Some(to));
+                use pace_client::home::FleetFilter;
+                if self.home_group.eq_ignore_ascii_case(&from) {
+                    self.home_group.clone_from(&to);
+                }
+                if matches!(&self.fleet_filter, FleetFilter::Group { name } if name.eq_ignore_ascii_case(&from))
+                {
+                    self.fleet_filter = FleetFilter::Group { name: to };
                 }
             }
         }

@@ -1103,6 +1103,11 @@ impl Screen {
         self.notice = None;
     }
 
+    /// The newest picture, whole and with nothing of the app's over it.
+    pub fn newest(&self) -> Option<Arc<Planes>> {
+        self.planes.clone()
+    }
+
     /// Ends the session: the host is told, and the tab can go.
     pub fn close(&mut self) {
         if let Some(session) = &self.session {

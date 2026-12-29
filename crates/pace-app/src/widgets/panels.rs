@@ -1,4 +1,4 @@
-//! Larger pieces of a page: the QR panel, device glyphs, the sidebar,
+//! Larger pieces of a page: the QR panel, device drawings, the logo,
 //! settings rows and steps.
 
 use super::*;
@@ -87,103 +87,6 @@ pub fn kind_icon(kind: DeviceKind) -> Icon {
         DeviceKind::Phone => Icon::Phone,
         DeviceKind::Tablet => Icon::Tablet,
     }
-}
-
-/// The side of a device glyph's square.
-pub const GLYPH: f32 = space::S10;
-
-/// A machine drawn by kind, as an outline in a 40 sunken square with an 8
-/// corner.
-pub fn paint_device_glyph(ui: &Ui, rect: Rect, kind: DeviceKind) {
-    let p = theme::palette(ui.ctx());
-    ui.painter()
-        .rect_filled(rect, corner(radius::CONTROL), p.sunken);
-    draw_icon(
-        ui.painter(),
-        kind_icon(kind),
-        Rect::from_center_size(rect.center(), Vec2::splat(space::S5)),
-        p.text,
-    );
-}
-
-// --------------------------------------------------------------- Sidebar
-
-/// A sidebar row: 36 tall (by density), a 16 icon, a label and maybe a
-/// count in Mono. The chosen row has the surface color, and its icon and
-/// label the accent's text color; the others are muted. Folded, only the icon, with its name as a tooltip.
-pub fn sidebar_row(ui: &mut Ui, icon: Icon, label: &str, selected: bool) -> Response {
-    let p = theme::palette(ui.ctx());
-    let h = theme::density(ui.ctx()).row.max(size::ICON_BUTTON);
-    let w = ui.available_width();
-    let (rect, response) = ui.allocate_exact_size(vec2(w, h), Sense::click());
-    response.widget_info(|| egui::WidgetInfo::selected(egui::Role::Tab, true, selected, label));
-    let hover = theme::animate(
-        ui.ctx(),
-        response.id.with("hover"),
-        response.hovered() && !selected,
-        Motion::State,
-    );
-    let pressed = theme::press(
-        ui.ctx(),
-        response.id.with("press"),
-        !selected && response.is_pointer_button_down_on(),
-    );
-    let fill = if selected {
-        p.surface
-    } else {
-        lerp_color(
-            lerp_color(Color32::TRANSPARENT, p.ground_hover, hover),
-            p.ground_quiet,
-            pressed,
-        )
-    };
-    ui.painter().rect(
-        rect,
-        corner(radius::CONTROL),
-        fill,
-        if selected {
-            Stroke::new(size::BORDER, p.border)
-        } else {
-            Stroke::NONE
-        },
-        StrokeKind::Inside,
-    );
-    let fg = if selected {
-        p.accent_text
-    } else {
-        lerp_color(p.muted, p.text, hover)
-    };
-    // In the narrow rail, the icon alone, its name on hover beside it. A
-    // Mac's rail is wider, to clear the traffic lights: the icon keeps to
-    // its middle.
-    let rail = w < size::ICON + space::S3 * 4.0 + space::S10;
-    let icon_x = if rail {
-        rect.center().x
-    } else {
-        rect.left() + space::S3 + size::ICON / 2.0
-    };
-    let icon_c = pos2(icon_x, rect.center().y);
-    draw_icon(
-        ui.painter(),
-        icon,
-        Rect::from_center_size(icon_c, Vec2::splat(size::ICON)),
-        fg,
-    );
-    if rail {
-        tooltip_right(ui, &response, label);
-    } else {
-        let g = galley(ui, label, Type::Label, fg);
-        ui.painter().galley(
-            pos2(
-                icon_c.x + size::ICON / 2.0 + space::S3,
-                rect.center().y - g.size().y / 2.0,
-            ),
-            g,
-            fg,
-        );
-    }
-    focus_ring(ui, &response, rect, radius::CONTROL);
-    response
 }
 
 /// The kit's lockup (tile and wordmark on one line), `height` tall: from

@@ -543,8 +543,12 @@ impl Link {
         self.sent()
     }
 
-    pub fn axis(&self, axis: u32, steps: i32) -> anyhow::Result<()> {
-        self.fake.axis(axis, steps as f64);
+    /// Scrolls `notches` on an axis. KWin passes the number on as a
+    /// distance, with no word of notches, and programs count ten of it as
+    /// one (Qt, GTK, Chromium).
+    pub fn axis(&self, axis: u32, notches: f64) -> anyhow::Result<()> {
+        const NOTCH: f64 = 10.0;
+        self.fake.axis(axis, notches * NOTCH);
         self.sent()
     }
 

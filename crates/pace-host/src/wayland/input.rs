@@ -109,8 +109,18 @@ impl WaylandInput {
     }
 
     fn scroll(&mut self, dx: i16, dy: i16) -> anyhow::Result<()> {
-        // Whole notches, as on X11; fractions carry over. The wire's
-        // positive dy scrolls up, the portal's positive steps down.
+        // The wire's positive dy scrolls up, every route's positive steps
+        // down.
+        if self.session.glides() {
+            if dy != 0 {
+                self.session.glide(AXIS_VERTICAL, -(dy as f64) / 120.0)?;
+            }
+            if dx != 0 {
+                self.session.glide(AXIS_HORIZONTAL, dx as f64 / 120.0)?;
+            }
+            return Ok(());
+        }
+        // Whole notches, as on X11; fractions carry over.
         self.wheel.0 += dx as i32;
         self.wheel.1 += dy as i32;
         let (steps_x, steps_y) = (self.wheel.0 / 120, self.wheel.1 / 120);

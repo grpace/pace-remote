@@ -325,7 +325,20 @@ impl Sharing {
         match &self.route {
             Route::Portal(link) => link.axis(axis, steps),
             Route::Mutter(link) => link.axis(axis, steps),
-            Route::Kwin(link) => link.axis(axis, steps),
+            Route::Kwin(link) => link.axis(axis, steps as f64),
+        }
+    }
+
+    /// Whether this route scrolls by parts of a notch ([`Self::glide`]).
+    pub fn glides(&self) -> bool {
+        matches!(self.route, Route::Kwin(_))
+    }
+
+    /// Scrolls `notches`, whole or not, on an axis, as [`Self::axis`] does.
+    pub fn glide(&self, axis: u32, notches: f64) -> anyhow::Result<()> {
+        match &self.route {
+            Route::Kwin(link) => link.axis(axis, notches),
+            _ => self.axis(axis, notches as i32),
         }
     }
 

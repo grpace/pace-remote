@@ -277,6 +277,13 @@ run there is in [Platform Status](platform-status.md#linux).
   unit tests and a replay of a recorded phone trace with a simulated
   trailing pointer plane were run; the service's live path needs root
   and the desk.
+- Trackpad mode from a phone on that desk, judged by hand: the pointer
+  stays in sight along the edge between two monitors, and two fingers
+  scroll smoothly and as far as they move in Qt, GTK 4, Firefox and
+  Chromium programs. A private KWin with the same three monitors was run,
+  with a Qt program and fingers played through the phone's own gestures;
+  GTK 4 may still scroll less there than for a real wheel, as KWin does not
+  say that a scroll is a wheel's.
 - The viewer's Session Bar in full screen on the 4K at 150%, and on a
   portrait monitor: open More from the top edge, walk down across its
   dividers into Picture, scroll to Actual Size and check the bar stays

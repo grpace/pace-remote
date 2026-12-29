@@ -110,6 +110,17 @@ struct Feed {
     /// The compositor's damage is not exact for this stream (KWin's): each
     /// picture is compared for what changed outside it.
     check: bool,
+    /// The pointer's shape as this stream last said it. A monitor's scale
+    /// makes it a picture of its own, said once and not again when the
+    /// pointer comes from the monitor beside it.
+    shape: Option<Shape>,
+}
+
+/// The pointer's shape in one stream: for the viewer, and as the picture
+/// carries it (`None` while hidden).
+struct Shape {
+    sent: Option<Control>,
+    drawn: Option<PointerImage>,
 }
 
 pub struct WaylandCapture {
@@ -152,8 +163,6 @@ pub struct WaylandCapture {
     /// KWin says only part of a repainted output is damaged, which would
     /// leave the old picture around the new one.
     whole_until: Option<Instant>,
-    /// The feed that last sent the pointer's image: only it may hide it.
-    cursor_from: Option<usize>,
     /// Whether the picture carries the pointer (`draw_pointer`), and the
     /// pointer as the streams last said: its image (premultiplied BGRA,
     /// with its hot spot) and where it is on the desktop.
@@ -173,7 +182,8 @@ pub struct WaylandCapture {
     data_dir: Option<std::path::PathBuf>,
     /// The highest frame rate asked of the compositor.
     fps: u32,
-    /// The stream that last said the pointer is on it.
+    /// The stream the pointer is on, or last was: the one whose word on its
+    /// place and shape counts.
     place_from: Option<usize>,
     /// The viewer's own screen, once it said.
     viewer: Option<ViewerScreen>,
@@ -254,6 +264,7 @@ fn feed_of(
         seq: None,
         owed: false,
         check: false,
+        shape: None,
     })
 }
 
@@ -326,7 +337,6 @@ impl WaylandCapture {
             lost: 0,
             unsaid: 0,
             unlisted: 0,
-            cursor_from: None,
             draws_pointer: false,
             pointer_image: None,
             pointer_at: None,
@@ -429,7 +439,7 @@ impl WaylandCapture {
             f.stream.give_back();
         }
         self.changes = self.session.changes.load(Ordering::Relaxed);
-        self.cursor_from = None;
+        self.place_from = None;
         self.rebuild = true;
         self.lane.set(&self.session);
         Ok(())
@@ -871,57 +881,52 @@ impl WaylandCapture {
     /// Reads one lent buffer of feed `i`: the pointer, then the picture.
     /// Returns whether the picture changed.
     fn absorb(&mut self, i: usize, f: RawFrame, info: stream::Info) -> bool {
-        match f.cursor {
-            1 => {
-                self.cursor_from = Some(i);
-                self.session.cursor.publish(cursor_from(&f));
-            }
-            // Hidden: on the stream it was last shown on, or the pointer
-            // only left that monitor for another.
-            2 if self.cursor_from.is_none_or(|from| from == i) => {
-                self.session.cursor.publish(cursor_from(&f));
-            }
-            _ => {}
+        let shaped = f.cursor != 0;
+        if shaped {
+            self.feeds[i].shape = Some(Shape {
+                sent: cursor_from(&f),
+                drawn: pointer_image(&f),
+            });
         }
-        match f.cursor_place {
-            1 => {
-                self.place_from = Some(i);
-                let at = self.on_desktop(i, f.cursor_x, f.cursor_y);
-                *self.session.place.lock().unwrap_or_else(|e| e.into_inner()) = Some(at);
-            }
-            // Off this stream: gone, unless another has it by now.
-            2 if self.place_from.is_none_or(|from| from == i) => {
-                *self.session.place.lock().unwrap_or_else(|e| e.into_inner()) = Some(None);
-            }
-            _ => {}
+        // A compositor says the pointer on every monitor its image touches:
+        // beside another monitor, that one has it at a place outside itself.
+        // It is on the monitor its tip is on.
+        let on = (f.cursor_place != 0).then(|| {
+            f.cursor_place == 1
+                && (0..info.width as i32).contains(&f.cursor_x)
+                && (0..info.height as i32).contains(&f.cursor_y)
+        });
+        let came = on == Some(true) && self.place_from != Some(i);
+        if came {
+            self.place_from = Some(i);
         }
-        let moved = self.note_pointer(i, &f);
+        let ours = self.place_from.is_none_or(|from| from == i);
+        let place = on.filter(|_| ours).map(|on| {
+            on.then(|| self.on_desktop(i, f.cursor_x, f.cursor_y))
+                .flatten()
+        });
+        if let Some(at) = place {
+            *self.session.place.lock().unwrap_or_else(|e| e.into_inner()) = Some(at);
+        }
+        let shape = self.feeds[i]
+            .shape
+            .as_ref()
+            .filter(|_| ours && (shaped || came));
+        if let Some(shape) = shape {
+            self.session.cursor.publish(shape.sent.clone());
+        }
+        let mut moved = false;
+        if self.draws_pointer {
+            if let Some(shape) = shape {
+                self.pointer_image = shape.drawn.clone();
+                self.pointer_images += 1;
+            }
+            if let Some(at) = place {
+                self.pointer_at = at;
+            }
+            moved = self.lay_pointer();
+        }
         self.absorb_picture(i, f, info) || moved
-    }
-
-    /// Notes the pointer one buffer of feed `i` says of, for a picture that
-    /// carries it. Returns whether that changed the picture.
-    fn note_pointer(&mut self, i: usize, f: &RawFrame) -> bool {
-        if !self.draws_pointer {
-            return false;
-        }
-        match f.cursor {
-            1 => {
-                self.pointer_image = pointer_image(f);
-                self.pointer_images += 1;
-            }
-            2 if self.cursor_from.is_none_or(|from| from == i) => {
-                self.pointer_image = None;
-                self.pointer_images += 1;
-            }
-            _ => {}
-        }
-        match f.cursor_place {
-            1 => self.pointer_at = self.on_desktop(i, f.cursor_x, f.cursor_y),
-            2 if self.place_from.is_none_or(|from| from == i) => self.pointer_at = None,
-            _ => {}
-        }
-        self.lay_pointer()
     }
 
     /// Gives the composite the pointer as last said. Returns whether that

@@ -6,31 +6,51 @@ their own guides ([iPhone and iPad](apple.md), [Android](android.md)).
 
 ## The App
 
-The desktop app has three pages:
+The desktop app is organized by your computers. Its **sidebar** is always
+there: the search field, **Home**, **Fleet**, then each of your computers
+with what its screen last showed, its name and how it stands, and at the
+foot **This Computer** and **Settings**. A press on a computer opens it, or
+brings back what was last in front there; its menu is under a secondary
+click. The button at the top folds the sidebar into a rail of the pictures,
+with a lamp on each that has something open; the mark at the rail's top
+unfolds it. In a window narrower than 940 points it is always the rail.
 
-- **Fleet:** your computers and devices (hover a **Ready** computer card
-  for quick **Terminal** and **Files** buttons, or press **Ctrl+K** /
-  **Cmd+K** — **Ctrl+Shift+K** in a terminal, **Ctrl+Alt+Shift+K** on a
-  screen, or the search button at the right of the tab strip — for the
-  Command Palette, which finds computers, open tabs and actions by any of
-  their words: guest, recovery, join, dark), **Add a Device** (with
+The search field (**Ctrl+K** / **Cmd+K** on a page, **Ctrl+Shift+K** in a
+terminal, **Ctrl+Alt+Shift+K** on a screen) opens the Command Palette, which
+finds computers, open tabs and actions by any of their words: guest,
+recovery, join, dark.
+
+- **Home:** the computers you can open. The one you used last leads, large,
+  with **Open Screen**, **Terminal** and **Files**; the others are cards. A
+  press on a card opens the computer, wakes a sleeping one, or says why it
+  can't be opened. **Open All** opens every one that is ready, side by side.
+  Once your fleet has a group, a row of chips shows one group at a time. With
+  more than six computers there is a search field; typing anywhere on the
+  page searches too.
+- **Fleet:** every device in one table, computers and phones alike, with its
+  role and status. **Add a Device** (with
   bidirectional QR pairing, device-key fingerprint verification, inline
   name-clash resolution, and join code entry; a click on a join code, a QR
   code, a recovery code or the Fleet ID shows it in large print), the
   **Unlocked · X min Left** chip while unlocked (**Locked** once it ends),
-  which explains itself when pressed and offers **Lock Now** there, the fleet's menu (the recovery
-  code, protecting the fleet's key, Running Terminals) and each device's menu
-  (open, terminal, files, wake, **Recent Activity…**, **Invite a Guest…**
+  which explains itself when pressed and offers **Lock Now** there, and the
+  fleet's menu (the recovery code, protecting the fleet's key, Running
+  Terminals). Under the table, the recovery code and your groups. With more
+  than six devices or a group, chips filter the table: **Computers**,
+  **Phones and Tablets**, or a group.
+- **Each device's menu**, on its card, its row and in the sidebar: open,
+  terminal, files, wake, **Recent Activity…**, **Invite a Guest…**
   with native OS notifications when a guest asks to join, rename, remove,
   and under **More** a computer's address, **Device Access…**, its groups
-  and the terminal from elsewhere).
+  and the terminal from elsewhere.
 - **This Computer:** one **Share This Computer** switch, **Keep Sharing at
   the Sign-In and Lock Screen** nested under it, the **Permissions** sharing
   still needs when one is off (the rows of Settings' Permissions page, with
   **All Permissions…**), and a calm **System
   Health** card that surfaces only actionable fixes inline with
   expandable diagnostics.
-- **Settings:** theme and text size, **When Closing the Window**
+- **Settings:** theme and text size, **Keep Last Pictures**
+  ([what is kept](security.md#last-pictures)), **When Closing the Window**
   (`Keep Running in System Tray` / `Keep Running in Menu Bar` or `Quit
   Pace Remote`), **Admin Unlock** duration, the terminal, touch and
   trackpad, the tray and the clipboard, **Fleet ID** (grouped in fours
@@ -54,13 +74,11 @@ on Android the camera, microphone and notifications. Each row says
 replaced), and has the one button that fixes it: the exact settings pane,
 the system's own prompt on a phone, and on a Mac the program's path to add
 with **Copy** and **Show in Finder**. First run opens it where something is
-needed, by the same measure; while one is off the Fleet page says so with
+needed, by the same measure; while one is off Home and Fleet say so with
 **Open Permissions**.
 
-In a window narrower than 900 points the sidebar becomes a rail of the
-pages' icons, each named on hover. Notices (a guest asking to come in, a
-transfer done) stack at the foot of the sidebar, where they cover no card or
-picture; one that needs you carries the button that answers it.
+Notices (a guest asking to come in, a transfer done) stack at the window's
+bottom right; one that needs you carries the button that answers it.
 
 Closing the window follows **When Closing the Window** (default: keeps the
 app running in the tray, or the menu bar on a Mac, genuinely hiding the
@@ -86,7 +104,8 @@ in the Tray** in Settings hides the icon. On Linux the tray needs a panel
 that shows StatusNotifierItems: KDE Plasma does, and GNOME does with the
 AppIndicator extension. Where no panel hosts one, closing the window quits.
 
-A card's status says how that device is doing:
+A computer's status says how it is doing, the same on its card, in the
+sidebar and in the Fleet table:
 
 | Status | Meaning |
 |---|---|
@@ -111,10 +130,14 @@ above them says so, and **Reconnect** checks them again.
 
 ## Screens
 
-Everything you open is a tab in one strip at the top of the window: a
-screen, a terminal, or a computer's files. **+** after the last tab opens
-another. With two screens or more, a button at the row's right switches
-between **One at a Time** and **Show All Side by Side**.
+What you open on a computer is a tab at the top of the window, after its
+name: its screen, its terminals, its files. **+** after the last tab opens
+another there. Tabs move by dragging. The strip shows one computer at a time:
+press another in the sidebar and its own tabs take the row, the one you last
+had there in front. The next and previous tab keys go through all of them,
+one computer's after another's. With two screens or more open, **Side by
+Side** at the top of the sidebar's computers shows them all at once; pressing
+a computer shows it alone again.
 
 Keys, Capture Keys, the clipboard, sound and game controllers follow the
 screen you last clicked, which the grid outlines. Copy on one computer,
@@ -160,7 +183,7 @@ green button and a desktop's own full-screen key or window menu do the same.
   and a touch brings it back (it stays while a screen reader is on).
 
 **Keyboard Shortcuts** (F1 or `?` on a page, and in the Fleet page's menu and
-the New menu) lists every key the app keeps for itself.
+the **+** menu) lists every key the app keeps for itself.
 
 **Capture Keys** (the keyboard button over a screen, the tab's menu, or
 Ctrl+Alt+Shift+G) sends every key to the computer, Alt+Tab and the Super
@@ -211,7 +234,7 @@ bitrate` on `auto`. A bitrate the owner chose is the limit for everyone; on `aut
 | Ctrl+Alt+Shift+F | Full screen on this monitor, or back to the tab or window it came from |
 | Ctrl+Alt+Shift+G | Releases the keyboard and mouse when grabbed; otherwise turns on Capture Keys. This always gets you out |
 | Ctrl+Alt+Shift+B | Pop Out, and in the window, Back to Pace Remote |
-| Ctrl+Alt+Shift+A | One at a Time, or Show All Side by Side |
+| Ctrl+Alt+Shift+A | Side by Side, or one at a time |
 | Ctrl+Alt+Shift+Page Up, Page Down | The previous or next tab |
 | Ctrl+Alt+Shift+R | Lock the Mouse, for games and 3D programs |
 | Ctrl+Alt+Shift+M | Opens or closes the Session Bar from the keyboard |
@@ -246,7 +269,7 @@ Now with Disconnect Others) and Disconnect. While
 it is closed, a small handle at the top middle of the picture shows where it
 is; click it to bring the bar down. Ctrl+Alt+Shift+M opens it from the
 keyboard, its first button taking the keys (Tab walks them, Escape gives them
-back to the picture). Each tile of Show All Side by Side has a bar of its own.
+back to the picture). Each tile of Side by Side has a bar of its own.
 Invite a Guest… in a
 window of its own opens Invite a Guest in the app's window. With the mouse locked, the
 computer's own pointer is drawn in the picture, for a game's menu that shows
@@ -610,7 +633,7 @@ this instead of the screen. **Open in System Terminal**, beside it, runs
 | Ctrl+Shift+C, Ctrl+Shift+V | Copy the selection, paste |
 | Ctrl+Shift+T, Ctrl+Shift+W | A new terminal, close the tab (its shell keeps running) |
 | Ctrl+Shift+F | Find in the scrollback |
-| Ctrl+Shift+1 to 9 | Go to a tab |
+| Ctrl+Shift+1 to 9 | Go to one of the computer's tabs, by its place in the strip |
 | Ctrl+Page Up, Page Down, or Ctrl+Shift+Tab, Ctrl+Tab | The previous or next tab |
 | Shift+Page Up, Page Down | Scroll |
 | Ctrl+\` | Bring the tabs to the front, or the page back |
@@ -1282,9 +1305,9 @@ device's keys from then on.
 ### Roles
 
 A device's role is what it may do to the others: **Admin**, **Standard** or
-**Host Only** ([what each means](getting-started.md)). Its card carries a
-badge for Admin and Host Only, and typing a role in the Fleet page's search
-finds the devices that have it.
+**Host Only** ([what each means](getting-started.md)). The Fleet table has a
+column for it (a phone's rows a badge for Admin and Host Only), and typing a
+role in the Fleet page's search finds the devices that have it.
 
 - **As you add it:** choose its **Role** (`pace add --no-admin` or
   `--host-only`). A computer that shares its screen joins as Standard or

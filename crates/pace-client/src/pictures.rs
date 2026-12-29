@@ -635,6 +635,16 @@ impl Session {
     }
 }
 
+impl Session {
+    /// `Device::finish_last_pictures`, for a program that has the session
+    /// and no device: the viewer's window, as it closes.
+    pub fn finish_last_pictures(&self) {
+        if let Some(keeper) = &self.pictures {
+            keeper.finish();
+        }
+    }
+}
+
 #[uniffi::export]
 impl Device {
     /// Each computer's last picture, by its name in the fleet; a computer

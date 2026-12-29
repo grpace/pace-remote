@@ -170,31 +170,7 @@ impl View<'_> {
         if let Some(texture) = self.texture.as_mut() {
             texture.filter(self.software && texture.pixel_for_pixel(&dst));
         }
-        // A picture on the GPU may be held in a texture larger than it
-        // (`GpuTextures`): only the picture is drawn.
-        let direct_texture = self
-            .direct
-            .as_ref()
-            .filter(|_| self.direct_shown)
-            .and_then(|d| d.texture());
-        let (picture, src, size) = match (self.gpu_shown, &self.gpu_textures, &self.texture) {
-            _ if self.direct_shown => match direct_texture {
-                Some((texture, size)) => (Some(texture), None, size),
-                None => (None, None, (0, 0)),
-            },
-            (Some(index), Some(textures), _) => (
-                Some(textures.raw[index]),
-                Some(sys::SDL_FRect {
-                    x: 0.0,
-                    y: 0.0,
-                    w: textures.size.0 as f32,
-                    h: textures.size.1 as f32,
-                }),
-                textures.size,
-            ),
-            (_, _, Some(texture)) => (Some(texture.raw), None, (texture.width, texture.height)),
-            _ => (None, None, (0, 0)),
-        };
+        let (picture, src, size) = self.picture_texture();
         // Skip clearing the whole swapchain when an opaque live picture
         // covers every pixel of the drawable (saves GPU bandwidth and avoids
         // an extra Metal pass before direct drawing).
@@ -241,7 +217,7 @@ impl View<'_> {
         // cannot be drawn is lost, and the next come through system
         // memory.
         if self.direct_shown
-            && direct_texture.is_none()
+            && picture.is_none()
             && let Some(Err(e)) = self.direct.as_mut().map(|direct| direct.draw(&dst))
         {
             tracing::warn!(

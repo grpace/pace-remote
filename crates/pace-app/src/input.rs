@@ -163,7 +163,7 @@ pub enum Chord {
     CtrlAltDel,
     PreviousTab,
     NextTab,
-    /// One at a Time, or Show All Side by Side.
+    /// One at a Time, or Side by Side.
     Layout,
     /// Open the Command Palette.
     Palette,

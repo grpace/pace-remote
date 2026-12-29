@@ -1,6 +1,9 @@
-//! What is open, in one strip of tabs above the page: a computer's
-//! screen, a terminal on one, a computer's files. A tab shown takes the
-//! page's place; the sidebar brings the pages back, and the tabs stay.
+//! What is open: a computer's screen, a terminal on one, a computer's
+//! files, each a tab. The strip in the title row shows those of the
+//! computer in front; going to another (the sidebar, the palette) brings
+//! back the tab last in front there (`App::show_computer`), and next and
+//! previous tab go through every computer's. A tab shown takes the page's
+//! place; the sidebar brings the pages back, and the tabs stay.
 //!
 //! **Screens** (`crate::screen`) are shown One at a Time, right under the
 //! strip with a bar that floats over the picture on demand, or all Side
@@ -15,7 +18,7 @@
 //! it again, getting its screen back. Terminal and Files tabs are
 //! remembered across a restart of the app; screens are not, so the app
 //! never opens a computer nobody asked for. Close and End Shell, on a
-//! tab's menu, is what ends a shell; Running Terminals, on the New menu, lists
+//! tab's menu, is what ends a shell; Running Terminals, under the strip's plus, lists
 //! a computer's kept shells to attach to or end.
 //!
 //! The terminal's state machine is `alacritty_terminal`'s; the grid is
@@ -99,7 +102,11 @@ pub fn app_key(key: &'static str) -> Vec<&'static str> {
 /// One tab: a screen, a terminal, or a computer's files.
 pub struct Tab {
     pub id: u64,
+    /// The computer's name, then "studio 2" for a second of its kind: what
+    /// it is called away from its computer's strip.
     pub label: String,
+    /// Which of its computer's of this kind it is, from 1.
+    pub number: u32,
     pub body: Body,
 }
 
@@ -176,6 +183,20 @@ impl Tab {
             Body::Shell(s) => s.kept_name(),
             _ => None,
         }
+    }
+
+    /// What it says in its computer's strip: "Screen", "Terminal 2", a
+    /// terminal's own name.
+    pub fn strip_label(&self) -> String {
+        let kind = match self.kind() {
+            Kind::Screen => pace_client::OpenKind::Screen,
+            Kind::Shell => pace_client::OpenKind::Terminal,
+            Kind::Files => pace_client::OpenKind::Files,
+        };
+        let given = self
+            .kept_name()
+            .filter(|name| pace_ssh::kept::is_given_name(name));
+        pace_client::strip_label(kind, given, self.number)
     }
 
     pub fn is_files(&self) -> bool {
@@ -263,7 +284,7 @@ pub enum Layout {
     /// One at a Time: the tab chosen, with its full bar.
     #[default]
     Tabs,
-    /// Show All Side by Side: every screen in a tile.
+    /// Side by Side: every screen in a tile.
     Grid,
 }
 
@@ -288,6 +309,11 @@ pub struct Workspace {
     pub tabs: Vec<Tab>,
     pub selected: usize,
     pub layout: Layout,
+    /// The tab last in front of each computer's, by the computer.
+    last: std::collections::HashMap<String, u64>,
+    /// The tab being dragged along the strip, and where in it the pointer
+    /// took hold.
+    dragged: Option<(u64, f32)>,
     next: u64,
     /// Give the tab chosen the keyboard on the next frame.
     pub focus_next: bool,
@@ -441,11 +467,74 @@ impl Workspace {
         titles
     }
 
-    fn add(&mut self, label: String, body: Body) -> usize {
-        let id = self.next;
+    /// Adds a tab beside the others of its computer, so what is next to it
+    /// in the strip is next to it for Next Tab too. Returns where it is.
+    fn add(&mut self, id: u64, label: String, body: Body) -> usize {
+        let mut tab = Tab {
+            id,
+            label,
+            number: 1,
+            body,
+        };
+        let same = |t: &Tab| t.member() == tab.member() && t.kind() == tab.kind();
+        tab.number = (1..)
+            .find(|n| !self.tabs.iter().any(|t| same(t) && t.number == *n))
+            .unwrap_or(1);
+        let at = self
+            .tabs
+            .iter()
+            .rposition(|t| t.member() == tab.member())
+            .map_or(self.tabs.len(), |last| last + 1);
+        // The one chosen stays the one chosen.
+        if at <= self.selected && !self.tabs.is_empty() {
+            self.selected += 1;
+        }
+        self.tabs.insert(at, tab);
+        at
+    }
+
+    fn next_id(&mut self) -> u64 {
         self.next += 1;
-        self.tabs.push(Tab { id, label, body });
-        self.tabs.len() - 1
+        self.next - 1
+    }
+
+    /// The tab in front, when it is one and not a page.
+    pub fn in_front(&self) -> Option<&Tab> {
+        self.tabs.get(self.selected).filter(|_| self.open)
+    }
+
+    /// Whether the screen in the tab at `index` is drawn now: in front, or
+    /// a tile of the grid.
+    pub fn seen(&self, index: usize) -> bool {
+        self.open && (index == self.selected || self.grid_shown())
+    }
+
+    /// The tabs of the computer in front, by their places in `tabs`.
+    pub fn strip(&self) -> Vec<usize> {
+        let Some(member) = self.in_front().map(Tab::member) else {
+            return Vec::new();
+        };
+        (0..self.tabs.len())
+            .filter(|i| self.tabs[*i].member() == member)
+            .collect()
+    }
+
+    /// Remembers what is in front for its computer. Once a frame.
+    pub fn note_front(&mut self) {
+        if let Some((member, id)) = self.in_front().map(|t| (t.member().to_owned(), t.id))
+            && self.last.get(&member) != Some(&id)
+        {
+            self.last.insert(member, id);
+        }
+    }
+
+    /// The tab last in front on `member`, else its first.
+    fn last_on(&self, member: &str) -> Option<usize> {
+        let last = self.last.get(member);
+        self.tabs
+            .iter()
+            .position(|t| Some(&t.id) == last && t.member() == member)
+            .or_else(|| self.tabs.iter().position(|t| t.member() == member))
     }
 
     /// Shows the tab at `index`, with the keyboard.
@@ -478,7 +567,7 @@ impl Workspace {
 
     /// Whether the grid is what shows: Side by Side was chosen, two
     /// screens or more are open, and one of them is the tab chosen.
-    fn grid_shown(&self) -> bool {
+    pub fn grid_shown(&self) -> bool {
         self.full.is_none()
             && self.layout == Layout::Grid
             && self.screens().count() >= 2
@@ -494,16 +583,14 @@ impl App {
     /// shows them: one alone, several side by side. Connect All calls it
     /// with a group's computers. A computer already open keeps its tab.
     pub fn open_computers(&mut self, members: &[Member]) {
-        let mut first = None;
         if self.not_from_here() {
             return;
         }
         for member in members {
-            if let Some(index) = self.open_screen(member, false) {
-                first.get_or_insert(index);
-            }
+            self.open_screen(member, false);
         }
-        if let Some(index) = first {
+        // Where the first of them is, once every tab has its place.
+        if let Some(index) = members.iter().find_map(|m| self.work.screen_of(&m.name)) {
             if members.len() > 1 && self.work.screens().count() > 1 {
                 self.work.layout = Layout::Grid;
             }
@@ -564,8 +651,7 @@ impl App {
             scale,
             fps: screen_fps,
         } = self.display_facts(&ctx);
-        let id = self.work.next;
-        self.work.next += 1;
+        let id = self.work.next_id();
         let mut screen = Screen::open(
             &self.env,
             self.rt.handle(),
@@ -597,8 +683,7 @@ impl App {
             }
             None => {
                 let label = self.work.label_for(member.shown(), Kind::Screen);
-                self.work.tabs.push(Tab { id, label, body });
-                self.work.tabs.len() - 1
+                self.work.add(id, label, body)
             }
         })
     }
@@ -648,8 +733,7 @@ impl App {
             scale,
             fps: screen_fps,
         } = self.display_facts(&ctx);
-        let id = self.work.next;
-        self.work.next += 1;
+        let id = self.work.next_id();
         let screen = Screen::open(
             &self.env,
             self.rt.handle(),
@@ -680,8 +764,7 @@ impl App {
             }
             None => {
                 let label = self.work.label_for(&computer, Kind::Screen);
-                self.work.tabs.push(Tab { id, label, body });
-                self.work.tabs.len() - 1
+                self.work.add(id, label, body)
             }
         };
         self.work.selected = index;
@@ -705,6 +788,7 @@ impl App {
 
     /// Ends every screen's session, as the app quits.
     pub fn close_screens(&mut self) {
+        self.keep_last_look(self.work.selected, true);
         for tab in &mut self.work.tabs {
             if let Some(screen) = tab.screen_mut() {
                 screen.close();
@@ -716,6 +800,9 @@ impl App {
             if let Some(screen) = tab.screen() {
                 screen.wait_closed();
             }
+        }
+        if let Some(device) = &self.device {
+            device.finish_last_pictures();
         }
     }
 
@@ -773,7 +860,8 @@ impl App {
                 });
                 let session = Session::start(&self.env, &self.rt, member, port, grid, attach, dir);
                 let label = self.work.label_for(&self.shown_of(member), Kind::Shell);
-                self.work.add(label, Body::Shell(session))
+                let id = self.work.next_id();
+                self.work.add(id, label, Body::Shell(session))
             }
         };
         self.work.show(index);
@@ -787,9 +875,10 @@ impl App {
         let mut browse = Browse::start(&self.env, &self.rt, member, port, at);
         browse.shown = self.shown_of(member);
         let label = self.work.label_for(&browse.shown, Kind::Files);
+        let id = self.work.next_id();
         let index = self
             .work
-            .add(label, Body::Files(Box::new(FilesTab::new(browse))));
+            .add(id, label, Body::Files(Box::new(FilesTab::new(browse))));
         self.work.show(index);
     }
 
@@ -868,8 +957,10 @@ impl App {
         if index >= self.work.tabs.len() {
             return;
         }
+        self.keep_last_look(index, false);
         // Dropping a terminal's session ends its connection.
         let tab = self.work.tabs.remove(index);
+        let member = tab.member().to_owned();
         let kept = tab.kept_name();
         if let Some(name) = &kept {
             if end {
@@ -890,7 +981,7 @@ impl App {
                 self.work.told_kept = true;
                 self.notify_live(
                     format!("The shell keeps running on {}", tab.member()),
-                    "Open it again from Running Terminals, on the New menu.",
+                    "Open it again from Running Terminals, in the plus menu beside the tabs.",
                 );
             }
         }
@@ -920,12 +1011,34 @@ impl App {
             }
         }
         self.let_go(tab.body);
-        // The tab before it takes its place in front.
-        if self.work.selected > index || self.work.selected >= self.work.tabs.len() {
-            self.work.selected = self.work.selected.saturating_sub(1);
+        // The one in front closed: the next in its computer's strip takes
+        // its place, or the one before; after the last of a computer's, the
+        // one beside it on another.
+        if self.work.selected == index {
+            let on = |i: usize| self.work.tabs.get(i).is_some_and(|t| t.member() == member);
+            let before = index.checked_sub(1);
+            if !on(index)
+                && let Some(before) = before
+                && (on(before) || index >= self.work.tabs.len())
+            {
+                self.work.selected = before;
+            }
+        } else if self.work.selected > index {
+            self.work.selected -= 1;
         }
         self.work.open &= !self.work.tabs.is_empty();
         self.work.focus_next = self.work.open;
+    }
+
+    /// Brings what is open on `member` to the front: the tab last in front
+    /// there, or its screen's own window.
+    pub fn show_computer(&mut self, member: &str) {
+        let Some(index) = self.work.last_on(member) else {
+            return self.focus_session(member);
+        };
+        // One computer was asked for, not all of them.
+        self.work.layout = Layout::Tabs;
+        self.work.show(index);
     }
 
     fn reconnect_tab(&mut self, index: usize) {
@@ -1074,7 +1187,7 @@ impl App {
                     None => self.open_tab(&t.member, t.port, t.kept.clone()),
                 }
             }
-            // They wait in the strip: the app starts on its Fleet page.
+            // They wait beside their computers: the app starts on Home.
             self.work.selected = 0;
             self.work.open = false;
             self.work.focus_next = false;
@@ -1324,9 +1437,12 @@ impl App {
             Key::Num8,
             Key::Num9,
         ];
+        // The tabs in the strip, by their places in it.
         for (i, key) in digits.into_iter().enumerate() {
-            if pressed(ctx, app, key) && i < self.work.tabs.len() {
-                self.work.show(i);
+            if pressed(ctx, app, key)
+                && let Some(at) = self.work.strip().get(i)
+            {
+                self.work.show(*at);
             }
         }
         // Ctrl+Tab and Ctrl+Shift+Tab, as browsers and editors have them;
@@ -1392,11 +1508,11 @@ fn explorer_select(path: &std::path::Path) -> std::io::Result<std::process::Chil
     }
 }
 
-/// What the New menu chose.
+/// What the strip's plus opens on the computer in front.
 enum Picked {
-    Screen(String),
-    Computer(String, Option<u16>),
-    Files(String, Option<u16>),
+    Screen,
+    Terminal,
+    Files,
     Kept,
 }
 

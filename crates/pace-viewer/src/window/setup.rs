@@ -175,6 +175,7 @@ impl<'a> View<'a> {
             software: software.is_some(),
             gpu_shown: None,
             direct_shown: false,
+            taking: Default::default(),
             drawn: None,
             device_reset: false,
             fail_after,
@@ -316,6 +317,7 @@ impl<'a> View<'a> {
                 g.release_all(self.session);
             }
         }
+        self.keep_last_look();
         self.stats.superseded = self.handoff.superseded.load(Ordering::Relaxed);
         let recovery = self.session.recovery();
         self.stats.keyframe_requests = recovery.keyframe_requests;

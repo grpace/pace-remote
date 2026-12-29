@@ -1436,14 +1436,16 @@ owner's session, the iOS simulator and the Android emulator.
 - **The iPhone Duo stood upright:** the laptop pose in the new look ran with
   `-PaceFoldPose` on another iPhone; the Duo's own hinge ran as a book, flat
   and closed.
-- **Last Pictures on iOS:** none kept of a lock screen, a password field or a
-  guest's visit; a picture taken as the app leaves on a real device, where
+- **Last Pictures on iOS:** none kept of a lock screen or a password field (a
+  guest's visit ran, and kept none); a picture taken as the app leaves on a real device, where
   the system may refuse its graphics; from an HEVC, 4:4:4 or AV1 stream (the
   simulator decodes H.264 alone); a session on an external display.
 - **Home's and the switcher's rarer states:** the search button (more than six
   computers), a card that can't be opened and says why, the Tailscale row at
-  the sidebar's foot, a host-only computer in the menu's first line, a guest's
-  visit listed under **As a Guest**.
+  the sidebar's foot, a host-only computer in the menu's first line.
+- **Reduce Motion** on the new pages: they ran with it on, and their fades were
+  not watched. **The app for a device** with the new pages was not built, only
+  the simulator's.
 - **The palette:** typing in it, Command K, and Return for the first row.
 - **The widget and Shortcuts** in the new look with their Open All words: built,
   not placed on a Home Screen or run.

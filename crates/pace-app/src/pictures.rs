@@ -8,6 +8,8 @@
 //! place's shape from the bottom and scales it once, so it is sharp, never
 //! stretched, and the interface never waits. Until a new size is ready
 //! (the window being resized) the last one is drawn, cut to the new shape.
+//! A card of a computer that has none shows its piece of the coast
+//! (`pace_client::coast`), made by the same thread in the same way.
 //!
 //! **Taking.** Once a second the core is asked whether the screen in front
 //! is due (`App::keep_pictures`); after a yes, a thread of its own turns
@@ -16,7 +18,7 @@
 use crate::{app::App, screen::Screen, theme};
 use eframe::egui::{self, ColorImage, Rect, TextureHandle, TextureOptions, Vec2, pos2, vec2};
 use image::{RgbImage, imageops};
-use pace_client::{LastPicture, PictureMoment, PixelOrder, TakenPicture};
+use pace_client::{CoastFill, LastPicture, PictureMoment, PixelOrder, TakenPicture};
 use pace_network::lock::Locked;
 use std::{
     collections::HashMap,
@@ -35,6 +37,23 @@ pub enum Place {
     Table,
 }
 
+impl Place {
+    /// Large enough for a landscape where there is no picture. The small
+    /// ones have the computer's drawing alone.
+    fn scenic(self) -> bool {
+        matches!(self, Self::Lead | Self::Card)
+    }
+}
+
+/// What a texture is of.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Of {
+    /// The last picture written at this time.
+    Picture(u64),
+    /// The computer's coast, in the dark theme or the light one.
+    Coast { dark: bool },
+}
+
 /// How long a picture nobody drew keeps its texture.
 const UNSEEN: Duration = Duration::from_secs(20);
 /// How often the core is asked whether the screen in front is due.
@@ -49,7 +68,7 @@ type Key = (String, Place);
 struct Drawn {
     texture: TextureHandle,
     size: [u32; 2],
-    taken: u64,
+    of: Of,
 }
 
 /// What a place holds.
@@ -58,8 +77,8 @@ struct Held {
     /// The one before it, while the new one fades in over it.
     before: Option<Drawn>,
     changed: f64,
-    /// What the loader was last asked for: when it was taken, and the size.
-    asked: Option<(u64, [u32; 2])>,
+    /// What the loader was last asked for, and the size.
+    asked: Option<(Of, [u32; 2])>,
     /// The file could not be read, as of this one.
     unreadable: Option<u64>,
     seen: Instant,
@@ -68,15 +87,16 @@ struct Held {
 /// A picture to load.
 struct Ask {
     key: Key,
+    /// The file of a picture; a coast has none.
     path: PathBuf,
-    taken: u64,
+    of: Of,
     size: [u32; 2],
 }
 
 /// A picture loaded, or `None` where its file is none.
 struct Loaded {
     key: Key,
-    taken: u64,
+    of: Of,
     size: [u32; 2],
     image: Option<ColorImage>,
 }
@@ -88,8 +108,11 @@ pub enum Shown {
     /// It is on its way: the ground alone.
     Loading,
     /// These, bottom to top: the texture, the part of it to draw, and how
-    /// opaque.
-    Picture(Vec<(egui::TextureId, Rect, f32)>),
+    /// opaque; and over them the computer's drawing, set in its coast.
+    Picture {
+        layers: Vec<(egui::TextureId, Rect, f32)>,
+        drawing: f32,
+    },
 }
 
 /// The app's pictures.
@@ -126,7 +149,9 @@ impl Pictures {
                 continue;
             };
             let Some(image) = loaded.image else {
-                held.unreadable = Some(loaded.taken);
+                if let Of::Picture(taken) = loaded.of {
+                    held.unreadable = Some(taken);
+                }
                 continue;
             };
             let texture = ctx.load_texture(
@@ -137,12 +162,12 @@ impl Pictures {
             let new = Drawn {
                 texture,
                 size: loaded.size,
-                taken: loaded.taken,
+                of: loaded.of,
             };
             // Another picture fades in; the same one at another size is
             // there at once.
             let old = held.drawn.replace(new);
-            if old.as_ref().is_some_and(|o| o.taken != loaded.taken) {
+            if old.as_ref().is_some_and(|o| o.of != loaded.of) {
                 held.before = old;
                 held.changed = now;
             } else if old.is_none() {
@@ -162,9 +187,17 @@ impl Pictures {
         size: Vec2,
     ) -> Shown {
         let key = (name.to_owned(), place);
-        let Some(picture) = picture else {
-            self.held.remove(&key);
-            return Shown::Nothing;
+        let picture = picture.filter(|p| {
+            let held = self.held.get(&key);
+            held.is_none_or(|h| h.unreadable != Some(p.taken))
+        });
+        let (of, path) = match picture {
+            Some(picture) => (Of::Picture(picture.taken), PathBuf::from(&picture.path)),
+            None if place.scenic() => {
+                let dark = theme::palette(ctx).dark;
+                (Of::Coast { dark }, PathBuf::new())
+            }
+            None => return Shown::Nothing,
         };
         let ppp = ctx.pixels_per_point();
         let want = [
@@ -180,12 +213,12 @@ impl Pictures {
             seen: Instant::now(),
         });
         held.seen = Instant::now();
-        if held.asked != Some((picture.taken, want)) {
-            held.asked = Some((picture.taken, want));
+        if held.asked != Some((of, want)) {
+            held.asked = Some((of, want));
             let ask = Ask {
                 key,
-                path: PathBuf::from(&picture.path),
-                taken: picture.taken,
+                path,
+                of,
                 size: want,
             };
             let loader = self
@@ -198,9 +231,6 @@ impl Pictures {
                 self.loader = Some(again);
             }
         }
-        if held.unreadable == Some(picture.taken) {
-            return Shown::Nothing;
-        }
         let Some(drawn) = &held.drawn else {
             return Shown::Loading;
         };
@@ -211,18 +241,24 @@ impl Pictures {
             let now = ctx.input(|i| i.time);
             (((now - held.changed) / seconds).clamp(0.0, 1.0)) as f32
         };
+        let coast = |d: &Drawn| matches!(d.of, Of::Coast { .. });
+        let shown = pace_brand::motion::ease(t);
         let mut layers = Vec::with_capacity(2);
+        let mut drawing = if coast(drawn) { shown } else { 0.0 };
         if t < 1.0
             && let Some(before) = &held.before
         {
             layers.push((before.texture.id(), part(before), 1.0));
+            if coast(before) {
+                drawing = if coast(drawn) { 1.0 } else { 1.0 - shown };
+            }
             ctx.request_repaint();
         }
-        layers.push((drawn.texture.id(), part(drawn), pace_brand::motion::ease(t)));
+        layers.push((drawn.texture.id(), part(drawn), shown));
         if t >= 1.0 {
             held.before = None;
         }
-        Shown::Picture(layers)
+        Shown::Picture { layers, drawing }
     }
 }
 
@@ -248,9 +284,22 @@ fn start(ctx: egui::Context, done: Arc<Mutex<Vec<Loaded>>>) -> mpsc::Sender<Ask>
                     waiting.push(ask);
                 }
                 let ask = waiting.remove(0);
+                let taken = match ask.of {
+                    Of::Picture(taken) => taken,
+                    Of::Coast { dark } => {
+                        done.locked().push(Loaded {
+                            image: Some(coast(&ask.key.0, dark, ask.size)),
+                            key: ask.key,
+                            of: ask.of,
+                            size: ask.size,
+                        });
+                        ctx.request_repaint();
+                        continue;
+                    }
+                };
                 let at = decoded
                     .iter()
-                    .position(|(path, taken, _)| *path == ask.path && *taken == ask.taken);
+                    .position(|(path, at, _)| *path == ask.path && *at == taken);
                 let source = match at {
                     Some(at) => decoded[at].2.clone(),
                     None => {
@@ -259,14 +308,14 @@ fn start(ctx: egui::Context, done: Arc<Mutex<Vec<Loaded>>>) -> mpsc::Sender<Ask>
                         if decoded.len() >= DECODED {
                             decoded.remove(0);
                         }
-                        decoded.push((ask.path.clone(), ask.taken, read.clone()));
+                        decoded.push((ask.path.clone(), taken, read.clone()));
                         read
                     }
                 };
                 done.locked().push(Loaded {
                     image: source.map(|source| fitted(&source, ask.size)),
                     key: ask.key,
-                    taken: ask.taken,
+                    of: ask.of,
                     size: ask.size,
                 });
                 ctx.request_repaint();
@@ -276,6 +325,56 @@ fn start(ctx: egui::Context, done: Arc<Mutex<Vec<Loaded>>>) -> mpsc::Sender<Ask>
         tracing::warn!("the computers' pictures can't be loaded: {e}");
     }
     tx
+}
+
+/// The coast of the computer called `name`, in a theme's grays.
+fn coast(name: &str, dark: bool, size: [u32; 2]) -> ColorImage {
+    let k = if dark {
+        pace_brand::COAST_DARK
+    } else {
+        pace_brand::COAST_LIGHT
+    };
+    let [w, h] = size.map(|n| n as usize);
+    let (wide, tall) = (w as f32, h as f32);
+    let mut pixels = vec![egui::Color32::TRANSPARENT; w * h];
+    for shape in pace_client::coast(name, wide / tall) {
+        let fill = match shape.fill {
+            CoastFill::Sky => k.sky,
+            CoastFill::Sun => k.sun,
+            CoastFill::Far => k.far,
+            CoastFill::Middle => k.middle,
+            CoastFill::Sea => k.sea,
+            CoastFill::Glint => k.glint,
+            CoastFill::Headland => k.headland,
+            CoastFill::Near => k.near,
+        };
+        let fill = theme::color(fill);
+        // The whole place, first: nothing to work out.
+        if shape.fill == CoastFill::Sky {
+            pixels.fill(fill);
+            continue;
+        }
+        let outline: Vec<_> = shape
+            .points
+            .chunks_exact(2)
+            .map(|p| {
+                ab_glyph_rasterizer::point(
+                    (p[0] * wide).clamp(0.0, wide),
+                    (p[1] * tall).clamp(0.0, tall),
+                )
+            })
+            .collect();
+        let mut raster = ab_glyph_rasterizer::Rasterizer::new(w, h);
+        for (i, from) in outline.iter().enumerate() {
+            raster.draw_line(*from, outline[(i + 1) % outline.len()]);
+        }
+        raster.for_each_pixel(|i, covered| {
+            if covered > 0.0 {
+                pixels[i] = pixels[i].lerp_to_gamma(fill, covered.min(1.0));
+            }
+        });
+    }
+    ColorImage::new([w, h], pixels)
 }
 
 /// `source` cut to the shape of `want` and scaled to it.

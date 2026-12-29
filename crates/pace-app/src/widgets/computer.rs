@@ -28,10 +28,14 @@ pub struct Stand {
     pub on_ground: bool,
     /// The drawing's side.
     pub icon: f32,
+    /// Where the drawing stands in a coast: this far from the place's left
+    /// and its foot, to the drawing's own lines. Alone, it is centered.
+    pub set_in: f32,
 }
 
-/// What a computer's screen last showed, or its drawing by kind, in `rect`
-/// with corners of `r`. To a screen reader it is nothing: the words beside
+/// What a computer's screen last showed, or what stands in for it (its
+/// coast on a card, its drawing alone in a small place), in `rect` with
+/// corners of `r`. To a screen reader it is nothing: the words beside
 /// it are the computer.
 pub fn last_picture(ui: &Ui, rect: Rect, r: f32, shown: &Shown, stand: Stand) {
     let p = theme::palette(ui.ctx());
@@ -53,7 +57,7 @@ pub fn last_picture(ui: &Ui, rect: Rect, r: f32, shown: &Shown, stand: Stand) {
             return;
         }
         Shown::Loading => return,
-        Shown::Picture(layers) => {
+        Shown::Picture { layers, drawing } => {
             for (texture, part, opacity) in layers {
                 painter.add(
                     egui::epaint::RectShape::filled(
@@ -62,6 +66,19 @@ pub fn last_picture(ui: &Ui, rect: Rect, r: f32, shown: &Shown, stand: Stand) {
                         Color32::WHITE.gamma_multiply(*opacity), // not a kit color: the picture's own, untinted
                     )
                     .with_texture(*texture, *part),
+                );
+            }
+            if *drawing > 0.0 {
+                // The drawing's lines start an eighth into its square.
+                let inset = stand.set_in - stand.icon / 8.0;
+                let at = pos2(rect.left() + inset, rect.bottom() - inset - stand.icon);
+                let mut painter = painter.clone();
+                painter.multiply_opacity(*drawing);
+                draw_icon(
+                    &painter,
+                    kind_icon(stand.kind),
+                    Rect::from_min_size(at, Vec2::splat(stand.icon)),
+                    p.muted,
                 );
             }
         }
@@ -287,7 +304,9 @@ pub fn lead_card(
         Stand {
             kind: card.kind,
             on_ground: false,
-            icon: 64.0,
+            icon: pace_brand::tokens::coast::GLYPH_LEAD,
+            // In line with where the words stand in the card.
+            set_in: L::PADDING - L::INSET,
         },
     );
     // From the top: how it stands, its name, what it is.
@@ -475,7 +494,8 @@ pub fn picture_card(
         Stand {
             kind: card.kind,
             on_ground: false,
-            icon: 48.0,
+            icon: pace_brand::tokens::coast::GLYPH,
+            set_in: C::WORDS_INSET,
         },
     );
     let name_h = theme::line(&ctx, Type::Heading);

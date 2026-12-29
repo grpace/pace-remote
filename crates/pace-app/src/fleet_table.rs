@@ -235,6 +235,7 @@ impl App {
                 kind: row.kind,
                 on_ground: false,
                 icon: size::ICON_PLACE,
+                set_in: 0.0,
             },
         );
         let name_x = thumb.right() + T::INSET;

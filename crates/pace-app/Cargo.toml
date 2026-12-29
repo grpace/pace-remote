@@ -38,6 +38,9 @@ pace-update = { version = "0.1.0", path = "../pace-update" }
 # Quick Look at an image in a Files tab: the decoders eframe's clipboard
 # already brings, and GIF and WebP.
 image = { version = "0.25.10", default-features = false, features = ["png", "jpeg", "gif", "webp"] }
+# The coast that stands where a computer has no last picture, drawn once
+# for each size: what the viewer's own shapes are drawn with.
+ab_glyph_rasterizer = { version = "0.1.10", default-features = false, features = ["std"] }
 # The system's own dialog for Download To and Upload: the desktop portal
 # on Linux (libdbus loaded at run time), the native dialog elsewhere.
 rfd = { version = "0.18.0", default-features = false, features = ["xdg-portal"] }

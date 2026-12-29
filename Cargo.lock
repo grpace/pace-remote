@@ -3827,6 +3827,7 @@ dependencies = [
 name = "pace-app"
 version = "0.1.9"
 dependencies = [
+ "ab_glyph_rasterizer",
  "alacritty_terminal",
  "anyhow",
  "arboard",

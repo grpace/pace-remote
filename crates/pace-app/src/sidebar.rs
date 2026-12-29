@@ -549,6 +549,7 @@ impl App {
                 kind: row.kind,
                 on_ground: true,
                 icon,
+                set_in: 0.0,
             },
         );
     }

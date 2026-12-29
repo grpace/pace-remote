@@ -264,8 +264,9 @@ mouse is locked to the picture they go as they are pressed, as a game
 needs.
 
 **The Session Bar.** Rest the pointer on the top edge of a screen. It
-shows the computer's name, a four-bar signal meter and the delay, then
-Full Screen, keyboard grab, Sound, Monitors, Controllers (while one is
+shows a lamp (with the computer's name, in a window of its own), a four-bar
+signal meter and the delay, then
+Full Screen, Pop Out, keyboard grab, Sound, Monitors, Controllers (while one is
 connected), Picture (the presets), Statistics
 (what you get beside what you could, as "42 of 60 fps", then the delay, the
 connection and how the picture is made, with **Keep in View** to leave one
@@ -1145,8 +1146,9 @@ woken this way: only the request and its packet have been run.
 There are three ways, and every one asks for a device your fleet lists.
 [Security](security.md#what-each-way-in-asks) says what each checks beside
 that. `pace doctor` on a computer, and its This Computer page, say which
-it listens on now. Each computer's card in the app says which way it was
-last reached.
+it listens on now. In the Fleet table, resting the pointer on what a computer
+is says which way it was last reached, and an open screen's **Statistics**
+says it as **Path**.
 
 | Way | Turn it on | Reaches |
 |---|---|---|

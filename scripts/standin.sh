@@ -34,7 +34,7 @@
 # Hosts serve SSH, as every new host does.
 #
 # Options of `up`:
-#   --hosts N        how many hosts, 1 to 4 (2: studio, server, media-pc, den)
+#   --hosts N        how many hosts, 1 to 4 (2: studio, server, media-pc, macbook)
 #   --monitors N     give the first host N monitors side by side
 #   --size WxH       the first host's screen (1920x1080)
 #   --stores         give the machines the key stores real computers have,
@@ -581,7 +581,7 @@ cmd_up() {
   namespaces=0
   if unshare -r -u -m true 2>/dev/null; then namespaces=1; fi
 
-  local names=(studio server media-pc den)
+  local names=(studio server media-pc macbook)
   hosts=("${names[@]:0:$n_hosts}")
   machines=(laptop "${hosts[@]}" tablet)
   if [ -z "$first_display" ]; then

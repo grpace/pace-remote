@@ -312,6 +312,9 @@ impl Session {
         let was = self.shared.unseen();
         self.shared.stream_hidden.store(hidden, Ordering::Relaxed);
         self.shared.tell_unseen(was);
+        if was && !self.shared.unseen() {
+            self.meter.locked().seen_again();
+        }
     }
 
     /// The app left the device's screen, or came back to it. Away, the
@@ -337,6 +340,9 @@ impl Session {
         let was = shared.unseen();
         let left = shared.away.swap(away, Ordering::Relaxed);
         shared.tell_unseen(was);
+        if was && !shared.unseen() {
+            self.meter.locked().seen_again();
+        }
         if away {
             return;
         }
@@ -1187,7 +1193,8 @@ impl Session {
         let body = no_picture_words(
             &host,
             s.no_picture.locked().as_ref(),
-            meter.stream_since.filter(|_| !meter.shown),
+            // Behind another, it is sent no video: none is late.
+            meter.stream_since.filter(|_| !meter.shown && !s.unseen()),
         );
         (!body.is_empty()).then(|| NoPicturePanel {
             title: format!("No picture from {host}"),

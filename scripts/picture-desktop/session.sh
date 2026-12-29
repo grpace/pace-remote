@@ -4,11 +4,16 @@
 # and starts the panel, the desktop, a file manager, a text editor and a
 # browser, placed for a picture.
 #
-# Environment: THEME (light or dark), LAYOUT (browse or edit), DISPLAY.
+# Environment: THEME (light or dark), LAYOUT (browse, edit or photos),
+# SCALE (how large everything is drawn, 1 unless set), CLOCK (what the
+# clock says; empty: the time), DISPLAY.
 set -euo pipefail
 
 theme="${THEME:-light}"
 layout="${LAYOUT:-browse}"
+scale="${SCALE:-1}"
+clock="${CLOCK:-%a %b %-d  %H:%M}"
+by() { awk -v n="$1" -v s="$scale" 'BEGIN { printf "%d", n * s + 0.5 }'; }
 cp -a /scene/home/. "$HOME/"
 export XDG_RUNTIME_DIR="/tmp/run-you" XDG_CURRENT_DESKTOP=XFCE XDG_SESSION_TYPE=x11
 export NO_AT_BRIDGE=1 GTK_A11Y=none MOZ_ENABLE_WAYLAND=0 LIBGL_ALWAYS_SOFTWARE=1
@@ -23,6 +28,9 @@ W=$(xrandr 2>/dev/null | awk '/ connected/ { for (i = 3; i <= 4; i++) if ($i ~ /
 read -r W H <<<"${W:-}" || true
 [ -n "${W:-}" ] || { W=1920; H=1080; }
 
+# The display as wide as a person at that scale sees it.
+wide=$(awk -v w="$W" -v s="$scale" 'BEGIN { printf "%d", w / s }')
+
 if [ "$theme" = dark ]; then
   gtk=adw-gtk3-dark icons=Papirus wm=Arc-Dark prefer=1 ink='#eceef3'
   bar='0.110000;0.120000;0.150000;0.880000' dock='0.140000;0.150000;0.190000;0.800000'
@@ -30,6 +38,8 @@ else
   gtk=adw-gtk3 icons=Papirus wm=Arc-Lighter prefer=0 ink='#1d2433'
   bar='0.980000;0.980000;0.990000;0.880000' dock='0.970000;0.970000;0.985000;0.720000'
 fi
+# The title bars drawn larger, when picture-desktop.sh made some.
+[ ! -d "$HOME/.themes/$wm-Scaled" ] || wm="$wm-Scaled"
 
 conf="$HOME/.config/xfce4/xfconf/xfce-perchannel-xml"
 mkdir -p "$conf" "$HOME/.config/xfce4/panel" "$HOME/.config/gtk-3.0"
@@ -52,13 +62,13 @@ cat >"$conf/xsettings.xml" <<EOF
     <property name="Hinting" type="int" value="1"/>
     <property name="HintStyle" type="string" value="hintslight"/>
     <property name="RGBA" type="string" value="none"/>
-    <property name="DPI" type="int" value="96"/>
+    <property name="DPI" type="int" value="$(by 96)"/>
   </property>
   <property name="Gtk" type="empty">
     <property name="FontName" type="string" value="Inter 10"/>
     <property name="MonospaceFontName" type="string" value="Noto Sans Mono 10"/>
     <property name="CursorThemeName" type="string" value="Adwaita"/>
-    <property name="CursorThemeSize" type="int" value="24"/>
+    <property name="CursorThemeSize" type="int" value="$(by 24)"/>
     <property name="DialogsUseHeader" type="bool" value="false"/>
   </property>
 </channel>
@@ -108,8 +118,8 @@ $(backdrop)
   </property>
   <property name="desktop-icons" type="empty">
     <property name="style" type="int" value="2"/>
-    <property name="icon-size" type="uint" value="52"/>
-    <property name="tooltip-size" type="double" value="64"/>
+    <property name="icon-size" type="uint" value="$(by 52)"/>
+    <property name="tooltip-size" type="double" value="$(by 64)"/>
     <property name="show-thumbnails" type="bool" value="true"/>
     <property name="show-hidden-files" type="bool" value="false"/>
     <property name="file-icons" type="empty">
@@ -141,8 +151,8 @@ cat >"$conf/xfce4-panel.xml" <<EOF
       <property name="position" type="string" value="p=6;x=0;y=0"/>
       <property name="length" type="double" value="100"/>
       <property name="position-locked" type="bool" value="true"/>
-      <property name="size" type="uint" value="30"/>
-      <property name="icon-size" type="uint" value="16"/>
+      <property name="size" type="uint" value="$(by 30)"/>
+      <property name="icon-size" type="uint" value="$(by 16)"/>
       <property name="background-style" type="uint" value="1"/>
       <property name="background-rgba" type="array">
 $(rgba "$bar")
@@ -159,8 +169,8 @@ $(rgba "$bar")
       <property name="length" type="double" value="1"/>
       <property name="length-adjust" type="bool" value="true"/>
       <property name="position-locked" type="bool" value="true"/>
-      <property name="size" type="uint" value="60"/>
-      <property name="icon-size" type="uint" value="44"/>
+      <property name="size" type="uint" value="$(by 60)"/>
+      <property name="icon-size" type="uint" value="$(by 44)"/>
       <property name="background-style" type="uint" value="1"/>
       <property name="background-rgba" type="array">
 $(rgba "$dock")
@@ -179,7 +189,8 @@ $(rgba "$dock")
     <property name="plugin-3" type="string" value="clock">
       <property name="mode" type="uint" value="2"/>
       <property name="digital-layout" type="uint" value="3"/>
-      <property name="digital-time-format" type="string" value="%a %b %-d  %H:%M"/>
+      <property name="digital-time-format" type="string" value="$clock"/>
+      <property name="tooltip-format" type="string" value="$clock"/>
       <property name="digital-time-font" type="string" value="Inter Semi-Bold 10"/>
     </property>
     <property name="plugin-4" type="string" value="separator">
@@ -206,14 +217,18 @@ indicatorOrientation=0
 pinned=/usr/share/applications/thunar.desktop;/usr/share/applications/org.mozilla.firefox.desktop;/usr/share/applications/org.xfce.mousepad.desktop;/usr/share/applications/xfce4-terminal.desktop;
 EOF
 
+# The file manager's own sizes: the nearest it has.
+zoom=$(awk -v s="$scale" -v small="$([ "$wide" -lt 1500 ] && echo 1 || echo 1.5)" 'BEGIN {
+  z = s * small * 100
+  print "THUNAR_ZOOM_LEVEL_" (z < 125 ? 100 : z < 175 ? 150 : z < 225 ? 200 : z < 275 ? 250 : z < 350 ? 300 : 400) "_PERCENT" }')
 cat >"$conf/thunar.xml" <<EOF
 <?xml version="1.0" encoding="UTF-8"?>
 <channel name="thunar" version="1.0">
   <property name="last-view" type="string" value="ThunarIconView"/>
-  <property name="last-icon-view-zoom-level" type="string" value="$([ "$W" -lt 1500 ] && echo THUNAR_ZOOM_LEVEL_100_PERCENT || echo THUNAR_ZOOM_LEVEL_150_PERCENT)"/>
+  <property name="last-icon-view-zoom-level" type="string" value="$zoom"/>
   <property name="last-statusbar-visible" type="bool" value="false"/>
   <property name="last-menubar-visible" type="bool" value="false"/>
-  <property name="last-separator-position" type="int" value="180"/>
+  <property name="last-separator-position" type="int" value="$(by 180)"/>
   <property name="last-show-hidden" type="bool" value="false"/>
   <property name="misc-thumbnail-mode" type="string" value="THUNAR_THUMBNAIL_MODE_ALWAYS"/>
   <property name="misc-remember-geometry" type="bool" value="false"/>
@@ -270,7 +285,8 @@ user_pref("extensions.pocket.enabled", false);
 user_pref("app.normandy.enabled", false);
 user_pref("app.update.auto", false);
 user_pref("gfx.webrender.software", true);
-user_pref("layout.css.devPixelsPerPx", "$([ "$W" -lt 1500 ] && echo 0.8 || echo 1.0)");
+user_pref("layout.css.devPixelsPerPx", "$(awk -v s="$scale" -v z="$([ "$wide" -lt 1500 ] && echo 0.8 || echo 1.0)" 'BEGIN { print s * z }')");
+user_pref("browser.display.os-zoom-behavior", 0);
 user_pref("browser.tabs.crashReporting.sendReport", false);
 user_pref("browser.sessionstore.resume_from_crash", false);
 user_pref("browser.urlbar.suggest.trending", false);
@@ -324,36 +340,41 @@ place() { # NAME-REGEX X Y W H
 }
 
 page="$HOME/Documents/Trip to the Coast/plan.html"
+[ "$layout" != photos ] || page="$HOME/Pictures/photos.html"
 firefox --no-remote --profile "$profile" "file://${page// /%20}" >/dev/null 2>&1 &
 sleep 1
 # The file manager shows the photos while browsing, and the documents
 # beside the text editor.
 folder=Pictures
 [ "$layout" = edit ] && folder=Documents
-thunar "$HOME/$folder" >/dev/null 2>&1 &
-mousepad "$HOME/Documents/Garden Plan.txt" >/dev/null 2>&1 &
+if [ "$layout" != photos ]; then
+  thunar "$HOME/$folder" >/dev/null 2>&1 &
+  mousepad "$HOME/Documents/Garden Plan.txt" >/dev/null 2>&1 &
+fi
 
 # Positions as fractions of the screen, clear of the desktop's icons on the
 # left, the top bar and the dock. Twice: Firefox sizes itself once more
 # after its first window shows.
 px() { awk -v a="$1" -v b="$2" 'BEGIN { printf "%d", a * b }'; }
 left=$(px "$W" 0.085)
-[ "$left" -ge 130 ] || left=130
+[ "$left" -ge "$(by 130)" ] || left=$(by 130)
 arrange() {
-  if [ "$layout" = edit ]; then
-    ff=$(place 'Mozilla Firefox' "$left" 46 "$(px "$W" 0.55)" "$(px "$H" 0.42)")
-    th=$(place '^Documents - Thunar' "$((left + 30))" "$(px "$H" 0.50)" "$(px "$W" 0.42)" "$(px "$H" 0.38)")
+  if [ "$layout" = photos ]; then
+    order=$(place 'Mozilla Firefox' "$left" "$(by 58)" "$(($(px "$W" 0.955) - left))" "$(px "$H" 0.80)")
+  elif [ "$layout" = edit ]; then
+    ff=$(place 'Mozilla Firefox' "$left" "$(by 46)" "$(px "$W" 0.55)" "$(px "$H" 0.42)")
+    th=$(place '^Documents - Thunar' "$((left + $(by 30)))" "$(px "$H" 0.50)" "$(px "$W" 0.42)" "$(px "$H" 0.38)")
     mp=$(place 'Garden Plan' "$(px "$W" 0.50)" "$(px "$H" 0.14)" "$(px "$W" 0.46)" "$(px "$H" 0.70)")
     order="$ff $th $mp"
-  elif [ "$W" -lt 1500 ]; then
+  elif [ "$wide" -lt 1500 ]; then
     # A small screen: the browser takes more of it.
-    mp=$(place 'Garden Plan' "$(px "$W" 0.56)" 60 "$(px "$W" 0.40)" "$(px "$H" 0.36)")
-    ff=$(place 'Mozilla Firefox' "$left" 52 "$(px "$W" 0.66)" "$(px "$H" 0.80)")
+    mp=$(place 'Garden Plan' "$(px "$W" 0.56)" "$(by 60)" "$(px "$W" 0.40)" "$(px "$H" 0.36)")
+    ff=$(place 'Mozilla Firefox' "$left" "$(by 52)" "$(px "$W" 0.66)" "$(px "$H" 0.80)")
     th=$(place '^Pictures - Thunar' "$(px "$W" 0.48)" "$(px "$H" 0.42)" "$(px "$W" 0.48)" "$(px "$H" 0.44)")
     order="$mp $ff $th"
   else
-    mp=$(place 'Garden Plan' "$(px "$W" 0.62)" 60 "$(px "$W" 0.32)" "$(px "$H" 0.42)")
-    ff=$(place 'Mozilla Firefox' "$left" 52 "$(px "$W" 0.53)" "$(px "$H" 0.80)")
+    mp=$(place 'Garden Plan' "$(px "$W" 0.62)" "$(by 60)" "$(px "$W" 0.32)" "$(px "$H" 0.42)")
+    ff=$(place 'Mozilla Firefox' "$left" "$(by 52)" "$(px "$W" 0.53)" "$(px "$H" 0.80)")
     th=$(place '^Pictures - Thunar' "$(px "$W" 0.50)" "$(px "$H" 0.36)" "$(px "$W" 0.44)" "$(px "$H" 0.50)")
     order="$mp $ff $th"
   fi

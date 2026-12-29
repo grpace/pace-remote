@@ -22,12 +22,12 @@
 <p align="center">
   <sub>Version 0.1.9 · Linux, Windows, macOS, iPhone, iPad and Android · Apache-2.0</sub>
 </p>
-<picture><source media="(prefers-color-scheme: dark)" srcset="docs/images/app/hero-dark.png"><img alt="The Pace Remote app with studio's screen filling the window: a desktop with a browser on a trip plan, a file manager full of photos and a text editor, the Session Bar open over them. Two more computers' screens, a terminal and a file list wait in the row of tabs" src="docs/images/app/hero-light.png"></picture>
+<picture><source media="(prefers-color-scheme: dark)" srcset="docs/images/app/hero-dark.png"><img alt="The Pace Remote app with the computer studio open: its desktop, with a browser on a trip plan, a file manager full of photos and a text editor, the Session Bar over them. The sidebar has every computer with a small picture of its screen, and the strip above has studio's screen, a terminal and its files" src="docs/images/app/hero-light.png"></picture>
 
 **New in 0.1.9** · Every device has a role. Host Only is for a computer
 other people use: you open it, and it can't open the rest of your fleet.
-Admin and Host Only show as a badge on each card, and one choice changes a
-role on any platform.
+The Fleet page shows every device's role, and one choice changes it on any
+platform.
 
 Install Pace Remote on each of your devices and pair them once, with a QR
 code or a short join code. From then on, every computer is a click away,
@@ -64,14 +64,20 @@ network, or **Open to the Internet** for a port you forward yourself.
 
 ## Screens, Terminals and Files
 
-Three ways into each computer, in one app. Each computer opens in a tab of
-its own, with its sound and a clipboard shared both ways, and several can
-sit side by side.
+The app opens on **Home**: your computers, each with what its screen last
+showed. One press opens a computer, or wakes one that is asleep.
+
+<picture><source media="(prefers-color-scheme: dark)" srcset="docs/images/app/home-dark.png"><img alt="Home in the Pace Remote app: studio leads with a large picture of its screen beside Open Screen, Terminal and Files. Under it are a Mac laptop, a Windows desktop with a game on it, a Linux server, and a computer that is asleep, with a Wake button" src="docs/images/app/home-light.png"></picture>
+
+There are three ways into each one: its screen, a terminal and its files,
+side by side in the strip at the top. Your other computers wait in the
+sidebar, and several can share the window. Sound comes with the screen, and
+the clipboard is shared both ways.
 
 <table>
 <tr>
-<td width="50%"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/images/app/terminal-dark.png"><img alt="A terminal tab on studio in the Pace Remote app" src="docs/images/app/terminal-light.png"></picture><br><b>A Terminal.</b> In the app, or <code>ssh studio</code> from your own. What runs there keeps running when the connection drops.</td>
-<td width="50%"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/images/app/files-dark.png"><img alt="A file list of studio's home folder in the Pace Remote app" src="docs/images/app/files-light.png"></picture><br><b>Its Files.</b> Browse, upload and download, with transfers that resume. Drop a file on a screen to send it there.</td></tr>
+<td width="50%"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/images/app/terminal-dark.png"><img alt="A terminal on studio in the Pace Remote app: a project's Git log and status, and a script that builds six pages" src="docs/images/app/terminal-light.png"></picture><br><b>A Terminal.</b> In the app, or <code>ssh studio</code> from your own. What runs there keeps running when the connection drops.</td>
+<td width="50%"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/images/app/files-dark.png"><img alt="studio's Documents folder in the Pace Remote app, with Download and Upload Files" src="docs/images/app/files-light.png"></picture><br><b>Its Files.</b> Browse, upload and download, with transfers that resume. Drop a file on a screen to send it there.</td></tr>
 </table>
 
 - **The picture.** Encoded on the GPU, up to 120 fps, in AV1, HEVC or
@@ -108,7 +114,7 @@ over the picture until a real one connects.
 
 <table>
 <tr>
-<td width="60%"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/images/app/game-dark.png"><img alt="A platform game on studio, played in the Pace Remote app on another computer" src="docs/images/app/game-light.png"></picture></td>
+<td width="60%"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/images/app/game-dark.png"><img alt="A platform game running on media-pc, played in the Pace Remote app on another computer" src="docs/images/app/game-light.png"></picture></td>
 <td width="40%"><img alt="An iPhone held sideways playing a platform game on studio, with the touch controller's sticks and buttons over the picture" src="docs/images/apple/game-touch-controller.png"></td></tr>
 </table>
 
@@ -125,7 +131,7 @@ Your fleet is your computers and devices. Pair each one once:
    Choose its **Role** there too: **Host Only** is for one that other
    people use, which you open and which can't open the rest.
 
-Then click any Ready computer to open its screen, or press **Ctrl+K**
+Then click any Ready computer on Home to open its screen, or press **Ctrl+K**
 (**Cmd+K** on a Mac) to jump anywhere. The same from a terminal:
 
 ```sh
@@ -135,8 +141,8 @@ pace add                           # on your first device: type the code
 ```
 
 <details>
-<summary><b>Watch the 25-second setup clip</b></summary>
-<p align="center"><img alt="A 25-second clip of the Pace Remote app. Add opens a dialog, a join code is typed, and the computer studio joins the fleet. Open studio brings its screen into a tab, and a line typed there appears in its text editor" src="docs/images/app/add-and-open.webp"></p>
+<summary><b>Watch the 20-second setup clip</b></summary>
+<p align="center"><img alt="A 20-second clip of the Pace Remote app. Add a Device opens a dialog, a join code is typed, and the computer studio joins the fleet and appears on Home. Opening it brings its screen up, and a line typed there appears in its text editor" src="docs/images/app/add-and-open.webp"></p>
 </details>
 
 [Getting Started](docs/getting-started.md) has the whole path. Or hand

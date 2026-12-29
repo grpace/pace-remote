@@ -526,8 +526,8 @@ has these as `web`.
   card's main button, 24 for a small button inside a field or a code
   block), and never shorter than its label's line plus 4 above and below,
   so at a larger Text Size it grows instead of crowding its words; a row is
-  36; an icon is 16 in a 32 button, and 18 in the sidebar, a page head and
-  the Session Bar; the sidebar is 264 and the rail 76; the title row is 52;
+  36; an icon is 16 in a 32 button, and 18 in the sidebar, a page head, a
+  computer's card and the Session Bar; the sidebar is 264 and the rail 76; the title row is 52;
   a menu is 248; a dialog is 520 (640 when it holds a code or a list); the
   content of Home and Fleet stops at 1280, any other page's at 920. A tab in
   front (a screen, a terminal, a computer's files) takes the page's whole
@@ -822,7 +822,7 @@ it, colored and sized by these rules.
   ellipsis: it steps into a confirmation that names what goes, whose one
   action is the Danger fill. A view never shows a Primary and a Danger
   fill side by side.
-- 38 tall, 10 corner, Label type, 16 padding each side; an icon, if any,
+- 38 tall, 10 corner, Label's SemiBold, 16 padding each side; an icon, if any,
   goes before the label with an 8 gap. Touch is 44, and
   the small button inside a field or a code block is 24 with 8 padding.
 - **States:** hover and press each move the fill one step (the hover
@@ -932,7 +932,7 @@ card, its row in the sidebar and the Fleet table, its place in the rail.
 - It is cut to its place from the bottom, never squeezed: the top of a
   screen is the part a person knows it by. It has the picture's edge.
 - **Without one**, the device's drawing by its kind (Device Glyph), muted,
-  on the sunken surface: on the ground's quiet color in the sidebar and the
+  on the quiet fill: on the ground's quiet color in the sidebar and the
   rail. That is how a computer looks that was never opened from here, that
   has no screen, or whose pictures are not kept.
 - It is a memory, not a window: it never plays, blurs or dims, and no play
@@ -952,7 +952,8 @@ Home's first card: the computer used last, an open one before any other.
   the main button, 46 tall and the column's whole width with its arrow at
   the right end, and under it Terminal, Files and More, 38 tall, Quiet with
   the soft fill. At the right its last picture, 62% of the width, 10 inside
-  the card's edge.
+  the card's edge, and less where the words need the room (300, more at a
+  larger Text Size).
 - **In a narrow window and on a phone** the picture goes on top, 1.7 as wide
   as it is tall, and the words under it: on a phone the name (Lead's phone
   size) and the status in one column, Terminal and Files as 44 icon buttons
@@ -1522,8 +1523,8 @@ out). Standard has none, so the others stand out.
 
 - At the Fleet page's head on an admin device whose Admin Unlock keeps
   fleet changes unlocked for a while: a pill (fully round, the surface
-  with the border, 36 tall under a finger, the control's height on a
-  desktop) holding the padlock (16, muted; open while unlocked) and its
+  with the border, 36 tall under a finger; on a desktop a Secondary
+  button's shape, as the button beside it) holding the padlock (16, muted; open while unlocked) and its
   words in Status type: "Unlocked · 14 min Left", "Locked". A press never
   acts at once: it opens what the chip means, as a Popover beside it (a
   Label title, "Fleet Changes Locked" or "Fleet Changes Unlocked", and a
@@ -1562,9 +1563,9 @@ What is open on the computer in front, in the title row beside the sidebar.
 - A tab is 34 tall, 10 corner, 12 at its sides: the kind's icon (16) and
   its label in Label type, with the lamp where there is something to say
   (not while it is simply live: the sidebar's row has that lamp). The chosen
-  one is a block of the page's color that slides to the tab picked; over a
-  screen, whose room is dark in both themes, of the quiet ground. The others
-  are the label alone, muted.
+  one is a block that slides to the tab picked: of the page's color in the
+  light theme, and of the quiet ground in the dark, where the page is hardly
+  told from the ground. The others are the label alone, muted.
 - When there are more than fit, the row scrolls sideways (the wheel on a
   desktop, a drag under a finger); the edge that cuts a tab fades into the
   row (24); the plus stays right after the last tab in sight, never scrolled
@@ -1577,15 +1578,16 @@ What is open on the computer in front, in the title row beside the sidebar.
 
 - Each machine is drawn by kind (desktop, laptop, server, phone, tablet)
   as an outline in a 40 sunken square with a 10 corner, and larger, on the
-  sunken ground of its card, where it has no last picture. The device you
+  quiet fill of its card, where it has no last picture. The device you
   are on says so in its status ("You're Here"), not by color.
 
 ### Terminal and File List
 
 - **The tab in front** takes the page's place under the title row, out to
   the window's edges, with the page's 16 corner where it meets the sidebar:
-  a terminal in Mono in the Terminal style on the sunken surface, 12
-  padding, in both themes. The sidebar's places bring the pages back; the
+  a terminal in Mono in the Terminal style, 12 padding, on its own dark
+  ground, and on a light desktop on the page's color, a sheet as every page
+  is there. The sidebar's places bring the pages back; the
   tabs stay. The plus in the strip opens a Menu for its computer: its Screen
   while none is open, a terminal (SSH off: disabled, saying so) and its
   Files, then Running Terminals….
@@ -1593,7 +1595,7 @@ What is open on the computer in front, in the title row beside the sidebar.
   anything was sent.
 - **A screen** is a computer's picture on the terminal's dark ground in
   both themes (as the viewer's window is always dark), right under the
-  row, 4 from the window's edges, with nothing between: the tab already
+  row and out to the window's edges, with nothing between: the tab already
   says its name and state. The picture is centered, at one stream pixel
   per screen pixel when it fits and smaller when it does not, never
   larger. What the link has to say sits over the picture, which dims: a
@@ -1807,11 +1809,11 @@ On a desktop, and on a tablet at a regular width.
 - 264 wide on the window's ground, 12 padding, the window's full height;
   the title row and the page are beside it, never over it. No line parts
   them: the ground's color does.
-- **From the top:** the wordmark in the title row, its letters 12 tall (10
+- **From the top:** the wordmark in the title row, its letters 11 tall (9.5
   after a Mac's traffic lights; its p is the mark; the name is never typed
   beside a mark), with the button that folds the sidebar at the row's end.
   The **search field**, 36 tall in the ground's quiet color, "Find or Do
-  Anything" with its key caps, which opens the palette. Then the **places**,
+  Anything" with its keys in Mono, which opens the palette. Then the **places**,
   Home and Fleet, rows 36 tall with an 18 icon and a label in Label type.
 - **Computers**, under its heading (Caption, faint) with a plus that adds a
   device: each a row 52 tall, 12 corner, with its last picture (58 by 38),
@@ -1834,8 +1836,11 @@ On a desktop, and on a tablet at a regular width.
 
 The sidebar folded, by its button or because the window is narrow: 76 wide.
 
-- The mark at its top, Home and Fleet as icons (20), then the computers'
-  pictures alone, 54 by 38, 10 apart, and the foot's icons.
+- The mark at its top, which turns into the unfolding button under the
+  pointer (a Mac's traffic lights have its place, and the button is under
+  them), Search, Home and Fleet as icons (20), then the computers' pictures
+  alone, 54 by 38, 10 apart, with the plus after them, and the foot's icons.
+  A short line stands between two groups.
 - **Lamps for what is open.** A computer with something open here has its
   lamp at its picture's bottom right, 11 in a ring of the ground's color.
   The one in front wears a 2-point ring in the text color, 2 away.
@@ -1914,6 +1919,8 @@ The sidebar folded, by its button or because the window is narrow: 76 wide.
   one), Controllers (only while one is connected, with its count),
   Picture, Statistics, More (desktop); and Disconnect
   last, set apart by a divider.
+  Over a screen it is dark in both themes, with its menus and all else said
+  over the picture, as the picture's room is.
   A phone's and a tablet's buttons, and their order, are the core's for
   how the device is held (`pace_client::session_bar`): in the hand, Keyboard and Trackpad
   lead, then Picture and Monitors, since a phone held upright shows four
@@ -2109,6 +2116,9 @@ added and their access changed. Home is where they are opened.
   menu.
 - The computers first, then what only opens them, each by name. The device
   you are on says You're Here where its status would be.
+- **In a window under 760 across** (the table's own width) the device and
+  the role go under the name, the role as its badge, and Name and Status
+  are the two columns.
 - **On a phone** the same rows without the head: the picture or drawing, the
   name, the role's badge with what it is under it, the status and the menu
   at the right; at the accessibility text sizes the status goes under.

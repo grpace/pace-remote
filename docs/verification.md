@@ -1524,7 +1524,20 @@ Each ran on Linux only unless it says otherwise.
   host, that locking the computer within two seconds of leaving its session
   keeps none, and that turning the switch off while a screen shows in a
   window of its own keeps that program from writing one. The rules and the
-  store have tests; no app hands over pictures yet.
+  store have tests. The desktop app and the viewer's window hand theirs over
+  on Linux (a tab's from memory, the window's through Vulkan); not run: the
+  viewer's on Windows (Direct3D) and on a Mac, where the decoder is asked for
+  one picture through system memory, and in full screen for over a minute.
+- **The desktop app by computers** (Home, the Fleet table, the sidebar and
+  its rail, the strip): run on Linux under X11 with software drawing, light
+  and dark, at 100% and 125%, at every Text Size's ends, from 760 to 1400
+  points wide. Not run: Windows (linted only), its snap layouts from the
+  Maximize button's new place; a Mac (built, and its window opened), where
+  the traffic lights beside the smaller wordmark and over the rail were not
+  looked at; Wayland, with its own buttons and the compositor's frame; a 200%
+  display; a touchscreen's drag of a tab; a screen reader through the sidebar
+  and the table; a guest's computer in the sidebar beside a fleet; the
+  Tailscale row at the sidebar's foot (a real tailnet's key or outage).
 - **The session controls of the desktop viewing pass:** Full Screen from
   the app's tab in place (run on X11 under xfwm4 only: not a Mac's green
   button and Spaces, Windows, KDE or GNOME on Wayland, a monitor at

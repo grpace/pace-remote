@@ -23,6 +23,7 @@ import androidx.core.content.res.ResourcesCompat
 import com.paceremote.app.Appearance
 import com.paceremote.app.Prefs
 import com.paceremote.app.R
+import com.paceremote.app.Tokens
 import com.paceremote.app.copyToClipboard
 import com.paceremote.app.session.Keyboard
 import com.paceremote.app.session.KeyboardView
@@ -112,7 +113,7 @@ class TerminalCanvas(context: Context) : View(context) {
 
     override fun onDraw(canvas: Canvas) {
         val screen = screen
-        canvas.drawColor(if (screen != null) color(screen.background) else Appearance.colorsNow(context).sunken.toArgb())
+        canvas.drawColor(if (screen != null) color(screen.background) else (if (Appearance.darkNow(context)) Tokens.Terminal.Dark.background else Tokens.Terminal.Light.background).toInt())
         if (screen == null) return
         val last = min(screen.rows.toInt(), screen.lines.size) - 1
         for (row in 0..last) {

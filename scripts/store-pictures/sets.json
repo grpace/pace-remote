@@ -82,7 +82,7 @@
       "device": "iPad Pro 13-inch simulator, sideways",
       "size": [2752, 2064],
       "theme": "light",
-      "scene": "Fleet as a table, with the same seven devices and roles as iphone/fleet and this iPad as You're Here."
+      "scene": "Fleet as a table, with the devices and roles of iphone/fleet, and this iPad as You're Here."
     },
     "computer/second-screen": {
       "device": "studio's own monitor (the desktop app is not in this one)",
@@ -344,7 +344,7 @@
           "name": "private",
           "headline": ["Only Your", "Devices Get In"],
           "note": "No account, and no server of ours",
-          "alt": "The Fleet page on an iPad: seven devices, each with its role and whether it is ready.",
+          "alt": "The Fleet page on an iPad: eight devices, each with its role and whether it is ready.",
           "shots": [{"capture": "ipad/fleet", "kind": "tablet", "x": 0.5, "top": 0.31, "w": 0.76}]
         }
       ]

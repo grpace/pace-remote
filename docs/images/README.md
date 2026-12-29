@@ -34,16 +34,22 @@ the captures it needs and the scene to stage for each.
 | `android/terminal.png` | 1080×2400 | A terminal on studio on a phone, the keyboard put away and the key row showing |
 | `android/laptop-pose-light.png`, `android/laptop-pose.png` (dark) | 2208×1768 | A foldable stood up like a laptop: studio's screen above the crease, the keyboard and trackpad below |
 | `android/side-by-side.png` | 2560×1600 | An Android tablet held sideways with studio's desktop and server's terminal side by side |
-| `apple/ipad-moment-light.png`, `apple/ipad-moment-dark.png` | 1668×2420 | The hero's moment on an 11-inch iPad held upright: studio's screen filling the tab at the same minute as `android/session*.png`, the Session Bar's pill under it. Light and dark themes |
-| `apple/duo-laptop-screen-light.png`, `apple/duo-laptop-screen-dark.png` | 2007×2853 | The iPhone Duo stood up like a laptop (the simulator's own hinge, half open): studio's picture desktop on a screen the lid's own size (**Extra Screen as Main**), filling the lid's bezel, and the deck below (function row, keys, the session key's lamp, the trackpad). Light and dark themes |
-| `apple/duo-laptop-terminal-light.png`, `apple/duo-laptop-terminal-dark.png` | 2007×2853 | The same pose with a terminal on studio above the crease (typed on the deck's keys: a project's Git log and status, and its build) and the deck below |
+| `apple/home-light.png`, `apple/home-dark.png` | 660×1434 | Home on an iPhone with the five computers: studio leads with its last picture. Light and dark themes |
+| `apple/fleet-light.png`, `apple/fleet-dark.png` | 660×1434 | Fleet on an iPhone: eight devices with their roles, studio open on the tablet. Light and dark themes |
+| `apple/terminal-light.png`, `apple/terminal-dark.png` | 660×1434 | A terminal on studio, typed on the phone: a small project's Git log and status, and its build, with the key row over the keyboard. Light and dark themes |
+| `apple/files-light.png`, `apple/files-dark.png` | 660×1434 | studio's Documents on an iPhone, a file just downloaded and listed under Transfers. Light and dark themes |
+| `apple/several-switcher-dark.png` | 660×1434 | The switcher over macbook's screen, with four computers open |
+| `apple/session-bar-dark.png` | 1434×660 | studio's screen filling an iPhone held sideways, the Session Bar unfolded over it |
+| `apple/game-touch-controller.png` | 2868×1320 | An iPhone 18 Pro Max held sideways, playing SuperTux on media-pc with the Touch Controller over the picture, the Session Bar resting |
+| `apple/ipad-home-light.png`, `apple/ipad-home-dark.png` | 1376×1032 | Home on a 13-inch iPad with the sidebar open. Light and dark themes |
+| `apple/ipad-rail-dark.png` | 1376×1032 | studio's 2600×1846 screen filling its tab on the iPad, the sidebar folded to its rail |
+| `apple/ipad-side-by-side-dark.png` | 1376×1032 | Side by Side with four computers, each screen the size of its tile: studio, macbook, media-pc and server |
+| `apple/ipad-terminal-light.png`, `apple/ipad-terminal-dark.png` | 1376×1032 | A terminal on studio on the iPad, with studio's Screen and Files in the row above it. Light and dark themes |
+| `apple/ipad-second-screen-full-light.png`, `apple/ipad-second-screen-full-dark.png` | 2752×2064 | A 13-inch iPad held sideways as studio's added screen (**Use as a Second Screen**) in full screen, the picture filling the glass: the file manager of photos, moved across from studio's own monitor |
+| `apple/duo-laptop-screen-light.png`, `apple/duo-laptop-screen-dark.png` | 2007×2853 | The iPhone Duo stood up like a laptop (the simulator's own hinge, half open): studio's screen, the lid's own size, filling its bezel, and the deck below (function row, keys, the session key's lamp, the trackpad). Light and dark themes |
+| `apple/duo-laptop-terminal-light.png`, `apple/duo-laptop-terminal-dark.png` | 2007×2853 | The same pose with a terminal on studio above the crease. Light and dark themes |
 | `apple/duo-laptop-render-light.webp`, `apple/duo-laptop-render-dark.webp` | 2000×1376 | Not a screenshot: the website's CSS drawing of a folding phone stood up like a little laptop, seen from three quarters, with `apple/duo-laptop-screen-*.png` cut at the crease onto its two halves |
 | `apple/duo-laptop-card.png` | 1200×630 | A link preview: the wordmark and "Your phone becomes a little laptop for any computer" beside the dark render |
-| `apple/ipad-second-screen-full-light.png`, `apple/ipad-second-screen-full-dark.png` | 2752×2064 | A 13-inch iPad held sideways as studio's added screen (**Extra Screen Beside Monitors**) in full screen, the picture filling the glass: the file manager of photos, dragged across from studio's own monitor |
-| `apple/game-touch-controller.png` | 2868×1320 | An iPhone 18 Pro Max (6.9", the App Store's largest phone size) held sideways, playing SuperTux on studio with the Touch Controller over the picture |
-| `apple/ipad-side-by-side-dark.png` | 834×1210 | The dark twin of `apple/ipad-side-by-side-light.png`: studio's desktop and server's terminal side by side on an 11-inch iPad |
-| `apple/ipad-mac-added-screen.png` | 2420×1668 | An 11-inch iPad held sideways opening a Mac (`macbook`) with **Use as a Second Screen**: the tab says Added Screen, and the screen the Mac made for the iPad shows a TextEdit note full screen |
-| `apple/ipad-added-screen-light.png` | 2420×1668 | Its light twin, on a Linux computer: an 11-inch iPad held sideways as studio's added screen (**Extra Screen as Main**, a screen the iPad's size), the tab saying Added Screen and a note in the text editor filling it |
 
 How they were taken:
 
@@ -76,11 +82,10 @@ How they were taken:
   made with the `pace` command, against stand-in hosts on Linux reached
   over loopback. The iPhone's controller passed into a host whose
   `/dev/uinput` was a stand-in, so no virtual controller reached a real
-  machine.
-- **The Mac** ran a host from a throwaway data folder with the clipboard
-  and SSH off, listening on loopback, opened as a second screen. Only the
-  screen it made for the iPad was ever sent; a full-screen app hides the
-  menu bar, which would show the Mac's own apps.
+  machine. Each computer's screen was set to the pixels of the place it is
+  shown in: 2868×1320 for the phone held sideways, 1958×1342 for the Duo's
+  lid. The iPad's added screen is one studio made for it, on an Xorg with
+  the dummy driver.
 
 ## The Game
 

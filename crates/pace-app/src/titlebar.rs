@@ -604,13 +604,16 @@ mod snap {
     };
     use windows_sys::Win32::{
         Foundation::{HWND, LPARAM, LRESULT, POINT, WPARAM},
-        Graphics::Gdi::ScreenToClient,
+        Graphics::{Dwm::DwmExtendFrameIntoClientArea, Gdi::ScreenToClient},
         UI::{
+            Controls::MARGINS,
             Input::KeyboardAndMouse::{TME_LEAVE, TME_NONCLIENT, TRACKMOUSEEVENT, TrackMouseEvent},
             WindowsAndMessaging::{
                 CallWindowProcW, GWLP_WNDPROC, HTMAXBUTTON, IsZoomed, PostMessageW, SC_MAXIMIZE,
-                SC_RESTORE, SetWindowLongPtrW, WM_NCHITTEST, WM_NCLBUTTONDBLCLK, WM_NCLBUTTONDOWN,
-                WM_NCLBUTTONUP, WM_NCMOUSELEAVE, WM_NCMOUSEMOVE, WM_SYSCOMMAND, WNDPROC,
+                SC_RESTORE, SWP_FRAMECHANGED, SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOSIZE, SWP_NOZORDER,
+                SetWindowLongPtrW, SetWindowPos, WM_NCCALCSIZE, WM_NCHITTEST, WM_NCLBUTTONDBLCLK,
+                WM_NCLBUTTONDOWN, WM_NCLBUTTONUP, WM_NCMOUSELEAVE, WM_NCMOUSEMOVE, WM_SYSCOMMAND,
+                WNDPROC,
             },
         },
     };
@@ -669,6 +672,25 @@ mod snap {
         unsafe {
             let previous = SetWindowLongPtrW(hwnd, GWLP_WNDPROC, procedure as *const () as isize);
             PREVIOUS.store(previous, Relaxed);
+            // The window's shadow, which it has with no frame of its own
+            // only when some of the system's reaches into it; the app draws
+            // over that. Then the frame is measured again, by this module.
+            let margins = MARGINS {
+                cxLeftWidth: 0,
+                cxRightWidth: 0,
+                cyTopHeight: 0,
+                cyBottomHeight: 1,
+            };
+            DwmExtendFrameIntoClientArea(hwnd, &margins);
+            SetWindowPos(
+                hwnd,
+                std::ptr::null_mut(),
+                0,
+                0,
+                0,
+                0,
+                SWP_FRAMECHANGED | SWP_NOACTIVATE | SWP_NOMOVE | SWP_NOSIZE | SWP_NOZORDER,
+            );
         }
     }
 
@@ -699,6 +721,11 @@ mod snap {
         let on_button = wparam == HTMAXBUTTON as WPARAM;
         match message {
             WM_NCHITTEST if over(hwnd, lparam) => return HTMAXBUTTON as LRESULT,
+            // The app's part is the whole window. winit leaves the frame a
+            // row of pixels at the top, for the shadow, and Windows opens no
+            // snap layouts from a window that has any frame there.
+            // SAFETY: `hwnd` is the live window this message is for.
+            WM_NCCALCSIZE if wparam != 0 && unsafe { IsZoomed(hwnd) } == 0 => return 0,
             WM_NCMOUSEMOVE => {
                 set_hover(on_button);
                 if on_button {

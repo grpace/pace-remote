@@ -25,6 +25,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
@@ -336,7 +337,9 @@ fun StripView(workspace: Workspace, app: AppModel) {
                 }
             }
             NewMenu(workspace, app, strip)
-            if (scroll.maxValue > 0 && scroll.maxValue < Int.MAX_VALUE) {
+            // With no sidebar the name beside them opens the switcher, which
+            // lists the same.
+            if (framed && scroll.maxValue > 0 && scroll.maxValue < Int.MAX_VALUE) {
                 MoreButton(
                     "All Tabs",
                     {
@@ -684,7 +687,8 @@ private fun ScreenGrid(workspace: Workspace, app: AppModel) {
     BoxWithConstraints(
         Modifier
             .fillMaxSize()
-            .padding(Kit.s8),
+            .windowInsetsPadding(WindowInsets.navigationBars)
+            .padding(start = Kit.s8, end = Kit.s8, bottom = Kit.s8),
     ) {
         val columns = gridColumns(items.size, maxWidth, maxHeight)
         Column(verticalArrangement = Arrangement.spacedBy(Kit.s8)) {

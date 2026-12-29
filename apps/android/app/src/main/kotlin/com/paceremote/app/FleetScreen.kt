@@ -34,6 +34,7 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.role
+import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.dp
 import uniffi.pace_client.CardAct
@@ -231,7 +232,7 @@ private fun TableRow(model: AppModel, workspace: Workspace, row: FleetRow, colum
                 RowPicture(row.picture, row.kind, Kit.radiusThumb)
                 Spacer(Modifier.width(Kit.s12))
                 NameAndStatus(
-                    Modifier.weight(1f), under = large,
+                    row.label, Modifier.weight(1f), under = large,
                     words = {
                         Column(verticalArrangement = Arrangement.spacedBy(Kit.s2)) {
                             KitText(row.label, Type.name, maxLines = if (large) 2 else 1)
@@ -254,7 +255,8 @@ private fun TableRow(model: AppModel, workspace: Workspace, row: FleetRow, colum
 
 /** A row's words with its status at their right; under them when `under`, or where the name would be cut for it. */
 @Composable
-private fun NameAndStatus(modifier: Modifier, under: Boolean, words: @Composable () -> Unit, status: @Composable () -> Unit) {
+private fun NameAndStatus(name: String, modifier: Modifier, under: Boolean, words: @Composable () -> Unit, status: @Composable () -> Unit) {
+    val measurer = rememberTextMeasurer()
     Layout({
         Box { words() }
         Box { status() }
@@ -263,17 +265,17 @@ private fun NameAndStatus(modifier: Modifier, under: Boolean, words: @Composable
         val loose = Constraints(maxWidth = bounds.maxWidth)
         val said = parts[1].measure(loose)
         val room = bounds.maxWidth - said.width - if (said.width > 0) gap else 0
-        val beside = !under && parts[0].minIntrinsicWidth(Constraints.Infinity) <= room && room >= bounds.maxWidth * 2 / 5
-        val name = parts[0].measure(Constraints(maxWidth = if (beside) room else bounds.maxWidth))
+        val beside = !under && measurer.measure(name, Type.name, maxLines = 1).size.width <= room && room >= bounds.maxWidth * 2 / 5
+        val named = parts[0].measure(Constraints(maxWidth = if (beside) room else bounds.maxWidth))
         val between = Kit.s2.roundToPx()
-        val height = if (beside) maxOf(name.height, said.height) else name.height + if (said.height > 0) between + said.height else 0
+        val height = if (beside) maxOf(named.height, said.height) else named.height + if (said.height > 0) between + said.height else 0
         layout(bounds.maxWidth, height) {
             if (beside) {
-                name.placeRelative(0, (height - name.height) / 2)
+                named.placeRelative(0, (height - named.height) / 2)
                 said.placeRelative(bounds.maxWidth - said.width, (height - said.height) / 2)
             } else {
-                name.placeRelative(0, 0)
-                said.placeRelative(0, name.height + between)
+                named.placeRelative(0, 0)
+                said.placeRelative(0, named.height + between)
             }
         }
     }
@@ -297,7 +299,7 @@ private fun RoleLine(role: FleetRole, line: String, large: Boolean) {
         val loose = bounds.copy(minWidth = 0, minHeight = 0)
         val badge = parts[0].measure(loose)
         val gap = Kit.s8.roundToPx()
-        val room = bounds.maxWidth - badge.width - gap
+        val room = if (bounds.hasBoundedWidth) (bounds.maxWidth - badge.width - gap).coerceAtLeast(0) else Constraints.Infinity
         val words = parts[1].takeIf { it.maxIntrinsicWidth(bounds.maxHeight) <= room }
             ?.measure(loose.copy(maxWidth = room))
         val height = maxOf(badge.height, words?.height ?: 0)

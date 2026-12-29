@@ -138,6 +138,7 @@ import com.paceremote.app.KitMenu
 import com.paceremote.app.KitSwitch
 import com.paceremote.app.KitText
 import com.paceremote.app.Lamp
+import com.paceremote.app.LocalFramed
 import com.paceremote.app.MenuRow
 import com.paceremote.app.Meter
 import com.paceremote.app.MotionKind
@@ -426,7 +427,7 @@ private fun Picture(
     var rowHeight by remember { mutableStateOf(0) }
     val imeVisible = WindowInsets.isImeVisible
     val imeBottom = WindowInsets.ime.getBottom(density)
-    val safe = if (framed) WindowInsets.safeDrawing.only(WindowInsetsSides.Bottom + WindowInsetsSides.Horizontal) else WindowInsets.safeDrawing
+    val safe = if (framed) WindowInsets.safeDrawing.only(WindowInsetsSides.Bottom + if (LocalFramed.current) WindowInsetsSides.End else WindowInsetsSides.Horizontal) else WindowInsets.safeDrawing
 
     // The system put the keyboard away by itself (Back): the model follows.
     var seenUp by remember { mutableStateOf(false) }
@@ -530,6 +531,7 @@ private fun Picture(
                     model, workspace, app, shell, pickFiles, pickPhotos,
                     topInset = if (reconnecting) with(density) { bannerHeight.toDp() } + Kit.s8 else 0.dp,
                     onDeck = onDeck, safe = if (onDeck) WindowInsets(0) else safe, corners = corners, cover = cover,
+                    foot = if (framed && !onDeck) safe.getBottom(density) else 0,
                 )
             }
         }
@@ -695,6 +697,8 @@ private fun SessionBar(
     corners: ScreenCorners,
     /** The key row and the keyboard under the room this moves in, in pixels. */
     cover: Int,
+    /** The system's bar at the foot, where it shows (under the strip), in pixels. */
+    foot: Int = 0,
 ) {
     val context = LocalContext.current
     val density = LocalDensity.current
@@ -768,8 +772,9 @@ private fun SessionBar(
         val left = s8 + safe.getLeft(density, direction)
         val right = w - s8 - safe.getRight(density, direction)
         val top = s8 + with(density) { topInset.toPx() } + safe.getTop(density)
-        // The pill sits in the gesture bar's band, at the screen's edge.
-        val bottom = h - s8
+        // The pill sits in the gesture bar's band, at the screen's edge,
+        // where a screen has the whole display and the bar is away.
+        val bottom = h - s8 - foot
         fun range(): RectF {
             val dx = minOf(pillSize.width / 2f, (right - left) / 2)
             val dy = minOf(pillSize.height / 2f, (bottom - top) / 2)

@@ -9,16 +9,13 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
-import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.displayCutout
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.systemBars
 import androidx.compose.foundation.layout.union
 import androidx.compose.foundation.layout.widthIn
-import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.remember
@@ -31,6 +28,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.boundsInWindow
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
@@ -63,13 +61,16 @@ fun Dock(place: Place, pick: (Place) -> Unit, modifier: Modifier = Modifier, /**
     val density = LocalDensity.current
     val bars = WindowInsets.systemBars.union(WindowInsets.displayCutout)
     val foot = Kit.dockFoot(with(density) { bars.getBottom(this).toDp() })
+    val direction = LocalLayoutDirection.current
+    val cut = with(density) { maxOf(bars.getLeft(this, direction), bars.getRight(this, direction)).toDp() }
     val shape = Kit.continuous(Kit.radiusDock)
     Box(
         modifier
             .fillMaxWidth()
             .background(Brush.verticalGradient(0f to kit.background.copy(alpha = 0f), 0.6f to kit.background, 1f to kit.background))
-            .windowInsetsPadding(bars.only(WindowInsetsSides.Horizontal))
-            .padding(start = Tokens.Dock.sides.dp, end = Tokens.Dock.sides.dp, bottom = foot),
+            // As the page is: a cutout on one side moves it in from both.
+            .padding(horizontal = Tokens.Dock.sides.dp + cut)
+            .padding(bottom = foot),
         contentAlignment = Alignment.Center,
     ) {
         // Its names grow with the system's text, up to a size that still

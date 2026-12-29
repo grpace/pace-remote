@@ -476,7 +476,7 @@ fun PictureCard(model: AppModel, workspace: Workspace, card: ComputerCard, width
                 Modifier
                     .fillMaxWidth()
                     .padding(
-                        start = words, end = with(density) { side.toDp() },
+                        start = words, end = with(density) { (side.toDp() - if (roomy) 0.dp else out - Kit.s2).coerceAtLeast(0.dp) },
                         top = Tokens.Card.wordsTop.dp, bottom = Tokens.Card.wordsBottom.dp,
                     ),
                 verticalArrangement = Arrangement.spacedBy(Kit.s2),

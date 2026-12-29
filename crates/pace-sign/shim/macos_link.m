@@ -24,6 +24,10 @@ static void (*reopen_wake)(void) = NULL;
     [link_lock lock];
     link_taken = [link copy];
     [link_lock unlock];
+    // The app may be at rest, drawing nothing: it is told to look.
+    if (reopen_wake != NULL) {
+        reopen_wake();
+    }
 }
 - (void)reopen:(NSAppleEventDescriptor *)event withReply:(NSAppleEventDescriptor *)reply {
     if (reopen_wake != NULL) {

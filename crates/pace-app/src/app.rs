@@ -331,13 +331,17 @@ static OUT_OF_DOCK: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBoo
 static REOPEN: std::sync::OnceLock<std::sync::Arc<crate::input::WindowLifecycle>> =
     std::sync::OnceLock::new();
 
-/// The app was opened again, or became active, while it runs: with its
-/// window closed to the menu bar, the window comes back.
+/// The app was opened again, was handed a link, or became active, while it
+/// runs: with its window closed to the menu bar, the window comes back. One
+/// that shows looks at what came.
 extern "C" fn reopened() {
-    if OUT_OF_DOCK.load(std::sync::atomic::Ordering::Relaxed)
-        && let Some(lifecycle) = REOPEN.get()
-    {
+    let Some(lifecycle) = REOPEN.get() else {
+        return;
+    };
+    if OUT_OF_DOCK.load(std::sync::atomic::Ordering::Relaxed) {
         lifecycle.dispatch(crate::tray::Choice::Show);
+    } else {
+        lifecycle.look();
     }
 }
 
@@ -548,6 +552,7 @@ impl App {
         if let Some(device) = &device {
             let _ = env.device.set(device.clone());
         }
+        crate::crash::tell(&cc.egui_ctx);
         let clock = Clock::start(rt.handle(), env.clone(), device.clone());
         let mut app = Self {
             rt,

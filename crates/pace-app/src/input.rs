@@ -1285,6 +1285,13 @@ impl WindowLifecycle {
             .swap(true, std::sync::atomic::Ordering::SeqCst)
     }
 
+    /// The window that is open, if any, draws again.
+    pub fn look(&self) {
+        if let Some((_, ctx)) = &*self.active.locked() {
+            ctx.request_repaint();
+        }
+    }
+
     /// Delivers a tray or single-instance choice to the active window if open,
     /// to the Wayland hidden-in-tray wait loop while hidden, or buffers it
     /// across the brief transition between the two so no click is ever dropped.

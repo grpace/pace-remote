@@ -5,16 +5,24 @@
 //! vanished would say nothing at all.
 
 use crate::ops::Problem;
+use pace_network::lock::Locked;
 use std::{
     path::PathBuf,
     sync::{
-        OnceLock,
+        Mutex, OnceLock,
         atomic::{AtomicBool, Ordering},
     },
 };
 
 static FOLDER: OnceLock<PathBuf> = OnceLock::new();
 static NOTED: AtomicBool = AtomicBool::new(false);
+/// The window, which draws nothing at rest, to be told of one.
+static WINDOW: Mutex<Option<eframe::egui::Context>> = Mutex::new(None);
+
+/// The window that says so while the app runs.
+pub fn tell(ctx: &eframe::egui::Context) {
+    *WINDOW.locked() = Some(ctx.clone());
+}
 
 /// From now on every panic is logged and written down in `app_dir`.
 pub fn note_panics(app_dir: PathBuf) {
@@ -31,6 +39,13 @@ pub fn note_panics(app_dir: PathBuf) {
             ),
         );
         NOTED.store(true, Ordering::Relaxed);
+        // From a thread of its own: the one that panicked may hold what the
+        // window's needs.
+        std::thread::spawn(|| {
+            if let Some(ctx) = &*WINDOW.locked() {
+                ctx.request_repaint();
+            }
+        });
     });
 }
 

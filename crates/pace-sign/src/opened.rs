@@ -31,9 +31,9 @@ pub fn take() -> Option<String> {
 }
 
 /// Calls `wake` whenever the app is opened again while it runs (from the
-/// Finder, Launchpad, Spotlight or the Dock) or becomes the active app
-/// (a notification clicked): a Mac's way of asking a running app for its
-/// window. Call once, on the main thread, after the app has finished
+/// Finder, Launchpad, Spotlight or the Dock), is handed a link ([`take`])
+/// or becomes the active app (a notification clicked): a Mac's way of
+/// asking a running app for its window. Call once, on the main thread, after the app has finished
 /// launching. Nothing elsewhere, where a second launch is a second
 /// process.
 pub fn on_reopen(wake: extern "C" fn()) {

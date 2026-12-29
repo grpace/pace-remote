@@ -22,7 +22,7 @@
       "device": "iPhone 18 Pro Max simulator (6.9\"), upright",
       "size": [1320, 2868],
       "theme": "dark",
-      "scene": "A terminal on studio in ~/Projects/garden-site after `ls`, `git log --oneline`, `git status -s` and `python3 build.py`; the key row (Esc, Tab, Ctrl, arrows) showing and the system keyboard put away."
+      "scene": "A terminal on studio in ~/Projects/garden-site after `ls`, `git log --oneline`, `git status -s` and `python3 build.py`, with the keyboard up and the key row (Esc, Tab, Ctrl, arrows) over it."
     },
     "iphone/files": {
       "device": "iPhone 18 Pro Max simulator (6.9\"), upright",
@@ -34,8 +34,7 @@
       "device": "iPhone 18 Pro Max simulator (6.9\"), sideways",
       "size": [2868, 1320],
       "theme": "dark",
-      "scene": "SuperTux on media-pc, Tux mid-jump, with the Touch Controller over the picture and the pill at rest (docs/images/README.md, \"The Game\").",
-      "standin": "docs/images/apple/game-touch-controller.png"
+      "scene": "SuperTux on media-pc, Tux mid-jump, with the Touch Controller over the picture and the pill at rest (docs/images/README.md, \"The Game\")."
     },
     "iphone/fleet": {
       "device": "iPhone 18 Pro Max simulator (6.9\"), upright",
@@ -53,32 +52,31 @@
       "device": "iPad Pro 13-inch simulator, sideways",
       "size": [2752, 2064],
       "theme": "dark",
-      "scene": "studio's screen open with the sidebar folded to its rail: the picture desktop (browse layout) on a screen the iPad's own size, so it fills the tab, with the Session Bar showing."
+      "scene": "studio's screen open with the sidebar folded to its rail: the picture desktop (browse layout, scale 1.7) on a screen the tab's own size (2600×1846), so it fills the tab, with the Session Bar's pill at the right, clear of the dock."
     },
     "ipad/second-screen": {
       "device": "iPad Pro 13-inch simulator, sideways",
       "size": [2752, 2064],
       "theme": "dark",
-      "scene": "The iPad as studio's added screen (Extra Screen Beside Monitors) in full screen: the file manager of photos, dragged across from studio's own monitor, the picture filling the glass.",
-      "standin": "docs/images/apple/ipad-second-screen-full-dark.png"
+      "scene": "The iPad as studio's added screen (Extra Screen Beside Monitors) in full screen: the file manager of photos, dragged across from studio's own monitor, the picture filling the glass."
     },
     "ipad/side-by-side": {
       "device": "iPad Pro 13-inch simulator, sideways",
       "size": [2752, 2064],
       "theme": "dark",
-      "scene": "Side by Side: studio's picture desktop on the left and a terminal on server on the right (`du -h backups/*`, then `./check.sh` reporting four backups ok)."
+      "scene": "Side by Side with four computers, each screen the size of its tile (1276×808): studio's picture desktop, macbook's photos layout, media-pc's game and server's terminal (`du -h backups/*`, `./check.sh`, the end of backup.log), the sidebar folded to its rail. With two, an iPad held sideways puts one over the other."
     },
     "ipad/terminal": {
       "device": "iPad Pro 13-inch simulator, sideways",
       "size": [2752, 2064],
       "theme": "dark",
-      "scene": "A terminal on studio with the sidebar open and studio's Screen, Terminal and Files in the strip: the same garden-site commands as iphone/terminal."
+      "scene": "A terminal on studio with the sidebar open and studio's Screen, Terminal and Files in the strip, the keyboard put away: the same garden-site commands as iphone/terminal, at text size 19."
     },
     "ipad/game": {
       "device": "iPad Pro 13-inch simulator, sideways",
       "size": [2752, 2064],
       "theme": "dark",
-      "scene": "SuperTux on studio in a screen tab, Tux mid-jump, the Session Bar showing; a controller connected, so no Touch Controller is drawn."
+      "scene": "SuperTux on media-pc in a screen tab beside the rail, on a screen the tab's own size (2600×1846), Tux mid-jump, the Session Bar's pill showing; a controller connected, so no Touch Controller is drawn."
     },
     "ipad/fleet": {
       "device": "iPad Pro 13-inch simulator, sideways",
@@ -261,14 +259,14 @@
           "headline": ["Every File,", "Both Ways"],
           "note": "Browse, upload and download",
           "alt": "The files on studio on a phone: its Documents folder, and a file just downloaded.",
-          "shots": [{"capture": "iphone/files", "kind": "phone", "x": 0.62, "top": 0.212, "w": 1.04}]
+          "shots": [{"capture": "iphone/files", "kind": "phone", "x": 0.5, "top": 0.212, "w": 0.76}]
         },
         {
           "name": "games",
           "headline": ["Your Games,", "Your Controller"],
           "note": "Touch controls, or up to four real ones",
           "alt": "A game played on a phone held sideways, with a controller drawn over the picture.",
-          "shots": [{"capture": "iphone/game", "kind": "phone", "x": 1.03, "top": 0.3, "w": 1.9}]
+          "shots": [{"capture": "iphone/game", "kind": "phone", "x": 1.215, "top": 0.28, "w": 2.27}]
         },
         {
           "name": "private",
@@ -313,9 +311,9 @@
         },
         {
           "name": "side-by-side",
-          "headline": ["Two Computers,", "Side by Side"],
-          "note": "Copy on one, paste on the other",
-          "alt": "Two computers on one iPad: studio's desktop on the left and a terminal on server on the right.",
+          "headline": ["Every Computer,", "All at Once"],
+          "note": "Copy on one, paste on another",
+          "alt": "Four computers on one iPad: a trip plan on studio, photos on macbook, a game on media-pc and a terminal on server.",
           "shots": [{"capture": "ipad/side-by-side", "kind": "tablet", "x": 0.5, "top": 0.31, "w": 0.76}]
         },
         {

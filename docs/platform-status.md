@@ -277,6 +277,7 @@ Linux computers over a tailnet or a port forward.
 | Which screens a guest sees | In the virtual machine with two displays, the host in the user's session: a guest of the main monitor sees it alone, and moves to the other at once when the owner chooses it |
 | The display driver | An added screen through the service, and one that cannot be made, with the conformance runner |
 | Drags and large copies | A real OLE drag source and drop target, by hand and through the service |
+| The desktop app, against Linux stand-in hosts | Setup, Home with real last pictures, Fleet, This Computer, Settings, the search palette, Ctrl+1 to 4 and K; a screen in a tab with the Session Bar and its menus, Full Screen, side by side, a window of its own, a terminal, files, tabs back after a restart, closing to the tray. The title row: dragging, double-click, the three buttons, resizing from every edge and corner, snap layouts from Maximize. Light and dark following Windows, at 100, 150, 175 and 200% |
 | Touch | Synthetic touches: the touch controller and Edit Layout in the app's tab and the viewer |
 | The built-in Tailscale | Signing in against a private control server, moving to the service, the sign-in screen through it after a restart |
 | The connected sign | `pace-host sign --example`: the icon, its menu and Disconnect |
@@ -299,6 +300,7 @@ is in [verification.md](verification.md#the-mac).
 | As a host | Capture, VideoToolbox (HEVC, H.264), the picture fitted to a viewer, keys and pointing, SSH and SFTP, running terminals through a restart and an update, the clipboard, sound, sessions on a still screen |
 | As a viewer | Its own VideoToolbox decoder (HEVC 4:2:0 and 4:4:4, H.264) drawn from the GPU, a change of format mid-session, full screen, reconnecting, the clipboard, a file dragged from Finder, sound, the sharp scaler |
 | The app | From its disk image on a private fleet: joining, managing the fleet, a recovery code, a screen in a tab and in its own window, a terminal, Files, Approve New Key, the offline states, updating from test releases and rolling back |
+| The desktop app in its new shape, looked at through its own frames (a program over SSH may not read the screen there) | Setup, Home with real last pictures, Fleet, This Computer, Settings, the search palette, Cmd+1 to 4 and K; a screen in a tab with the Session Bar, a window of its own keeping a last picture, a terminal, files, tabs back after a restart. The traffic lights beside the wordmark and over the rail, and gone in full screen. Light and dark, at 2x |
 | Screens | A screen the viewer's size (3456x2234) beside the built-in one and as the main one, turned in place, kept for a viewer that comes back, the privacy screen, an added screen that cannot be made, One Screen While Connected on two displays made for the check (on, sized, put back on exit and after a kill), the conformance runner (22 steps) |
 | Several devices, a second encode for slower devices, guests | Over loopback with windowless viewers; no input sent, nothing decoded |
 | Recovery frames | VideoToolbox's encoders and decoder in tests, and NVENC's and OpenH264's decoded bit for bit |

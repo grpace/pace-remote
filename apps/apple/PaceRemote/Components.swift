@@ -1570,9 +1570,15 @@ struct PageHeader<Trailing: View>: View {
                 HStack(spacing: Kit.s12) { trailing }
             } else {
                 HStack(alignment: .center, spacing: Kit.s12) {
-                    titleText
+                    // Beside buttons a page's name is whole, and they have
+                    // the rest of the line.
+                    if Trailing.self == EmptyView.self {
+                        titleText
+                    } else {
+                        titleText.lineLimit(1).fixedSize()
+                    }
                     Spacer(minLength: Kit.s8)
-                    trailing
+                    trailing.layoutPriority(1)
                 }
             }
             if let subtitle, !subtitle.isEmpty {

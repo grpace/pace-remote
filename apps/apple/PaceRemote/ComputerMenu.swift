@@ -53,16 +53,15 @@ struct ComputerMenu: View {
         let gone = model.offlineWhy(of: host)
         let noShell = shell.why ?? gone
         let role = roleWords(role: host.role)
-        // Its address and its role, which the card doesn't show.
+        // Why it did not answer, as the check heard it.
+        if let why = model.refusal(of: host) { Text(why) }
+        // A shell and the files without its screen: for a server, or a
+        // computer nobody is signed in to. Over them its address and its
+        // role, which the card doesn't show.
         Section(
             [host.addressGuessed ? "\(host.address), guessed" : host.address, role.badge ? role.label : ""]
                 .filter { !$0.isEmpty }.joined(separator: " · ")
-        ) {}
-        // Why it did not answer, as the check heard it.
-        if let why = model.refusal(of: host) { Section(why) {} }
-        // A shell and the files without its screen: for a server, or a
-        // computer nobody is signed in to.
-        Section {
+        ) {
             Button {
                 workspace.open(host)
             } label: {

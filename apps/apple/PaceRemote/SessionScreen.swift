@@ -519,7 +519,10 @@ private struct SessionBar: View {
                         // the safe area: the room can reach past it.
                         .frame(
                             minWidth: panelWidth(in: room), maxWidth: panelWidth(in: room),
-                            maxHeight: max(0, room.height - Kit.s16))
+                            maxHeight: max(0, room.height - Kit.s16),
+                            // This takes the room's height whatever the panel's
+                            // own is, so the panel stands at the pill's end.
+                            alignment: pillCenter(in: area).y > area.midY ? .bottom : .top)
                         .onGeometryChange(for: CGSize.self) { $0.size } action: { panelSize = $0 }
                         .position(panelCenter(in: room, pill: area))
                         // It arrives from the pill: up from one in the

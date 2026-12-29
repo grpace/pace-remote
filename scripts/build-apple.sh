@@ -133,7 +133,16 @@ cat >"$assets/Wordmark.imageset/Contents.json" <<'JSON'
  {"filename":"wordmark-on-dark.svg","idiom":"universal","appearances":[{"appearance":"luminosity","value":"dark"}]}
 ],"info":{"author":"xcode","version":1},"properties":{"preserves-vector-representation":true}}
 JSON
-colorset LaunchBackground "#F4F3F0" "#171716"
+# The mark alone, at the top of a tablet's rail.
+mkdir -p "$assets/Mark.imageset"
+cp brand/logo/mark.svg brand/logo/mark-on-dark.svg "$assets/Mark.imageset/"
+cat >"$assets/Mark.imageset/Contents.json" <<'JSON'
+{"images":[
+ {"filename":"mark.svg","idiom":"universal"},
+ {"filename":"mark-on-dark.svg","idiom":"universal","appearances":[{"appearance":"luminosity","value":"dark"}]}
+],"info":{"author":"xcode","version":1},"properties":{"preserves-vector-representation":true}}
+JSON
+colorset LaunchBackground "#FAFAF8" "#171716"
 colorset AccentColor "#171716" "#F4F3F0"
 # The widget's colors, from the same tokens: its own small catalog, since
 # an extension carries what it uses.
@@ -141,7 +150,7 @@ widget_assets="$gen/WidgetAssets.xcassets"
 mkdir -p "$widget_assets"
 echo '{"info":{"author":"xcode","version":1}}' >"$widget_assets/Contents.json"
 assets="$widget_assets"
-colorset WidgetBackground "#F4F3F0" "#171716"
+colorset WidgetBackground "#FAFAF8" "#171716"
 colorset WidgetSurface "#FFFFFF" "#1F1F1D"
 colorset WidgetBorder "#DEDCD7" "#292927"
 colorset WidgetText "#171716" "#F4F3F0"

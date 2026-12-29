@@ -2,7 +2,7 @@ import AppIntents
 import WidgetKit
 
 /// Links from the widget and from Shortcuts, on their way to the Fleet
-/// page, which opens them (`HostsView`). A link can arrive before the page
+/// page, which opens them (`FleetWatch`). A link can arrive before the page
 /// exists, when it is what started the app.
 @MainActor
 final class QuickOpenInbox: ObservableObject {
@@ -108,13 +108,13 @@ struct OpenComputerIntent: AppIntent {
 }
 
 struct ConnectAllIntent: AppIntent {
-    static let title: LocalizedStringResource = "Connect All"
+    static let title: LocalizedStringResource = "Open All"
     static let description = IntentDescription("Opens every computer of a group in Pace Remote.")
     static let openAppWhenRun = true
 
     @Parameter(title: "Group") var group: GroupEntity
 
-    static var parameterSummary: some ParameterSummary { Summary("Connect All \(\.$group)") }
+    static var parameterSummary: some ParameterSummary { Summary("Open All \(\.$group)") }
 
     @MainActor
     func perform() async throws -> some IntentResult {
@@ -124,7 +124,7 @@ struct ConnectAllIntent: AppIntent {
 }
 
 /// What Shortcuts and Siri offer without any setting up: "Open studio in
-/// Pace Remote", "Connect All Lab in Pace Remote".
+/// Pace Remote", "Open All Lab in Pace Remote".
 struct PaceShortcuts: AppShortcutsProvider {
     static var appShortcuts: [AppShortcut] {
         AppShortcut(
@@ -138,10 +138,10 @@ struct PaceShortcuts: AppShortcutsProvider {
         AppShortcut(
             intent: ConnectAllIntent(),
             phrases: [
-                "Connect All \(\.$group) in \(.applicationName)",
-                "Connect All \(\.$group) with \(.applicationName)",
+                "Open All \(\.$group) in \(.applicationName)",
+                "Open All \(\.$group) with \(.applicationName)",
             ],
-            shortTitle: "Connect All",
+            shortTitle: "Open All",
             systemImageName: "square.grid.2x2")
     }
 }

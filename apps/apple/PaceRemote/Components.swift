@@ -40,6 +40,7 @@ struct KitButtonStyle: ButtonStyle {
     /// Its padding at each side: 16, or a Select's 12 and 8.
     var leading = Kit.s16
     var trailing = Kit.s16
+    var height = Kit.control
     @Environment(\.accent) private var accent
     @Environment(\.isEnabled) private var enabled
     @Environment(\.stackedButtons) private var stacked
@@ -61,7 +62,7 @@ struct KitButtonStyle: ButtonStyle {
         .foregroundStyle(foreground)
         .padding(.leading, leading)
         .padding(.trailing, trailing)
-        .frame(minWidth: Kit.buttonMin, minHeight: Kit.control)
+        .frame(minWidth: Kit.buttonMin, minHeight: height)
         .frame(maxWidth: fill || stacked ? .infinity : nil)
         .background(background(pressed), in: Kit.continuous(Kit.radiusControl))
         .overlay {
@@ -125,9 +126,9 @@ struct ButtonRow<Content: View>: View {
 /// text's size; on (Mute, Trackpad) it has the accent-soft fill.
 struct IconButtonStyle: ButtonStyle {
     var on = false
-    /// How far its fill sits inside its 44-point target: 4 in the folded
-    /// Session Bar, whose edge is the target's.
-    var inset: CGFloat = 0
+    var radius = Kit.radiusControl
+    /// Beside words that lead (a card's buttons): in the muted color.
+    var muted = false
     @Environment(\.accent) private var accent
     @Environment(\.isEnabled) private var enabled
 
@@ -135,14 +136,13 @@ struct IconButtonStyle: ButtonStyle {
         configuration.label
             .font(.system(size: Kit.iconTouch, weight: .regular))
             .symbolRenderingMode(.monochrome)
-            .foregroundStyle(on ? accent.text : Kit.text)
+            .foregroundStyle(on ? accent.text : (muted ? Kit.muted : Kit.text))
             .frame(minWidth: Kit.control, minHeight: Kit.control)
             .background {
                 EdgeFill(
                     fill: configuration.isPressed ? Kit.rowHover : (on ? accent.soft : .clear),
-                    radius: Kit.radiusControl
+                    radius: radius
                 )
-                .padding(inset)
             }
             .contentShape(Rectangle())
             .opacity(enabled ? 1 : Kit.disabledOpacity)
@@ -297,6 +297,8 @@ struct Lamp: View {
 struct Status: View {
     let kind: LampKind
     let word: String
+    /// Something is under way: the spinner in the lamp's place.
+    var working = false
     /// The other words this status shows at other times. It keeps the
     /// width of the longest, so a status in a row is never cut short
     /// (Checking, on an iPad) and the lamps down a list stay in line as
@@ -308,7 +310,7 @@ struct Status: View {
 
     var body: some View {
         HStack(spacing: Kit.s8) {
-            Lamp(kind: kind)
+            if working { KitSpinner(size: 12).accessibilityHidden(true) } else { Lamp(kind: kind) }
             if wraps {
                 Text(word).kit(.status).foregroundStyle(kind == .good ? Kit.muted : Kit.text)
                     .lineLimit(2)
@@ -338,7 +340,7 @@ struct Status: View {
 
 // MARK: Card
 
-/// A surface with a 1-point border and a 12-point corner.
+/// A surface with a 1-point border and the card's corner.
 struct Card<Content: View>: View {
     @ViewBuilder let content: Content
 
@@ -354,17 +356,21 @@ struct Card<Content: View>: View {
 /// A card that opens something: pressed, its border is the strong one and
 /// its surface the hover surface.
 struct CardButtonStyle: ButtonStyle {
+    var padding = EdgeInsets(
+        top: Kit.cardPadding, leading: Kit.cardPadding, bottom: Kit.cardPadding, trailing: Kit.cardPadding)
+    var radius = Kit.radiusCard
+
     func makeBody(configuration: Configuration) -> some View {
         let pressed = configuration.isPressed
         configuration.label
-            .padding(Kit.cardPadding)
+            .padding(padding)
             .frame(maxWidth: .infinity, alignment: .leading)
-            .background(pressed ? Kit.surfaceHover : Kit.surface, in: Kit.continuous(Kit.radiusCard))
+            .background(pressed ? Kit.surfaceHover : Kit.surface, in: Kit.continuous(radius))
             .overlay(
-                Kit.continuous(Kit.radiusCard)
+                Kit.continuous(radius)
                     .strokeBorder(pressed ? Kit.borderStrong : Kit.border, lineWidth: Kit.border1)
             )
-            .contentShape(Kit.continuous(Kit.radiusCard))
+            .contentShape(Kit.continuous(radius))
             .kitPress(pressed)
     }
 }
@@ -1552,6 +1558,7 @@ struct PageHeader<Trailing: View>: View {
     }
 
     @Environment(\.dynamicTypeSize) private var typeSize
+    @Environment(\.horizontalSizeClass) private var width
 
     var body: some View {
         VStack(alignment: .leading, spacing: Kit.s4) {
@@ -1575,7 +1582,8 @@ struct PageHeader<Trailing: View>: View {
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
-        .padding(.bottom, Kit.s8)
+        // Over the cards' pictures and not their corners.
+        .padding(.horizontal, width == .regular ? 0 : Tokens.Layout.PagePhone.headInset)
     }
 
     private var titleText: some View {
@@ -1741,8 +1749,8 @@ extension View {
 
     /// A page: the background color behind a column that stops at the
     /// page's width, with a phone's or a tablet's margins.
-    func kitPage() -> some View {
-        modifier(KitPage(sheet: false))
+    func kitPage(max: CGFloat = Kit.pageMax) -> some View {
+        modifier(KitPage(sheet: false, most: max))
     }
 
     /// The content of a sheet: a phone sheet's margins, or a dialog's on a
@@ -1751,8 +1759,8 @@ extension View {
         modifier(KitPage(sheet: true))
     }
 
-    /// A sheet from the bottom: an opaque surface with a border and a
-    /// 16-point corner, with the appearance carried in.
+    /// A sheet from the bottom: an opaque surface with a border and the
+    /// sheet's corner, with the appearance carried in.
     func kitSheet() -> some View {
         modifier(KitSheet())
     }
@@ -1769,12 +1777,13 @@ extension View {
 
 private struct KitPage: ViewModifier {
     let sheet: Bool
+    var most = Kit.pageMax
     @Environment(\.horizontalSizeClass) private var width
 
     func body(content: Content) -> some View {
         let wide = width == .regular
         content
-            .frame(maxWidth: Kit.pageMax, alignment: .leading)
+            .frame(maxWidth: most, alignment: .leading)
             .padding(sheet ? (wide ? Kit.sheetTablet : Kit.sheetPhone) : (wide ? Kit.pageTablet : Kit.pagePhone))
             .frame(maxWidth: .infinity)
             .background(Kit.background.ignoresSafeArea())
@@ -1917,6 +1926,19 @@ struct Wordmark: View {
 
     var body: some View {
         Image("Wordmark")
+            .resizable()
+            .scaledToFit()
+            .frame(height: height)
+            .accessibilityLabel("Pace Remote")
+    }
+}
+
+/// The mark alone (brand/logo/mark.svg): at the rail's top.
+struct Mark: View {
+    var height: CGFloat = 20
+
+    var body: some View {
+        Image("Mark")
             .resizable()
             .scaledToFit()
             .frame(height: height)

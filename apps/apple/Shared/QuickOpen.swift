@@ -10,7 +10,7 @@ struct QuickEntry: Codable, Hashable, Identifiable {
 
     let kind: Kind
     let name: String
-    /// "Open studio", "Connect All Lab".
+    /// "Open studio", "Open All Lab".
     let title: String
     /// "Linux", "3 Computers".
     let subtitle: String

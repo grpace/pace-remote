@@ -19,7 +19,7 @@ struct QuickOpenWidget: Widget {
                 .containerBackground(for: .widget) { Color("WidgetBackground") }
         }
         .configurationDisplayName("Quick Open")
-        .description("Open a computer, or Connect All for a group.")
+        .description("Open a computer, or Open All for a group.")
         .supportedFamilies([
             .systemSmall, .systemMedium, .systemLarge,
             .accessoryCircular, .accessoryRectangular, .accessoryInline,
@@ -45,7 +45,7 @@ struct Provider: AppIntentTimelineProvider {
     private static let example = [
         QuickEntry(kind: .computer, name: "studio", title: "Open studio", subtitle: "Linux", link: "paceremote://open/studio"),
         QuickEntry(kind: .computer, name: "build-box", title: "Open build-box", subtitle: "Windows", link: "paceremote://open/build-box"),
-        QuickEntry(kind: .group, name: "Lab", title: "Connect All Lab", subtitle: "3 Computers", link: "paceremote://connect-all/Lab"),
+        QuickEntry(kind: .group, name: "Lab", title: "Open All Lab", subtitle: "3 Computers", link: "paceremote://connect-all/Lab"),
     ]
 
     private func entry(_ configuration: ChooseTarget) -> Entry {
@@ -78,6 +78,8 @@ private enum Look {
     static let muted = Color("WidgetMuted")
     static let surface = Color("WidgetSurface")
     static let border = Color("WidgetBorder")
+    /// A control's corner (tokens.json "radius").
+    static let corner: CGFloat = 10
 
     static func font(_ face: String, _ size: CGFloat, relativeTo style: Font.TextStyle) -> Font {
         .custom(face, size: size, relativeTo: style)
@@ -85,7 +87,7 @@ private enum Look {
 
     static let name = font("HostGrotesk-Medium", 14, relativeTo: .callout)
     static let line = font("HostGrotesk-Regular", 12, relativeTo: .caption)
-    static let heading = font("HostGrotesk-SemiBold", 16, relativeTo: .headline)
+    static let heading = font("HostGrotesk-SemiBold", 17, relativeTo: .headline)
 
     static func symbol(_ entry: QuickEntry) -> String {
         entry.kind == .group ? "square.grid.2x2" : "desktopcomputer"
@@ -140,7 +142,7 @@ struct QuickOpenView: View {
             if let first {
                 Label(first.name, systemImage: Look.symbol(first))
                     .font(.headline).lineLimit(1).privacySensitive()
-                Text(first.kind == .group ? "Connect All, \(first.subtitle)" : first.subtitle)
+                Text(first.kind == .group ? "Open All, \(first.subtitle)" : first.subtitle)
                     .font(.caption).foregroundStyle(.secondary).lineLimit(1)
             } else {
                 Text("Pace Remote").font(.headline)
@@ -166,7 +168,7 @@ struct QuickOpenView: View {
                 Spacer(minLength: 0)
                 Text(first.name).font(Look.heading).foregroundStyle(Look.text).lineLimit(1)
                     .minimumScaleFactor(0.7).privacySensitive()
-                Text(first.kind == .group ? "Connect All" : first.subtitle)
+                Text(first.kind == .group ? "Open All" : first.subtitle)
                     .font(Look.line).foregroundStyle(Look.muted).lineLimit(1)
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
@@ -202,13 +204,13 @@ struct QuickOpenView: View {
             Text(target.name).font(Look.name).foregroundStyle(Look.text).lineLimit(1)
                 .privacySensitive()
             Spacer(minLength: 4)
-            Text(target.kind == .group ? "Connect All" : target.subtitle)
+            Text(target.kind == .group ? "Open All" : target.subtitle)
                 .font(Look.line).foregroundStyle(Look.muted).lineLimit(1)
         }
         .padding(.horizontal, 12)
         .frame(height: 36)
-        .background(Look.surface, in: RoundedRectangle(cornerRadius: 8, style: .continuous))
-        .overlay(RoundedRectangle(cornerRadius: 8, style: .continuous).strokeBorder(Look.border, lineWidth: 1))
+        .background(Look.surface, in: RoundedRectangle(cornerRadius: Look.corner, style: .continuous))
+        .overlay(RoundedRectangle(cornerRadius: Look.corner, style: .continuous).strokeBorder(Look.border, lineWidth: 1))
         .accessibilityElement(children: .combine)
         .accessibilityLabel(target.title)
     }

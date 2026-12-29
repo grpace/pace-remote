@@ -525,6 +525,22 @@ final class SessionModel: ObservableObject, Identifiable {
         streamView?.resendDisplaySize()
     }
 
+    /// Its picture is on this device's screen now, not behind a page or
+    /// another tab. Leaving it, the picture is kept for the computer's card.
+    var inView = false {
+        didSet { if oldValue, !inView { keepPicture(.leaving) } }
+    }
+
+    /// Keeps the picture shown for the computer's card, when the core's
+    /// rules let it (`Session.pictureDue`).
+    func keepPicture(_ moment: PictureMoment) {
+        // Just back in view, what the decoder holds is from before it left.
+        guard let session, Date().timeIntervalSince(shownSince) > 2, let image = decoder.lastPicture,
+            session.pictureDue(moment: moment)
+        else { return }
+        PictureTaker.take(image, for: session)
+    }
+
     /// The same session, reachable from the decode thread.
     nonisolated(unsafe) fileprivate var sessionForDecoder: Session?
 
@@ -582,6 +598,7 @@ final class SessionModel: ObservableObject, Identifiable {
     }
 
     func leave() {
+        inView = false
         leaving = true
         ScreenAwake.hold(false, for: id)
         if projected { project(false) }
@@ -844,6 +861,7 @@ final class SessionModel: ObservableObject, Identifiable {
             streamView?.keyboard.resetPreview()
             phase = .reconnecting(banner, next: Date().addingTimeInterval(Double(waitMs) / 1000))
         case let .ended(kind, message, panel):
+            if inView { keepPicture(.leaving) }
             if kind != .closed { Haptic.error() }
             controllers.stop()
             statsTimer?.invalidate()
@@ -1084,6 +1102,7 @@ final class SessionModel: ObservableObject, Identifiable {
         followMicrophone()
         refreshMonitors()
         refreshOthers()
+        if inView, live { keepPicture(.inFront) }
         guard let stats = session?.stats() else { return }
         // Nothing heard for a few seconds: the core's banner. What the
         // preview held as it began is not known to have arrived, and what

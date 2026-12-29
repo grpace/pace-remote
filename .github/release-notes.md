@@ -1,30 +1,24 @@
 ## What's New in ${VERSION}
 
-**A new design, built around your computers**
+**SSH commands start at once**
 
-- **Home** leads with the computer you used last, then shows every other as a card with a picture of its screen. Screen, terminal and files are one press away on each.
-- **The sidebar** keeps every computer in reach, with its picture, and folds to a narrow strip to make room. The tabs above are now those of the computer in front.
-- **Fleet** lists every device in one place, with its role and status.
-- The same design is on Linux, Windows, macOS, iPhone, iPad and Android.
-- **Shortcuts moved by one:** Ctrl (Cmd on a Mac) and 1 to 4 are Home, Fleet, This Computer and Settings.
+- From Linux and a Mac, commands to the same computer share one connection. After the first, `ssh`, `scp`, `rsync`, Git and `pace ssh` start with no wait to connect, and a script or an AI agent can run dozens at a time.
+- The connection closes after five minutes unused. Both computers need ${VERSION}; with an older one, SSH works as before. [How it works](https://github.com/grpace/pace-remote/blob/main/docs/using.md#ssh).
 
-**Last pictures**
+**Better control of a KDE desktop on Wayland**
 
-- The picture on a card stays on the device you hold, in a folder only your account can open. It is never kept of a guest's visit, and **Keep Last Pictures** in Settings turns it off and deletes them. [What is and isn't kept](https://github.com/grpace/pace-remote/blob/main/docs/security.md#last-pictures).
-
-**Opening a computer wakes its display**
-
-- Open a computer whose monitors are asleep, or whose screen saver is running, and you see its desktop. The same goes for an AI agent, which used to get a black picture. A locked computer stays locked. The computer you open needs ${VERSION}.
-- `pace doctor wake` tries it on the computer itself.
+- Two-finger scrolling from a phone or tablet, and a mouse wheel from another computer, moved about a tenth as far as they should. Scrolling now follows your fingers, smoothly.
+- With more than one monitor, the pointer could vanish near the edge between two of them. It stays in sight. This also applies to other Wayland desktops.
+- Both fixes are in the computer you control: update that one.
 
 **Fixed**
 
-- iPhone and iPad: a file transfer of more than a few seconds could end the app, and standing a folding phone up with a screen open could freeze it.
-- A click could land where the pointer was, just as a dropped connection came back.
-- A session behind another could wrongly say "No picture".
-- Windows: resting on Maximize offers the snap layouts, and the window no longer opens over the taskbar at a high display scale.
-- The desktop app uses almost no processor time at rest: about 1% of a core, from about 10%.
-- Linux: another program on the same computer could cut Pace Remote off from the system's message bus (RUSTSEC-2026-0724).
+- An SSH command canceled while it was not reading its input kept running on the other computer.
+- A device turned away over SSH is told why in plain words, also by `scp` and Git.
+
+**Security**
+
+- Updates for published advisories in the SSH server (GHSA-h769-3ghw-f874: a stranger who could reach its port could use up processor time before logging in), the Linux message bus library (RUSTSEC-2026-0740, RUSTSEC-2026-0741) and the built-in Tailscale (GO-2026-7051).
 
 ## Install
 

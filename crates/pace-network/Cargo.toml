@@ -7,14 +7,14 @@ repository.workspace = true
 rust-version.workspace = true
 
 [dependencies]
-pace-clipboard = { version = "0.2.0", path = "../pace-clipboard" }
+pace-clipboard = { version = "0.2.1", path = "../pace-clipboard" }
 # The fleet's root key behind a passphrase, where no system dialog can
 # ask for its person (`keystore::presence`).
 argon2 = { version = "0.6.0", default-features = false, features = ["alloc"] }
 base64 = "0.22.1"
 bytes = "1.12.2"
 dirs = "7.0.0"
-pace-protocol = { version = "0.2.0", path = "../pace-protocol" }
+pace-protocol = { version = "0.2.1", path = "../pace-protocol" }
 hex = "0.4.3"
 quinn = { version = "0.11.12", default-features = false, features = ["runtime-tokio", "rustls-ring"] }
 # For the congestion controller trait's RTT type, which quinn does not re-export.
@@ -89,5 +89,5 @@ windows = { version = "0.62.2", features = [
     "Win32_System_Threading",
 ] }
 [dev-dependencies]
-pace-web = { version = "0.2.0", path = "../pace-web" }
+pace-web = { version = "0.2.1", path = "../pace-web" }
 tempfile = "3.27.0"

@@ -23,18 +23,18 @@ chrono = { version = "0.4.45", default-features = false, features = ["clock", "s
 clap = { version = "4.6.8", features = ["derive", "string"] }
 dirs = "7.0.0"
 eframe = { version = "0.37.0", default-features = false, features = ["accesskit", "clipboard"] }
-pace-brand = { version = "0.2.0", path = "../pace-brand" }
-pace-cli = { version = "0.2.0", path = "../pace-cli" }
+pace-brand = { version = "0.2.1", path = "../pace-brand" }
+pace-cli = { version = "0.2.1", path = "../pace-cli" }
 # The sessions the app shows in its own window: the session itself, and
 # its decoder, sound and controllers, which the viewer's window shares.
-pace-client = { version = "0.2.0", path = "../pace-client" }
-pace-viewer = { version = "0.2.0", path = "../pace-viewer" }
-pace-clipboard = { version = "0.2.0", path = "../pace-clipboard" }
-pace-network = { version = "0.2.0", path = "../pace-network" }
-pace-protocol = { version = "0.2.0", path = "../pace-protocol" }
-pace-sign = { version = "0.2.0", path = "../pace-sign" }
-pace-ssh = { version = "0.2.0", path = "../pace-ssh", default-features = false, features = ["session"] }
-pace-update = { version = "0.2.0", path = "../pace-update" }
+pace-client = { version = "0.2.1", path = "../pace-client" }
+pace-viewer = { version = "0.2.1", path = "../pace-viewer" }
+pace-clipboard = { version = "0.2.1", path = "../pace-clipboard" }
+pace-network = { version = "0.2.1", path = "../pace-network" }
+pace-protocol = { version = "0.2.1", path = "../pace-protocol" }
+pace-sign = { version = "0.2.1", path = "../pace-sign" }
+pace-ssh = { version = "0.2.1", path = "../pace-ssh", default-features = false, features = ["session"] }
+pace-update = { version = "0.2.1", path = "../pace-update" }
 # Quick Look at an image in a Files tab: the decoders eframe's clipboard
 # already brings, and GIF and WebP.
 image = { version = "0.25.10", default-features = false, features = ["png", "jpeg", "gif", "webp"] }

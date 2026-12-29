@@ -20,14 +20,14 @@
 </p>
 
 <p align="center">
-  <sub>Version 0.2.0 · Linux, Windows, macOS, iPhone, iPad and Android · Apache-2.0</sub>
+  <sub>Version 0.2.1 · Linux, Windows, macOS, iPhone, iPad and Android · Apache-2.0</sub>
 </p>
 <picture><source media="(prefers-color-scheme: dark)" srcset="docs/images/app/hero-dark.png"><img alt="The Pace Remote app with the computer studio open: its desktop, with a browser on a trip plan, a file manager full of photos and a text editor, the Session Bar over them. The sidebar has every computer with a small picture of its screen, and the strip above has studio's screen, a terminal and its files" src="docs/images/app/hero-light.png"></picture>
 
-**New in 0.2.0** · A new design on every platform, built around your
-computers. Home shows each one with a picture of its screen, the sidebar
-keeps them all one click away, and Fleet lists every device. Opening a
-computer now wakes its display, for you and for an AI agent.
+**New in 0.2.1** · SSH commands start at once: from Linux and a Mac,
+commands to the same computer share one connection, so a script or an AI
+agent can run dozens at a time. On KDE's Wayland desktop, two fingers
+scroll smoothly and the pointer stays in sight between monitors.
 
 Install Pace Remote on each of your devices and pair them once, with a QR
 code or a short join code. From then on, every computer is a click away,

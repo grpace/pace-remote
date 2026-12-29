@@ -17,18 +17,18 @@ dirs = "7.0.0"
 # Screenshots for an agent: scaled down by averaging, written as PNG or
 # JPEG (`src/agent/shot.rs`).
 image = { version = "0.25.10", default-features = false, features = ["png", "jpeg"] }
-pace-measure = { version = "0.2.0", path = "../pace-measure" }
-pace-brand = { version = "0.2.0", path = "../pace-brand" }
+pace-measure = { version = "0.2.1", path = "../pace-measure" }
+pace-brand = { version = "0.2.1", path = "../pace-brand" }
 # The session itself: connection, loss recovery, reconnecting, sharing,
 # monitors, sound and controllers, as every client runs it.
-pace-client = { version = "0.2.0", path = "../pace-client" }
-pace-clipboard = { version = "0.2.0", path = "../pace-clipboard" }
-pace-network = { version = "0.2.0", path = "../pace-network" }
+pace-client = { version = "0.2.1", path = "../pace-client" }
+pace-clipboard = { version = "0.2.1", path = "../pace-clipboard" }
+pace-network = { version = "0.2.1", path = "../pace-network" }
 # The fleet's places and names, for an agent's computers (`src/agent`).
-pace-cli = { version = "0.2.0", path = "../pace-cli" }
-pace-openh264 = { version = "0.2.0", path = "../pace-openh264" }
-pace-protocol = { version = "0.2.0", path = "../pace-protocol" }
-pace-update = { version = "0.2.0", path = "../pace-update" }
+pace-cli = { version = "0.2.1", path = "../pace-cli" }
+pace-openh264 = { version = "0.2.1", path = "../pace-openh264" }
+pace-protocol = { version = "0.2.1", path = "../pace-protocol" }
+pace-update = { version = "0.2.1", path = "../pace-update" }
 sdl3 = "0.22.1"
 serde = { version = "1.0.229", features = ["derive"] }
 serde_json = "1.0.154"
@@ -53,7 +53,7 @@ objc2 = "0.6.5"
 # what is there (`renamex_np`), and marking a copy of it as from another
 # computer (`src/drag/mac.rs`).
 libc = "0.2.191"
-pace-ssh = { version = "0.2.0", path = "../pace-ssh", default-features = false }
+pace-ssh = { version = "0.2.1", path = "../pace-ssh", default-features = false }
 
 [target.'cfg(windows)'.dependencies]
 # Telling a host's own virtual controllers from real ones

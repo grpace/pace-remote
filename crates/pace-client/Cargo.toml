@@ -26,22 +26,22 @@ bytes = "1.12.2"
 anyhow = "1.0.104"
 # Where a desktop saves a recovery code: the system's Downloads folder.
 dirs = "7.0.0"
-pace-brand = { version = "0.2.0", path = "../pace-brand" }
+pace-brand = { version = "0.2.1", path = "../pace-brand" }
 # Managing the fleet: the same operations `pace` and the desktop app run.
-pace-cli = { version = "0.2.0", path = "../pace-cli" }
-pace-sound = { version = "0.2.0", path = "../pace-sound" }
+pace-cli = { version = "0.2.1", path = "../pace-cli" }
+pace-sound = { version = "0.2.1", path = "../pace-sound" }
 opusic-c = "1.6.1"
 # When a file changed and a kept shell opened, on the local clock.
 chrono = { version = "0.4.45", default-features = false, features = ["clock", "std"] }
 # The terminal and a computer's files: the desktop app's kept-shell tab,
 # SFTP and transfers, shared.
-pace-ssh = { version = "0.2.0", path = "../pace-ssh", default-features = false, features = ["session"] }
-pace-clipboard = { version = "0.2.0", path = "../pace-clipboard" }
-pace-network = { version = "0.2.0", path = "../pace-network" }
-pace-protocol = { version = "0.2.0", path = "../pace-protocol" }
+pace-ssh = { version = "0.2.1", path = "../pace-ssh", default-features = false, features = ["session"] }
+pace-clipboard = { version = "0.2.1", path = "../pace-clipboard" }
+pace-network = { version = "0.2.1", path = "../pace-network" }
+pace-protocol = { version = "0.2.1", path = "../pace-protocol" }
 # The Android app's update notice: the signed manifest's trust rules, with
 # no downloading (the app fetches the manifest itself).
-pace-update = { version = "0.2.0", path = "../pace-update", default-features = false }
+pace-update = { version = "0.2.1", path = "../pace-update", default-features = false }
 semver = "1.0.28"
 # The interfaces, to tell Tailscale's address from a cellular network's.
 libc = "0.2.191"

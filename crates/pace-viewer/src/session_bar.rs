@@ -50,7 +50,7 @@ pub const SLOTS: [Slot; 9] = [
 /// The smallest the window may be, in window units: the bar with every
 /// slot, a usual name, the Meter and the delay fits across it
 /// (brand/README.md, "Session Bar"), and a 16:9 picture under it.
-pub const NARROWEST: (u32, u32) = (544, 306);
+pub const NARROWEST: (u32, u32) = (616, 346);
 
 /// What the More menu holds, as last drawn: which of its rows are there.
 #[derive(Clone, Copy, Default, PartialEq, Eq, Debug)]
@@ -354,11 +354,12 @@ pub struct Layout<'a> {
 pub fn draw(p: &mut Painter, output: (f32, f32), state: &BarState, l: Layout) {
     let scale = p.scale;
     let px = |v: f32| (v * scale).round();
-    // 4 around the buttons, so their 8 is concentric with the bar's 12.
-    let pad = px(brand::space::S1);
-    let button = px(brand::size::ICON_BUTTON);
-    let gap = px(brand::space::S1);
-    let apart = px(brand::space::S1);
+    let pad = px(brand::bar::PADDING);
+    let button = px(brand::bar::BUTTON);
+    let gap = px(brand::bar::GAP);
+    // A divider and the room at each side of it.
+    let rule_w = px(1.0).max(1.0);
+    let rule = px(brand::bar::DIVIDER_GAP) * 2.0 + rule_w;
     let height = button + pad * 2.0;
     l.extras.controllers = state.controllers > 0;
     l.extras.sound = !state.second_screen;
@@ -395,7 +396,8 @@ pub fn draw(p: &mut Painter, output: (f32, f32), state: &BarState, l: Layout) {
     });
     let lamp = px(brand::size::LAMP);
     let meter_w = px(2.0).max(1.0) * 4.0 + px(brand::space::S0_5).max(1.0) * 3.0;
-    let mut head = px(brand::space::S1) + lamp + px(brand::space::S2) + name_w;
+    let inset = px(brand::bar::DELAY_INSET);
+    let mut head = inset + lamp + px(brand::space::S2) + name_w;
     if added {
         head += px(brand::space::S2) + chip_w;
     }
@@ -415,16 +417,16 @@ pub fn draw(p: &mut Painter, output: (f32, f32), state: &BarState, l: Layout) {
     if delay.is_some() {
         head += px(brand::space::S2) + px(brand::size::ICON);
     }
-    head += px(brand::space::S3);
+    head += inset;
     let shown: Vec<usize> = (0..SLOTS.len())
         .filter(|i| l.extras.shows(SLOTS[*i]))
         .collect();
     let width = pad
         + head
+        + rule
         + (shown.len() as f32 - 1.0) * button
         + (shown.len() as f32 - 2.0) * gap
-        + apart * 2.0
-        + px(1.0)
+        + rule
         + button
         + pad;
     let top = state.top + px(brand::space::S2);
@@ -438,7 +440,7 @@ pub fn draw(p: &mut Painter, output: (f32, f32), state: &BarState, l: Layout) {
     p.float(area, px(brand::radius::BAR), color::BAR);
 
     let cy = area.y + area.h / 2.0;
-    let mut x = area.x + pad + px(brand::space::S1);
+    let mut x = area.x + pad + inset;
     let lamp_color = match state.link {
         crate::overlay::BarLink::Live => color::LIVE,
         crate::overlay::BarLink::Waiting => color::WARNING,
@@ -495,7 +497,7 @@ pub fn draw(p: &mut Painter, output: (f32, f32), state: &BarState, l: Layout) {
         x += px(brand::space::S2);
         let ch = p.line_of(kit::CODE);
         let at = x + delay_w - p.width_of(d, kit::CODE);
-        p.say(d, kit::CODE, at, cy - ch / 2.0, color::MUTED);
+        p.say(d, kit::CODE, at, cy - ch / 2.0, color::TEXT);
         x += delay_w;
     }
     if delay.is_some() {
@@ -505,24 +507,28 @@ pub fn draw(p: &mut Painter, output: (f32, f32), state: &BarState, l: Layout) {
         }
         x += px(brand::size::ICON);
     }
-    x += px(brand::space::S3);
+    x += inset;
+    // A short line between how it goes and what can be done.
+    let divide = |p: &mut Painter, x: f32| {
+        let h = px(brand::bar::DIVIDER);
+        let line = Rect {
+            x: x + px(brand::bar::DIVIDER_GAP),
+            y: (cy - h / 2.0).round(),
+            w: rule_w,
+            h,
+        };
+        p.fill(line, color::BORDER_STRONG);
+    };
+    divide(p, x);
+    x += rule;
 
     *l.buttons = Default::default();
     for (n, i) in shown.iter().enumerate() {
         let slot = SLOTS[*i];
         if slot == Slot::Act(Action::Disconnect) {
-            // Leave, apart: a divider between.
-            x += apart - gap;
-            p.fill(
-                Rect {
-                    x,
-                    y: area.y + pad,
-                    w: px(1.0).max(1.0),
-                    h: button,
-                },
-                color::BORDER_STRONG,
-            );
-            x += px(1.0).max(1.0) + apart;
+            // Leave, apart.
+            divide(p, x);
+            x += rule;
         } else if n > 0 {
             x += gap;
         }
@@ -535,7 +541,7 @@ pub fn draw(p: &mut Painter, output: (f32, f32), state: &BarState, l: Layout) {
         l.buttons[*i] = r;
         let radius = px(brand::radius::concentric(
             brand::radius::BAR,
-            brand::space::S1,
+            brand::bar::PADDING,
         ));
         if on(slot, state, l.extras) {
             p.round_rect(r, radius, color::ACCENT_SOFT);
@@ -549,7 +555,7 @@ pub fn draw(p: &mut Painter, output: (f32, f32), state: &BarState, l: Layout) {
         } else {
             color::MUTED
         };
-        let side = px(brand::size::ICON);
+        let side = px(brand::size::ICON_PLACE);
         p.icon(
             icon(slot, state),
             r.x + (button - side) / 2.0,

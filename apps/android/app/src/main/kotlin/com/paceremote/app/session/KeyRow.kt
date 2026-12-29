@@ -265,8 +265,9 @@ private fun KeyRowContent(
                     sessionTab()
                     Spacer(Modifier.width(Kit.s8 - Kit.s2))
                 }
-                // An edge fades (24) while the strip goes on past it, under
-                // a chevron that scrolls it most of its width that way.
+                // An edge is clear (12) and then fades (24) while the strip
+                // goes on past it: no key shows through the chevron there,
+                // which scrolls it most of its width that way.
                 val moreLeft = strip.canScrollBackward
                 val moreRight = strip.canScrollForward
                 val scope = rememberCoroutineScope()
@@ -278,16 +279,17 @@ private fun KeyRowContent(
                         .graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }
                         .drawWithContent {
                             drawContent()
-                            val fade = 24.dp.toPx()
+                            val clear = Kit.s12.toPx()
+                            val fade = clear + Kit.s24.toPx()
                             if (moreLeft) {
                                 drawRect(
-                                    Brush.horizontalGradient(listOf(Color.Transparent, Color.Black), 0f, fade),
+                                    Brush.horizontalGradient(listOf(Color.Transparent, Color.Black), clear, fade),
                                     size = size.copy(width = fade), blendMode = BlendMode.DstIn,
                                 )
                             }
                             if (moreRight) {
                                 drawRect(
-                                    Brush.horizontalGradient(listOf(Color.Black, Color.Transparent), size.width - fade, size.width),
+                                    Brush.horizontalGradient(listOf(Color.Black, Color.Transparent), size.width - fade, size.width - clear),
                                     topLeft = Offset(size.width - fade, 0f), size = size.copy(width = fade),
                                     blendMode = BlendMode.DstIn,
                                 )

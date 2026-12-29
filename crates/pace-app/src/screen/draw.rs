@@ -32,6 +32,20 @@ enum Lead {
     Word(&'static str),
 }
 
+/// The corners of `area` as a picture at `rect` in it meets them: one that
+/// stands clear of a corner (dark bars above it, or beside it) is square
+/// there, as the screen it shows is.
+fn reached(corners: CornerRadius, area: Rect, rect: Rect) -> CornerRadius {
+    let left = |r: u8, x: f32, y: f32| (f32::from(r) - x.max(y).max(0.0)).max(0.0).round() as u8;
+    let (min, max) = (rect.min - area.min, area.max - rect.max);
+    CornerRadius {
+        nw: left(corners.nw, min.x, min.y),
+        ne: left(corners.ne, max.x, min.y),
+        sw: left(corners.sw, min.x, max.y),
+        se: left(corners.se, max.x, max.y),
+    }
+}
+
 fn corner(r: f32) -> CornerRadius {
     CornerRadius::same(r as u8)
 }
@@ -243,6 +257,7 @@ impl Screen {
             .gamma_multiply(first);
             let clip = ui.clip_rect();
             ui.set_clip_rect(view.intersect(clip));
+            let corners = reached(rounded, area, rect);
             // One to one, bilinear in Games, or through the sharp scaler at another size.
             let filter = super::picture::Filter::of(
                 self.picture,
@@ -257,7 +272,7 @@ impl Screen {
                 super::picture::Draw {
                     planes: planes.clone(),
                     rect,
-                    corners: rounded,
+                    corners,
                     tint,
                     filter,
                 },
@@ -265,7 +280,7 @@ impl Screen {
             if !drawn {
                 let texture = self.rgba_texture(&ctx, &planes, filter);
                 ui.painter().add(
-                    egui::epaint::RectShape::filled(rect, rounded, tint)
+                    egui::epaint::RectShape::filled(rect, corners, tint)
                         .with_texture(texture, Rect::from_min_max(pos2(0.0, 0.0), pos2(1.0, 1.0))),
                 );
             }

@@ -1232,6 +1232,10 @@ owner's session, the iOS simulator and the Android emulator.
   with 0.1.8 on either side.
 - **Roles** on a real phone: the badge on its cards, the choice in Add a
   Device and in Device Access.
+- **An added screen that changes size** on X11: once, going from a tab's size
+  to a tablet's full screen (1524x1086 to 1920x1200, an Xorg with the dummy
+  driver), the picture was torn into lines until something on it changed.
+  Two more tries were whole. Where the torn picture came from is not known.
 
 - The Session Bar's **Picture**, **Statistics** and **Keep in View** in the app
   and the viewer on a Mac and on Windows (run on Linux; on Windows linted
@@ -1528,6 +1532,10 @@ owner's session, the iOS simulator and the Android emulator.
 
 ### The Android Emulator
 
+- **Dark colors at one pixel to one:** in the emulator a picture shown at its
+  own size, with nothing drawn over it, comes out lighter in its darks (30
+  becomes 46), while the same picture through the sharp filter matches the
+  computer. Compare the two on a real phone, whose decoder and display differ.
 - **The typing preview:** a focus hint from a host moving the focus to
   another field (the stand-in's X11 host sent none), which empties it; a
   hardware keyboard's key doing the same; Android 8 (API 26), where the

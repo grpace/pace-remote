@@ -1301,8 +1301,8 @@ studio is an example computer, laptop an example device.
 
 - **Goal:** see who may do what, and change it: an admin on the tablet too,
   or a computer other people use that can't reach the rest.
-- **Way in:** the badge on each Admin's and Host Only computer's card says
-  who is what; **Device Access…** in a device's menu; `pace role NAME ROLE`.
+- **Way in:** the Fleet page says who is what, in a column of its table or a
+  badge on a phone's row; **Device Access…** in a device's menu; `pace role NAME ROLE`.
   As it is added: [Add a Device](#add-a-device).
 - **Today** ([flows/members], [role.rs]): one choice of Admin, Standard and
   Host Only, each with what it means and the one it has marked Current.

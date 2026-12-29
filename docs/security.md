@@ -1099,8 +1099,8 @@ key for Pace Remote alone and asks for you.
   routine fleet edits (adding a device, renaming, grouping, reading
   activity) for your chosen **Admin Unlock** window in Settings (default
   15 minutes; configurable to Ask Every Time, 15 Minutes, 1 Hour, or Until
-  Quit), shown by an **Unlocked · X min Left** status and lock button in the
-  header that locks immediately on click. High-impact actions
+  Quit), shown by an **Unlocked · X min Left** chip on the Fleet page; pressed, it
+  says what it means and offers **Lock Now**. High-impact actions
   (`KeyImpact::Sensitive`: removing or replacing an existing device,
   adding or changing an admin device, approving a host's new key,
   protecting or replacing the fleet key, making or using a recovery code)
@@ -1152,10 +1152,10 @@ A phone that is an admin device keeps the key in the iOS Keychain as one item:
   fingerprint, or screen lock unlocks routine fleet edits for your chosen
   **Admin Unlock** window in Settings (default 15 minutes; configurable to
   Ask Every Time, 15 Minutes, or 1 Hour) while the app stays in the
-  foreground, shown by an **Unlocked · X min · Lock** countdown chip in
-  the Fleet header, and is cleared immediately when you tap Lock, when the
+  foreground, shown by an **Unlocked · X min Left** chip at the top of
+  Fleet, and is cleared at once by its **Lock Now**, when the
   app leaves the foreground, or when the phone locks. The chip then reads
-  **Locked · Unlock**; Unlock asks for Face ID ahead of the next changes. High-impact actions
+  **Locked**, and its **Unlock** asks for Face ID ahead of the next changes. High-impact actions
   (removing a device, adding or changing an admin device, approving a
   host's new key, recovery code, replacing the fleet key) always prompt
   fresh via the typed `fresh_auth` flag passed from the Rust core.

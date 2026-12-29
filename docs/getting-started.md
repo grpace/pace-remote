@@ -98,7 +98,7 @@ phone, or enter a short join code shown by a new computer or server.
 **In the app:**
 
 1. **Desktop to phone or tablet (fastest):** on an admin device, click
-   **Add a Device** on the Fleet page. It shows a single-use, 5-minute QR code
+   **Add a Device**, on Home or Fleet. It shows a single-use, 5-minute QR code
    (`paceremote://pair/…`) under **Show Join Code**. Point your phone's
    system Camera app at the screen to open the confirmation sheet and tap
    **Join** (or choose **Join a Fleet** in Pace Remote and scan from
@@ -141,8 +141,8 @@ $ pace share on                      # on the new computer: share it from each s
 A server with no desktop at all can get one to share: `pace share headless
 --install` ([Linux](linux.md#a-server-with-no-desktop)).
 
-**Roles.** Every device in your fleet has one, shown on its card when it
-isn't Standard:
+**Roles.** Every device in your fleet has one, and the Fleet page shows
+them all:
 
 | Role | Opens your computers | Changes your fleet | For |
 |---|---|---|---|
@@ -152,32 +152,48 @@ isn't Standard:
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="images/app/fleet-roles-dark.png">
-  <img alt="The Fleet page: the computer media-pc carries a Host Only badge and the laptop an Admin badge; server, studio and tablet have none, so they are Standard" src="images/app/fleet-roles-light.png" width="700">
+  <img alt="The Fleet page: a table of seven devices, each with its picture, what it is, its role and its status. macbook and studio are Standard, media-pc, server and workshop are Host Only, and laptop and tablet are Admin" src="images/app/fleet-roles-light.png" width="700">
 </picture>
 
 Change one in **Device Access…** in the device's menu, on an admin device
 (`pace role NAME admin`, `standard` or `host-only`). What Host Only does
 and doesn't cover is in [Security](security.md#host-only-computers).
 
-When you unlock an admin device for routine changes, an **Unlocked · X min
-Left** status and lock button appear in the header for your chosen unlock
-window; changing a role, removing a device or using a recovery code always
-confirms fresh.
-
-**Quick navigation.** Hover a **Ready** computer card on desktop for
-one-click **Terminal** and **Files** actions, or open the Command Palette
-anywhere in the desktop app (**Ctrl+K** / **Cmd+K** on pages and Files,
-**Ctrl+Shift+K** / **Cmd+K** in a terminal, **Ctrl+Alt+Shift+K** on a
-screen).
+When you unlock an admin device for routine changes, a chip at the top of
+the Fleet page says **Unlocked · X min Left**; press it to lock at once.
+Changing a role, removing a device or using a recovery code always asks
+again.
 
 ## Open a Screen
 
-In the app, a computer's card on Home says **Ready** once it answers. Click
-it, and its screen opens. Open another from the sidebar, and go between them
-there; **Side by Side**, above the computers, shows them all at once.
-Keys, the clipboard and sound follow the screen you last clicked.
+The app opens on **Home**: the computers you can open, with what each one's
+screen looked like when you last had it open here. The one you used last
+leads.
 
-![The app with a computer's screen in a tab, in one strip with terminals and files](images/app/tabs-light.png)
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="images/app/home-dark.png">
+  <img alt="Home: studio leads with its last picture large beside Open Screen, Terminal and Files; under it macbook, media-pc and server, each with its own picture, and workshop, asleep, with a Wake button" src="images/app/home-light.png">
+</picture>
+
+A computer says **Ready** once it answers. Click it, and its screen opens;
+if its monitors were asleep, they wake. **Terminal** and **Files** are on
+each card too, and **Wake** on a computer that is asleep.
+
+Your computers stay in the sidebar, so the next one is a click away, and
+going back to one brings back what you had in front there. The strip at the
+top belongs to the computer you are on: its screen, its terminals and its
+files, and **+** for another. **Side by Side**, above the computers, shows
+every open screen at once. Keys, the clipboard and sound follow the screen
+you last clicked.
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="images/app/rail-dark.png">
+  <img alt="studio's screen filling the window, with the sidebar folded to a rail of the computers' pictures, studio's Screen, Terminal and Files in the strip above, and the Session Bar open over the picture" src="images/app/rail-light.png">
+</picture>
+
+The button beside the wordmark folds the sidebar into a rail, as here.
+**Ctrl+K** (**Cmd+K** on a Mac) finds any computer, open tab or action by
+name, wherever you are ([its other keys](using.md#the-app)).
 
 From a terminal:
 
@@ -213,8 +229,8 @@ Pace Remote keeps a file of its own with your computers in it, included
 from `~/.ssh/config` by one line, and updates it as computers come and
 go. It never touches your other lines.
 
-In the app, **Open Terminal** in a computer's menu opens a shell in a
-tab, with no terminal program needed. That shell keeps running on the
+In the app, **Terminal** on a computer's card opens a shell in a tab, with
+no terminal program needed. That shell keeps running on the
 computer when the tab closes or the connection drops, and the tab gets
 it back ([Terminal](using.md#the-terminal)).
 
@@ -234,7 +250,7 @@ computer's **Recent Activity** under the device's name.
 
 ## Move Files
 
-**Browse Files** in a computer's menu opens its files in a tab. Download,
+**Files** on a computer's card opens its files in a tab. Download,
 upload, or drag files from your file manager onto the list. Transfers
 carry on from where they stopped if the connection drops. You can also
 drop files on a screen, and they land in that computer's Downloads
@@ -247,7 +263,7 @@ Every device in your fleet shows the same groups.
 
 - **Make one:** in a computer's menu, under **Groups**, choose **New
   Group…**.
-- **Open one:** pick it in the filter beside the search and click
+- **Open one:** pick it in the row of chips on Home and click
   **Open All**.
 
 ```sh

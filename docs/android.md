@@ -6,14 +6,14 @@ fleet and opens any computer in it: its screen, a terminal, and its files.
 It can be an admin device. Android is a viewer: it opens computers and is
 never opened.
 
-| | | |
-|---|---|---|
-| <img alt="The Fleet page in dark: media-pc, server and studio, each Ready with its arrow and its menu" src="images/android/fleet-dark.png" width="240"> | <img alt="A session on a phone: studio's desktop with a browser on a trip plan, the Session Bar folded to a pill at the bottom" src="images/android/session.png" width="240"> | <img alt="A terminal tab: a shell on studio, a command and its output" src="images/android/terminal.png" width="240"> |
-| Fleet | studio's screen | A shell on studio |
+| | | | |
+|---|---|---|---|
+| <picture><source media="(prefers-color-scheme: dark)" srcset="images/android/home-dark.png"><img alt="Home on a phone: studio with a large picture of its screen, and macbook, media-pc, server and workshop two across below it" src="images/android/home-light.png" width="200"></picture> | <picture><source media="(prefers-color-scheme: dark)" srcset="images/android/fleet-dark.png"><img alt="Fleet on a phone: seven devices with their pictures, roles and status, and the recovery code under them" src="images/android/fleet-light.png" width="200"></picture> | <img alt="A session on a phone: studio's desktop with a browser on a trip plan, the Session Bar folded to a pill at the bottom" src="images/android/session.png" width="200"> | <img alt="A terminal on studio: a project's Git log and status, and a script that builds six pages, with the key row at the bottom" src="images/android/terminal.png" width="200"> |
+| Home | Fleet | studio's screen | A shell on studio |
 
 | | |
 |---|---|
-| <img alt="A foldable stood up like a laptop: studio's screen above the crease, a full keyboard and a trackpad below" src="images/android/laptop-pose.png" width="420"> | <img alt="A tablet showing studio and server side by side, each tile with its name, delay and buttons" src="images/android/side-by-side.png" width="420"> |
+| <picture><source media="(prefers-color-scheme: dark)" srcset="images/android/laptop-pose.png"><img alt="A foldable stood up like a laptop: studio's screen above the crease, a full keyboard and a trackpad below" src="images/android/laptop-pose-light.png" width="420"></picture> | <img alt="A tablet showing studio and server side by side, each tile with its name, delay and buttons" src="images/android/side-by-side.png" width="420"> |
 | The laptop pose | Two computers side by side on a tablet |
 
 ## Install

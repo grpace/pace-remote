@@ -22,9 +22,17 @@ the Android app and the pages on the web all follow this one kit.
   web page.
 - **World.** The equipment rack and the control desk. Matte black panels,
   engraved labels, one indicator lamp per machine.
+- **Organized by your computers.** Home shows them, the sidebar lists
+  them, and what is open belongs to one of them. A computer is recognized
+  by what its screen last showed before its name is read.
 - **Moments.** Two places carry color. The **lamp**: a small green light
-  wherever something is live. And the **remote screen** itself: the
-  computer you opened is the only picture in the app.
+  wherever something is live. And the **remote screens**: the one you
+  opened, and each computer's last picture on its card and in the sidebar.
+  They are the only pictures in the app; all around them is graphite and
+  paper.
+- **One sheet on the ground.** The window is the sunken graphite, and what
+  stands around the work (the sidebar, the title row) lies on it. The page
+  is one lifted sheet. Nothing else is boxed that does not have to be.
 - **Signature.** The **screen shape**: the rounded rectangle that is the
   bowl of the p. Every letter of the wordmark is built from that shape,
   and it comes back as the device glyphs, the QR panel and the key cap.
@@ -297,7 +305,7 @@ near-black. Color means something, so there is very little of it.
   except for the small well behind a banner's lamp.
 - **The accent** fills the primary button, the switch that is on, the
   checkbox that is checked and the focus ring, and it colors the selected
-  item: a selected sidebar row or tab keeps the surface color, with its
+  item: a selected sidebar row or tab has the surface color, with its
   icon and label in the accent's text color. It is **ink** (black on
   light, white on dark), so the whole app is black, white and one lamp.
 - Color is never the only signal: a status has a word, an error has a
@@ -310,7 +318,10 @@ near-black. Color means something, so there is very little of it.
 
 | Role | Light | Dark |
 |---|---|---|
-| Background | graphite 50 | graphite 900 |
+| Ground (the window: sidebar, rail, title row) | graphite 150 | graphite 950 |
+| Ground hover (a row on it, under the pointer) | graphite 75 | graphite 900 |
+| Ground quiet (what is set into it: the search field, a computer with no picture) | graphite 225 | graphite 800 |
+| Background (the page) | graphite 25 | graphite 900 |
 | Surface (cards, sheets) | white | graphite 850 |
 | Sunken (tracks, code) | graphite 100 | graphite 950 |
 | Border | graphite 200 | graphite 800 |
@@ -320,6 +331,12 @@ near-black. Color means something, so there is very little of it.
 | Live | signal 600 | signal 400 |
 | Warning | amber 600 | amber 400 |
 | Danger | red 600 | red 400 |
+
+The page and the ground are told apart by their color alone, in both
+themes: no line stands between them. On the quiet ground, words are the
+text or the muted color, never the faint one. A **picture's edge** is a
+1-point line inside it, at 10%, dark in the light theme and white in the
+dark, so a white screen still ends on a white card.
 
 **The terminal's colors** (`terminal` in `tokens.json`) follow the same
 roles. Its ground is the sunken surface and its text the text color; the
@@ -350,10 +367,12 @@ green), so the terminal keeps a floor as it draws: text closer than 3:1
 to its background takes the terminal's text or ground color, whichever
 reads.
 
-Contrast, checked for every pair in `tokens.json`: body text at least
-7:1; faint text at least 4.5:1 on the background, a surface and a sunken
-surface; text on an accent at least 4.5:1; a lamp and an accent against
-its background at least 3:1. Red as text uses the danger-text color.
+Contrast, checked for every pair that meets, in both themes, by
+`scripts/check-docs.py`: body text at least 7:1; muted text at least 4.5:1
+on everything; faint text at least 4.5:1 on the ground, the page, a surface
+and a sunken surface; text on an accent at least 4.5:1; a lamp and an accent
+against what is behind them at least 3:1. Red as text uses the danger-text
+color.
 
 ## Appearance: What a Person Can Change
 
@@ -374,7 +393,7 @@ everything a person copies.**
 
 - **Host Grotesk** for names and sentences: SemiBold for a page's title,
   a dialog's title and a card's name, Medium for labels and buttons,
-  Regular for sentences. Titles of 19 points and up are set 1% tighter.
+  Regular for sentences. Titles of 19 points and up are set 1 to 2% tighter.
   Its digits are all one width, so a number that changes in place does
   not move.
 - **Martian Mono**, narrowed (width 87.5, or 75 for a long fingerprint),
@@ -384,13 +403,16 @@ everything a person copies.**
 | Style | Size / line | Face | For |
 |---|---|---|---|
 | Hero | 56 / 64; 40 / 48 at 1000 wide and under; 32 / 40 at 640 and under | Host Grotesk SemiBold | The website's headline (never in the apps) |
-| Display | 26 / 32 | Host Grotesk SemiBold | A page's title |
+| Lead | 34 / 42; 20 / 26 on a phone | Host Grotesk SemiBold | The name on Home's lead card |
+| Display | 28 / 36; 32 / 40 on a phone and a tablet | Host Grotesk SemiBold | A page's title |
 | Title | 19 / 26 | Host Grotesk SemiBold | A dialog's title, a section |
-| Heading | 16 / 22 | Host Grotesk SemiBold | A card's name |
+| Heading | 17 / 22 | Host Grotesk SemiBold | A card's name |
 | Body | 15 / 22 | Host Grotesk Regular | Sentences |
 | Label | 14 / 20 | Host Grotesk Medium | Buttons, tabs, field labels |
 | Small | 13 / 18 | Host Grotesk Regular | Secondary lines, hints |
 | Status | 13 / 16 | Host Grotesk Medium | The word beside a lamp |
+| Caption | 12 / 16 | Host Grotesk Medium | The sidebar's statuses and headings |
+| Dock | 11 / 14 | Host Grotesk Medium | A place's name in the dock |
 | Code | 12 / 18 | Martian Mono 87.5 | Anything copied |
 | Terminal | 12 / 16 | Martian Mono 87.5, bold in Medium | A terminal's grid |
 
@@ -450,9 +472,23 @@ has these as `web`.
   2 allowed inside a small control (between key caps, around a lamp).
   Related things sit 8 apart, a group's parts 12 to 16, groups 24 to 32.
   A gap that is not on the grid is a mistake. Sizes of things (a lamp, an
-  icon, a radius) are their own short lists in `tokens.json`.
-- **Corners:** a key cap 4, a control 8, a card 12, a sheet or dialog 16,
-  a lamp fully round. Something inside something else has its parent's
+  icon, a radius, the inset a picture keeps from its card's edge) are their
+  own short lists in `tokens.json`.
+- **Corners** (`radius` in the tokens):
+
+  | Corner | Of |
+  |---|---|
+  | 4 | A key cap, a checkbox |
+  | 10 | A control: a button, a field, a tab, a chip, a row in the sidebar |
+  | 12 | A computer's row in the sidebar |
+  | 14 | A panel: what floats or sits in a page and is no card (a menu, a notice, a banner, a code block, the QR panel) |
+  | 16 | The page's sheet, where it meets the ground; the Session Bar |
+  | 18 | A card |
+  | 20 | The lead card, a dialog, a phone's sheet |
+  | 22 | The dock |
+  | Round | A lamp, a switch, a chip that only says something |
+
+  Something inside something else has its parent's
   corner less the padding between them, and never under 4 (Concentric
   Corners, below). Every corner of 8 or more is continuous (Continuous
   Corners, below).
@@ -486,13 +522,16 @@ has these as `web`.
   keyboard below, and a dialog that only asks opens below it, under the
   fingers, as iOS lays out its own; held as a book, both open beside it
   (`dialog_room`). Scrolling content (a list, a picture) may cross it.
-- **Sizes:** a control is 36 tall (44 under a finger, 24 for a small
-  button inside a field or a code block), and never shorter than its
-  label's line plus 4 above and below, so at a larger Text Size it grows
-  instead of crowding its words; an icon is 16 in a 32
-  button; the sidebar is 248; a dialog is 520 (640 when it holds a code
-  or a list); a page's content stops at 920. A tab in front (a screen,
-  a terminal, a computer's files) takes the page's whole place.
+- **Sizes:** a control is 38 tall (44 under a finger, 46 for the lead
+  card's main button, 24 for a small button inside a field or a code
+  block), and never shorter than its label's line plus 4 above and below,
+  so at a larger Text Size it grows instead of crowding its words; a row is
+  36; an icon is 16 in a 32 button, and 18 in the sidebar, a page head and
+  the Session Bar; the sidebar is 264 and the rail 76; the title row is 52;
+  a menu is 248; a dialog is 520 (640 when it holds a code or a list); the
+  content of Home and Fleet stops at 1280, any other page's at 920. A tab in
+  front (a screen, a terminal, a computer's files) takes the page's whole
+  place.
 
 ### Concentric Corners
 
@@ -501,17 +540,17 @@ them stays even all the way round.
 
 - **The rule:** `concentric(parent, inset) = max(parent - inset, 4)` —
   never reuse the same radius on both parent and child when the child
-  sits inside the parent's curve. A menu (12) with 4 padding has rows of
-  8. The Session Bar (12) with 4 around its buttons has buttons of 8. A
-  track (8) with 4 padding has a chosen block of 4. A floating capsule
-  dock (60 tall, radius 30) with 4 padding has an active capsule of 52
-  (radius 26).
+  sits inside the parent's curve. A menu (14) with 4 padding has rows of
+  10. A card (18) with its picture 8 inside has a picture of 10, and so has
+  the lead card (20) with 10. The Session Bar (16) with 5 around its buttons
+  has buttons of 11. A track (10) with 4 padding has a chosen block of 6.
+  The dock (22) with 5 padding has a chosen block of 17.
 - **Where it binds:** where the child's corner lies inside the parent's
   curve, that is, where the inset (the larger one, if the two sides
   differ) is less than the parent's corner. A button 20 inside a card is
-  past the curve and keeps its own 8.
+  past the curve and keeps its own 10.
 - **Outward:** a focus ring is its control's corner plus its offset, so
-  a control's 8 has a ring of 10.
+  a control's 10 has a ring of 12.
 - **A shape's own border is not a nesting.** Its inner edge is the corner
   less the border, even under 4: a key cap's face is 3.
 - **Against the screen or the window:** what runs along an edge (a bar, a
@@ -568,9 +607,9 @@ groups 24 to 32.
 
 | Screen | Sides | Top | Bottom | Content |
 |---|---|---|---|---|
-| Page, desktop | 40 | 32 | 40 | At most 920, centered |
+| Page, desktop | 40 | 28 | 40 | At most 920, centered; Home and Fleet at most 1280 |
 | Setup, desktop | 32 | 32 | 32 | Its column, centered |
-| Page, phone | 20 | 16 | 24 | The whole width |
+| Page, phone | 16 | 16 | 24 | The whole width; its head stands 4 further in, over the cards' pictures and not their corners |
 | Page, tablet | 24 | 24 | 32 | At most 920, centered |
 | Dialog | 24 | 24 | 24 | 520 or 640, at least 32 from the window |
 | Sheet, phone | 16 | 16 | 16 | The whole width |
@@ -586,7 +625,7 @@ groups 24 to 32.
 | A banner and what follows | 16 |
 | One group and the next | 24 |
 | A group's heading and its card or rows | 8 |
-| Cards in a grid, both ways | 12 (8 Compact) |
+| The lead card and the cards, and cards in a grid, both ways | 16 (12 under a finger) |
 | Rows in a settings card | 16 |
 
 **Components**, inside and between their parts:
@@ -597,7 +636,11 @@ groups 24 to 32.
 | Field | 12 at the sides | Label to control 4, control to hint 4 |
 | Select | 12 left, 8 right | Label to chevron 8 |
 | Search field | 12 left, 4 right | Icon to text 8 |
-| Card | 20 (12 Compact, 16 touch) | Glyph to name 12, name to line 2, line to status 8 |
+| Card | 20 (16 touch) | Glyph to name 12, name to line 2, line to status 8 |
+| Lead Card | 10 around the picture, 28 around the words | Status to name 14, name to line 2, buttons 8 apart |
+| Picture Card | 8 around the picture; its words 8 further in, 12 under it | Name to status 2, icon buttons 4 apart |
+| Chips | 14 at the sides | Chips 6 apart |
+| Table | 6 around the rows, 14 inside a row | Picture to name 14, columns by the shares in `table.columns` |
 | Settings Row | Its card's | Label to sentence 2, words to control at least 16 |
 | Menu | 4 | Rows inset 8, icon to label 8, label to key caps at least 24, 4 either side of a divider |
 | Tooltip | 8 by 4 | Name to key caps 8 |
@@ -605,8 +648,11 @@ groups 24 to 32.
 | Notice | 16 by 12 (12 by 8 over a picture); the close mark's icon as far from its edge as the words are from theirs | Mark to words 12, title to line 2, action 8 under the words, words to close mark 8 (`tokens.json` "notice") |
 | Banner | 16 by 12 | Lamp to words 12, title to line 2, words to button 12 |
 | Dialog | 24 | Title to content 16, content's items 12, content to buttons 16, buttons 8 apart |
-| Sidebar | 12 | Row inset 12, icon to label 12, rows 2 apart |
-| Bar (the session's, a tab's) | 4 around | Name to Meter 8, Meter to delay 8, a divider 4 either side |
+| Sidebar | 12 | Row inset 10, icon to label 12, rows 2 apart; a computer's row 6 around its picture, 12 to its name |
+| Rail | 10 | Pictures 10 apart |
+| Strip | 12 at a tab's sides | Icon to label 8, tabs 2 apart |
+| Session Bar | 5 around | Lamp to Meter 8, Meter to delay 8, 12 either side of them, buttons 2 apart, a divider 5 either side |
+| Dock | 5 around, 16 from the screen's sides | Icon to name 3 |
 | Empty State | A card's | Heading to sentence 8, sentence to button 16 |
 | Code Block | 16 | Copy at the top right, 8 from the text |
 
@@ -705,8 +751,10 @@ makes anyone wait.
 | Progress | A bar's fill moves to each new value in 180; at the end the bar or the spinner crossfades to the result in 120 |
 | A switch | The thumb slides in 180, the track's color changes in 120 |
 | Tabs, a view's | The chosen block slides to the tab picked in 180 |
-| The open strip | A new tab arrives as a row does, as the block slides to it; a closed tab goes at once and the tabs after it slide over; a dragged tab follows the pointer and the others slide aside in 180 |
-| Pages | A page chosen in the sidebar or a tab bar is there at once: it is a place, not something arriving. Going deeper and back is the system's own push and pop (Native Manners) |
+| The strip | A new tab arrives as a row does, as the block slides to it; another computer's tabs are there at once; a closed tab goes at once and the tabs after it slide over; a dragged tab follows the pointer and the others slide aside in 180 |
+| A last picture | A new one crossfades in the old one's place in 120. It never moves, and nothing plays |
+| The sidebar folding | It and the page beside it are at their new widths at once: a layout is never drawn in between |
+| Pages | A page chosen in the sidebar or the dock is there at once: it is a place, not something arriving. Going deeper and back is the system's own push and pop (Native Manners) |
 | Menus and popovers | Arrive from their button in 220; gone at once when closed |
 | Dialogs and sheets | A dialog rises into place over its fading backdrop in 220; gone at once when closed. A phone's sheet, menu and alert are the system's |
 | Notices | The new one arrives from its edge in 220 while those already there slide aside in 180; one that leaves fades in 120 and the rest close up in 180 |
@@ -774,7 +822,7 @@ it, colored and sized by these rules.
   ellipsis: it steps into a confirmation that names what goes, whose one
   action is the Danger fill. A view never shows a Primary and a Danger
   fill side by side.
-- 36 tall, 8 corner, Label type, 16 padding each side; an icon, if any,
+- 38 tall, 10 corner, Label type, 16 padding each side; an icon, if any,
   goes before the label with an 8 gap. Touch is 44, and
   the small button inside a field or a code block is 24 with 8 padding.
 - **States:** hover and press each move the fill one step (the hover
@@ -811,7 +859,7 @@ A group of buttons shares its sizes, on every platform.
   network choices; Join Again and Leave the Fleet), are a vertical stack
   of full-width rows of one width, the content column's. Each row is one
   pressable surface at least **56** tall (`size.choice-row-min`, on every
-  platform and density; it grows with its words), the control's 8 corner
+  platform; it grows with its words), the control's 10 corner
   (concentric when nested): its name in Label type, Title Case, with its
   sentence-case description in Small under it, an optional leading icon,
   and a chevron (16) at the right. The one main choice has the accent fill and the on-accent words;
@@ -840,13 +888,13 @@ A group of buttons shares its sizes, on every platform.
 
 ### Icon Button and Tooltip
 
-- 32 square, 8 corner, a 16 icon. Hover gives it the hover surface.
+- 32 square, 10 corner, a 16 icon. Hover gives it the hover surface.
 - Every icon button has a **tooltip**: its name in Title Case and, when
   it has one, its shortcut as key caps. It appears after 500 ms of hover
   or at once on keyboard focus, 8 away from the control (from the bar's
   edge, for a button in a bar), on the side with room. It is the text
   color with the background color for its words (the one inverted thing
-  in the app), 8 corner, 8 by 4 padding, at most 240 wide.
+  in the app), 10 corner, 8 by 4 padding, at most 240 wide.
 - A press puts the tooltip away until the pointer moves to another
   control, and no tooltip shows while a menu or panel its bar opened is
   open: they appear where the tooltip would cover them.
@@ -871,34 +919,97 @@ A group of buttons shares its sizes, on every platform.
 
 ### Card
 
-- Surface, 1-point border, 12 corner, 20 padding. A card
-  you can open is a button: under the pointer its border becomes the
-  strong border and its surface the hover surface; focus shows the ring.
-- A card has a device glyph, a name (Heading), one line of what it is
-  (Small, muted), and one status. The line stays muted even when it says
-  something will need attention (a Tailscale key expiring): the status
-  carries the warning, with its amber lamp and words ("Key Expiring").
-  Other actions are in its menu, opened by an icon button at the card's
-  top right; a control inside a card
-  takes its own clicks and keeps its own focus ring.
-- A card that a click opens now says so: the arrow icon (16) at the
-  right end of its status line in the muted color and, under the pointer
-  or with keyboard focus, the word Open beside it (8 before the arrow) in
-  Status type and the text color, both changing in 120 ms. A card whose
-  session is open shows Focus and the focus icon instead, and its status
-  is the session's: Connecting (the spinner) until a picture shows, Open
-  Now only while one does, Reconnecting (the spinner) or No Picture
-  (amber) when that is what the session says. A computer
-  that is Offline or Not Answering and has said it can be woken shows
-  Wake and the power icon the same way, and a click wakes it; its status
-  is Waking, with the spinner for its lamp, until it answers or the wait
-  ends, and the outcome is a notice or a banner. A card that cannot be
-  opened or woken now (Offline, Not Answering, Checking, the device you
-  are on) shows no arrow; a click on one says why (on a phone, where a
-  check can be minutes old, a tap still tries, and the session's panel
-  says what happened). In the Table the same act is the row's
-  Open icon button, disabled when it cannot, and Wake is in the menu.
-- The same card frames a group of settings rows.
+- Surface, 1-point border, 18 corner, 20 padding. It frames a group of
+  settings rows, or one thing a page is about. A card you can open is a
+  button: under the pointer its border becomes the strong border and its
+  surface the hover surface; focus shows the ring.
+
+### Last Picture
+
+What a computer's screen last showed, wherever the computer is shown: its
+card, its row in the sidebar and the Fleet table, its place in the rail.
+
+- It is cut to its place from the bottom, never squeezed: the top of a
+  screen is the part a person knows it by. It has the picture's edge.
+- **Without one**, the device's drawing by its kind (Device Glyph), muted,
+  on the sunken surface: on the ground's quiet color in the sidebar and the
+  rail. That is how a computer looks that was never opened from here, that
+  has no screen, or whose pictures are not kept.
+- It is a memory, not a window: it never plays, blurs or dims, and no play
+  mark or "Preview" stands on it. What the computer does now is its status's
+  to say.
+- To a screen reader it is nothing: the card's words are the card.
+- What may be kept, when and for how long is the core's
+  (`pace_client::pictures`; [Last Pictures](../docs/security.md#last-pictures)),
+  with the switch **Keep Last Pictures** in Settings.
+
+### Lead Card
+
+Home's first card: the computer used last, an open one before any other.
+
+- 330 tall, 20 corner. At the left, 28 in: its status with the delay after
+  it, its name in Lead, one line of what it is in Body, muted; at the foot
+  the main button, 46 tall and the column's whole width with its arrow at
+  the right end, and under it Terminal, Files and More, 38 tall, Quiet with
+  the soft fill. At the right its last picture, 62% of the width, 10 inside
+  the card's edge.
+- **In a narrow window and on a phone** the picture goes on top, 1.7 as wide
+  as it is tall, and the words under it: on a phone the name (Lead's phone
+  size) and the status in one column, Terminal and Files as 44 icon buttons
+  at the right. The phone draws no main button: a press on the card is it.
+- The main button is the core's (`ComputerCard::main`): Open Screen; Show
+  Screen while it is open; Open Terminal for a computer whose press opens
+  one; Wake for a sleeping one.
+- With one computer the lead card is the whole page.
+
+### Picture Card
+
+Each other computer on Home, and all of them while one is searched for.
+
+- 18 corner, its picture on top, 8 inside the edge, about twice as wide as
+  it is tall (`card.aspect`; 1.7 on a phone). Under it the name in Heading
+  and the status: the lamp, the word, and after a middle dot what the
+  computer is, muted, in whole parts as far as they fit
+  (`ComputerCard::line`). At the right Terminal and Files as icon buttons,
+  then More. A phone's small card has the status alone and More.
+- **A press anywhere on it** does the one thing the card is for
+  (`ComputerCard::press`): opens the screen, shows the session that is open,
+  opens a terminal where the person chose so, wakes a sleeping computer
+  where one can be woken, and otherwise says why it can't. Nothing on the
+  card says "Open": the pointer, the raised border and the press do.
+- A sleeping computer that can be woken has Wake, a small button with its
+  word, in place of the icon buttons; while it wakes, the spinner in it.
+- As many columns as fit cards of 280, at most four; two on a phone, and
+  one at the accessibility text sizes.
+- **The order never follows a check.** Cards stand by name; only opening a
+  computer moves one, to the lead.
+- **Role.** A computer whose role is not Standard says so in the Fleet
+  table and in its menu, not on Home, where every card is one you can open.
+
+### Chips
+
+- A filter's choices in one row that scrolls sideways when it is full: 34
+  tall, 10 corner, 14 at the sides, 6 apart, in Label type. The chosen one
+  has the accent's fill; the others the quiet fill and the muted color.
+  Under a finger 36 tall in a target of 44.
+- Home has one for each group, after All, and none while the fleet has no
+  group. Fleet has All, Computers, Phones and Tablets and the groups, once
+  there are more than six devices or a group. A group's chip has the group's
+  menu (Rename, Delete) under a secondary click or a long press.
+- **Open All** stands in Home's page head and opens what the chosen chip
+  shows; it is there for two computers or more that can be opened.
+
+### Dock
+
+- A phone's three places, Home, Fleet and Settings, floating over the page:
+  62 tall, 22 corner, 16 from the screen's sides, on the surface with the
+  border, and the float's shadow in the light theme. Each is its icon (20)
+  over its name in Dock type; the chosen one is a block of the quiet fill,
+  17 corner, in the text color, the others muted.
+- It holds places, never an action: Add a Device is a plus in the page
+  head, and Search beside it once there are more than six computers.
+- Every page behind it ends 86 above the screen's foot
+  (`layout.dock-clearance`), so its last row clears it.
 
 ### Switch
 
@@ -911,7 +1022,7 @@ A group of buttons shares its sizes, on every platform.
 
 ### Tabs
 
-- Labels in a row on a sunken track, 8 corner, 4 padding, each tab as
+- Labels in a row on a sunken track, 10 corner, 4 padding, each tab as
   wide as its label plus 16 each side and never shorter than its label's
   line plus 4 above and below: at a larger Text Size the track grows. The
   selected tab is a surface-colored block that slides to the tab you
@@ -924,8 +1035,8 @@ A group of buttons shares its sizes, on every platform.
 
 ### Field
 
-- Label above (Label type), control 36 tall with a 1-point strong border
-  and 8 corner, hint or error below (Small). Focus shows the ring. An
+- Label above (Label type), control 38 tall with a 1-point strong border
+  and 10 corner, hint or error below (Small). Focus shows the ring. An
   error turns the border red and says what to change.
 - **What a field takes** is the flow's word (`FieldKind`), and every
   platform gives it the same keyboard and face: a **Name** in the text
@@ -949,7 +1060,7 @@ A group of buttons shares its sizes, on every platform.
 
 ### Dialog and Sheet
 
-- Centered over the backdrop, 520 wide, 16 corner, 24 padding. Content
+- Centered over the backdrop, 520 wide, 20 corner, 24 padding. Content
   taller than the window scrolls between a fixed title and fixed
   buttons: the title and the buttons never scroll away (the Keyboard
   Shortcuts sheet, Quick Look). Title (Title type), one or two sentences, the content, then
@@ -994,7 +1105,7 @@ A group of buttons shares its sizes, on every platform.
 
 ### Menu
 
-- A popover, 12 corner, 4 padding, rows 32 tall (8 corner, the row-hover
+- A popover, 14 corner, 4 padding, rows 32 tall (10 corner, the row-hover
   color under the pointer) with an icon, a label and a shortcut at the
   right as key caps. Destructive rows are last,
   after a divider, in red.
@@ -1033,7 +1144,7 @@ A group of buttons shares its sizes, on every platform.
   and More holds its shell from elsewhere, its address, Device Access,
   its groups and what a click on its card does. A device's menu is short
   and keeps them all.
-- 248 wide (the sidebar's width) unless a row needs more.
+- 248 wide unless a row needs more.
 - It opens 8 from what opened it, on the side with room: 8 from a
   button, or 8 from the bar's edge for a button in a bar (as a tooltip
   does), with its left edge on the button's, and moves left only as far
@@ -1124,9 +1235,9 @@ A group of buttons shares its sizes, on every platform.
   (Keyboard released, a monitor shown, Clipboard sharing is off) carry no
   mark: the bar's lamp already says whether the session is live.
 - A **banner** stays until its cause is gone: at the top of the page it
-  concerns, on the surface with the border, 12 corner, 12 padding. At its
+  concerns, on the surface with the border, 14 corner, 12 padding. At its
   left its **mark**: the lamp (or the spinner while something runs) in a
-  28 well, 8 corner, of its tone's soft color, the only color it carries.
+  28 well, 10 corner, of its tone's soft color, the only color it carries.
   Then the title in Label type with what is wrong under it in Small,
   muted, and at the right one button that fixes it (Secondary; on a phone
   the mark, the title and Dismiss share the first line, and the words and
@@ -1175,7 +1286,7 @@ A group of buttons shares its sizes, on every platform.
 
 ### Code Block
 
-- Mono on the sunken surface, 12 corner, 16 padding, with a small Copy
+- Mono on the sunken surface, 14 corner, 16 padding, with a small Copy
   button at the top right that reads "Copied" for two seconds (none in a
   dialog whose action is that Copy: see Dialog and Sheet). A command
   a person is meant to run is one line and has nothing else on it; it
@@ -1278,7 +1389,7 @@ A group of buttons shares its sizes, on every platform.
   link's QR code, and the Fleet ID in Settings. A command and a
   fingerprint do not: a fingerprint is shown whole where it is compared.
 - A sheet on a phone, a dialog on a desktop: the title, one sentence of
-  what to do with it, then on the sunken surface (12 corner) the QR code
+  what to do with it, then on the sunken surface (14 corner) the QR code
   where something can scan it, and the code in the Pairing Code style in
   lines of **whole groups**, at most 11 characters a line, a hyphen at the
   end of each line the code goes on from. A link, too long to read, shows
@@ -1394,11 +1505,11 @@ is a live one:
 
 ### Role Badge
 
-What a device may do in the fleet, on its card, for the roles that differ
-from most: Admin (the key) and Host Only (an arrow going in and none coming
+What a device may do in the fleet, in a phone's Fleet rows, for the roles
+that differ from most: Admin (the key) and Host Only (an arrow going in and none coming
 out). Standard has none, so the others stand out.
 
-- It leads the line under the name: the role's icon at 12 and its name in
+- It leads the line under the name (the Fleet table has a column for it): the role's icon at 12 and its name in
   Small, both in the text color, on the sunken surface with the border at
   the key radius. What the device is follows it, muted, and gives way
   whole on a card too narrow for both: never a word cut short.
@@ -1436,44 +1547,50 @@ out). Standard has none, so the others stand out.
   focus ring is its own outline around that segment. The others are
   clear, their words muted (the text color on the desktop).
 
-### Tab Strip
+### Strip
 
-- The open tabs (a computer's screen, terminal or files) in one row.
-  When there are more than fit, the row scrolls sideways (the wheel on a
-  desktop, a drag on a phone); the edge that cuts a tab fades into the
-  row (24); New (+) stays right after the last tab in sight, at the
-  row's end once the tabs fill it, never scrolled away; and All Tabs (a
-  chevron icon button) comes beside New, listing every open tab by name
-  with the one in front checked, to go to any of them. A tab newly put in
-  front (from All Tabs, the palette or a card) scrolls into sight. On
-  every platform.
+What is open on the computer in front, in the title row beside the sidebar.
+
+- **One computer at a time.** The computer's name (Heading's weight, Body's
+  size), then a tab for each thing open on it: its Screen, its terminals,
+  its Files; then a plus, which opens another there. The tabs say what they
+  are, not whose: the name before them does. A terminal a person named has
+  its name.
+- Going to another computer (its row in the sidebar, the palette) brings
+  back the tab last in front there. Next and previous tab go through
+  everything that is open, one computer's tabs after another's.
+- A tab is 34 tall, 10 corner, 12 at its sides: the kind's icon (16) and
+  its label in Label type, with the lamp where there is something to say
+  (not while it is simply live: the sidebar's row has that lamp). The chosen
+  one is a block of the page's color that slides to the tab picked; over a
+  screen, whose room is dark in both themes, of the quiet ground. The others
+  are the label alone, muted.
+- When there are more than fit, the row scrolls sideways (the wheel on a
+  desktop, a drag under a finger); the edge that cuts a tab fades into the
+  row (24); the plus stays right after the last tab in sight, never scrolled
+  away; and All Tabs (a chevron icon button) comes beside it, listing every
+  open tab of every computer. A tab newly put in front scrolls into sight.
+- On a page no computer is in front, and the row is empty but for the
+  window's buttons.
 
 ### Device Glyph
 
 - Each machine is drawn by kind (desktop, laptop, server, phone, tablet)
-  as an outline in a 40 sunken square with an 8 corner. The device you
+  as an outline in a 40 sunken square with a 10 corner, and larger, on the
+  sunken ground of its card, where it has no last picture. The device you
   are on says so in its status ("You're Here"), not by color.
 
 ### Terminal and File List
 
-- **The open strip** is the window's top row, the Title Bar (below),
-  beside the sidebar, on the sunken surface, so the sidebar and the row
-  are one piece of the window and the page sits in them with a 12 corner
-  where they meet. It holds a tab for everything open (a computer's
-  screen, a terminal on one, a computer's files), with New (an icon
-  button, the plus) right after the last one, so more open beside them,
-  then at the right Show All Side by Side (one icon button, on while
-  they are; only while two screens or more are open), Transfers (once
-  anything was sent: see Transfers) and the window's buttons. New opens
-  a Menu of the fleet's computers, the ones that answer first: each
-  one's screen ("Screen of studio", the Desktop icon), after a divider a
-  terminal on each ("Terminal on studio", the terminal icon; one with
-  SSH off disabled, saying so; the current tab's computer with its key
-  caps), after another the same computers' files ("Files on studio",
-  the Folder icon), then Running Terminals…. Under the row, the tab in front
-  takes the page's place, out to the window's edges: a terminal in Mono
-  in the Terminal style on the sunken surface, 12 padding, in both
-  themes. The sidebar's pages bring the page back; the tabs stay.
+- **The tab in front** takes the page's place under the title row, out to
+  the window's edges, with the page's 16 corner where it meets the sidebar:
+  a terminal in Mono in the Terminal style on the sunken surface, 12
+  padding, in both themes. The sidebar's places bring the pages back; the
+  tabs stay. The plus in the strip opens a Menu for its computer: its Screen
+  while none is open, a terminal (SSH off: disabled, saying so) and its
+  Files, then Running Terminals….
+- **At the title row's right**, before the window's buttons: Transfers, once
+  anything was sent.
 - **A screen** is a computer's picture on the terminal's dark ground in
   both themes (as the viewer's window is always dark), right under the
   row, 4 from the window's edges, with nothing between: the tab already
@@ -1483,11 +1600,9 @@ out). Standard has none, so the others stand out.
   Banner at its top while it reconnects or waits (with Reconnect Now), a
   panel at its center once it ended (its title, one sentence, and Open
   Again or Disconnect Others, then Close), a Notice at its foot.
-- **The screen's bar** floats over the picture, top center, 8 from its
-  edge, as the Session Bar does: the surface with the strong border, 12
-  corner, one icon button tall and 4 around it. It holds the Meter and
-  the delay in Mono (the state's word while there is no delay to show),
-  then Full Screen, Pop Out, Capture Keys (on while it is), Mute,
+- **The screen's bar** is the Session Bar (below) over the picture, top
+  center, 8 from its edge. It holds the lamp, the Meter and the delay in Mono (the
+  state's word while there is no delay to show), then Full Screen, Pop Out, Capture Keys (on while it is), Mute,
   Monitors (when there is a choice) and More, each an icon button with
   its tooltip and key caps; then after a divider Reconnect (once the
   link dropped) and Disconnect. It shows for 3 seconds after the first
@@ -1495,31 +1610,22 @@ out). Standard has none, so the others stand out.
   the picture's top or is on it, and while a menu of its is open. It
   arrives from the top edge and leaves as the Session Bar does
   (Motion); a Banner moves below it while it shows.
-- **Side by side,** every screen is a tile, as near a square of them as
+- **Side by side** is an entry of its own at the top of the sidebar's
+  Computers, there while two screens or more are open, chosen while they
+  show. Every screen is a tile, as near a square of them as
   the count allows, 8 between them. The pictures of one row share a top,
   so their labels stand on one line. A tile's label sits right above its
   picture: the lamp and the name in Status type, and the state's word
   in Small, muted, while it is anything but live. Under the pointer the
   label's right end shows Show Alone, Reconnect (once the link dropped)
   and Disconnect, 24 square. The tile that has the keyboard wears a
-  2-point accent outline around its picture, and in the strip its tab
-  is the chosen one; the other screens' tabs keep their label in the
-  text color, since they show too.
-- **The tabs** sit flat on the row, 4 from its top and bottom, 4 apart.
-  The chosen tab is a block of the surface color, 8 corner, that slides
-  to the tab picked, its label in the accent's text color; the others
-  are the label alone, muted, with the hover surface under the pointer.
-  Each tab is 8, its kind's icon (16: the Desktop icon for a screen, the
-  terminal icon, or the Folder icon for Files), 8, the computer's name
-  ("studio", then "studio 2" for a second), 8, its lamp in a 16 place,
-  4. The lamp says how it is: green while live, the spinner while it
+  2-point accent outline around its picture, and the strip is its
+  computer's.
+- **A tab's lamp** says what is wrong or under way: the spinner while it
   connects or reconnects, amber while the computer is quiet or sends no
   picture, red when it ended by a failure, graphite when its shell
-  exited or another device took it. The delay shows, in Mono in the
-  warning's text color, between the name and the lamp only while the
-  Meter is at two bars or fewer: a good link needs no number. Under the
-  pointer the close button takes the lamp's place, and the tab's tooltip
-  says the state in words. Closing a tab (its button, a middle click)
+  exited or another device took it. Under the pointer the close button takes
+  the lamp's place, and the tab's tooltip says the state in words. Closing a tab (its button, a middle click)
   leaves its shell running on the computer, a kept shell. The tab's
   context menu holds what the screen's bar does that a person reaches
   for by name: Pop Out, Full Screen, Show All Side by Side or One at a
@@ -1556,7 +1662,7 @@ out). Standard has none, so the others stand out.
 - **Find** floats at the terminal's top right, 8 from its edges: a
   search field, the count in Small ("2 of 6", "No results"), then
   Previous and Next (chevrons) and Close as icon buttons, on the surface
-  with the strong border, 12 corner, 4 padding. Every match takes the
+  with the strong border, 14 corner, 4 padding. Every match takes the
   terminal's find color behind it, the one shown its find-current color.
 - **When a session is not live**, a banner floats over what the screen
   showed (which stays), across it, 8 from the terminal's edges, at its top, or at
@@ -1601,8 +1707,7 @@ out). Standard has none, so the others stand out.
   under In Files.
 - **A Files tab** is one computer's files, in the strip beside its
   terminals and screens: a tab like a terminal's, the Folder icon its
-  glyph. Its body is on the sunken surface, 12
-  corner, 12 padding, as the terminal's is: the bar, the column heads,
+  glyph. Its body is on the page, 12 padding, as the terminal's is: the bar, the column heads,
   the list, and a foot. A terminal tab's menu has Files Here (where its
   shell is, when the computer says), and a computer's card menu Browse
   Files.
@@ -1649,12 +1754,12 @@ out). Standard has none, so the others stand out.
   takes the accent-soft fill and a 2-point accent border inside its
   edge, and at its center "Drop to upload to /home/you/site" in Label
   type in the accent's text color.
-- **Transfers** is an icon button at the open strip's right (the
+- **Transfers** is an icon button at the title row's right (the
   Download icon), on while its strip shows. The strip docks at the
   bottom of the window, 8 under the tab, across its width: the terminal or the
   file list above it reflows to the room left, so the strip never covers
   a column, the drop target or a banner. It stays while tabs change. It
-  is the surface with the border, 12 corner, 12 by 8 padding. Its head is
+  is the surface with the border, 14 corner, 12 by 8 padding. Its head is
   one line, a control's height: Fold or Unfold (a chevron icon button),
   Transfers in Label type, then how things stand in Small ("2 under way ·
   1 failed · 3 done", in the danger's text color while any failed), and
@@ -1678,7 +1783,7 @@ out). Standard has none, so the others stand out.
   disabled, saying why, where a folder meets a file.
 - **Quick Look** is a Dialog at the wide width titled with the file's
   name: the start of a text file (64 KB) in Code on the sunken surface,
-  12 corner, 16 padding, unwrapped, scrolling both ways; or an image
+  14 corner, 16 padding, unwrapped, scrolling both ways; or an image
   fitted to the dialog with its size under it in Small; then the
   buttons, Close and, at the right, Download, the Primary.
 - **On a phone** a tap on a file looks at it (Quick Look on iOS, the
@@ -1697,29 +1802,52 @@ out). Standard has none, so the others stand out.
 
 ### Sidebar
 
-- 248 wide on the sunken surface, 12 padding: the wordmark in the Title
-  Bar's row at its top, its letters 12 tall (10 after a Mac's traffic
-  lights; its p is the mark; the name is never typed beside a mark),
-  then rows 36 tall with a 16 icon and a label in Label type. The
-  selected row has the surface color, and
-  its icon and label the accent's text color; the others are muted.
-  The foot is one row in the rows' columns: how this device reaches the
-  others (its lamp in the icon column, "Tailscale On", "Local Network" or
-  "Tailscale Off" in Status type in the label column). The fleet's ID is
-  in Settings (Fleet), whole, with Copy. The sidebar runs the window's
-  full height: the open strip and its
-  tabs are beside it, never over it.
-- **Beside a screen** it narrows to its rail (the icons alone, their
-  names as tooltips), so the picture has the room; it comes back with the
-  next page. The screen sits 8 inside its tab (none in full screen), and
-  the Session Bar and its handle are centered on the picture, not on the
-  window.
+On a desktop, and on a tablet at a regular width.
+
+- 264 wide on the window's ground, 12 padding, the window's full height;
+  the title row and the page are beside it, never over it. No line parts
+  them: the ground's color does.
+- **From the top:** the wordmark in the title row, its letters 12 tall (10
+  after a Mac's traffic lights; its p is the mark; the name is never typed
+  beside a mark), with the button that folds the sidebar at the row's end.
+  The **search field**, 36 tall in the ground's quiet color, "Find or Do
+  Anything" with its key caps, which opens the palette. Then the **places**,
+  Home and Fleet, rows 36 tall with an 18 icon and a label in Label type.
+- **Computers**, under its heading (Caption, faint) with a plus that adds a
+  device: each a row 52 tall, 12 corner, with its last picture (58 by 38),
+  its name in Label's SemiBold and its status in Caption. A press opens the
+  computer, or shows what is open on it; its menu is under a secondary click
+  or a long press. The one in front has the surface.
+- **Their order is fixed**, by name, in the fleet's groups where it has some
+  (each under its name; the rest under Other Computers), so none moves under
+  the pointer. When there are more than fit, this list alone scrolls,
+  between the places and the foot.
+- **At the foot,** apart from what scrolls: Tailscale, only while it needs
+  the person (Tailscale Off, a key expiring); This Computer, on a desktop,
+  with Sharing or Not Sharing under its name; Settings.
+- **A row** on the ground has no fill of its own; under the pointer it
+  lightens toward the page (ground hover); the chosen one has the surface
+  with the 1-point border, its icon and label in the accent's text color.
+  The others are muted.
+
+### Rail
+
+The sidebar folded, by its button or because the window is narrow: 76 wide.
+
+- The mark at its top, Home and Fleet as icons (20), then the computers'
+  pictures alone, 54 by 38, 10 apart, and the foot's icons.
+- **Lamps for what is open.** A computer with something open here has its
+  lamp at its picture's bottom right, 11 in a ring of the ground's color.
+  The one in front wears a 2-point ring in the text color, 2 away.
+- Every one has its tooltip at its right: the name and the status.
+- A person who folds it finds it folded next time. In Full Screen neither
+  shows.
 
 ### Title Bar
 
 - The app draws its window's top row itself, on every desktop: one row,
-  36 tall (a tab's height and 4 above and below), that is the open strip
-  too, so nothing stands above the tabs. The row's empty parts and the
+  52 tall, on the window's ground, that holds the strip, so nothing stands
+  above the tabs. The row's empty parts and the
   sidebar's first row move the window; a double click maximizes it, and
   a secondary click opens the system's window menu where it has one.
 - **Windows and Linux** have three buttons at the row's right, flush
@@ -1773,11 +1901,14 @@ out). Standard has none, so the others stand out.
 
 ### Session Bar
 
-- The viewer's bar and the phone's: one row on the surface (opaque, as
-  every bar is) with the strong border, 12 corner, 4 around its buttons,
-  8 from the screen's edge. It holds, in this order: the machine's name with its lamp, the
-  Meter and the delay; then the icon buttons, each 32 with a tooltip
-  and its key caps: Full Screen (desktop, and a tablet's window with room
+- The viewer's bar, the one over a screen in the app, and the phone's: one
+  row on the surface (opaque, as every bar is) with the strong border, 16
+  corner, 5 around its buttons, 8 from the screen's edge. It holds, in this
+  order: the lamp, the Meter and the delay (with the machine's name before
+  them only in a window of its own and on a phone, where nothing else says
+  it); then after a divider the
+  icon buttons, each 38 square (44 under a finger), 11 corner, an 18 icon,
+  with a tooltip and its key caps, and the accent-soft fill while on: Full Screen (desktop, and a tablet's window with room
   for tabs), Keyboard, Trackpad (phone),
   Send (phone), Sound, Monitors (only when the computer has more than
   one), Controllers (only while one is connected, with its count),
@@ -1965,21 +2096,35 @@ The computer's screen alone on the whole display, as if one sat at it.
 
 ### Table
 
-- A dense list of machines, for a large fleet: one card with rows the
-  row height plus 4, a header row in Small, muted, and a divider between
-  rows. Each row: the kind's 16 icon, the name in Label type, the status,
-  then numbers in Mono (delay, version), and its actions as icon buttons
-  at the right (Open, Terminal, the menu). The row under the pointer has
-  the hover surface. A table has only the columns its rows can fill: the
-  devices table has no delay or version.
-- **Your Fleet's groups**, each under its heading, as cards or the table:
-  Computers, then Devices. The status carries
-  what the card's line would ("Key Expires in 9 Days").
+The Fleet page: every device, whatever it is, in one place, where devices are
+added and their access changed. Home is where they are opened.
+
+- One card, 6 around its rows. A head row, 36 tall, in Small, faint: Name,
+  Device, Role, Status. Then a row for each device, 60 tall, a divider
+  between them: its last picture or its drawing (58 by 38) and its name in
+  Label's SemiBold; what it is ("Linux desktop", "iPhone"); its role; its
+  status with when a Tailscale key expires ("Key Expires in 9 Days"); its
+  menu. The row under the pointer has the hover surface. A press on a
+  computer's row does what its card does; on any other device's it opens the
+  menu.
+- The computers first, then what only opens them, each by name. The device
+  you are on says You're Here where its status would be.
+- **On a phone** the same rows without the head: the picture or drawing, the
+  name, the role's badge with what it is under it, the status and the menu
+  at the right; at the accessibility text sizes the status goes under.
+- **The page's head** has the lock chip, Add a Device (the Primary) and the
+  fleet's own menu; above the table the chips, and a search field with more
+  than six devices.
+- **Under the table**, side by side where there is room: Recovery Code with
+  when it was made, and Groups with their names (`Device::fleet_panels`). A
+  press starts the one thing there is to do, or opens a menu of several.
+- What needs the person (no way back, a key that is gone) is a Banner above
+  the table (`Device::fleet_notices`).
 
 ### In Their Own Windows
 
 - The screens this device has popped out to a window of their own, on
-  the Fleet page: one card, a row each with the machine's name and what the session itself last
+  Home, under the cards: one card, a row each with the machine's name and what the session itself last
   said, never a guess from whether its window exists: the spinner and
   "Connecting…" until its first picture; while the picture shows, a live
   lamp, the Meter as the session's bar shows it (its word and delay in
@@ -1990,7 +2135,7 @@ The computer's screen alone on the whole display, as if one sat at it.
   a card says for the same act) and Disconnect (Secondary), which reads
   Close for a session that ended.
 - A session that never started (refused, or another device has it) or
-  ended by itself is a banner above the fleet with Open Again; one the
+  ended by itself is a banner above the cards with Open Again; one the
   person ended (its window closed, however it went away, or Disconnect)
   leaves nothing.
 
@@ -2040,10 +2185,8 @@ The computer's screen alone on the whole display, as if one sat at it.
   second line.
 - **That sentence is there only when it says what the page below does
   not.** It never counts what the sections count or restates the title.
-  Your Fleet's names what needs the person, a computer that can't be
-  opened now ("server isn't answering", or "2 computers can't be opened
-  now" for several), and is absent when nothing does; This Computer's
-  gives the name the fleet knows it by.
+  Home and Fleet have none: each computer's status is right there. This
+  Computer's gives the name the fleet knows it by.
 - Nothing on a screen repeats what is drawn beside or under it: a card
   whose headline is its status carries the lamp before the headline
   and no status word under it, and a sentence above a button or a set
@@ -2131,8 +2274,17 @@ system stays that system's:
   shapes are drawn, never images.
 - **iPhone and iPad.** System controls, tinted and sized by these rules.
   Where the kit was silent for a finger, the app does this:
-  - **Page titles** on top-level pages (Fleet, Settings) sit on the page canvas in Display type (left-aligned, with trailing actions on the title's line, matching the desktop Page Head), rather than in an opaque inline navigation bar. Pushed detail screens and sheets keep the opaque navigation bar in Title type.
-  - **Floating capsule dock.** Bottom navigation floats in a continuous capsule above the bottom safe area; every scrollable view behind it carries bottom scroll content and indicator margins so the last row clears the dock cleanly.
+  - **Page titles** on top-level pages (Home, Fleet, Settings) sit on the
+    page in Display type at the left, with the page's buttons as bare 24
+    icons on the title's line (Search, Add a Device), rather than in an
+    opaque navigation bar. Pushed detail screens and sheets keep the opaque
+    navigation bar in Title type.
+  - **The dock** (Dock) floats above the bottom safe area; every scrollable
+    view behind it carries bottom margins for its content and its scroll
+    bar.
+  - **A tablet** at a regular width has the sidebar and the title row's
+    strip in place of the dock; at a compact width, and in the laptop pose,
+    it is a phone.
   - **An icon button** is 44 square with a 20-point icon (16 in 32,
     grown with the button).
   - **The Session Bar** (the buttons are listed under Session Bar)
@@ -2280,7 +2432,7 @@ system stays that system's:
   - **The typing preview** sits above the key row, on the same ground,
     while the on-screen keyboard is up (never with a hardware keyboard):
     one row a finger's 44 tall holding a Field (36 tall, surface, strong
-    border, 8 corner) across the width. The Field is the text field the
+    border, 10 corner) across the width. The Field is the text field the
     keyboard types into, its text in Body type with the caret and the
     selection in the accent, taking a finger as any text field does; it
     grows with its text to three lines and then scrolls. While empty it
@@ -2316,6 +2468,7 @@ Beside what Color, Type and Motion already rule out:
 - Glass, grain, floating blobs.
 - Emoji as icons or labels. Badges that say "New".
 - A card for everything. A list is a list.
+- A last picture that plays, blurs or stands in for a status.
 - Words that could describe any product. If a sentence would fit another
   app unchanged, it says nothing: cut it or make it specific.
 
@@ -2339,7 +2492,9 @@ and only drawn by the apps; a color or size comes from `tokens.json`
 through the file `scripts/tokens.py` writes for each platform. This table
 names where each lives; `scripts/check-docs.py` fails when a name in it is
 missing from its platform, so a component cannot be renamed or dropped on
-one platform alone.
+one platform alone. A name followed by (planned) is the one that platform
+gives the component when it draws it; until then the core already decides
+what it shows.
 
 | Component | Decided in (`pace-client`) | Desktop (Rust, `crates/pace-app`) | iPhone and iPad (Swift) | Android (Kotlin) |
 |---|---|---|---|---|
@@ -2356,6 +2511,17 @@ one platform alone.
 | Disclosure | `Block::Disclosure` | `Walk::disclosure` | `DisclosureBlockView` | `DisclosureBlock` |
 | Notice | `kit::notice_ms`, `kit::picture_notice_ms`, `kit::notice_release_ms`, `KitNotice`, `kit::WaitingNotice` | `App::show_notices`, `widgets::notice` | `NoticeStack` | `NoticeStack` |
 | Notice Shape (one line, several, with an action; the viewer's `Painter::notice` too) | `kit::notice_frame`, `kit::NoticeParts`, `gallery_notices` | `widgets::notice_shape`, `widgets::paint_notice` | `Notice`, `NoticeLayout` | `Notice` |
+| Home | `home_page`, `HomePage` | `App::home_page` (planned) | `HomeView` (planned) | `HomeScreen` (planned) |
+| Lead Card | `HomePage`, `ComputerCard` | `widgets::lead_card` (planned) | `LeadCard` (planned) | `LeadCard` (planned) |
+| Picture Card | `ComputerCard`, `CardAct`, `CardButton` | `widgets::picture_card` (planned) | `PictureCard` (planned) | `PictureCard` (planned) |
+| Last Picture | `LastPicture`, `Session::picture_due`, `Session::keep_picture`, `Device::last_pictures` | `widgets::last_picture` (planned) | `LastPictureView` (planned) | `LastPictureView` (planned) |
+| Chips | `GroupChip`, `FleetChip` | `widgets::chips` (planned) | `Chips` (planned) | `Chips` (planned) |
+| Sidebar | `sidebar_list`, `SidebarRow`, `place_words`, `tailscale_row` | `App::sidebar` | `Sidebar` (planned) | `Sidebar` (planned) |
+| Rail | `SidebarRow` | `App::rail` (planned) | `Rail` (planned) | `Rail` (planned) |
+| Strip | `Strip`, `StripTab`, `strip_label` | `strip_panel` | `StripView` (planned) | `StripView` (planned) |
+| Dock (phones) | `place_words` | A window has the sidebar | `Dock` (planned) | `Dock` (planned) |
+| Fleet Table | `fleet_table`, `FleetTable`, `FleetRow`, `FleetFilter` | `App::fleet_table` (planned) | `FleetTableView` (planned) | `FleetTableView` (planned) |
+| Fleet Panels | `FleetPanels`, `FleetPanel` | `App::fleet_panels` (planned) | `FleetPanelsView` (planned) | `FleetPanelsView` (planned) |
 | Picture State | `PictureState`, `Session::picture_state`, `state_cue_ms` | `state_mark`, `state_chip` | `PictureStateMark`, `PictureStateWords` | `PictureStateMark`, `PictureStateWords` |
 | Session Bar (phones and tablets) | `session_bar`, `BarShape` | `hover_bar` | `barTools` | `BarPanel` |
 | Session Bar While Typing (phones and tablets) | `pill_place`, `PillPlace` | No on-screen keyboard: the bar is the window's | `sessionTab`, `showTab` | `SessionTab` |

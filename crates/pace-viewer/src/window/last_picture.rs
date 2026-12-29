@@ -6,12 +6,22 @@
 //! minute. Then the picture is drawn once more, small, into a texture of
 //! its own and read back, after the window presented and before the next
 //! one is due; the rest is done on a thread of its own.
+//!
+//! On a Mac only the window's own presenter draws what stays on the GPU, so
+//! there the pictures come through system memory for that moment.
 
 use super::*;
 use pace_client::{PictureMoment, PixelOrder, TakenPicture};
 
 /// How often the core is asked.
 const ASK_EVERY: Duration = Duration::from_secs(1);
+/// A picture nothing followed for this long is as sharp as its computer
+/// makes it: what a change brings first is coarse, and is sharpened by the
+/// pictures right after it.
+const SHARP_AFTER: Duration = Duration::from_millis(300);
+/// The longest pictures come through system memory, waiting for that, while
+/// the screen keeps moving.
+const THROUGH_MEMORY: Duration = Duration::from_secs(1);
 /// The widest it is drawn: the core makes it smaller still, each pixel
 /// the average of those it stands for.
 const WIDEST: usize = 1920;
@@ -23,6 +33,8 @@ pub(super) struct Taking {
     /// The picture is on the GPU where only its own presenter draws it: the
     /// next one was asked for through system memory.
     through_memory: bool,
+    /// When the first of those came.
+    came: Option<Instant>,
 }
 
 impl View<'_> {
@@ -62,10 +74,17 @@ impl View<'_> {
     /// taking it.
     pub(super) fn keep_picture(&mut self, now: Instant) {
         if self.taking.through_memory {
-            // It came: it is a texture now, and the next ones stay on the
-            // GPU again.
+            // It came: it is a texture now. Taken once it is sharp, and the
+            // next ones stay on the GPU again.
             if !self.direct_shown && self.texture.is_some() {
+                let came = *self.taking.came.get_or_insert(now);
+                if self.recent.quiet_for(now) < SHARP_AFTER
+                    && now.duration_since(came) < THROUGH_MEMORY
+                {
+                    return;
+                }
                 self.taking.through_memory = false;
+                self.taking.came = None;
                 self.take_picture();
                 if self.direct.is_some() {
                     let keep = &self.handoff.control.keep_on_gpu;
